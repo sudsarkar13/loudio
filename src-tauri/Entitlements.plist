@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  Required once the app is signed with a real certificate and the hardened
+	  runtime is enabled. Without it the capture request is refused before it
+	  ever reaches the privacy layer: `tccd` logs nothing, no consent dialog is
+	  shown, and Loudio never appears in System Settings > Privacy & Security >
+	  Microphone. Ad-hoc signed builds were not subject to this, which is why
+	  the problem only appeared once signing was introduced.
+	-->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+</dict>
+</plist>
