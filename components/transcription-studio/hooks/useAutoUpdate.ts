@@ -5,7 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 
-import { getInstallInfo, isTauriRuntime } from "@/lib/tauri";
+import { getInstallInfo, isAndroidRuntime, isTauriRuntime } from "@/lib/tauri";
 import { describeError, logDiagnostic } from "@/lib/diagnostics";
 import {
 	AUTO_UPDATE_STORAGE_KEY,
@@ -61,7 +61,9 @@ export function useAutoUpdate(): UseAutoUpdateResult {
 		setIsEnabled(
 			window.localStorage.getItem(AUTO_UPDATE_STORAGE_KEY) !== "false",
 		);
-		if (!isTauriRuntime() || process.env.NODE_ENV === "development") return;
+		// Tauri's updater has no Android support.
+		if (!isTauriRuntime() || isAndroidRuntime()) return;
+		if (process.env.NODE_ENV === "development") return;
 		void getInstallInfo()
 			.then((info) => setIsSupported(info.flavor === "native"))
 			.catch(() => setIsSupported(false));

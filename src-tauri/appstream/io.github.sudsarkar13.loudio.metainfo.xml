@@ -113,6 +113,18 @@
   </screenshots>
 
   <releases>
+    <release version="1.1.0-beta.1" date="2026-12-02" type="development">
+      <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-beta.1</url>
+      <description>
+        <p>
+          A beta that checks for updates by itself and downloads them in the
+          background, installing only when you ask.
+        </p>
+        <ul>
+          <li>Automatic updates, with a switch to turn them off</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.7" date="2026-09-04">
       <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.0.7</url>
       <description>

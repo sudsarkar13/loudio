@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dictation_service_label">Loudio dictation</string>
+    <string name="dictation_service_description">Shows a microphone button while a text field has focus. Hold it and speak, and Loudio types what you said into that field. Speech is processed on this phone and is not sent anywhere. Password fields are ignored.</string>
+</resources>

@@ -2,6 +2,7 @@
 	"$schema": "../gen/schemas/desktop-schema.json",
 	"identifier": "readiness",
 	"description": "Capabilities for the System Readiness window. Narrower than the main window's: readiness reports on dependencies and applies updates, so it needs no clipboard and no compact-mode window geometry controls. It does need the updater and a restart for its manual update card; the main window has them too, for automatic updates.",
+	"platforms": ["linux", "macOS", "windows"],
 	"windows": [
 		"readiness"
 	],

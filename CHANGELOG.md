@@ -6,6 +6,27 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+## [v1.1.0-beta.1] - 2026-12-02
+
+### 🚀 Highlights & Features
+- **Automatic updates.** Loudio checks on launch and daily, downloads in the
+  background, and installs only when asked. A switch in Settings turns this off.
+  It will not restart while recording or transcribing, and warns that restarting
+  clears the on-screen transcript. Snap and Flatpak installs keep updating
+  through their stores.
+- **Android (experimental, build from source).** The studio transcribes on the
+  phone with whisper.cpp built in, and an accessibility service types dictation
+  into the focused field from a floating button. Not part of the release
+  downloads.
+
+### 🧹 Changed
+- A Windows build is compiled and tested in CI. Windows is not released yet.
+- Each version now sets an Android version code that orders alpha, beta, release
+  candidate and stable builds.
+
+### 🐛 Fixed Bugs & Issues
+- Two Unix-only calls stopped the app compiling on Windows.
+
 ## [v1.0.7] - 2026-09-04
 
 ### 🐛 Fixed Bugs & Issues

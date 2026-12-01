@@ -30,6 +30,7 @@ import { UpdateReadyBanner } from "@/components/transcription-studio/components/
 import { useAutoUpdate } from "@/components/transcription-studio/hooks/useAutoUpdate";
 import { WorkspaceActivityView } from "@/components/transcription-studio/components/WorkspaceActivityView";
 import {
+	isAndroidRuntime,
 	isTauriRuntime,
 	listenReadinessChanged,
 	listenReadinessWindowClosed,
@@ -71,6 +72,12 @@ export function TranscriptionStudio() {
 	} = useSystemReadinessWizard();
 
 	const isTauri = isTauriRuntime();
+
+	// Resolved after mount so the prerendered markup matches the first render.
+	const [isPhone, setIsPhone] = useState<boolean>(false);
+	useEffect(() => {
+		setIsPhone(isAndroidRuntime());
+	}, []);
 
 	// In a web preview (no Tauri runtime) we never gate the UI on the readiness
 	// wizard — there is no native runtime to bootstrap and no recordings on disk
@@ -259,6 +266,12 @@ export function TranscriptionStudio() {
 	]);
 
 	const onPickAudio = useCallback(async () => {
+		// The picker returns a content URI the engine cannot open yet.
+		if (isAndroidRuntime()) {
+			setStatus("Audio files are not supported on Android yet. Use the microphone.");
+			return;
+		}
+
 		const picked = await chooseAudioFile();
 		if (picked) {
 			setAudioPath(picked);
@@ -453,6 +466,7 @@ export function TranscriptionStudio() {
 						onToggleCompactMode={onToggleCompactMode}
 						hasReadinessIssues={hasReadinessIssues}
 						onOpenReadiness={openReadiness}
+						isPhone={isPhone}
 					/>
 
 					<ReadinessDriftBanner driftIds={driftIds} onReview={onReviewDrift} />

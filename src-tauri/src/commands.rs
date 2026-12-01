@@ -38,11 +38,16 @@ pub fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<(),
 }
 
 #[tauri::command]
+#[cfg_attr(target_os = "android", allow(unreachable_code, unused_mut))]
 pub async fn transcribe_audio(
     app: tauri::AppHandle,
     mut request: TranscriptionRequest,
 ) -> Result<TranscriptionResponse, String> {
     emit_transcription_progress(&app, None, "Transcription started…", false, false);
+
+    // Android has one engine, inside the app, and none of the fallbacks below.
+    #[cfg(target_os = "android")]
+    return transcribe_on_device(&app, &request).await;
 
     // Whisper's translate task only ever outputs English. For any other target
     // the engine therefore runs as a *transcriber* — capturing the spoken
@@ -115,6 +120,45 @@ pub async fn transcribe_audio(
                     Err(message)
                 }
             }
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+async fn transcribe_on_device(
+    app: &tauri::AppHandle,
+    request: &TranscriptionRequest,
+) -> Result<TranscriptionResponse, String> {
+    let result = async {
+        if crate::translation::needs_neural_translation(
+            &request.settings.task,
+            &request.settings.translate_target_language,
+        ) {
+            anyhow::bail!("Translation into languages other than English is not on Android yet.");
+        }
+        let profile = runtime_profiles()
+            .into_iter()
+            .find(|profile| profile.id == request.settings.profile_id)
+            .ok_or_else(|| anyhow::anyhow!("Selected runtime profile does not exist"))?;
+        crate::embedded_engine::transcribe(app, request, &profile).await
+    }
+    .await;
+
+    match result {
+        Ok(value) => {
+            emit_transcription_progress(
+                app,
+                Some(value.text.clone()),
+                "Transcription complete.",
+                true,
+                false,
+            );
+            Ok(value)
+        }
+        Err(error) => {
+            let message = format!("Transcription failed: {error:#}");
+            emit_transcription_progress(app, None, message.clone(), true, true);
+            Err(message)
         }
     }
 }
@@ -247,6 +291,15 @@ pub async fn transcribe_microphone_audio(
     );
 
     fs::write(&input_path, bytes).map_err(|e| format!("Failed to save microphone audio: {e}"))?;
+
+    // No ffmpeg on Android: the engine reads the wav itself and resamples.
+    if cfg!(target_os = "android") {
+        let request = TranscriptionRequest {
+            audio_path: input_path.to_string_lossy().to_string(),
+            settings: request.settings,
+        };
+        return transcribe_audio(app, request).await;
+    }
 
     emit_transcription_progress(
         &app,
@@ -387,12 +440,21 @@ pub fn reveal_recordings_output_dir(app: tauri::AppHandle) -> Result<(), String>
 /// frontend never calls this there.
 #[tauri::command]
 pub fn set_window_menu_visible(window: tauri::WebviewWindow, visible: bool) -> Result<(), String> {
+    // Mobile has no menu bar to show or hide.
+    #[cfg(mobile)]
+    {
+        let _ = (window, visible);
+        return Ok(());
+    }
+
+    #[cfg(desktop)]
     let result = if visible {
         window.show_menu()
     } else {
         window.hide_menu()
     };
 
+    #[cfg(desktop)]
     result.map_err(|error| error.to_string())
 }
 

@@ -1,12 +1,18 @@
 [package]
 name = "loudio"
-version = "1.0.7"
+version = "1.1.0-beta.1"
 description = "Loudio desktop transcription studio"
 authors = ["Sudeepta Sarkar"]
 license = "MIT"
 repository = ""
 edition = "2021"
 rust-version = "1.77"
+
+[lib]
+# `_lib` keeps the library and the binary from colliding on Windows. Android
+# loads the cdylib.
+name = "loudio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -27,16 +33,31 @@ libc = "0.2"
 # see docs/APPLE_SIGNING.md.
 tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-clipboard-manager = "2"
-# In-app updates. `process` supplies the relaunch that has to follow an install.
-# Both are desktop-only; the target filter keeps them off any other platform.
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tokio = { version = "1", features = ["process", "rt-multi-thread", "macros", "io-util", "sync", "net", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 uuid = { version = "1", features = ["v4", "serde"] }
+
+# In-app updates. `process` supplies the relaunch that has to follow an install.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+
+# Android cannot start whisper-cli, curl or ffmpeg, so the engine is linked in
+# and the model is downloaded and the audio read by the app itself.
+[target.'cfg(target_os = "android")'.dependencies]
+hound = "3.5"
+# The dictation service calls the engine from Kotlin.
+jni = "0.21"
+# ureq ships its own certificate roots; reqwest would need Java-side setup here.
+ureq = "3"
+whisper-rs = "0.16"
+
+# So the audio conversion Android relies on is tested on the desktop too.
+[dev-dependencies]
+hound = "3.5"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "2.0.2"

@@ -479,6 +479,7 @@ async fn capture_window(app: &tauri::AppHandle, label: &str) -> Result<String> {
     let Some(window) = app.get_webview_window(label) else {
         anyhow::bail!("No window labelled '{label}' is open");
     };
+    #[cfg(desktop)]
     {
         let _ = window.unminimize();
         let _ = window.show();

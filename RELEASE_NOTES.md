@@ -1,48 +1,24 @@
-# v1.0.7 — Stable Release
+# v1.1.0-beta.1 — Beta
 
-Updating Loudio no longer costs you the microphone.
+Loudio now keeps itself up to date. This is a beta: expect rough edges, and
+please report them.
 
 ## What's Changed
 
-### 🐛 Fixed Bugs & Issues
+### 🚀 Highlights & Features
 
-- **Updating on macOS silently revoked microphone access.** macOS pins a privacy
-  permission to the app's *designated requirement* — a rule the app has to keep
-  satisfying for the grant to hold. Loudio's builds were ad-hoc signed, which
-  gives `codesign` nothing to name but the code's own hash, so every new build
-  failed the rule the permission had been granted under. macOS then refused
-  capture outright rather than asking again, which is why access vanished after
-  an update with no dialog to explain it.
+- **Automatic updates.** Loudio checks on launch and once a day, downloads a new
+  version in the background and installs it only when you click **Restart to
+  update**. It waits while you are recording or transcribing, and warns you that
+  restarting clears the transcript on screen. Turn it off with **Automatic
+  updates** in Settings. Snap installs keep updating through the Snap Store.
 
-  Builds now carry a stable certificate, and the requirement names that
-  certificate instead of the code. It does not change between releases, so the
-  permission survives. The release pipeline checks this on every build and fails
-  rather than publish one that would regress it.
+### ⚠️ Beta testers
 
-- **A microphone check made while Loudio was in the background could hang for
-  close to a minute.** A capture request with the window off screen does not
-  fail — it waits until the window is shown. One in the diagnostic log took
-  45.5 seconds, against a fifth of a second for every request made with the
-  window visible. The check that runs at startup now waits for the window
-  instead, which matters most right after an update, when Loudio relaunches
-  into the background.
+Automatic updates follow stable releases only. A later beta has to be downloaded
+by hand; the final 1.1.0 will be offered to you automatically.
 
-### ⚠️ One-time step when updating
+### 🧪 Not in these downloads
 
-Old permission records were written against the previous, unsigned builds, and
-macOS will not re-prompt while they exist. Clear them once:
-
-```bash
-tccutil reset Microphone io.github.sudsarkar13.loudio
-```
-
-Then relaunch Loudio and allow access when asked. This should not be needed
-again.
-
-### 🧹 Changed
-
-- The certificate is self-signed, which is free and keeps Loudio free to build
-  and distribute. It fixes the permission problem but not Gatekeeper: first
-  launch still needs right-click → **Open**. Removing that warning requires a
-  paid Apple Developer ID certificate, which the pipeline is already wired for
-  should that ever change.
+Android and Windows are being worked on in the source repository and are not
+part of this release.

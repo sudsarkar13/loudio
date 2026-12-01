@@ -27,6 +27,14 @@ export function isTauriRuntime(): boolean {
 	);
 }
 
+/**
+ * The Android app. It has one window, no menu bar, and its speech engine built
+ * in, so the desktop-only controls are left out.
+ */
+export function isAndroidRuntime(): boolean {
+	return isTauriRuntime() && /android/i.test(navigator.userAgent);
+}
+
 export async function invokeCommand<T>(
 	command: string,
 	payload?: Record<string, unknown>,

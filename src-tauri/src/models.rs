@@ -241,6 +241,21 @@ fn recommended_runtime_description() -> String {
     }
 }
 
+/// A phone gets one profile with a smaller model; the others need programs it
+/// cannot run or more power than it has.
+#[cfg(target_os = "android")]
+pub fn runtime_profiles() -> Vec<RuntimeProfile> {
+    vec![RuntimeProfile {
+        id: "recommended-local".into(),
+        title: "On this device".into(),
+        description: "whisper.cpp inside the app. Offline after the first model download.".into(),
+        engine: Engine::WhisperCpp,
+        model: "base".into(),
+        recommended: true,
+    }]
+}
+
+#[cfg(not(target_os = "android"))]
 pub fn runtime_profiles() -> Vec<RuntimeProfile> {
     vec![
         RuntimeProfile {

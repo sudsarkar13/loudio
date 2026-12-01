@@ -8,6 +8,7 @@ import {
   setupDesktopAppMenu,
 } from "@/lib/tauri";
 import type { AppSettings } from "@/lib/types";
+import { isAndroidRuntime } from "@/lib/tauri";
 
 interface UseDesktopMenuBindingsOptions {
   onPickAudio: () => Promise<void>;
@@ -37,6 +38,7 @@ export function useDesktopMenuBindings({
   onOpenSystemReadiness,
 }: UseDesktopMenuBindingsOptions): void {
   useEffect(() => {
+    if (isAndroidRuntime()) return;
     void setupDesktopAppMenu({
       openAudioFile: onPickAudio,
       transcribeFile: onTranscribe,

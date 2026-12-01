@@ -34,6 +34,12 @@ pub async fn bootstrap_runtime(app: AppHandle) -> Result<String, String> {
     emit_runtime_bootstrap_progress(&app, 5, "Preparing runtime directories…", false);
     runtime_dir(&app).map_err(|e| e.to_string())?;
 
+    // The engine is part of the Android app: there is nothing to install.
+    if cfg!(target_os = "android") {
+        emit_runtime_bootstrap_progress(&app, 100, "Ready.", true);
+        return Ok("The speech engine is built in.".into());
+    }
+
     emit_runtime_bootstrap_progress(&app, 20, "Checking FFmpeg availability…", false);
     if let Some(ffmpeg_bin) = detect_ffmpeg_bin().await {
         messages.push(format!("FFmpeg detected at {ffmpeg_bin}."));

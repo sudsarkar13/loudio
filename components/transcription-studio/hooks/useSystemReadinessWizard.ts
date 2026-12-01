@@ -6,6 +6,7 @@ import {
 	checkSystemReadiness,
 	installReadinessItem,
 	updateReadinessItem,
+	isAndroidRuntime,
 	isTauriRuntime,
 	listenReadinessProgress,
 	resetReadinessSkips,
@@ -124,7 +125,8 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 			// readiness wizard must never gate the UI. Skip the Tauri command
 			// and leave the hook in an "already ready" state so `needsWizard`
 			// stays false.
-			if (!isTauriRuntime()) {
+			// Android is the same: the engine ships inside the app.
+			if (!isTauriRuntime() || isAndroidRuntime()) {
 				const webPreviewReport: ReadinessReport = {
 					generatedAt: new Date().toISOString(),
 					os: "web",

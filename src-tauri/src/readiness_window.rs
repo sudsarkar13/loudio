@@ -10,7 +10,9 @@
 //! because most launches never need it.
 
 use anyhow::Result;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter};
+#[cfg(desktop)]
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Window label. Also the key Tauri dedupes windows by, so re-opening an
 /// already-open readiness window focuses it instead of spawning a second one.
@@ -42,10 +44,18 @@ const DEFAULT_HEIGHT: f64 = 760.0;
 const MIN_WIDTH: f64 = 720.0;
 const MIN_HEIGHT: f64 = 560.0;
 
+/// A phone has one window, and nothing for readiness to install: the engine
+/// ships inside the app.
+#[cfg(mobile)]
+pub fn open(_app: &AppHandle) -> Result<()> {
+    Ok(())
+}
+
 /// Opens the readiness window, or focuses it if it is already open.
 ///
 /// Focusing rather than rebuilding is deliberate: a rebuild would discard an
 /// install that is midway through running.
+#[cfg(desktop)]
 pub fn open(app: &AppHandle) -> Result<()> {
     if let Some(existing) = app.get_webview_window(READINESS_WINDOW_LABEL) {
         // An open window may still be minimised or behind the main window.
@@ -87,9 +97,12 @@ pub async fn open_readiness_window(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn close_readiness_window(app: AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
     if let Some(window) = app.get_webview_window(READINESS_WINDOW_LABEL) {
         window.close().map_err(|error| error.to_string())?;
     }
+    #[cfg(mobile)]
+    let _ = app;
     Ok(())
 }
 

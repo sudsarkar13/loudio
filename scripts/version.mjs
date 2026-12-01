@@ -76,6 +76,38 @@ const TARGETS = [
 // Semver with an optional dotted prerelease: 1.2.3, 1.2.3-beta.1, 1.2.3-rc.2
 const SEMVER = /^\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$/;
 
+const ANDROID_FILE = "src-tauri/tauri.conf.json";
+const ANDROID_CODE = /("versionCode"\s*:\s*)(\d+)/;
+
+/**
+ * Android orders builds by an integer, and Tauri's default ignores the
+ * prerelease, so every beta of a version would look identical. The last two
+ * digits keep alpha < beta < rc < stable:
+ * 1.1.0-beta.1 -> 1010021, 1.1.0 -> 1010099.
+ */
+function androidVersionCode(version) {
+	const [, major, minor, patch, , stage, number] = version.match(
+		/^(\d+)\.(\d+)\.(\d+)(-(alpha|beta|rc)\.(\d+))?$/,
+	);
+	const offset = { alpha: 0, beta: 20, rc: 50 };
+	const suffix = stage ? offset[stage] + Number(number) : 99;
+	const limit = { alpha: 20, beta: 50, rc: 99 };
+
+	if (Number(minor) > 99 || Number(patch) > 99) {
+		throw new Error(`${version}: minor and patch must be below 100`);
+	}
+	if (stage && (Number(number) < 1 || suffix >= limit[stage])) {
+		throw new Error(`${version}: ${stage} number is out of range`);
+	}
+
+	return (
+		Number(major) * 1_000_000 +
+		Number(minor) * 10_000 +
+		Number(patch) * 100 +
+		suffix
+	);
+}
+
 function readAll() {
 	return TARGETS.map((target) => {
 		const path = join(ROOT, target.file);
@@ -113,6 +145,17 @@ function check() {
 		process.exit(1);
 	}
 
+	const expected = androidVersionCode(version);
+	const declared = Number(
+		readFileSync(join(ROOT, ANDROID_FILE), "utf8").match(ANDROID_CODE)?.[2],
+	);
+	if (declared !== expected) {
+		console.error(
+			`${ANDROID_FILE}: Android versionCode is ${declared}, expected ${expected} for ${version}`,
+		);
+		process.exit(1);
+	}
+
 	console.log(version);
 }
 
@@ -122,6 +165,8 @@ function set(next) {
 		process.exit(1);
 	}
 
+	// Rejects a version Android could not order before anything is rewritten.
+	const code = androidVersionCode(next);
 	const reminders = [];
 
 	for (const entry of readAll()) {
@@ -143,6 +188,15 @@ function set(next) {
 		writeFileSync(entry.path, updated);
 		console.log(`${entry.file}: ${entry.version} -> ${next}`);
 	}
+
+	const androidPath = join(ROOT, ANDROID_FILE);
+	const config = readFileSync(androidPath, "utf8");
+	if (!ANDROID_CODE.test(config)) {
+		console.error(`Failed to find the Android versionCode in ${ANDROID_FILE}`);
+		process.exit(1);
+	}
+	writeFileSync(androidPath, config.replace(ANDROID_CODE, `$1${code}`));
+	console.log(`${ANDROID_FILE}: Android versionCode -> ${code}`);
 
 	if (reminders.length > 0) {
 		console.log("\nStill needs a manual edit:");

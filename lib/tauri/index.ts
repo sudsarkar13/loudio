@@ -1,6 +1,7 @@
 "use client";
 
 export {
+	isAndroidRuntime,
 	isTauriRuntime,
 	invokeCommand,
 	listenReadinessChanged,
