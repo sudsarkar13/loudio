@@ -258,9 +258,13 @@ fn write_handshake(app: &tauri::AppHandle, handshake: &Handshake) -> Result<()> 
 
     // 0600: the token is a capability. Anything readable by other users on the
     // machine would hand them the same control the agent has.
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
-        .with_context(|| format!("Failed to restrict permissions on {}", path.display()))?;
+    // Windows has no mode bits; the app data folder is already per-user there.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+            .with_context(|| format!("Failed to restrict permissions on {}", path.display()))?;
+    }
 
     Ok(())
 }

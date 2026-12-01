@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
+import { emit } from "@tauri-apps/api/event";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 
 import { getInstallInfo, isTauriRuntime } from "@/lib/tauri";
 import { describeError, logDiagnostic } from "@/lib/diagnostics";
 import type { InstallInfo } from "@/lib/tauri/types";
+import { UPDATE_INSTALLED_EVENT } from "@/components/transcription-studio/constants";
 
 export type UpdateStage =
 	| "idle"
@@ -174,6 +176,9 @@ export function useAppUpdate(): UseAppUpdateResult {
 						break;
 				}
 			});
+
+			// The main window may hold its own, now stale, download.
+			void emit(UPDATE_INSTALLED_EVENT, update.version);
 
 			if (!mountedRef.current) return;
 			setStage("installed");
