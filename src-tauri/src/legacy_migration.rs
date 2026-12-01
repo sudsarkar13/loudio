@@ -313,8 +313,8 @@ mod tests {
     }
 
     /// The fixture has to mirror whatever `platform_app_support_root` actually
-    /// reads, which differs by platform: `XDG_DATA_HOME` on Linux, but
-    /// `$HOME/Library/Application Support` on macOS.
+    /// reads, which differs by platform: `XDG_DATA_HOME` on Linux,
+    /// `$HOME/Library/Application Support` on macOS and `%APPDATA%` on Windows.
     ///
     /// Pointing only `XDG_DATA_HOME` at the temp root left macOS scanning the
     /// developer's real Application Support directory, so the test asserted
@@ -335,13 +335,15 @@ mod tests {
         fs::create_dir_all(&current).unwrap();
         write(&legacy, "settings.json", &valid_settings("en"));
 
-        // Both are set regardless of platform so the redirect holds whichever
-        // branch `platform_app_support_root` takes, and both are restored: these
+        // All are set regardless of platform so the redirect holds whichever
+        // branch `platform_app_support_root` takes, and all are restored: these
         // are process-wide, and the rest of the suite runs in parallel.
         let previous_home = std::env::var_os("HOME");
         let previous_xdg = std::env::var_os("XDG_DATA_HOME");
+        let previous_appdata = std::env::var_os("APPDATA");
         std::env::set_var("HOME", &root);
         std::env::set_var("XDG_DATA_HOME", &support_root);
+        std::env::set_var("APPDATA", &support_root);
 
         let found = legacy_settings_candidates(&current);
 
@@ -352,6 +354,10 @@ mod tests {
         match previous_xdg {
             Some(value) => std::env::set_var("XDG_DATA_HOME", value),
             None => std::env::remove_var("XDG_DATA_HOME"),
+        }
+        match previous_appdata {
+            Some(value) => std::env::set_var("APPDATA", value),
+            None => std::env::remove_var("APPDATA"),
         }
 
         assert_eq!(found, vec![legacy.join("settings.json")]);
