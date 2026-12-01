@@ -24,6 +24,10 @@ interface SettingsPanelProps {
 	microphoneErrorMessage: string;
 	onRequestMicrophonePermission: () => Promise<boolean>;
 	onRefreshMicrophoneDevices: () => Promise<void>;
+	/** False where the app cannot update itself, which hides the switch. */
+	canAutoUpdate: boolean;
+	isAutoUpdateEnabled: boolean;
+	onAutoUpdateChange: (enabled: boolean) => void;
 }
 
 /**
@@ -67,6 +71,9 @@ export function SettingsPanel({
 	microphoneErrorMessage,
 	onRequestMicrophonePermission,
 	onRefreshMicrophoneDevices,
+	canAutoUpdate,
+	isAutoUpdateEnabled,
+	onAutoUpdateChange,
 }: SettingsPanelProps) {
 	const [enginePathPlaceholder, setEnginePathPlaceholder] = useState<string>(
 		NEUTRAL_ENGINE_PLACEHOLDER,
@@ -278,6 +285,18 @@ export function SettingsPanel({
 						}
 					/>
 				</label>
+				{canAutoUpdate ?
+					<label className="toggle-row">
+						<span className="toggle-title">Automatic updates</span>
+						<input
+							type="checkbox"
+							checked={isAutoUpdateEnabled}
+							onChange={(event: ChangeEvent<HTMLInputElement>) =>
+								onAutoUpdateChange(event.target.checked)
+							}
+						/>
+					</label>
+				:	null}
 			</section>
 
 			<details className="advanced-block">

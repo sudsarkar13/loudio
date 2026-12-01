@@ -35,6 +35,11 @@ pub fn available_bytes(path: &Path) -> Result<u64> {
             .ok_or_else(|| anyhow!("No existing parent directory for {}", path.display()))?;
     }
 
+    free_bytes(probe)
+}
+
+#[cfg(unix)]
+fn free_bytes(probe: &Path) -> Result<u64> {
     let c_path = std::ffi::CString::new(probe.as_os_str().as_encoded_bytes())
         .map_err(|_| anyhow!("Path contains an interior NUL: {}", probe.display()))?;
 
@@ -53,6 +58,50 @@ pub fn available_bytes(path: &Path) -> Result<u64> {
     // f_frsize is the fragment size the block counts are expressed in; f_bsize
     // is the preferred I/O size and is not always the same number.
     Ok(stat.f_bavail as u64 * stat.f_frsize as u64)
+}
+
+#[cfg(windows)]
+fn free_bytes(probe: &Path) -> Result<u64> {
+    use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(
+            directory: *const u16,
+            available_to_caller: *mut u64,
+            total: *mut u64,
+            total_free: *mut u64,
+        ) -> i32;
+    }
+
+    // The call takes a directory; an existing file stands for its folder.
+    let directory = if probe.is_file() {
+        probe.parent().unwrap_or(probe)
+    } else {
+        probe
+    };
+    let wide: Vec<u16> = directory.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut available = 0_u64;
+
+    // SAFETY: `wide` is NUL-terminated and outlives the call; the two unused
+    // outputs are documented as optional.
+    let succeeded = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut available,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    if succeeded == 0 {
+        return Err(anyhow!(
+            "Could not read free space for {}: {}",
+            probe.display(),
+            std::io::Error::last_os_error()
+        ));
+    }
+
+    Ok(available)
 }
 
 /// Renders a byte count the way a user would say it.

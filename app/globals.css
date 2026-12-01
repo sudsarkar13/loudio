@@ -2074,6 +2074,11 @@ summary:focus-visible {
 	font-size: 0.78rem;
 }
 
+.readiness-drift-btn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
 .readiness-drift-dismiss {
 	padding: 0.3rem 0.45rem;
 }

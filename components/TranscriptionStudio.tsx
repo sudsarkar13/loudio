@@ -26,6 +26,8 @@ import { GeneralTopStrip } from "@/components/transcription-studio/components/Ge
 import { RecordingHistoryView } from "@/components/transcription-studio/components/RecordingHistoryView";
 import { SettingsPanel } from "@/components/transcription-studio/components/SettingsPanel";
 import { ReadinessDriftBanner } from "@/components/readiness/ReadinessDriftBanner";
+import { UpdateReadyBanner } from "@/components/transcription-studio/components/UpdateReadyBanner";
+import { useAutoUpdate } from "@/components/transcription-studio/hooks/useAutoUpdate";
 import { WorkspaceActivityView } from "@/components/transcription-studio/components/WorkspaceActivityView";
 import {
 	isTauriRuntime,
@@ -55,6 +57,9 @@ export function TranscriptionStudio() {
 	} = useTranscriptWorkflow();
 
 	const [audioPath, setAudioPath] = useState<string>("");
+
+	// Held here rather than in the banner so downloads continue in compact mode.
+	const appUpdate = useAutoUpdate();
 
 	const {
 		report: readinessReport,
@@ -362,6 +367,12 @@ export function TranscriptionStudio() {
 		isCheckingEula ||
 		!hasAcceptedEula;
 
+	const isRestartBlocked =
+		isRecording || isTranscribing || isMicTranscribing || isBootstrapping;
+	// A ref as well, so an install in progress sees work started after the click.
+	const isRestartBlockedRef = useRef<boolean>(isRestartBlocked);
+	isRestartBlockedRef.current = isRestartBlocked;
+
 	function onUseRecordingForTranscription(item: RecordingHistoryItem): void {
 		if (isRecording || isBootstrapping || isMicTranscribing || isTranscribing) {
 			setStatus(
@@ -445,6 +456,22 @@ export function TranscriptionStudio() {
 					/>
 
 					<ReadinessDriftBanner driftIds={driftIds} onReview={onReviewDrift} />
+					<UpdateReadyBanner
+						stage={appUpdate.stage}
+						version={appUpdate.version}
+						isBusy={isRestartBlocked}
+						hasTranscript={transcriptDraft.trim().length > 0}
+						onInstall={() => {
+							// A transcript that changes during the install was not
+							// covered by the warning the user just accepted.
+							const draftAtClick = transcriptDraftRef.current;
+							void appUpdate.installAndRestart(
+								() =>
+									!isRestartBlockedRef.current &&
+									transcriptDraftRef.current === draftAtClick,
+							);
+						}}
+					/>
 
 					<section className="studio-layout">
 						<SettingsPanel
@@ -461,6 +488,9 @@ export function TranscriptionStudio() {
 							microphoneErrorMessage={microphoneErrorMessage}
 							onRequestMicrophonePermission={requestMicrophonePermission}
 							onRefreshMicrophoneDevices={refreshMicrophoneDevices}
+							canAutoUpdate={appUpdate.isSupported}
+							isAutoUpdateEnabled={appUpdate.isEnabled}
+							onAutoUpdateChange={appUpdate.setEnabled}
 						/>
 
 						<section
