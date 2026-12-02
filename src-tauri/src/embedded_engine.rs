@@ -70,12 +70,19 @@ pub fn recognise(
     samples: &[f32],
     settings: &AppSettings,
 ) -> Result<(String, Option<String>)> {
+    // The engine is built for processors with these instructions. Without them it
+    // would stop with an illegal-instruction crash rather than an error.
+    #[cfg(target_arch = "aarch64")]
+    if !(std::arch::is_aarch64_feature_detected!("dotprod")
+        && std::arch::is_aarch64_feature_detected!("fp16"))
+    {
+        bail!("This phone's processor is too old for on-device speech recognition.");
+    }
+
     let context = load(model_path)?;
     let mut state = context.create_state()?;
 
-    let threads = std::thread::available_parallelism()
-        .map_or(1, usize::from)
-        .min(MAX_THREADS);
+    let threads = thread_count(model_path);
 
     // Greedy rather than beam search: a phone has no time to spare for it.
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
@@ -111,6 +118,46 @@ pub fn recognise(
     };
 
     Ok((text, language_detected))
+}
+
+/// Debug builds read `threads.txt` from the app's data folder, to tune the
+/// number of threads on a real phone without rebuilding.
+fn thread_count(model_path: &Path) -> usize {
+    #[cfg(debug_assertions)]
+    {
+        let data_dir = model_path.ancestors().nth(3);
+        let requested = data_dir
+            .and_then(|dir| fs::read_to_string(dir.join("threads.txt")).ok())
+            .and_then(|text| text.trim().parse::<usize>().ok());
+        if let Some(count) = requested.filter(|count| (1..=16).contains(count)) {
+            return count;
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = model_path;
+
+    let available = std::thread::available_parallelism().map_or(1, usize::from);
+    fast_cores().unwrap_or(MAX_THREADS).clamp(1, available.min(MAX_THREADS))
+}
+
+/// Phones pair a few fast cores with several slow ones. Work spread over the slow
+/// ones finishes later, not sooner: on one phone, 2 threads took 7 s and 8 took 9 s.
+/// Counts the cores within 15 % of the fastest, and never fewer than two.
+fn fast_cores() -> Option<usize> {
+    let speeds: Vec<u64> = (0..32)
+        .filter_map(|cpu| {
+            fs::read_to_string(format!(
+                "/sys/devices/system/cpu/cpu{cpu}/cpufreq/cpuinfo_max_freq"
+            ))
+            .ok()?
+            .trim()
+            .parse()
+            .ok()
+        })
+        .collect();
+    let fastest = *speeds.iter().max()?;
+    let fast = speeds.iter().filter(|&&speed| speed * 100 >= fastest * 85).count();
+    Some(fast.max(2))
 }
 
 fn load(model_path: &Path) -> Result<Arc<WhisperContext>> {

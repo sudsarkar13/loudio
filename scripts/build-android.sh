@@ -19,6 +19,10 @@ export CMAKE_TOOLCHAIN_FILE="$PWD/scripts/android/arm64.toolchain.cmake"
 export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$llvm/sysroot --target=aarch64-linux-android24"
 # Do not tune for the build machine, and need no OpenMP runtime on the phone.
 export GGML_NATIVE=OFF GGML_OPENMP=OFF
+# Dot-product and half-precision instructions: most of the speed of the engine on
+# a phone. Every phone from about 2018 has them; the engine checks at runtime and
+# refuses politely on one that does not.
+export GGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16
 # Debug symbols make the APK and the build folder several times larger.
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_INCREMENTAL=false
 

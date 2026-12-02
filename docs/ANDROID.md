@@ -53,6 +53,18 @@ data folder replaces the microphone, for emulators without audio.
 | Real microphone, real phone | **Not tested** |
 | Password fields, web fields, rich text editors | Not tested |
 
+## Tested on a real phone, 2026-12-02 (POCO M2 Pro, Android 12, MIUI 14)
+
+| | |
+| :-- | :-- |
+| Install and start | Pass |
+| On-device transcription, 9.5 s clip | `base` 7.6 to 8.0 s, `tiny` 3.2 to 3.6 s, after tuning (19 s before) |
+| Granting the microphone or switching the service on from a computer | Blocked by MIUI unless "USB debugging (Security settings)" is on |
+| Real microphone through the floating button | Not yet tested |
+
+The build uses the phone's dot-product and half-precision instructions, picks the
+number of fast cores itself, and refuses on a processor without them.
+
 ## Known issues
 
 - Not yet proven that a real phone gives the service microphone audio while

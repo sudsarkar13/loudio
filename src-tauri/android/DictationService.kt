@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -128,6 +129,7 @@ class DictationService : AccessibilityService() {
     // Remembered now: focus may move while the speech is being transcribed.
     target = focusedField() ?: return
     recording = Recording.start()
+    Log.i(TAG, "recording started=${recording != null}")
     if (recording == null) say("The microphone is not available.") else paint(RECORDING)
   }
 
@@ -144,6 +146,8 @@ class DictationService : AccessibilityService() {
     val samples = testSamples() ?: current.stop()
     current.stop()
 
+    // Length and loudness only; what was said is never logged.
+    Log.i(TAG, "captured %.1fs peak=%.3f".format(samples.size / SAMPLE_RATE.toFloat(), samples.maxOfOrNull { abs(it) } ?: 0f))
     val problem =
       when {
         samples.size < SAMPLE_RATE / 3 -> "Hold the button while you speak."
@@ -175,6 +179,7 @@ class DictationService : AccessibilityService() {
   private fun deliver(field: AccessibilityNodeInfo?, result: String) {
     transcribing = false
     paint(IDLE)
+    Log.i(TAG, "result chars=${result.length} error=${result.startsWith("error:")}")
     when {
       result.startsWith("error:") -> say(result.removePrefix("error:"))
       result.isBlank() -> say("Nothing was recognised.")
@@ -295,6 +300,7 @@ class DictationService : AccessibilityService() {
   }
 
   private companion object {
+    const val TAG = "LoudioDictation"
     const val SAMPLE_RATE = 16000
     const val MAX_SECONDS = 120
     const val SILENCE = 0.002f
