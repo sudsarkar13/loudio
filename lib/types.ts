@@ -47,6 +47,8 @@ export interface AppSettings {
 	dictationKey: DictationKey;
 	/** Add words fixed right after dictating to the dictionary. */
 	learnFromCorrections: boolean;
+	/** Keep the Bar on screen while idle, as a dash that opens on hover. */
+	showBarAlways: boolean;
 }
 
 export type CleanupLevel = "exact" | "light" | "clearer" | "shorter";

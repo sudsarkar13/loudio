@@ -22,7 +22,7 @@ mod service;
 #[cfg(target_os = "macos")]
 pub use service::{
     apply_settings, init, open_keyboard_settings, open_privacy_settings, paste_last,
-    request_access, status,
+    request_access, status, toggle,
 };
 
 #[cfg(not(target_os = "macos"))]
@@ -30,7 +30,7 @@ mod unsupported;
 #[cfg(not(target_os = "macos"))]
 pub use unsupported::{
     apply_settings, init, open_keyboard_settings, open_privacy_settings, paste_last,
-    request_access, status,
+    request_access, status, toggle,
 };
 
 /// What the Settings page needs to know, in words a person can act on.

@@ -72,6 +72,9 @@ pub struct AppSettings {
     /// Add words the person fixes right after dictating to the dictionary.
     #[serde(default = "default_true")]
     pub learn_from_corrections: bool,
+    /// Keep the Bar on screen while idle, as a dash that opens on hover.
+    #[serde(default = "default_true")]
+    pub show_bar_always: bool,
 }
 
 fn default_dictation_key() -> String {

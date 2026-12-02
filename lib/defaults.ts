@@ -50,6 +50,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	keepHistory: true,
 	dictationKey: "fn",
 	learnFromCorrections: true,
+	showBarAlways: true,
 };
 
 export const LANGUAGES: Array<{ value: string; label: string }> = [

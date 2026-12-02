@@ -131,7 +131,14 @@ pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
 
     if settings.dictation_enabled {
         service.start_if_needed(app);
+        let running = service.sender.lock().is_ok_and(|sender| sender.is_some());
+        bar::set_always_on(
+            app,
+            running && settings.show_bar_always,
+            macos::hold_key().label(),
+        );
     } else {
+        bar::set_always_on(app, false, "");
         service.set_problem(None);
         if let Ok(sender) = service.sender.lock() {
             if let Some(sender) = sender.as_ref() {
@@ -148,7 +155,16 @@ pub fn status(app: &AppHandle) -> Status {
     // Loudio is open. Starting here means the key works as soon as the user
     // comes back, instead of only after Loudio is reopened.
     if service.enabled.load(Ordering::SeqCst) && access.input_monitoring {
+        let was_running = service.sender.lock().is_ok_and(|sender| sender.is_some());
         service.start_if_needed(app);
+        let running = service.sender.lock().is_ok_and(|sender| sender.is_some());
+        // Started just now, after access was given: show the Bar if wanted.
+        if running && !was_running {
+            let wanted = crate::paths::settings_path(app)
+                .and_then(|path| AppSettings::load_or_default(&path))
+                .is_ok_and(|settings| settings.show_bar_always);
+            bar::set_always_on(app, wanted, macos::hold_key().label());
+        }
     }
     let started = service.sender.lock().is_ok_and(|sender| sender.is_some());
     Status {
@@ -174,6 +190,19 @@ pub fn open_keyboard_settings() {
 
 pub fn open_privacy_settings() {
     macos::open_privacy_settings();
+}
+
+/// A click on the Bar's microphone: starts hands-free dictation, or finishes it.
+pub fn toggle(app: &AppHandle) {
+    let service = app.state::<Service>();
+    if !service.enabled.load(Ordering::SeqCst) {
+        return;
+    }
+    if let Ok(sender) = service.sender.lock() {
+        if let Some(sender) = sender.as_ref() {
+            let _ = sender.send(Msg::Key(Input::Toggle, Instant::now()));
+        }
+    };
 }
 
 /// Types the last result again, for when it went to the wrong place.

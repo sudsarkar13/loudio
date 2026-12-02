@@ -32,6 +32,8 @@ pub enum Input {
     /// The system stopped reporting the key (a locked screen, a disabled tap), so
     /// whether it is still held is unknown.
     Reset,
+    /// A click on the Bar: start hands-free, or finish a hands-free recording.
+    Toggle,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,6 +134,11 @@ impl Machine {
                     Some(Action::Start { locked: false })
                 }
             }
+            Input::Toggle => {
+                self.last_tap_released_at = None;
+                self.state = State::Locked { since: now };
+                Some(Action::Start { locked: true })
+            }
             // Typing between two taps means they were not a double tap.
             Input::OtherKey | Input::Escape => {
                 self.last_tap_released_at = None;
@@ -162,14 +169,14 @@ impl Machine {
                 Some(Action::Cancel(Cancel::OtherKey))
             }
             Input::Tick => self.stop_if_too_long(now, since),
-            // Key repeat while held.
-            Input::KeyDown | Input::Finished | Input::Reset => None,
+            // Key repeat while held; a click while the key is held changes nothing.
+            Input::KeyDown | Input::Finished | Input::Reset | Input::Toggle => None,
         }
     }
 
     fn locked(&mut self, input: Input, now: u64, since: u64) -> Option<Action> {
         match input {
-            Input::KeyDown => {
+            Input::KeyDown | Input::Toggle => {
                 self.state = State::Processing;
                 Some(Action::Stop)
             }
@@ -279,6 +286,27 @@ mod tests {
         m.handle(Input::KeyUp, 2_050);
         m.handle(Input::KeyDown, 2_200);
         assert_eq!(m.handle(Input::Escape, 3_000), Some(Action::Cancel(Cancel::Escape)));
+    }
+
+    #[test]
+    fn a_click_starts_hands_free_and_a_second_click_finishes() {
+        let mut m = machine();
+        assert_eq!(m.handle(Input::Toggle, 0), Some(Action::Start { locked: true }));
+        // Typing elsewhere while hands-free does not stop it.
+        assert_eq!(m.handle(Input::OtherKey, 500), None);
+        assert_eq!(m.handle(Input::Toggle, 3_000), Some(Action::Stop));
+        // Nothing new starts while the last one is processed.
+        assert_eq!(m.handle(Input::Toggle, 3_100), None);
+        m.handle(Input::Finished, 4_000);
+        assert_eq!(m.handle(Input::Toggle, 4_100), Some(Action::Start { locked: true }));
+    }
+
+    #[test]
+    fn a_click_while_the_key_is_held_changes_nothing() {
+        let mut m = machine();
+        m.handle(Input::KeyDown, 0);
+        assert_eq!(m.handle(Input::Toggle, 300), None);
+        assert_eq!(m.handle(Input::KeyUp, 900), Some(Action::Stop));
     }
 
     #[test]

@@ -176,6 +176,12 @@ pub fn open_keyboard_settings() {
     crate::dictation::open_keyboard_settings();
 }
 
+/// The Bar's microphone button.
+#[tauri::command]
+pub fn dictation_toggle(app: tauri::AppHandle) {
+    crate::dictation::toggle(&app);
+}
+
 #[tauri::command]
 pub fn paste_last_dictation(app: tauri::AppHandle) -> Result<(), String> {
     crate::dictation::paste_last(&app)

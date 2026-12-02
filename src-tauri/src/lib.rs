@@ -186,6 +186,7 @@ pub fn run() {
             commands::open_privacy_settings,
             commands::paste_last_dictation,
             commands::open_keyboard_settings,
+            commands::dictation_toggle,
             commands::install_location_warning,
             commands::rewrite_status,
             commands::rewrite_install_engine,

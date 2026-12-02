@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { ClipboardPaste, Mic } from "lucide-react";
 
-type BarState = "listening" | "working" | "done" | "error";
+type BarState = "idle" | "listening" | "working" | "done" | "error";
 
 interface BarPayload {
 	state: BarState;
@@ -21,10 +23,13 @@ function shape(level: number): number {
 /**
  * What dictation is doing, in a small window that never takes focus.
  *
- * Everything here is driven by events from the app; the window has no controls.
+ * Idle, it is a thin dash at the bottom of the screen; pointed at, it opens to
+ * offer a microphone button and the last dictation. The app tells it when the
+ * pointer is over it, since a window that never takes focus is not told.
  */
 export function BarOverlay() {
 	const [payload, setPayload] = useState<BarPayload | null>(null);
+	const [hovered, setHovered] = useState<boolean>(false);
 	const [heights, setHeights] = useState<number[]>(() =>
 		Array.from({ length: BAR_COUNT }, () => 0.12),
 	);
@@ -46,6 +51,10 @@ export function BarOverlay() {
 			if (event.payload.state !== "listening") {
 				setHeights(Array.from({ length: BAR_COUNT }, () => 0.12));
 			}
+		}).then(keep);
+
+		void listen<boolean>("bar://hover", (event) => {
+			setHovered(event.payload);
 		}).then(keep);
 
 		void listen<number>("dictation://level", (event) => {
@@ -71,16 +80,50 @@ export function BarOverlay() {
 
 	if (payload === null) return null;
 
+	if (payload.state === "idle") {
+		const key = payload.message || "fn";
+		return (
+			<div className={hovered ? "bar-stage bar-stage-open" : "bar-stage"}>
+				{hovered ?
+					<div className="bar-open">
+						<div className="bar-hint">
+							Click or hold <kbd>{key}</kbd> to dictate
+						</div>
+						<div className="bar-actions">
+							<button
+								type="button"
+								className="bar-button bar-button-mic"
+								aria-label="Start dictating"
+								onClick={() => void invoke("dictation_toggle")}>
+								<Mic size={18} />
+							</button>
+							<button
+								type="button"
+								className="bar-button"
+								aria-label="Paste the last dictation"
+								title="Paste the last dictation"
+								onClick={() => void invoke("paste_last_dictation").catch(() => undefined)}>
+								<ClipboardPaste size={16} />
+							</button>
+						</div>
+					</div>
+				:	<div className="bar-dash" aria-label="Loudio is ready" />}
+			</div>
+		);
+	}
+
 	const text =
 		payload.state === "done" ? (payload.message ?? "Typed")
 		: payload.state === "error" ? (payload.message ?? "Something went wrong")
 		: payload.state === "working" ? "Working…"
-		: payload.locked ? "Listening, press again to finish"
+		: payload.locked ? "Listening · click to finish"
 		: "Listening";
 
 	return (
 		<div className="bar-stage" aria-live="polite">
-			<div className={`bar-pill bar-${payload.state}`}>
+			<div
+				className={`bar-pill bar-${payload.state}${payload.locked ? " bar-pill-stoppable" : ""}`}
+				onClick={payload.locked ? () => void invoke("dictation_toggle") : undefined}>
 				{payload.state === "listening" ?
 					<span className="bar-levels" aria-hidden="true">
 						{heights.map((height, index) => (

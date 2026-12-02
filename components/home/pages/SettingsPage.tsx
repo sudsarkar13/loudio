@@ -336,6 +336,17 @@ export function SettingsPage(props: SettingsPageProps) {
 								</SettingRow>
 								{status?.supported ?
 									<SettingRow
+										title="Show the Bar at all times"
+										hint="A thin line at the bottom of the screen. Point at it to dictate with a click or paste your last dictation.">
+										<Switch
+											label="Show the Bar at all times"
+											checked={settings.showBarAlways}
+											onChange={(showBarAlways) => patch({ showBarAlways })}
+										/>
+									</SettingRow>
+								:	null}
+								{status?.supported ?
+									<SettingRow
 										title="Key to hold"
 										hint="Most keyboards not made by Apple have no fn key; choose a right-hand key instead. Pressing another key while holding it cancels, so shortcuts still work.">
 										<Select
