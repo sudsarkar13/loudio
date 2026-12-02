@@ -14,6 +14,8 @@ interface AppShellProps {
 	notice?: ReactNode;
 	/** Shown at the foot of the sidebar, above Settings. */
 	sidebarFoot?: ReactNode;
+	/** The page lays itself out edge to edge, with its own scrolling. */
+	fullBleed?: boolean;
 	children: ReactNode;
 }
 
@@ -44,6 +46,7 @@ export function AppShell({
 	onNavigate,
 	notice,
 	sidebarFoot,
+	fullBleed = false,
 	children,
 }: AppShellProps) {
 	return (
@@ -69,7 +72,7 @@ export function AppShell({
 					/>
 				</div>
 			</nav>
-			<main className="app-content">
+			<main className={fullBleed ? "app-content app-content-bleed" : "app-content"}>
 				{notice}
 				{children}
 			</main>

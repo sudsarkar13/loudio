@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { describeError, logDiagnostic } from "@/lib/diagnostics";
+import { logDiagnostic } from "@/lib/diagnostics";
 import { MODEL_OPTIONS } from "@/components/transcription-studio/constants";
 import { LANGUAGES } from "@/lib/defaults";
 import type { RuntimeProfile } from "@/lib/types";
@@ -11,6 +11,7 @@ import { useSystemReadinessWizard } from "@/components/transcription-studio/hook
 import { useDesktopMenuBindings } from "@/components/transcription-studio/hooks/useDesktopMenuBindings";
 import { useAgentBridge } from "@/components/transcription-studio/hooks/useAgentBridge";
 import { ReadinessDriftBanner } from "@/components/readiness/ReadinessDriftBanner";
+import { SystemSetup } from "@/components/readiness/SystemSetup";
 import { AppShell } from "@/components/home/AppShell";
 import type { PageId } from "@/components/home/nav";
 import { DictionaryPage } from "@/components/home/pages/DictionaryPage";
@@ -23,12 +24,7 @@ import { useDictationStatus } from "@/components/home/useDictationStatus";
 import { useHistory } from "@/components/home/useHistory";
 import { UpdateReadyBanner } from "@/components/transcription-studio/components/UpdateReadyBanner";
 import { useAutoUpdate } from "@/components/transcription-studio/hooks/useAutoUpdate";
-import {
-	isTauriRuntime,
-	listenReadinessChanged,
-	listenReadinessWindowClosed,
-	openReadinessWindow,
-} from "@/lib/tauri";
+import { isTauriRuntime } from "@/lib/tauri";
 
 /** How long a message from a menu command stays up. */
 const FLASH_MS = 6000;
@@ -47,14 +43,15 @@ export function TranscriptionStudio() {
 	const appUpdate = useAutoUpdate();
 	const [page, setPage] = useState<PageId>("home");
 
+	// One readiness state for the whole window: the setup page installs
+	// through it, and the sidebar and the startup gate read from it.
+	const readiness = useSystemReadinessWizard();
 	const {
 		report: readinessReport,
 		needsWizard,
 		driftIds,
-		check: recheckReadiness,
 		hasBlockingItems: hasReadinessIssues,
-		refreshAcknowledgement,
-	} = useSystemReadinessWizard();
+	} = readiness;
 
 	const isTauri = isTauriRuntime();
 
@@ -84,61 +81,24 @@ export function TranscriptionStudio() {
 	);
 
 	const openReadiness = useCallback(() => {
-		// Failing to open readiness used to be silent, which is the worst
-		// outcome for the one screen that explains why nothing else works.
-		void openReadinessWindow().catch((error: unknown) => {
-			logDiagnostic("error", "readiness", "Could not open readiness window", {
-				error: describeError(error),
-			});
-		});
+		setPage("setup");
 	}, []);
 
-	// Auto-open at most once per launch. Without the guard, a user who closes
-	// the window while something is still outstanding would have it reopened by
-	// the very next re-check — the window would refuse to stay shut.
+	// Show setup at most once per launch on its own. Without the guard, a user
+	// who leaves the page while something is still outstanding would be sent
+	// back by the very next re-check.
 	const hasAutoOpenedReadiness = useRef<boolean>(false);
 	useEffect(() => {
 		if (!isTauri || hasAutoOpenedReadiness.current) return;
 		if (isCheckingEula) return;
+		hasAutoOpenedReadiness.current = true;
 		if (!needsWizard) {
-			logDiagnostic("info", "readiness", "System is ready; window not opened");
-			hasAutoOpenedReadiness.current = true;
+			logDiagnostic("info", "readiness", "System is ready; setup not shown");
 			return;
 		}
-		hasAutoOpenedReadiness.current = true;
-		logDiagnostic("info", "readiness", "Opening readiness window at startup");
-		openReadiness();
-	}, [isCheckingEula, isTauri, needsWizard, openReadiness]);
-
-	// Readiness lives in its own window, so its results arrive as events rather
-	// than as shared React state.
-	useEffect(() => {
-		if (!isTauri) return;
-		let disposed = false;
-		const unlisteners: Array<() => void> = [];
-
-		const onChanged = () => {
-			// The acknowledgement flag is read from storage, not from the
-			// payload: the other window has already written it, and re-reading
-			// keeps the two windows from disagreeing.
-			refreshAcknowledgement();
-			void recheckReadiness(true);
-		};
-
-		void listenReadinessChanged(onChanged).then((unlisten) => {
-			if (disposed) unlisten();
-			else unlisteners.push(unlisten);
-		});
-		void listenReadinessWindowClosed(onChanged).then((unlisten) => {
-			if (disposed) unlisten();
-			else unlisteners.push(unlisten);
-		});
-
-		return () => {
-			disposed = true;
-			unlisteners.forEach((unlisten) => unlisten());
-		};
-	}, [isTauri, recheckReadiness, refreshAcknowledgement]);
+		logDiagnostic("info", "readiness", "Showing setup at startup");
+		setPage("setup");
+	}, [isCheckingEula, isTauri, needsWizard]);
 
 	const { transcribeFile } = history;
 	const onTranscribeFile = useCallback(async (): Promise<void> => {
@@ -198,8 +158,9 @@ export function TranscriptionStudio() {
 			<AppShell
 				page={page}
 				onNavigate={setPage}
+				fullBleed={page === "setup"}
 				notice={
-					<>
+					page === "setup" ? null : <>
 						<ReadinessDriftBanner driftIds={driftIds} onReview={openReadiness} />
 						{isBootstrapping ?
 							<p className="app-status" role="status">
@@ -256,6 +217,8 @@ export function TranscriptionStudio() {
 					<SnippetsPage settings={settings} setSettings={setSettings} />
 				: page === "tone" ?
 					<TonePage settings={settings} setSettings={setSettings} />
+				: page === "setup" ?
+					<SystemSetup wizard={readiness} onDone={() => setPage("home")} />
 				:	<SettingsPage
 						settings={settings}
 						setSettings={setSettings}

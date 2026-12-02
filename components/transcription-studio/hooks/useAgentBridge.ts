@@ -34,7 +34,7 @@ export interface AgentBridgeActions {
 	transcribeFile: (path?: string) => void;
 	updateSettings: (patch: Partial<AppSettings>) => void;
 	navigate: (page: PageId) => void;
-	/** Opens the System Readiness window, so its UI can be reviewed on demand. */
+	/** Opens the setup page, so its UI can be reviewed on demand. */
 	openReadiness: () => void;
 }
 
@@ -45,6 +45,7 @@ const PAGES: readonly PageId[] = [
 	"snippets",
 	"tone",
 	"settings",
+	"setup",
 ];
 
 interface InvokeEvent {

@@ -370,9 +370,8 @@ async fn dispatch(
         }
 
         ("POST", "/screenshot") => {
-            // Defaults to the main window; `{"window": "readiness"}` targets
-            // another. Readiness is its own OS window now, so an agent
-            // reviewing it needs to be able to say which one it means.
+            // Defaults to the main window; `{"window": "bar"}` targets the
+            // dictation Bar, the only other window.
             let label = serde_json::from_slice::<ScreenshotRequest>(&request.body)
                 .map(|body| body.window)
                 .unwrap_or_else(|_| default_window_label());

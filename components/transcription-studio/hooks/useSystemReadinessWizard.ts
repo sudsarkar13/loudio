@@ -78,6 +78,8 @@ function requiredItemsPass(report: ReadinessReport | null): boolean {
 		.every((item) => item.state === "installed" || item.state === "skipped");
 }
 
+export type SystemReadinessWizard = UseSystemReadinessWizardResult;
+
 export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 	const [report, setReport] = useState<ReadinessReport | null>(null);
 	const [stage, setStage] = useState<WizardStage>("idle");
@@ -153,9 +155,8 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 
 				const passes = requiredItemsPass(next);
 				if (passes) {
-					// Read from storage, never from captured state: the readiness
-					// window may have written this flag moments ago, in a
-					// different webview.
+					// Read from storage, never from captured state: Continue may
+					// have written this flag since this callback was created.
 					setStage(readCompletedFlag() ? "ready" : "review");
 				} else if (next.items.some((i) => i.state === "skipped")) {
 					setStage("skipped");
@@ -234,9 +235,8 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 				setReport(refreshed);
 				const passes = requiredItemsPass(refreshed);
 				if (passes) {
-					// Read from storage, never from captured state: the readiness
-					// window may have written this flag moments ago, in a
-					// different webview.
+					// Read from storage, never from captured state: Continue may
+					// have written this flag since this callback was created.
 					setStage(readCompletedFlag() ? "ready" : "review");
 				} else {
 					setStage("review");

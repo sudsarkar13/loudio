@@ -14,7 +14,9 @@ export type PageId =
 	| "snippets"
 	| "tone"
 	| "history"
-	| "settings";
+	| "settings"
+	/** System setup: reached from "Action needed", Settings and the menu. */
+	| "setup";
 
 export interface NavItem {
 	id: PageId;

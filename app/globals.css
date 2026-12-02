@@ -3674,3 +3674,14 @@ summary:focus-visible {
 .app-crash .btn {
 	align-self: flex-start;
 }
+
+/* Setup fills the content area and scrolls inside its own body. */
+.app-content-bleed {
+	padding: 0;
+	overflow: hidden;
+}
+
+.rw-root.rw-embedded {
+	height: 100%;
+	max-height: 100%;
+}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpCircle, Cpu, RefreshCw, RotateCcw, ShieldCheck } from "lucide-react";
 
-import { useSystemReadinessWizard } from "@/components/transcription-studio/hooks/useSystemReadinessWizard";
+import type { SystemReadinessWizard } from "@/components/transcription-studio/hooks/useSystemReadinessWizard";
 import { ReadinessCheckCard } from "@/components/readiness/ReadinessCheckCard";
 import { ReadinessStatusRing } from "@/components/readiness/ReadinessStatusRing";
 import { AppUpdateCard } from "@/components/readiness/AppUpdateCard";
@@ -15,11 +15,7 @@ import {
 	sortChecks,
 	summarize,
 } from "@/components/readiness/summary";
-import {
-	closeReadinessWindow,
-	isTauriRuntime,
-	notifyReadinessChanged,
-} from "@/lib/tauri";
+import { isTauriRuntime } from "@/lib/tauri";
 import type { ReadinessCheck } from "@/lib/tauri/types";
 
 function osLabel(os: string): string {
@@ -54,7 +50,21 @@ function relativeTime(iso: string): string {
 	return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
-export function ReadinessWindow() {
+interface SystemSetupProps {
+	/** Shared with the rest of the window, so an install keeps going on any page. */
+	wizard: SystemReadinessWizard;
+	/** Called after the user continues; the acknowledgement is already saved. */
+	onDone: () => void;
+}
+
+/**
+ * Checks and installs what Loudio needs, inside the main window.
+ *
+ * It used to be a window of its own, which left people with two windows and
+ * no clear way back. As a page it shares the window's readiness state, so the
+ * sidebar's "Action needed" clears the moment an install succeeds.
+ */
+export function SystemSetup({ wizard, onDone }: SystemSetupProps) {
 	const {
 		report,
 		stage,
@@ -67,13 +77,13 @@ export function ReadinessWindow() {
 		skip,
 		resetSkips,
 		enterApp,
-	} = useSystemReadinessWizard();
+	} = wizard;
 
 	const appUpdate = useAppUpdate();
 
-	// Checked once when the window opens. This is the first window a user sees,
-	// and its whole job is to report on the system — including whether Loudio
-	// itself is current. Nothing installs without a click.
+	// Checked once when the page opens: its whole job is to report on the
+	// system, including whether Loudio itself is current. Nothing installs
+	// without a click.
 	const hasCheckedRef = useRef<boolean>(false);
 	useEffect(() => {
 		if (hasCheckedRef.current || !appUpdate.canSelfUpdate) return;
@@ -115,61 +125,27 @@ export function ReadinessWindow() {
 		})).filter((group) => group.items.length > 0);
 	}, [report]);
 
-	// Every mutation is announced, so the main window re-gates itself instead of
-	// polling. Announcing after the action (not before) means listeners always
-	// re-check against settled state.
-	const announce = useCallback(async () => {
-		try {
-			await notifyReadinessChanged();
-		} catch {
-			// A missing listener must never fail the install that just succeeded.
-		}
-	}, []);
-
-	const onInstall = useCallback(
-		async (id: string) => {
-			await install(id);
-			await announce();
-		},
-		[announce, install],
-	);
-
-	const onUpdate = useCallback(
-		async (id: string) => {
-			await update(id);
-			await announce();
-		},
-		[announce, update],
-	);
-
-	const onSkip = useCallback(
-		async (id: string) => {
-			await skip(id);
-			await announce();
-		},
-		[announce, skip],
-	);
+	const onInstall = useCallback((id: string) => install(id), [install]);
+	const onUpdate = useCallback((id: string) => update(id), [update]);
+	const onSkip = useCallback((id: string) => skip(id), [skip]);
 
 	const onRecheck = useCallback(() => {
 		void check(true);
 	}, [check]);
 
 	const onResetSkips = useCallback(() => {
-		void resetSkips().then(announce);
-	}, [announce, resetSkips]);
+		void resetSkips();
+	}, [resetSkips]);
 
 	const onContinue = useCallback(() => {
-		// Order matters: record the acknowledgement, tell the main window, and
-		// only then close. Closing first would race the announcement against
-		// this webview being torn down.
 		enterApp();
-		void announce().then(() => closeReadinessWindow());
-	}, [announce, enterApp]);
+		onDone();
+	}, [enterApp, onDone]);
 
 	const isDetecting = !isInitialCheckComplete;
 
 	return (
-		<div className="rw-root">
+		<div className="rw-root rw-embedded">
 			<header className="rw-header">
 				<div className="rw-header-title">
 					<span className="rw-header-glyph" aria-hidden="true">
