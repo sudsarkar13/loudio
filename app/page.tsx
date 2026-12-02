@@ -1,5 +1,10 @@
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import { TranscriptionStudio } from "@/components/TranscriptionStudio";
 
 export default function Page() {
-  return <TranscriptionStudio />;
+  return (
+    <AppErrorBoundary>
+      <TranscriptionStudio />
+    </AppErrorBoundary>
+  );
 }

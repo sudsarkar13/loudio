@@ -1,0 +1,396 @@
+import {
+	useEffect,
+	useState,
+	type ChangeEvent,
+	type Dispatch,
+	type ReactNode,
+	type SetStateAction,
+} from "react";
+import { Check, X } from "lucide-react";
+
+import { KeyChip, PageHeader, SettingRow, Switch } from "@/components/home/parts";
+import { isTauriRuntime } from "@/lib/tauri";
+import type { DictationStatus } from "@/lib/tauri/types";
+import type { AppSettings, RuntimeProfile } from "@/lib/types";
+
+type Section = "general" | "speech" | "dictation" | "system" | "privacy" | "about";
+
+const SECTIONS: Array<{ id: Section; label: string }> = [
+	{ id: "general", label: "General" },
+	{ id: "speech", label: "Speech" },
+	{ id: "dictation", label: "Dictation" },
+	{ id: "system", label: "System" },
+	{ id: "privacy", label: "Privacy" },
+	{ id: "about", label: "About" },
+];
+
+interface LanguageOption {
+	label: string;
+	value: string;
+}
+
+interface SettingsPageProps {
+	settings: AppSettings;
+	setSettings: Dispatch<SetStateAction<AppSettings>>;
+	profiles: RuntimeProfile[];
+	activeProfileModel?: string;
+	modelOptions: string[];
+	languages: LanguageOption[];
+	dictation: {
+		status: DictationStatus | null;
+		requestAccess: () => void;
+		openPrivacySettings: () => void;
+	};
+	updates: {
+		supported: boolean;
+		enabled: boolean;
+		setEnabled: (enabled: boolean) => void;
+	};
+	onOpenReadiness: () => void;
+	/** Page to open on first show, for links from elsewhere in the app. */
+	initialSection?: Section;
+}
+
+function Group({ title, children }: { title?: string; children: ReactNode }) {
+	return (
+		<section className="setting-group">
+			{title ? <h3>{title}</h3> : null}
+			<div className="setting-card">{children}</div>
+		</section>
+	);
+}
+
+function Select({
+	label,
+	value,
+	onChange,
+	children,
+}: {
+	label: string;
+	value: string;
+	onChange: (value: string) => void;
+	children: ReactNode;
+}) {
+	return (
+		<select
+			className="select"
+			aria-label={label}
+			value={value}
+			onChange={(event: ChangeEvent<HTMLSelectElement>) =>
+				onChange(event.target.value)
+			}>
+			{children}
+		</select>
+	);
+}
+
+function Access({ granted, label }: { granted: boolean; label: string }) {
+	return (
+		<li className={granted ? "access access-ok" : "access"}>
+			{granted ? <Check size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />}
+			<span>{label}</span>
+			<span className="muted">{granted ? "Allowed" : "Not allowed yet"}</span>
+		</li>
+	);
+}
+
+export function SettingsPage(props: SettingsPageProps) {
+	const { settings, setSettings, dictation, updates } = props;
+	const [section, setSection] = useState<Section>(props.initialSection ?? "general");
+	const [version, setVersion] = useState<string>("");
+
+	useEffect(() => {
+		if (!isTauriRuntime()) return;
+		void import("@tauri-apps/api/app")
+			.then((app) => app.getVersion())
+			.then(setVersion)
+			.catch(() => setVersion(""));
+	}, []);
+
+	const patch = (change: Partial<AppSettings>) =>
+		setSettings((prev) => ({ ...prev, ...change }));
+	const isTranslating = settings.task === "translate";
+	const translateTarget = (settings.translateTargetLanguage ?? "auto").trim();
+	const needsTranslationModel =
+		translateTarget !== "auto" && translateTarget !== "en" && translateTarget !== "";
+	const status = dictation.status;
+	const missingAccess =
+		status !== null && status.supported && (!status.inputMonitoring || !status.accessibility);
+
+	return (
+		<div className="app-page">
+			<PageHeader title="Settings" />
+
+			<div className="settings-layout">
+				<div className="settings-tabs" role="tablist" aria-label="Settings sections">
+					{SECTIONS.map((item) => (
+						<button
+							key={item.id}
+							type="button"
+							role="tab"
+							aria-selected={section === item.id}
+							className={
+								section === item.id ? "settings-tab settings-tab-active" : "settings-tab"
+							}
+							onClick={() => setSection(item.id)}>
+							{item.label}
+						</button>
+					))}
+				</div>
+
+				<div className="settings-body">
+					{section === "general" ?
+						<>
+							<Group>
+								<SettingRow
+									title="Microphone"
+									hint="Dictation records from the system's default input. On a Mac, choose it in System Settings > Sound > Input."
+								/>
+								<SettingRow
+									title={isTranslating ? "Spoken language" : "Language"}
+									hint={
+										settings.language === "auto" ?
+											"Each recording is heard in the language it was spoken in."
+										:	"Speech in any other language is turned into this one. Choose Auto Detect to keep each language as spoken."
+									}>
+									<Select
+										label="Language"
+										value={settings.language}
+										onChange={(language) => patch({ language })}>
+										{props.languages.map((language) => (
+											<option key={language.value} value={language.value}>
+												{language.label}
+											</option>
+										))}
+									</Select>
+								</SettingRow>
+								<SettingRow
+									title="Copy results automatically"
+									hint="When a file you transcribe in History is done, its text goes on the clipboard.">
+									<Switch
+										label="Copy results automatically"
+										checked={settings.autoCopy}
+										onChange={(autoCopy) => patch({ autoCopy })}
+									/>
+								</SettingRow>
+							</Group>
+						</>
+					: section === "speech" ?
+						<>
+							<Group title="Engine">
+								<SettingRow title="Runtime" hint="Where speech is turned into text.">
+									<Select
+										label="Runtime"
+										value={settings.profileId}
+										onChange={(profileId) => patch({ profileId })}>
+										{props.profiles.map((profile) => (
+											<option key={profile.id} value={profile.id}>
+												{profile.title}
+											</option>
+										))}
+									</Select>
+								</SettingRow>
+								<SettingRow title="Model" hint="Bigger models are more accurate and slower.">
+									<Select
+										label="Model"
+										value={(settings.customModel ?? "").trim()}
+										onChange={(customModel) => patch({ customModel })}>
+										<option value="">
+											Default ({props.activeProfileModel ?? "small"})
+										</option>
+										{props.modelOptions.map((model) => (
+											<option key={model} value={model}>
+												{model}
+											</option>
+										))}
+									</Select>
+								</SettingRow>
+							</Group>
+							<Group title="Output">
+								<SettingRow
+									title="Task"
+									hint={
+										isTranslating ?
+											"Auto keeps Whisper's own output, which is English. Other targets add a second pass with a local model, downloaded once."
+										:	"Keeps the language you speak."
+									}>
+									<Select
+										label="Task"
+										value={settings.task}
+										onChange={(task) => patch({ task: task as AppSettings["task"] })}>
+										<option value="transcribe">Transcribe</option>
+										<option value="translate">Translate to English</option>
+									</Select>
+								</SettingRow>
+								{isTranslating ?
+									<SettingRow title="Translate into">
+										<Select
+											label="Translate into"
+											value={settings.translateTargetLanguage}
+											onChange={(translateTargetLanguage) =>
+												patch({ translateTargetLanguage })
+											}>
+											<option value="auto">Auto (English)</option>
+											{props.languages
+												.filter((language) => language.value !== "auto")
+												.map((language) => (
+													<option key={language.value} value={language.value}>
+														{language.label}
+													</option>
+												))}
+										</Select>
+									</SettingRow>
+								:	null}
+								{isTranslating && needsTranslationModel ?
+									<SettingRow
+										title="Translation model"
+										hint="Downloaded once, on first use.">
+										<Select
+											label="Translation model"
+											value={settings.translationModelSize}
+											onChange={(size) =>
+												patch({
+													translationModelSize:
+														size as AppSettings["translationModelSize"],
+												})
+											}>
+											<option value="small">Small, 2.5 GB, faster</option>
+											<option value="large">Large, 5.5 GB, more accurate</option>
+										</Select>
+									</SettingRow>
+								:	null}
+							</Group>
+							<Group title="Advanced">
+								<SettingRow
+									title="Search width"
+									hint="How many alternatives are tried. Higher is slower.">
+									<input
+										className="field setting-number"
+										type="number"
+										min={1}
+										max={10}
+										aria-label="Search width"
+										value={settings.beamSize}
+										onChange={(event) =>
+											patch({
+												beamSize: Math.min(10, Math.max(1, Number(event.target.value) || 1)),
+											})
+										}
+									/>
+								</SettingRow>
+								<SettingRow
+									title="Engine path"
+									hint="Only needed when whisper-cli is somewhere unusual.">
+									<input
+										className="field code setting-wide"
+										aria-label="Engine path"
+										value={settings.manualEnginePath ?? ""}
+										onChange={(event) => patch({ manualEnginePath: event.target.value })}
+									/>
+								</SettingRow>
+							</Group>
+						</>
+					: section === "dictation" ?
+						<>
+							<Group>
+								<SettingRow
+									title="Dictate in any app"
+									hint={
+										status === null ? "Checking…"
+										: status.supported ?
+											<>
+												Hold <KeyChip>{status.key}</KeyChip> in a text field, speak, and
+												let go.
+											</>
+										:	"Not available on this system yet."
+									}>
+									<Switch
+										label="Dictate in any app"
+										checked={settings.dictationEnabled}
+										disabled={status === null || !status.supported}
+										onChange={(dictationEnabled) => patch({ dictationEnabled })}
+									/>
+								</SettingRow>
+							</Group>
+							{status?.supported ?
+								<Group title="Access this needs">
+									<ul className="access-list">
+										<Access granted={status.inputMonitoring} label="Input Monitoring: sees the key" />
+										<Access granted={status.accessibility} label="Accessibility: types the text" />
+									</ul>
+									<div className="setting-actions">
+										{missingAccess ?
+											<>
+												<button type="button" className="btn btn-primary" onClick={dictation.requestAccess}>
+													Allow access
+												</button>
+												<button type="button" className="btn btn-ghost" onClick={dictation.openPrivacySettings}>
+													Open Privacy settings
+												</button>
+											</>
+										:	null}
+									</div>
+									<p className="setting-note">
+										After allowing access, quit and reopen Loudio once. If another dictation
+										app uses the same key, quit it. If the key opens the emoji picker, set
+										“Press fn key to” to “Do Nothing” in System Settings, then Keyboard.
+									</p>
+									{status.problem ?
+										<p className="setting-problem">{status.problem}</p>
+									:	null}
+								</Group>
+							:	null}
+						</>
+					: section === "system" ?
+						<Group>
+							<SettingRow
+								title="Automatic updates"
+								hint={
+									updates.supported ?
+										"Checks daily, downloads in the background, and installs only when you ask."
+									:	"Updates for this install come from where you installed it."
+								}>
+								<Switch
+									label="Automatic updates"
+									checked={updates.enabled}
+									disabled={!updates.supported}
+									onChange={updates.setEnabled}
+								/>
+							</SettingRow>
+							<SettingRow
+								title="System readiness"
+								hint="Check the tools Loudio needs, and install what is missing.">
+								<button type="button" className="btn btn-ghost" onClick={props.onOpenReadiness}>
+									Open
+								</button>
+							</SettingRow>
+						</Group>
+					: section === "privacy" ?
+						<Group>
+							<SettingRow
+								title="Everything stays on this computer"
+								hint="Speech is turned into text here. There is no account, nothing is uploaded, and nothing about your use is collected. The only network use is downloading speech models and checking for updates."
+							/>
+							<SettingRow
+								title="Keep dictation history"
+								hint="The text of each dictation is saved in History on this computer. Audio is never kept. Delete entries there at any time.">
+								<Switch
+									label="Keep dictation history"
+									checked={settings.keepHistory}
+									onChange={(keepHistory) => patch({ keepHistory })}
+								/>
+							</SettingRow>
+						</Group>
+					:	<Group>
+							<SettingRow title="Loudio" hint={version ? `Version ${version}` : undefined} />
+							<SettingRow
+								title="Licence"
+								hint="Open source under the MIT licence."
+							/>
+						</Group>
+					}
+				</div>
+			</div>
+		</div>
+	);
+}

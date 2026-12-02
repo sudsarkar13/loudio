@@ -270,6 +270,8 @@ pub fn delete_microphone_recording(
         .map_err(|e| format!("Failed to delete recording file: {e}"))?;
 
     if let Some(stem) = sibling_stem {
+        // The text transcribed from this recording goes with it.
+        crate::history::delete_for_recording(&app, &stem.to_string_lossy());
         let parent = canonical_candidate.parent();
         if let Some(parent) = parent {
             if let Ok(read_dir) = fs::read_dir(parent) {

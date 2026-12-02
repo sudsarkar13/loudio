@@ -4,63 +4,48 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { describeError, logDiagnostic } from "@/lib/diagnostics";
 import { MODEL_OPTIONS } from "@/components/transcription-studio/constants";
-import {
-	formatPlaybackTime,
-	formatRecordingDate,
-	formatRecordingSize,
-} from "@/components/transcription-studio/utils/format";
 import { LANGUAGES } from "@/lib/defaults";
-import { chooseAudioFile } from "@/lib/tauri";
-import type { RecordingHistoryItem, RuntimeProfile } from "@/lib/types";
-import { useCompactWindowMode } from "@/components/transcription-studio/hooks/useCompactWindowMode";
-import { useMicrophoneRecorder } from "@/components/transcription-studio/hooks/useMicrophoneRecorder";
-import { useRecordingHistory } from "@/components/transcription-studio/hooks/useRecordingHistory";
+import type { RuntimeProfile } from "@/lib/types";
 import { useRuntimeBootstrap } from "@/components/transcription-studio/hooks/useRuntimeBootstrap";
 import { useSystemReadinessWizard } from "@/components/transcription-studio/hooks/useSystemReadinessWizard";
-import { useTranscriptWorkflow } from "@/components/transcription-studio/hooks/useTranscriptWorkflow";
 import { useDesktopMenuBindings } from "@/components/transcription-studio/hooks/useDesktopMenuBindings";
 import { useAgentBridge } from "@/components/transcription-studio/hooks/useAgentBridge";
-import { useMicrophoneDevices } from "@/components/transcription-studio/hooks/useMicrophoneDevices";
-import { CompactShell } from "@/components/transcription-studio/components/CompactShell";
-import { GeneralTopStrip } from "@/components/transcription-studio/components/GeneralTopStrip";
-import { RecordingHistoryView } from "@/components/transcription-studio/components/RecordingHistoryView";
-import { SettingsPanel } from "@/components/transcription-studio/components/SettingsPanel";
 import { ReadinessDriftBanner } from "@/components/readiness/ReadinessDriftBanner";
+import { AppShell } from "@/components/home/AppShell";
+import type { PageId } from "@/components/home/nav";
+import { DictionaryPage } from "@/components/home/pages/DictionaryPage";
+import { HistoryPage } from "@/components/home/pages/HistoryPage";
+import { HomePage } from "@/components/home/pages/HomePage";
+import { SettingsPage } from "@/components/home/pages/SettingsPage";
+import { SnippetsPage } from "@/components/home/pages/SnippetsPage";
+import { TonePage } from "@/components/home/pages/TonePage";
+import { useDictationStatus } from "@/components/home/useDictationStatus";
+import { useHistory } from "@/components/home/useHistory";
 import { UpdateReadyBanner } from "@/components/transcription-studio/components/UpdateReadyBanner";
 import { useAutoUpdate } from "@/components/transcription-studio/hooks/useAutoUpdate";
-import { WorkspaceActivityView } from "@/components/transcription-studio/components/WorkspaceActivityView";
 import {
-	isAndroidRuntime,
 	isTauriRuntime,
 	listenReadinessChanged,
 	listenReadinessWindowClosed,
 	openReadinessWindow,
 } from "@/lib/tauri";
 
+/** How long a message from a menu command stays up. */
+const FLASH_MS = 6000;
+
 export function TranscriptionStudio() {
-	const {
-		result,
-		transcriptDraft,
-		engineTranscript,
-		livePreviewTranscript,
-		status,
-		isTranscribing,
-		isMicTranscribing,
-		transcriptDraftRef,
-		setStatus,
-		setTranscriptDraft,
-		onTranscribe: runTranscription,
-		transcribeMicrophoneBlob: runMicrophoneTranscription,
-		clearTranscriptView: clearTranscriptDraft,
-		onCopy: copyTranscriptDraft,
-		transcriptWordCount,
-		transcriptCharacterCount,
-	} = useTranscriptWorkflow();
+	// The engine's latest progress line, for the agent bridge.
+	const [status, setStatus] = useState<string>("");
+	// A short-lived message from a menu command.
+	const [flash, setFlash] = useState<string>("");
+	useEffect(() => {
+		if (!flash) return;
+		const timer = window.setTimeout(() => setFlash(""), FLASH_MS);
+		return () => window.clearTimeout(timer);
+	}, [flash]);
 
-	const [audioPath, setAudioPath] = useState<string>("");
-
-	// Held here rather than in the banner so downloads continue in compact mode.
 	const appUpdate = useAutoUpdate();
+	const [page, setPage] = useState<PageId>("home");
 
 	const {
 		report: readinessReport,
@@ -73,16 +58,8 @@ export function TranscriptionStudio() {
 
 	const isTauri = isTauriRuntime();
 
-	// Resolved after mount so the prerendered markup matches the first render.
-	const [isPhone, setIsPhone] = useState<boolean>(false);
-	useEffect(() => {
-		setIsPhone(isAndroidRuntime());
-	}, []);
-
 	// In a web preview (no Tauri runtime) we never gate the UI on the readiness
-	// wizard — there is no native runtime to bootstrap and no recordings on disk
-	// to list. The wizard itself is also hidden in this mode so the preview is
-	// fully usable without a "Loudio" desktop build.
+	// wizard — there is no native runtime to bootstrap.
 	const hasAcceptedEula = !isTauri || !needsWizard;
 	const isCheckingEula = !isTauri || !readinessReport;
 
@@ -99,13 +76,12 @@ export function TranscriptionStudio() {
 		setStatus,
 	});
 
-	const {
-		isCompactMode,
-		compactAnchor,
-		onToggleCompactMode,
-		onMoveCompactAnchor,
-		onStartCompactDrag,
-	} = useCompactWindowMode({ setStatus });
+	const dictation = useDictationStatus(settings.dictationEnabled);
+	// A web preview has nothing on disk; let it show an empty History at once.
+	const history = useHistory(
+		!isTauri || (hasAcceptedEula && !isCheckingEula),
+		settings.autoCopy,
+	);
 
 	const openReadiness = useCallback(() => {
 		// Failing to open readiness used to be silent, which is the worst
@@ -116,10 +92,6 @@ export function TranscriptionStudio() {
 			});
 		});
 	}, []);
-
-	const onReviewDrift = useCallback(() => {
-		openReadiness();
-	}, [openReadiness]);
 
 	// Auto-open at most once per launch. Without the guard, a user who closes
 	// the window while something is still outstanding would have it reopened by
@@ -138,8 +110,8 @@ export function TranscriptionStudio() {
 		openReadiness();
 	}, [isCheckingEula, isTauri, needsWizard, openReadiness]);
 
-	// Readiness now lives in its own window, so its results arrive as events
-	// rather than as shared React state.
+	// Readiness lives in its own window, so its results arrive as events rather
+	// than as shared React state.
 	useEffect(() => {
 		if (!isTauri) return;
 		let disposed = false;
@@ -168,139 +140,17 @@ export function TranscriptionStudio() {
 		};
 	}, [isTauri, recheckReadiness, refreshAcknowledgement]);
 
-	const {
-		devices: microphoneDevices,
-		hasPermission: hasMicrophonePermission,
-		isEnumerating: isEnumeratingMicrophones,
-		errorMessage: microphoneErrorMessage,
-		requestPermission: requestMicrophonePermission,
-		refresh: refreshMicrophoneDevices,
-	} = useMicrophoneDevices();
-
-	const onMicBlobReady = useCallback(
-		(blob: Blob, _mimeType: string) => {
-			void runMicrophoneTranscription(blob, settings);
-		},
-		[runMicrophoneTranscription, settings],
-	);
-
-	const {
-		isRecording,
-		micBlob,
-		micMimeType,
-		onToggleMicRecording,
-		clearMicCapture,
-	} = useMicrophoneRecorder({
-		selectedDeviceId: settings.micDeviceId ?? "",
-		setStatus,
-		onMicBlobReady,
-	});
-
-	const [activeGeneralView, setActiveGeneralView] = useState<
-		"activity" | "history"
-	>("activity");
-
-	const {
-		recordingHistory,
-		isLoadingRecordingHistory,
-		deletingRecordingPath,
-		selectedRecordingPaths,
-		isDeletingSelectedRecordings,
-		playingRecordingPath,
-		isPlaybackPlaying,
-		playbackCurrentSec,
-		playbackDurationSec,
-		playbackRate,
-		playbackReady,
-		allHistorySelected,
-		hasSelectedRecordings,
-		activePlaybackItem,
-		loadRecordingHistory,
-		onDeleteRecording,
-		onToggleSelectRecording,
-		onToggleSelectAllRecordings,
-		onDeleteSelectedRecordings,
-		onDeleteAllRecordings,
-		onPlayRecording,
-		onSeekPlayback,
-		onStepPlayback,
-		onSetPlaybackRate,
-		onToggleActivePlayback,
-		recordingsDiskUsageBytes,
-		legacyDirs,
-		legacyDiskUsageBytes,
-		isMigratingLegacyRecordings,
-		currentRecordingsOutputDir,
-		migrateLegacyRecordingDirs,
-		revealRecordingsOutputDirInFinder,
-	} = useRecordingHistory({ setStatus });
-
-	// If a previously selected microphone is no longer present (unplugged, BT
-	// disconnected, etc.), fall back to the system default so the next recording
-	// attempt does not fail with an OverconstrainedError.
-	useEffect(() => {
-		const selectedDeviceId = (settings.micDeviceId ?? "").trim();
-		if (!selectedDeviceId) return;
-		if (isEnumeratingMicrophones) return;
-
-		const stillAvailable = microphoneDevices.some(
-			(device) => device.deviceId === selectedDeviceId,
-		);
-
-		if (!stillAvailable) {
-			setSettings((prev) => ({ ...prev, micDeviceId: "" }));
-			setStatus(
-				"Selected microphone is no longer available. Falling back to the system default.",
-			);
-		}
-	}, [
-		isEnumeratingMicrophones,
-		microphoneDevices,
-		settings.micDeviceId,
-		setSettings,
-		setStatus,
-	]);
-
-	const onPickAudio = useCallback(async () => {
-		// The picker returns a content URI the engine cannot open yet.
-		if (isAndroidRuntime()) {
-			setStatus("Audio files are not supported on Android yet. Use the microphone.");
-			return;
-		}
-
-		const picked = await chooseAudioFile();
-		if (picked) {
-			setAudioPath(picked);
-			clearMicCapture();
-			setStatus("Audio file selected. Ready to transcribe.");
-		} else {
-			setStatus("No file selected.");
-		}
-	}, [clearMicCapture, setStatus]);
-
-	const onTranscribe = useCallback(async (): Promise<void> => {
-		await runTranscription(audioPath, settings);
-	}, [runTranscription, audioPath, settings]);
-
-	const onCopy = useCallback(async (): Promise<void> => {
-		await copyTranscriptDraft();
-	}, [copyTranscriptDraft]);
-
-	const clearTranscriptView = useCallback((): void => {
-		clearTranscriptDraft();
-	}, [clearTranscriptDraft]);
+	const { transcribeFile } = history;
+	const onTranscribeFile = useCallback(async (): Promise<void> => {
+		setPage("history");
+		await transcribeFile();
+	}, [transcribeFile]);
 
 	useDesktopMenuBindings({
-		onPickAudio,
-		onTranscribe,
-		onToggleMicRecording,
-		onToggleCompactMode,
-		clearTranscriptView,
-		transcriptDraftRef,
-		setStatus,
+		onTranscribeFile,
+		setStatus: setFlash,
 		setSettings,
 		settings,
-		isCompactMode,
 		onOpenSystemReadiness: openReadiness,
 	});
 
@@ -308,40 +158,22 @@ export function TranscriptionStudio() {
 	// hook is inert in a packaged build.
 	useAgentBridge(
 		{
-			windowMode: isCompactMode ? "compact" : "general",
-			isRecording,
-			isTranscribing: isTranscribing || isMicTranscribing,
+			page,
+			isTranscribing: history.isTranscribing,
 			isBootstrapping,
 			status,
-			transcript: transcriptDraft,
-			audioPath,
-			activeView: activeGeneralView,
+			historyCount: history.entries.length,
 			settings,
-			microphoneCount: microphoneDevices.length,
-			hasMicrophonePermission,
 		},
 		{
-			startRecording: () => {
-				if (!isRecording) void onToggleMicRecording();
-			},
-			stopRecording: () => {
-				if (isRecording) void onToggleMicRecording();
-			},
-			toggleCompactMode: () => {
-				void onToggleCompactMode();
-			},
-			setCompactMode: (compact: boolean) => {
-				if (compact !== isCompactMode) void onToggleCompactMode();
-			},
 			transcribeFile: (path?: string) => {
-				if (path) setAudioPath(path);
-				void runTranscription(path ?? audioPath, settings);
+				setPage("history");
+				void transcribeFile(path);
 			},
-			clearTranscript: clearTranscriptView,
 			updateSettings: (patch) => {
 				setSettings((prev) => ({ ...prev, ...patch }));
 			},
-			selectView: setActiveGeneralView,
+			navigate: setPage,
 			openReadiness,
 		},
 	);
@@ -354,243 +186,97 @@ export function TranscriptionStudio() {
 		[profiles, settings.profileId],
 	);
 
-	const selectedAudioLabel = useMemo(() => {
-		if (!audioPath) return "No file selected";
-		const parts = audioPath.split(/[\\/]/);
-		return parts[parts.length - 1] || audioPath;
-	}, [audioPath]);
-
-	const selectedMicrophoneLabel = useMemo(() => {
-		const selectedDeviceId = (settings.micDeviceId ?? "").trim();
-		const match = microphoneDevices.find(
-			(device) => device.deviceId === selectedDeviceId,
-		);
-		if (match) return `Input: ${match.label}`;
-		return "Input: System default microphone";
-	}, [microphoneDevices, settings.micDeviceId]);
-
-	const busy =
-		isBootstrapping ||
-		isTranscribing ||
-		isMicTranscribing ||
-		isCheckingEula ||
-		!hasAcceptedEula;
-
-	const isRestartBlocked =
-		isRecording || isTranscribing || isMicTranscribing || isBootstrapping;
+	const isRestartBlocked = isBootstrapping || history.isTranscribing;
 	// A ref as well, so an install in progress sees work started after the click.
 	const isRestartBlockedRef = useRef<boolean>(isRestartBlocked);
 	isRestartBlockedRef.current = isRestartBlocked;
 
-	function onUseRecordingForTranscription(item: RecordingHistoryItem): void {
-		if (isRecording || isBootstrapping || isMicTranscribing || isTranscribing) {
-			setStatus(
-				"Please wait for the current recording/transcription task to finish.",
-			);
-			return;
-		}
-
-		setAudioPath(item.absolutePath);
-		clearMicCapture();
-		setActiveGeneralView("activity");
-		setStatus(
-			`Selected ${item.fileName} for transcription. Adjust settings and click Transcribe.`,
-		);
-	}
-
-	useEffect(() => {
-		if (isCompactMode) return;
-		if (activeGeneralView !== "history") return;
-		if (isCheckingEula || !hasAcceptedEula) return;
-
-		void loadRecordingHistory();
-	}, [
-		activeGeneralView,
-		hasAcceptedEula,
-		isCheckingEula,
-		isCompactMode,
-		loadRecordingHistory,
-	]);
+	const setupFailed = runtimeBootstrapMessage.startsWith("Runtime setup failed");
 
 	return (
-		<main
-			className={
-				isCompactMode ? "loudio-shell loudio-shell-compact" : "loudio-shell"
-			}>
-			{isCompactMode ?
-				<CompactShell
-					compactAnchor={compactAnchor}
-					onStartCompactDrag={onStartCompactDrag}
-					onMoveCompactAnchor={onMoveCompactAnchor}
-					onToggleCompactMode={onToggleCompactMode}
-					busy={busy}
-					isRecording={isRecording}
-					isTranscribing={isTranscribing}
-					audioPath={audioPath}
-					transcriptDraft={transcriptDraft}
-					livePreviewTranscript={livePreviewTranscript}
-					onPickAudio={() => {
-						void onPickAudio();
-					}}
-					onToggleMicRecording={() => {
-						void onToggleMicRecording();
-					}}
-					onTranscribe={() => {
-						void onTranscribe();
-					}}
-					onCopy={() => {
-						void onCopy();
-					}}
-					onClearTranscript={clearTranscriptView}
-					microphoneDevices={microphoneDevices}
-					selectedMicrophoneDeviceId={(settings.micDeviceId ?? "").trim()}
-					hasMicrophonePermission={hasMicrophonePermission}
-					isEnumeratingMicrophones={isEnumeratingMicrophones}
-					setSettings={setSettings}
-					status={status}
-					setTranscriptDraft={setTranscriptDraft}
-					requestMicrophonePermission={() => {
-						void requestMicrophonePermission();
-					}}
-				/>
-			:	<>
-					<GeneralTopStrip
-						activeProfileTitle={activeProfile?.title ?? ""}
-						isBootstrapping={isBootstrapping}
-						activeView={activeGeneralView}
-						onSelectView={setActiveGeneralView}
-						onToggleCompactMode={onToggleCompactMode}
-						hasReadinessIssues={hasReadinessIssues}
-						onOpenReadiness={openReadiness}
-						isPhone={isPhone}
-					/>
-
-					<ReadinessDriftBanner driftIds={driftIds} onReview={onReviewDrift} />
-					<UpdateReadyBanner
-						stage={appUpdate.stage}
-						version={appUpdate.version}
-						isBusy={isRestartBlocked}
-						hasTranscript={transcriptDraft.trim().length > 0}
-						onInstall={() => {
-							// A transcript that changes during the install was not
-							// covered by the warning the user just accepted.
-							const draftAtClick = transcriptDraftRef.current;
-							void appUpdate.installAndRestart(
-								() =>
-									!isRestartBlockedRef.current &&
-									transcriptDraftRef.current === draftAtClick,
-							);
-						}}
-					/>
-
-					<section className="studio-layout">
-						<SettingsPanel
-							profiles={profiles}
-							settings={settings}
-							activeProfileModel={activeProfile?.model}
-							modelOptions={MODEL_OPTIONS}
-							languages={LANGUAGES}
-							setSettings={setSettings}
-							microphoneDevices={microphoneDevices}
-							selectedMicrophoneDeviceId={(settings.micDeviceId ?? "").trim()}
-							hasMicrophonePermission={hasMicrophonePermission}
-							isEnumeratingMicrophones={isEnumeratingMicrophones}
-							microphoneErrorMessage={microphoneErrorMessage}
-							onRequestMicrophonePermission={requestMicrophonePermission}
-							onRefreshMicrophoneDevices={refreshMicrophoneDevices}
-							canAutoUpdate={appUpdate.isSupported}
-							isAutoUpdateEnabled={appUpdate.isEnabled}
-							onAutoUpdateChange={appUpdate.setEnabled}
+		<div className="loudio-shell loudio-shell-app">
+			<AppShell
+				page={page}
+				onNavigate={setPage}
+				notice={
+					<>
+						<ReadinessDriftBanner driftIds={driftIds} onReview={openReadiness} />
+						{isBootstrapping ?
+							<p className="app-status" role="status">
+								Preparing the speech engine… {Math.round(runtimeBootstrapPercent)}%
+								{runtimeBootstrapMessage ? ` · ${runtimeBootstrapMessage}` : ""}
+							</p>
+						: setupFailed ?
+							<p className="app-status app-status-error" role="alert">
+								{runtimeBootstrapMessage}
+							</p>
+						: flash ?
+							<p className="app-status" role="status">
+								{flash}
+							</p>
+						:	null}
+						<UpdateReadyBanner
+							stage={appUpdate.stage}
+							version={appUpdate.version}
+							isBusy={isRestartBlocked}
+							hasTranscript={false}
+							onInstall={() => {
+								void appUpdate.installAndRestart(() => !isRestartBlockedRef.current);
+							}}
 						/>
-
-						<section
-							className={
-								activeGeneralView === "history" ?
-									"card studio-workspace studio-workspace-history"
-								:	"card studio-workspace"
-							}>
-							{activeGeneralView === "activity" ?
-								<WorkspaceActivityView
-									isRecording={isRecording}
-									busy={busy}
-									isTranscribing={isTranscribing}
-									audioPath={audioPath}
-									transcriptDraft={transcriptDraft}
-									engineTranscript={engineTranscript}
-									settings={settings}
-									setSettings={setSettings}
-									livePreviewTranscript={livePreviewTranscript}
-									selectedAudioLabel={selectedAudioLabel}
-									micBlob={micBlob}
-									selectedMicrophoneLabel={selectedMicrophoneLabel}
-									isBootstrapping={isBootstrapping}
-									runtimeBootstrapPercent={runtimeBootstrapPercent}
-									runtimeBootstrapMessage={runtimeBootstrapMessage}
-									status={status}
-									transcriptWordCount={transcriptWordCount}
-									transcriptCharacterCount={transcriptCharacterCount}
-									result={result}
-									setTranscriptDraft={setTranscriptDraft}
-									onPickAudio={() => {
-										void onPickAudio();
-									}}
-									onToggleMicRecording={() => {
-										void onToggleMicRecording();
-									}}
-									onTranscribe={() => {
-										void onTranscribe();
-									}}
-									onCopy={() => {
-										void onCopy();
-									}}
-									onClearTranscript={clearTranscriptView}
-								/>
-							:	<RecordingHistoryView
-									isLoadingRecordingHistory={isLoadingRecordingHistory}
-									deletingRecordingPath={deletingRecordingPath}
-									isDeletingSelectedRecordings={isDeletingSelectedRecordings}
-									recordingHistory={recordingHistory}
-									selectedRecordingPaths={selectedRecordingPaths}
-									allHistorySelected={allHistorySelected}
-									hasSelectedRecordings={hasSelectedRecordings}
-									activePlaybackItem={activePlaybackItem}
-									playbackReady={playbackReady}
-									isPlaybackPlaying={isPlaybackPlaying}
-									playbackRate={playbackRate}
-									playbackCurrentSec={playbackCurrentSec}
-									playbackDurationSec={playbackDurationSec}
-									playingRecordingPath={playingRecordingPath}
-									formatRecordingSize={formatRecordingSize}
-									formatRecordingDate={formatRecordingDate}
-									formatPlaybackTime={formatPlaybackTime}
-									loadRecordingHistory={loadRecordingHistory}
-									onToggleSelectAllRecordings={onToggleSelectAllRecordings}
-									onDeleteSelectedRecordings={onDeleteSelectedRecordings}
-									onDeleteAllRecordings={onDeleteAllRecordings}
-									onStepPlayback={onStepPlayback}
-									onToggleActivePlayback={onToggleActivePlayback}
-									onSetPlaybackRate={onSetPlaybackRate}
-									onSeekPlayback={onSeekPlayback}
-									onPlayRecording={onPlayRecording}
-									onUseRecordingForTranscription={
-										onUseRecordingForTranscription
-									}
-									onDeleteRecording={onDeleteRecording}
-									onToggleSelectRecording={onToggleSelectRecording}
-									recordingsDiskUsageBytes={recordingsDiskUsageBytes}
-									legacyDirs={legacyDirs}
-									legacyDiskUsageBytes={legacyDiskUsageBytes}
-									isMigratingLegacyRecordings={isMigratingLegacyRecordings}
-									currentRecordingsOutputDir={currentRecordingsOutputDir}
-									revealRecordingsOutputDir={revealRecordingsOutputDirInFinder}
-									onMigrateLegacyRecordings={migrateLegacyRecordingDirs}
-									isTauri={isTauri}
-								/>
-							}
-						</section>
-					</section>
-				</>
-			}
-		</main>
+					</>
+				}
+				sidebarFoot={
+					hasReadinessIssues ?
+						<button
+							type="button"
+							className="app-nav-alert"
+							onClick={openReadiness}>
+							Action needed
+						</button>
+					:	null
+				}>
+				{page === "home" ?
+					<HomePage
+						settings={settings}
+						dictation={dictation.status}
+						history={history}
+						onNavigate={setPage}
+					/>
+				: page === "history" ?
+					<HistoryPage
+						history={history}
+						settings={settings}
+						isTauri={isTauri}
+						onNavigate={setPage}
+					/>
+				: page === "dictionary" ?
+					<DictionaryPage settings={settings} setSettings={setSettings} />
+				: page === "snippets" ?
+					<SnippetsPage settings={settings} setSettings={setSettings} />
+				: page === "tone" ?
+					<TonePage settings={settings} setSettings={setSettings} />
+				:	<SettingsPage
+						settings={settings}
+						setSettings={setSettings}
+						profiles={profiles}
+						activeProfileModel={activeProfile?.model}
+						modelOptions={MODEL_OPTIONS}
+						languages={LANGUAGES}
+						dictation={{
+							status: dictation.status,
+							requestAccess: dictation.requestAccess,
+							openPrivacySettings: dictation.openPrivacySettings,
+						}}
+						updates={{
+							supported: appUpdate.isSupported,
+							enabled: appUpdate.isEnabled,
+							setEnabled: appUpdate.setEnabled,
+						}}
+						onOpenReadiness={openReadiness}
+					/>
+				}
+			</AppShell>
+		</div>
 	);
 }

@@ -72,6 +72,16 @@ export async function listenTranscriptionProgress(
 	);
 }
 
+/** Fires whenever History gains or loses an entry, from any window. */
+export async function listenHistoryChanged(
+	callback: () => void,
+): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen("history://changed", () => {
+		callback();
+	});
+}
+
 export async function listenReadinessProgress(
 	callback: (payload: ReadinessProgressEvent) => void,
 ): Promise<() => void> {

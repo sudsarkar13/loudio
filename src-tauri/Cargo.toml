@@ -55,6 +55,15 @@ jni = "0.21"
 ureq = "3"
 whisper-rs = "0.16"
 
+# Dictation into other apps: macOS first. Native recording, the held key and the
+# paste are platform code; Windows and Linux follow with their own adapters.
+[target.'cfg(target_os = "macos")'.dependencies]
+arboard = "3"
+core-foundation = "0.10"
+core-graphics = "0.25"
+cpal = "0.15"
+hound = "3.5"
+
 # So the audio conversion Android relies on is tested on the desktop too.
 [dev-dependencies]
 hound = "3.5"

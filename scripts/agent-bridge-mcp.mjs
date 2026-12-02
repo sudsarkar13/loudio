@@ -81,7 +81,7 @@ const TOOLS = [
 	{
 		name: "loudio_state",
 		description:
-			"Read the running app's live UI state: window mode (compact/general), recording and transcribing status, current transcript, selected audio file, active view, and all settings.",
+			"Read the running app's live UI state: current page, whether a file is being transcribed, setup progress, the number of History entries, and all settings.",
 		inputSchema: { type: "object", properties: {} },
 	},
 	{
@@ -113,21 +113,12 @@ const TOOLS = [
 			properties: {
 				action: {
 					type: "string",
-					enum: [
-						"start_recording",
-						"stop_recording",
-						"toggle_compact_mode",
-						"set_compact_mode",
-						"transcribe_file",
-						"clear_transcript",
-						"update_settings",
-						"select_view",
-					],
+					enum: ["transcribe_file", "update_settings", "navigate", "open_readiness"],
 				},
 				args: {
 					type: "object",
 					description:
-						"Action arguments, e.g. {compact: true}, {path: '/tmp/a.wav'}, {view: 'history'}, or a settings patch.",
+						"Action arguments, e.g. {path: '/tmp/a.wav'}, {page: 'history'}, or a settings patch.",
 				},
 			},
 			required: ["action"],

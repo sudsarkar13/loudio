@@ -4,6 +4,7 @@ export {
 	isAndroidRuntime,
 	isTauriRuntime,
 	invokeCommand,
+	listenHistoryChanged,
 	listenReadinessChanged,
 	listenReadinessProgress,
 	listenReadinessWindowClosed,
@@ -14,9 +15,14 @@ export {
 export {
 	checkSystemReadiness,
 	chooseAudioFile,
+	clearHistory,
+	deleteHistoryEntry,
+	listHistory,
+	transcribeFileToHistory,
 	closeReadinessWindow,
 	deleteMicrophoneRecording,
 	getCurrentRecordingsOutputDir,
+	getDictationStatus,
 	getInstallInfo,
 	getMicrophoneRecordingPlaybackUrl,
 	getPersistedSettings,
@@ -28,7 +34,9 @@ export {
 	listMicrophoneRecordingHistory,
 	migrateLegacyRecordings,
 	notifyReadinessChanged,
+	openPrivacySettings,
 	openReadinessWindow,
+	requestDictationAccess,
 	readFullLicense,
 	readinessManualCommand,
 	resetReadinessSkips,
@@ -50,18 +58,12 @@ export { copyToClipboard, exportTextFile } from "@/lib/tauri/clipboard";
 
 export {
 	closeDesktopApp,
-	enterCompactWindowMode,
-	exitCompactWindowMode,
 	isLinuxDesktop,
 	minimizeDesktopAppWindow,
-	moveCompactWindowToAnchor,
-	persistCompactWindowPosition,
 	setDesktopMenuBarVisible,
-	startCompactWindowDrag,
 } from "@/lib/tauri/window";
 
 export type {
-	CompactWindowAnchor,
 	InstallFlavor,
 	InstallInfo,
 	MicrophoneTranscriptionPayload,
@@ -72,7 +74,6 @@ export type {
 	ReadinessSeverity,
 	ReadinessState,
 	RuntimeBootstrapProgressEvent,
-	StoredWindowPosition,
 	TranscriptionProgressEvent,
 } from "@/lib/tauri/types";
 

@@ -308,7 +308,7 @@ pub async fn transcribe_with_whisper_cpp(
     }
 
     // The prompt only raises the odds; confirmed corrections are exact.
-    let text = crate::vocabulary::apply_learned_terms(&text, &request.settings.learned_terms);
+    let text = crate::vocabulary::finish_text(&text, &request.settings);
 
     Ok(TranscriptionResponse {
         text,
@@ -522,7 +522,7 @@ pub async fn transcribe_with_python(
 
     // Applied on both engine paths, so corrections hold regardless of which
     // engine ran.
-    let text = crate::vocabulary::apply_learned_terms(&text, &request.settings.learned_terms);
+    let text = crate::vocabulary::finish_text(&text, &request.settings);
 
     Ok(TranscriptionResponse {
         text,

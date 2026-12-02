@@ -44,6 +44,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	learnedTerms: [],
 	translateTargetLanguage: "auto",
 	translationModelSize: "small",
+	snippets: [],
+	cleanupLevel: "exact",
+	dictationEnabled: false,
+	keepHistory: true,
 };
 
 export const LANGUAGES: Array<{ value: string; label: string }> = [

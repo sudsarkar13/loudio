@@ -9,6 +9,8 @@ mod disk;
 #[cfg(target_os = "android")]
 mod embedded_engine;
 mod diagnostics;
+mod history;
+mod dictation;
 #[cfg(target_os = "android")]
 mod dictation_jni;
 mod install_flavor;
@@ -23,7 +25,7 @@ mod transcription;
 mod translation;
 mod versions;
 mod vocabulary;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "macos", test))]
 mod wav;
 
 #[cfg(target_os = "linux")]
@@ -110,6 +112,12 @@ pub fn run() {
                 );
             }
 
+            // After the settings are in place: dictation starts from them.
+            let saved = crate::paths::settings_path(app.handle())
+                .and_then(|path| models::AppSettings::load_or_default(&path))
+                .unwrap_or_else(|_| models::AppSettings::defaults());
+            dictation::init(app.handle(), &saved);
+
             #[cfg(target_os = "linux")]
             if let Some(webview_window) = app.get_webview_window("main") {
                 allow_linux_microphone_requests(&webview_window)?;
@@ -146,6 +154,14 @@ pub fn run() {
             install_flavor::get_install_info,
             commands::load_settings,
             commands::save_settings,
+            commands::dictation_status,
+            commands::dictation_request_access,
+            commands::open_privacy_settings,
+            commands::paste_last_dictation,
+            commands::list_history,
+            commands::delete_history_entry,
+            commands::clear_history,
+            commands::transcribe_file_to_history,
             bootstrap::bootstrap_runtime,
             system_readiness::check_system_readiness,
             system_readiness::install_readiness_item,

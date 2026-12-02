@@ -1,12 +1,5 @@
 import type { AppSettings } from "@/lib/types";
 
-export type CompactWindowAnchor = "top" | "bottom";
-
-export interface StoredWindowPosition {
-	x: number;
-	y: number;
-}
-
 export interface MicrophoneTranscriptionPayload {
 	audioBase64: string;
 	mimeType?: string;
@@ -77,4 +70,18 @@ export interface InstallInfo {
 	flavor: InstallFlavor;
 	label: string;
 	enginesAreBundled: boolean;
+}
+
+/** What dictating into other apps needs from this system, and whether it has it. */
+export interface DictationStatus {
+	/** False on systems where this is not built yet. */
+	supported: boolean;
+	/** Listening for the key right now. */
+	running: boolean;
+	/** The key that is held to dictate, as the person sees it. */
+	key: string;
+	inputMonitoring: boolean;
+	accessibility: boolean;
+	/** Set when the last attempt failed, in words for the person. */
+	problem: string | null;
 }

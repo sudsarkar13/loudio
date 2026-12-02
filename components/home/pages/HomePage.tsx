@@ -1,0 +1,108 @@
+import { EmptyState, KeyChip, PageHeader } from "@/components/home/parts";
+import type { PageId } from "@/components/home/nav";
+import { HistoryEntryRow } from "@/components/home/pages/HistoryPage";
+import type { UseHistoryResult } from "@/components/home/useHistory";
+import type { DictationStatus } from "@/lib/tauri/types";
+import type { AppSettings } from "@/lib/types";
+
+interface HomePageProps {
+	settings: AppSettings;
+	dictation: DictationStatus | null;
+	history: UseHistoryResult;
+	onNavigate: (page: PageId) => void;
+}
+
+const RECENT_COUNT = 6;
+
+function DictationCard({
+	settings,
+	dictation,
+	onNavigate,
+}: Pick<HomePageProps, "settings" | "dictation" | "onNavigate">) {
+	if (dictation === null) return null;
+
+	if (!dictation.supported) {
+		return (
+			<section className="hero-card">
+				<h2>Dictate anywhere</h2>
+				<p>
+					Typing into other apps with a held key is not available on this
+					system yet. You can still transcribe audio files in History.
+				</p>
+			</section>
+		);
+	}
+
+	if (settings.dictationEnabled && dictation.running) {
+		return (
+			<section className="hero-card">
+				<h2>Dictate anywhere</h2>
+				<p>
+					Hold <KeyChip>{dictation.key}</KeyChip> in any text field, speak, and
+					let go. Press it twice quickly to keep recording hands-free.
+				</p>
+			</section>
+		);
+	}
+
+	return (
+		<section className="hero-card">
+			<h2>Dictate anywhere</h2>
+			<p>
+				Turn it on to speak into any app: hold a key, talk, let go, and the
+				words appear where your cursor is. Everything stays on this computer.
+			</p>
+			<button
+				type="button"
+				className="btn btn-primary"
+				onClick={() => onNavigate("settings")}>
+				Set up dictation
+			</button>
+		</section>
+	);
+}
+
+export function HomePage({ settings, dictation, history, onNavigate }: HomePageProps) {
+	const recent = history.entries.slice(0, RECENT_COUNT);
+
+	return (
+		<div className="app-page">
+			<PageHeader title="Home" />
+
+			<DictationCard
+				settings={settings}
+				dictation={dictation}
+				onNavigate={onNavigate}
+			/>
+
+			<section>
+				<div className="section-heading">
+					<h2>Recent</h2>
+					<button
+						type="button"
+						className="btn btn-ghost"
+						onClick={() => onNavigate("history")}>
+						See all
+					</button>
+				</div>
+
+				{history.isLoading && recent.length === 0 ?
+					<EmptyState title="Loading…" />
+				: recent.length === 0 ?
+					<EmptyState title="Nothing yet">
+						What you dictate shows up here, as text.
+					</EmptyState>
+				:	<ul className="list">
+						{recent.map((entry) => (
+							<HistoryEntryRow
+								key={entry.id}
+								entry={entry}
+								onCopy={() => void history.copy(entry)}
+							/>
+						))}
+					</ul>
+				}
+			</section>
+		</div>
+	);
+}

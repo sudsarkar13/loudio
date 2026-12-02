@@ -1,6 +1,6 @@
 "use client";
 
-import { defaultWindowIcon } from "@tauri-apps/api/app";
+import { defaultWindowIcon, getVersion } from "@tauri-apps/api/app";
 import { Image } from "@tauri-apps/api/image";
 import { CheckMenuItem, Menu, Submenu } from "@tauri-apps/api/menu";
 import { TrayIcon } from "@tauri-apps/api/tray";
@@ -10,7 +10,6 @@ import {
 	isLinuxDesktop,
 	isTauriRuntime,
 	minimizeDesktopAppWindow,
-	setDesktopMenuBarVisible,
 } from "@/lib/tauri";
 import { revealDiagnosticsLogs } from "@/lib/diagnostics";
 
@@ -29,38 +28,24 @@ let menuSetupQueue: Promise<void> = Promise.resolve();
  */
 let currentActions: DesktopMenuActions | null = null;
 
-/** A menu plus the two items whose checked state tracks app state. */
+/** A menu plus the item whose checked state tracks app state. */
 interface BuiltMenu {
 	menu: Menu;
 	autoCopyItem: CheckMenuItem;
-	compactModeItem: CheckMenuItem;
 }
 
 let installedMenus: { app: BuiltMenu; tray: BuiltMenu } | null = null;
 
-/**
- * Last menu bar visibility we asked the window for, so we only pay for the IPC
- * when it actually changes. `null` means we have not applied one yet — the case
- * after a webview reload, where module state resets but the native bar does not.
- */
-let appliedMenuBarVisible: boolean | null = null;
-
-/** Checked states currently shown by the installed items, to skip no-op IPC. */
+/** Checked state currently shown by the installed items, to skip no-op IPC. */
 let appliedAutoCopy: boolean | null = null;
-let appliedCompactMode: boolean | null = null;
 
 export interface DesktopMenuActions {
-	openAudioFile: () => Promise<void>;
+	/** Picks an audio file and transcribes it into History. */
 	transcribeFile: () => Promise<void>;
-	toggleMicRecording: () => Promise<void>;
-	toggleCompactMode: () => Promise<void>;
-	copyTranscript: () => Promise<void>;
-	clearTranscript: () => void;
 	toggleAutoCopy: () => void;
 	bootstrapRuntime: () => Promise<void>;
 	openSystemReadiness: () => void;
 	isAutoCopyEnabled: boolean;
-	isCompactModeEnabled: boolean;
 }
 
 type MenuIcon = InstanceType<typeof Image> | undefined;
@@ -107,6 +92,8 @@ function loadTrayIcon(): Promise<MenuIcon> {
  * a shared one.
  */
 async function buildMenu(aboutIcon: MenuIcon): Promise<BuiltMenu> {
+	// Read from the bundle, so the About box can never disagree with the build.
+	const appVersion = await getVersion().catch(() => "");
 	const autoCopyMenuItem = await CheckMenuItem.new({
 		id: "view_toggle_auto_copy",
 		text: "Auto Copy to Clipboard",
@@ -116,41 +103,16 @@ async function buildMenu(aboutIcon: MenuIcon): Promise<BuiltMenu> {
 		},
 	});
 
-	const compactModeMenuItem = await CheckMenuItem.new({
-		id: "window_toggle_compact_mode",
-		text: "Compact Mode",
-		checked: currentActions?.isCompactModeEnabled ?? false,
-		action: () => {
-			void currentActions?.toggleCompactMode();
-		},
-	});
-
 	const fileSubmenu = await Submenu.new({
 		id: "file",
 		text: "File",
 		items: [
 			{
-				id: "file_open_audio",
-				text: "Choose Audio…",
+				id: "file_transcribe",
+				text: "Transcribe Audio File…",
 				accelerator: "CmdOrCtrl+O",
 				action: () => {
-					void currentActions?.openAudioFile();
-				},
-			},
-			{
-				id: "file_transcribe",
-				text: "Transcribe File",
-				accelerator: "CmdOrCtrl+Enter",
-				action: () => {
 					void currentActions?.transcribeFile();
-				},
-			},
-			{
-				id: "file_record_mic",
-				text: "Record / Stop Microphone",
-				accelerator: "CmdOrCtrl+Shift+M",
-				action: () => {
-					void currentActions?.toggleMicRecording();
 				},
 			},
 			{
@@ -184,23 +146,6 @@ async function buildMenu(aboutIcon: MenuIcon): Promise<BuiltMenu> {
 			{ item: "Copy" },
 			{ item: "Paste" },
 			{ item: "SelectAll" },
-			{ item: "Separator" },
-			{
-				id: "edit_copy_transcript",
-				text: "Copy Transcript",
-				accelerator: "CmdOrCtrl+Shift+C",
-				action: () => {
-					void currentActions?.copyTranscript();
-				},
-			},
-			{
-				id: "edit_clear_transcript",
-				text: "Clear Transcript",
-				accelerator: "CmdOrCtrl+K",
-				action: () => {
-					currentActions?.clearTranscript();
-				},
-			},
 		],
 	});
 
@@ -236,8 +181,6 @@ async function buildMenu(aboutIcon: MenuIcon): Promise<BuiltMenu> {
 			{ item: "Maximize" },
 			{ item: "Fullscreen" },
 			{ item: "Separator" },
-			compactModeMenuItem,
-			{ item: "Separator" },
 			{ item: "CloseWindow" },
 		],
 	});
@@ -251,8 +194,8 @@ async function buildMenu(aboutIcon: MenuIcon): Promise<BuiltMenu> {
 				item: {
 					About: {
 						name: "Loudio",
-						version: "1.1.0-beta.1",
-						shortVersion: "1.1.0-beta.1",
+						version: appVersion,
+						shortVersion: appVersion,
 						copyright: "© Sudeepta Sarkar",
 						credits: "Developed by Sudeepta Sarkar",
 						icon: aboutIcon,
@@ -291,7 +234,6 @@ async function buildMenu(aboutIcon: MenuIcon): Promise<BuiltMenu> {
 	return {
 		menu,
 		autoCopyItem: autoCopyMenuItem,
-		compactModeItem: compactModeMenuItem,
 	};
 }
 
@@ -299,10 +241,9 @@ async function buildMenu(aboutIcon: MenuIcon): Promise<BuiltMenu> {
  * Mirrors the menu into the Linux system tray.
  *
  * GNOME has no global menu bar, so an AppIndicator in the top panel is the
- * closest equivalent to the macOS menu bar — and the only one that stays
- * reachable once compact mode hides the in-window menu. It renders only where
- * an AppIndicator host is present (Ubuntu ships one by default), which is why
- * the in-window menu bar remains the fallback in general mode.
+ * closest equivalent to the macOS menu bar. It renders only where an
+ * AppIndicator host is present (Ubuntu ships one by default); the in-window
+ * menu bar is the fallback.
  */
 async function resolveTrayIcon(
 	menu: Menu,
@@ -364,36 +305,18 @@ async function applyDesktopAppMenu(actions: DesktopMenuActions): Promise<void> {
 
 		installedMenus = { app, tray };
 	} else {
-		// Updating the two check marks in place is what keeps compact mode from
-		// flickering. `setAsAppMenu` re-shows the GTK menu bar on Linux, so
-		// rebuilding on every state change made the bar flash into view and
-		// straight back out — most visibly when starting or stopping a
-		// recording, which changes the toggle callback's identity and so
-		// re-ran this effect. Nothing here touches the window's menu bar.
+		// The check mark is updated in place: `setAsAppMenu` re-shows the GTK
+		// menu bar on Linux, so rebuilding on every state change made it flash.
 		const updates: Promise<void>[] = [];
 		for (const built of [installedMenus.app, installedMenus.tray]) {
 			if (appliedAutoCopy !== actions.isAutoCopyEnabled) {
 				updates.push(built.autoCopyItem.setChecked(actions.isAutoCopyEnabled));
-			}
-			if (appliedCompactMode !== actions.isCompactModeEnabled) {
-				updates.push(
-					built.compactModeItem.setChecked(actions.isCompactModeEnabled),
-				);
 			}
 		}
 		await Promise.all(updates);
 	}
 
 	appliedAutoCopy = actions.isAutoCopyEnabled;
-	appliedCompactMode = actions.isCompactModeEnabled;
-
-	// Compact mode is 200px tall; the menu bar costs ~14% of that for entries
-	// the compact toolbar already covers. The tray keeps them reachable.
-	const menuBarVisible = !actions.isCompactModeEnabled;
-	if (appliedMenuBarVisible !== menuBarVisible) {
-		await setDesktopMenuBarVisible(menuBarVisible);
-		appliedMenuBarVisible = menuBarVisible;
-	}
 }
 
 export async function setupDesktopAppMenu(

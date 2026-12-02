@@ -46,7 +46,7 @@ fn run(env: &mut JNIEnv<'_>, data_dir: &JString<'_>, samples: &JFloatArray<'_>) 
     }
 
     let data_dir = Path::new(&data_dir);
-    let settings = load_settings(data_dir)?;
+    let settings = AppSettings::load_or_default(&data_dir.join("settings.json"))?;
     let profile_model = runtime_profiles()
         .into_iter()
         .next()
@@ -68,19 +68,4 @@ fn run(env: &mut JNIEnv<'_>, data_dir: &JString<'_>, samples: &JFloatArray<'_>) 
 
     let (text, _) = crate::embedded_engine::recognise(&model_path, &audio, &settings)?;
     Ok(text)
-}
-
-/// The saved settings, or the defaults before anything was saved.
-fn load_settings(data_dir: &Path) -> Result<AppSettings> {
-    let raw = match std::fs::read_to_string(data_dir.join("settings.json")) {
-        Ok(raw) => raw,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            r#"{"profileId":"recommended-local","customModel":null,"language":"auto",
-                "task":"transcribe","autoCopy":false,"temperature":0.0,"beamSize":5,
-                "manualEnginePath":null}"#
-                .to_string()
-        }
-        Err(error) => return Err(error.into()),
-    };
-    serde_json::from_str(&raw).context("The saved settings could not be read")
 }

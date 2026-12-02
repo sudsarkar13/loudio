@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
 import { logDiagnostic } from "@/lib/diagnostics";
+import type { PageId } from "@/components/home/nav";
 import type { AppSettings } from "@/lib/types";
 
 /**
@@ -20,31 +21,31 @@ import type { AppSettings } from "@/lib/types";
 const IS_DEV = process.env.NODE_ENV !== "production";
 
 export interface AgentBridgeSnapshot {
-	windowMode: "compact" | "general";
-	isRecording: boolean;
+	page: PageId;
 	isTranscribing: boolean;
 	isBootstrapping: boolean;
 	status: string;
-	transcript: string;
-	audioPath: string;
-	activeView: string;
+	historyCount: number;
 	settings: AppSettings;
-	microphoneCount: number;
-	hasMicrophonePermission: boolean;
 }
 
 export interface AgentBridgeActions {
-	startRecording: () => void;
-	stopRecording: () => void;
-	toggleCompactMode: () => void;
-	setCompactMode: (compact: boolean) => void;
+	/** Transcribes a file into History; without a path, asks for one. */
 	transcribeFile: (path?: string) => void;
-	clearTranscript: () => void;
 	updateSettings: (patch: Partial<AppSettings>) => void;
-	selectView: (view: "activity" | "history") => void;
+	navigate: (page: PageId) => void;
 	/** Opens the System Readiness window, so its UI can be reviewed on demand. */
 	openReadiness: () => void;
 }
+
+const PAGES: readonly PageId[] = [
+	"home",
+	"history",
+	"dictionary",
+	"snippets",
+	"tone",
+	"settings",
+];
 
 interface InvokeEvent {
 	action: string;
@@ -83,30 +84,20 @@ export function useAgentBridge(
 
 			const current = actionsRef.current;
 			switch (action) {
-				case "start_recording":
-					return current.startRecording();
-				case "stop_recording":
-					return current.stopRecording();
 				case "open_readiness":
 					return current.openReadiness();
-				case "toggle_compact_mode":
-					return current.toggleCompactMode();
-				case "set_compact_mode":
-					return current.setCompactMode(Boolean(args?.compact));
 				case "transcribe_file":
 					return current.transcribeFile(
 						typeof args?.path === "string" ? args.path : undefined,
 					);
-				case "clear_transcript":
-					return current.clearTranscript();
 				case "update_settings":
 					return current.updateSettings(
 						(args ?? {}) as Partial<AppSettings>,
 					);
-				case "select_view":
-					return current.selectView(
-						args?.view === "history" ? "history" : "activity",
-					);
+				case "navigate": {
+					const page = PAGES.find((candidate) => candidate === args?.page);
+					return page ? current.navigate(page) : undefined;
+				}
 				default:
 					// The Rust side already rejects anything off the whitelist, so
 					// reaching here means the two lists have drifted apart.

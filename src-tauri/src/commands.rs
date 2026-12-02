@@ -34,7 +34,82 @@ pub fn load_settings(app: tauri::AppHandle) -> Result<Option<AppSettings>, Strin
 pub fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<(), String> {
     let path = settings_path(&app).map_err(|e| e.to_string())?;
     let content = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    fs::write(path, content).map_err(|e| e.to_string())
+    fs::write(path, content).map_err(|e| e.to_string())?;
+    // The dictation switch takes effect as soon as it is saved.
+    crate::dictation::apply_settings(&app, &settings);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn dictation_status(app: tauri::AppHandle) -> crate::dictation::Status {
+    crate::dictation::status(&app)
+}
+
+#[tauri::command]
+pub fn dictation_request_access(app: tauri::AppHandle) -> crate::dictation::Status {
+    crate::dictation::request_access(&app)
+}
+
+#[tauri::command]
+pub fn open_privacy_settings() {
+    crate::dictation::open_privacy_settings();
+}
+
+#[tauri::command]
+pub fn paste_last_dictation(app: tauri::AppHandle) -> Result<(), String> {
+    crate::dictation::paste_last(&app)
+}
+
+#[tauri::command]
+pub fn list_history(app: tauri::AppHandle) -> Result<Vec<crate::history::HistoryEntry>, String> {
+    crate::history::list(&app).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+pub fn delete_history_entry(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    crate::history::delete(&app, &id).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+pub fn clear_history(app: tauri::AppHandle) -> Result<(), String> {
+    crate::history::clear(&app).map_err(|e| format!("{e:#}"))
+}
+
+/// Transcribes an audio file with the saved settings and keeps the text in
+/// History.
+#[tauri::command]
+pub async fn transcribe_file_to_history(
+    app: tauri::AppHandle,
+    audio_path: String,
+) -> Result<crate::history::HistoryEntry, String> {
+    let settings = settings_path(&app)
+        .and_then(|path| AppSettings::load_or_default(&path))
+        .map_err(|e| format!("{e:#}"))?;
+    let path = std::path::PathBuf::from(&audio_path);
+
+    let response = transcribe_audio(
+        app.clone(),
+        TranscriptionRequest {
+            audio_path: audio_path.clone(),
+            settings,
+        },
+    )
+    .await?;
+    if response.text.trim().is_empty() {
+        return Err("Nothing was recognised in that file.".into());
+    }
+
+    // One of Loudio's own recordings: remember which, so deleting it later
+    // takes this text with it.
+    let recording_stem = crate::paths::recordings_output_dir(&app)
+        .ok()
+        .and_then(|dir| fs::canonicalize(dir).ok())
+        .zip(fs::canonicalize(&path).ok())
+        .filter(|(dir, file)| file.starts_with(dir) && crate::paths::is_mic_recording_file(file))
+        .and_then(|(_, file)| file.file_stem().map(|stem| stem.to_string_lossy().to_string()));
+
+    crate::history::add(&app, "file", &response.text, Some(&path), recording_stem)
+        .map_err(|e| format!("{e:#}"))
 }
 
 #[tauri::command]

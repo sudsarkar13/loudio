@@ -35,6 +35,22 @@ export interface AppSettings {
 	 * costs roughly twice the disk and is slower per sentence.
 	 */
 	translationModelSize: "small" | "large";
+	/** Spoken triggers that expand to saved text. */
+	snippets: Snippet[];
+	/** How much the text is tidied after transcription. */
+	cleanupLevel: CleanupLevel;
+	/** Dictate into other apps with a held key. */
+	dictationEnabled: boolean;
+	/** Keep the text of each dictation in History. Audio is never kept. */
+	keepHistory: boolean;
+}
+
+export type CleanupLevel = "exact" | "light";
+
+/** Saying `trigger` types `expansion`. */
+export interface Snippet {
+	trigger: string;
+	expansion: string;
 }
 
 /** A confirmed `heard -> intended` correction. */
@@ -54,6 +70,16 @@ export interface TranscriptionResponse {
 	languageDetected?: string;
 	elapsedMs: number;
 	modelUsed: string;
+}
+
+/** A dictation or a transcribed file, kept as text. */
+export interface HistoryEntry {
+	id: string;
+	createdAtMs: number;
+	source: "dictation" | "file";
+	text: string;
+	fileName?: string;
+	recordingStem?: string;
 }
 
 export interface RecordingHistoryItem {

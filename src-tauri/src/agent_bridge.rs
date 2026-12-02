@@ -79,14 +79,9 @@ impl BridgeState {
 /// bridge should be able to exercise the app, not to reach anything the app
 /// happens to expose. Adding an entry here is a deliberate act.
 const ALLOWED_ACTIONS: &[&str] = &[
-    "start_recording",
-    "stop_recording",
-    "toggle_compact_mode",
-    "set_compact_mode",
     "transcribe_file",
-    "clear_transcript",
     "update_settings",
-    "select_view",
+    "navigate",
     "open_readiness",
 ];
 
@@ -638,11 +633,12 @@ mod tests {
     /// careless addition should be visible in a diff of this test too.
     #[test]
     fn the_action_whitelist_holds_only_ui_operations() {
-        assert!(ALLOWED_ACTIONS.contains(&"start_recording"));
-        assert!(ALLOWED_ACTIONS.contains(&"toggle_compact_mode"));
+        assert!(ALLOWED_ACTIONS.contains(&"transcribe_file"));
+        assert!(ALLOWED_ACTIONS.contains(&"navigate"));
         // Nothing that reaches outside the UI.
         assert!(!ALLOWED_ACTIONS.contains(&"delete_microphone_recording"));
         assert!(!ALLOWED_ACTIONS.contains(&"save_settings"));
-        assert_eq!(ALLOWED_ACTIONS.len(), 9);
+        assert!(!ALLOWED_ACTIONS.contains(&"clear_history"));
+        assert_eq!(ALLOWED_ACTIONS.len(), 4);
     }
 }

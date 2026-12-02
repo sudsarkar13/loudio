@@ -109,7 +109,7 @@ pub fn recognise(
             text.push_str(&segment.to_str_lossy()?);
         }
     }
-    let text = crate::vocabulary::apply_learned_terms(text.trim(), &settings.learned_terms);
+    let text = crate::vocabulary::finish_text(&text, settings);
 
     let language_detected = if settings.language == "auto" {
         whisper_rs::get_lang_str(state.full_lang_id_from_state()).map(str::to_string)

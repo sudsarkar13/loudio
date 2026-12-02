@@ -52,6 +52,55 @@ pub struct AppSettings {
     /// user's to make.
     #[serde(default = "default_translation_model_size")]
     pub translation_model_size: String,
+    /// Spoken triggers that expand to saved text.
+    #[serde(default)]
+    pub snippets: Vec<Snippet>,
+    /// How much the text is tidied after transcription: "exact" or "light".
+    /// Exact by default, so existing installs get the same text as before.
+    #[serde(default = "default_cleanup_level")]
+    pub cleanup_level: String,
+    /// Dictate into other apps with a held key. Off until the user turns it on.
+    #[serde(default)]
+    pub dictation_enabled: bool,
+    /// Keep the text of each dictation in History. Audio is never kept.
+    #[serde(default = "default_true")]
+    pub keep_history: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// What a fresh install starts with; every other field has its own default.
+const FIRST_RUN_SETTINGS: &str = r#"{"profileId":"recommended-local","customModel":null,
+    "language":"auto","task":"transcribe","autoCopy":false,"temperature":0.0,
+    "beamSize":5,"manualEnginePath":null}"#;
+
+impl AppSettings {
+    pub fn defaults() -> Self {
+        serde_json::from_str(FIRST_RUN_SETTINGS).expect("the built-in defaults are valid")
+    }
+
+    /// The saved settings, or the defaults when nothing has been saved yet.
+    pub fn load_or_default(path: &std::path::Path) -> anyhow::Result<Self> {
+        match std::fs::read_to_string(path) {
+            Ok(raw) => Ok(serde_json::from_str(&raw)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::defaults()),
+            Err(error) => Err(error.into()),
+        }
+    }
+}
+
+/// Saying `trigger` types `expansion`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Snippet {
+    pub trigger: String,
+    pub expansion: String,
+}
+
+fn default_cleanup_level() -> String {
+    "exact".to_string()
 }
 
 fn default_translate_target() -> String {

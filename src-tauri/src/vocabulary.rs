@@ -99,8 +99,11 @@ fn replace_whole_words(haystack: &str, needle: &str, replacement: &str) -> Strin
         return haystack.to_string();
     }
 
-    let lower_haystack = haystack.to_lowercase();
-    let lower_needle = needle.to_lowercase();
+    // ASCII-only on purpose: full lowercasing can change a text's length (the
+    // Turkish dotted İ grows), which would make the positions found here wrong
+    // for the original text and cut it in the middle of a letter.
+    let lower_haystack = haystack.to_ascii_lowercase();
+    let lower_needle = needle.to_ascii_lowercase();
     let mut result = String::with_capacity(haystack.len());
     let mut cursor = 0usize;
 
@@ -145,8 +148,160 @@ pub fn apply_learned_terms(text: &str, learned: &[LearnedTerm]) -> String {
     ordered.sort_by_key(|term| std::cmp::Reverse(term.heard.len()));
 
     ordered.iter().fold(text.to_string(), |acc, term| {
-        replace_whole_words(&acc, term.heard.trim(), term.intended.trim())
+        let intended = term.intended.trim();
+        spelling_variants(term.heard.trim())
+            .iter()
+            .fold(acc, |acc, heard| replace_whole_words(&acc, heard, intended))
     })
+}
+
+/// A misheard phrase also comes out joined up or hyphenated: a fix saved for
+/// "super base" has to catch "superbase" and "super-base" as well.
+fn spelling_variants(heard: &str) -> Vec<String> {
+    let words: Vec<&str> = heard.split_whitespace().collect();
+    if words.len() < 2 {
+        return vec![heard.to_string()];
+    }
+    vec![heard.to_string(), words.concat(), words.join("-")]
+}
+
+/// Puts the engine's segments back together as continuous text.
+///
+/// Speech is decoded a few seconds at a time, and whisper.cpp's text output
+/// puts each piece on its own line, so a sentence spoken across a boundary was
+/// typed with a line break in the middle of it.
+pub fn join_segments(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Replaces each spoken trigger with its saved text.
+///
+/// When the whole utterance is just the trigger, the sentence punctuation Whisper
+/// added around it is dropped too: saying "my email address" should type the
+/// address, not the address and a full stop.
+pub fn apply_snippets(text: &str, snippets: &[crate::models::Snippet]) -> String {
+    let mut usable: Vec<&crate::models::Snippet> = snippets
+        .iter()
+        .filter(|snippet| !snippet.trigger.trim().is_empty() && !snippet.expansion.is_empty())
+        .collect();
+    usable.sort_by_key(|snippet| std::cmp::Reverse(snippet.trigger.len()));
+
+    let bare = text
+        .trim()
+        .trim_end_matches(['.', '!', '?', ','])
+        .trim();
+    if let Some(whole) = usable
+        .iter()
+        .find(|snippet| bare.eq_ignore_ascii_case(snippet.trigger.trim()))
+    {
+        return whole.expansion.clone();
+    }
+
+    // Triggers become placeholders first and expansions go in last, so one
+    // snippet's text is never rewritten by another snippet's trigger.
+    let marked = usable
+        .iter()
+        .enumerate()
+        .fold(text.to_string(), |acc, (index, snippet)| {
+            replace_whole_words(&acc, snippet.trigger.trim(), &placeholder(index))
+        });
+    usable
+        .iter()
+        .enumerate()
+        .fold(marked, |acc, (index, snippet)| {
+            acc.replace(&placeholder(index), &snippet.expansion)
+        })
+}
+
+/// Private-use characters never appear in dictated text.
+fn placeholder(index: usize) -> String {
+    format!("\u{E000}{index}\u{E001}")
+}
+
+/// Words that carry no meaning when dictated.
+const FILLERS: [&str; 7] = ["um", "umm", "uh", "uhh", "uhm", "er", "erm"];
+
+/// Doubled words that are real English, and so must not be collapsed.
+const LEGITIMATE_REPEATS: [&str; 7] = ["had", "that", "very", "bye", "no", "so", "yes"];
+
+fn is_filler(token: &str) -> bool {
+    let word = token
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase();
+    FILLERS.contains(&word.as_str())
+}
+
+fn is_sentence_end(c: char) -> bool {
+    matches!(c, '.' | '!' | '?')
+}
+
+/// The light clean-up: fillers and accidental repeats come out, and the text
+/// starts with a capital. Nothing is reworded.
+pub fn tidy_light(text: &str) -> String {
+    let mut kept: Vec<String> = Vec::new();
+
+    for token in text.split_whitespace() {
+        if is_filler(token) {
+            // "Well um." should not lose its full stop along with the filler.
+            if let Some(end) = token.chars().last().filter(|&c| is_sentence_end(c)) {
+                if let Some(previous) = kept.last_mut() {
+                    if !previous.ends_with(is_sentence_end) {
+                        // "all, uh." must become "all.", not "all,.".
+                        while previous.ends_with([',', ';']) {
+                            previous.pop();
+                        }
+                        previous.push(end);
+                    }
+                }
+            }
+            continue;
+        }
+
+        if let Some(previous) = kept.last() {
+            let word = |t: &str| {
+                t.trim_matches(|c: char| !c.is_alphanumeric())
+                    .to_lowercase()
+            };
+            let (current, before) = (word(token), word(previous));
+            // Punctuation between two words means they are not an accidental
+            // repeat: "No. No way." and "no, no" are both deliberate.
+            let plain_join = previous.ends_with(|c: char| c.is_alphanumeric());
+            let repeated = plain_join
+                && !current.is_empty()
+                && current == before
+                && !LEGITIMATE_REPEATS.contains(&current.as_str())
+                && !current.chars().all(|c| c.is_ascii_digit());
+            if repeated {
+                // Keep the later token's punctuation: "the the," -> "the,".
+                let last = kept.len() - 1;
+                kept[last] = token.to_string();
+                continue;
+            }
+        }
+        kept.push(token.to_string());
+    }
+
+    let mut result = kept.join(" ");
+    // A leading comma is what is left when the text began with a filler.
+    result = result.trim_start_matches([',', ';', ' ']).to_string();
+    let mut chars = result.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => result,
+    }
+}
+
+/// Everything done to transcribed text before the user sees it, in one place so
+/// every engine does the same.
+pub fn finish_text(text: &str, settings: &crate::models::AppSettings) -> String {
+    let corrected = apply_learned_terms(&join_segments(text), &settings.learned_terms);
+    // Tidy before expanding: the user's saved text must reach the page exactly
+    // as they wrote it, line breaks and capitals included.
+    let tidied = match settings.cleanup_level.as_str() {
+        "light" => tidy_light(&corrected),
+        _ => corrected,
+    };
+    apply_snippets(&tidied, &settings.snippets)
 }
 
 /// A correction the user might want to keep, derived from their edit.
@@ -382,5 +537,170 @@ mod tests {
             apply_learned_terms("nothing to do here", &[]),
             "nothing to do here"
         );
+    }
+
+    #[test]
+    fn a_trigger_inside_a_sentence_is_replaced() {
+        let snippets = vec![crate::models::Snippet {
+            trigger: "my email".into(),
+            expansion: "me@example.com".into(),
+        }];
+        assert_eq!(
+            apply_snippets("Send it to my email please.", &snippets),
+            "Send it to me@example.com please."
+        );
+    }
+
+    #[test]
+    fn a_trigger_said_alone_drops_the_added_punctuation() {
+        let snippets = vec![crate::models::Snippet {
+            trigger: "my email address".into(),
+            expansion: "me@example.com".into(),
+        }];
+        assert_eq!(apply_snippets("My email address.", &snippets), "me@example.com");
+        assert_eq!(apply_snippets("my email address", &snippets), "me@example.com");
+    }
+
+    #[test]
+    fn the_longer_trigger_wins_when_two_overlap() {
+        let snippets = vec![
+            crate::models::Snippet { trigger: "my email".into(), expansion: "SHORT".into() },
+            crate::models::Snippet { trigger: "my email address".into(), expansion: "LONG".into() },
+        ];
+        assert_eq!(apply_snippets("My email address.", &snippets), "LONG");
+    }
+
+    #[test]
+    fn empty_triggers_and_expansions_are_ignored() {
+        let snippets = vec![
+            crate::models::Snippet { trigger: " ".into(), expansion: "x".into() },
+            crate::models::Snippet { trigger: "hello".into(), expansion: String::new() },
+        ];
+        assert_eq!(apply_snippets("hello there", &snippets), "hello there");
+    }
+
+    #[test]
+    fn light_tidy_removes_fillers_and_doubled_words() {
+        assert_eq!(
+            tidy_light("um so can you send me the the report by uh friday afternoon thanks"),
+            "So can you send me the report by friday afternoon thanks"
+        );
+    }
+
+    #[test]
+    fn light_tidy_keeps_the_punctuation_around_a_filler() {
+        assert_eq!(tidy_light("Hey Sam, um, I wanted to ask."), "Hey Sam, I wanted to ask.");
+        assert_eq!(tidy_light("That is all, uh."), "That is all.");
+        assert_eq!(tidy_light("Um, hello there."), "Hello there.");
+    }
+
+    #[test]
+    fn light_tidy_leaves_real_repeats_and_numbers_alone() {
+        assert_eq!(tidy_light("he had had enough"), "He had had enough");
+        assert_eq!(tidy_light("I said that that is fine"), "I said that that is fine");
+        assert_eq!(tidy_light("call 55 55 now"), "Call 55 55 now");
+    }
+
+    #[test]
+    fn light_tidy_does_not_touch_words_that_only_contain_a_filler() {
+        assert_eq!(tidy_light("the umbrella is here"), "The umbrella is here");
+        assert_eq!(tidy_light("her herb garden"), "Her herb garden");
+    }
+
+    #[test]
+    fn light_tidy_of_nothing_is_nothing() {
+        assert_eq!(tidy_light(""), "");
+        assert_eq!(tidy_light("um uh"), "");
+    }
+
+    #[test]
+    fn finishing_text_follows_the_chosen_level() {
+        let mut settings: crate::models::AppSettings = serde_json::from_str(
+            r#"{"profileId":"p","language":"auto","task":"transcribe","autoCopy":false,
+                "temperature":0.0,"beamSize":5}"#,
+        )
+        .unwrap();
+        assert_eq!(finish_text("um hello hello", &settings), "um hello hello");
+        settings.cleanup_level = "light".into();
+        assert_eq!(finish_text("um hello hello", &settings), "Hello");
+    }
+
+    #[test]
+    fn light_tidy_does_not_merge_across_sentences() {
+        assert_eq!(tidy_light("I said no. No way."), "I said no. No way.");
+        assert_eq!(tidy_light("Thank you. You are welcome"), "Thank you. You are welcome");
+        assert_eq!(tidy_light("no, no, that is wrong"), "No, no, that is wrong");
+        assert_eq!(tidy_light("very very good, bye bye"), "Very very good, bye bye");
+    }
+
+    #[test]
+    fn saved_text_is_not_changed_by_the_light_clean_up() {
+        let mut settings: crate::models::AppSettings = serde_json::from_str(
+            r#"{"profileId":"p","language":"auto","task":"transcribe","autoCopy":false,
+                "temperature":0.0,"beamSize":5,"cleanupLevel":"light",
+                "snippets":[{"trigger":"my email","expansion":"john@x.com\nSecond line, um"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            finish_text("Send it to my email", &settings),
+            "Send it to john@x.com\nSecond line, um"
+        );
+        settings.cleanup_level = "exact".into();
+        assert_eq!(
+            finish_text("Send it to my email", &settings),
+            "Send it to john@x.com\nSecond line, um"
+        );
+    }
+
+    #[test]
+    fn one_snippets_text_is_never_rewritten_by_another_trigger() {
+        let snippets = vec![
+            crate::models::Snippet { trigger: "alpha".into(), expansion: "beta here".into() },
+            crate::models::Snippet { trigger: "beta".into(), expansion: "GAMMA".into() },
+        ];
+        assert_eq!(apply_snippets("say alpha", &snippets), "say beta here");
+        assert_eq!(apply_snippets("say beta", &snippets), "say GAMMA");
+    }
+
+    #[test]
+    fn segments_are_joined_into_continuous_text() {
+        let engine_output = " So what it opens is a good size window and\n then it gets compact.\n The upper bar\n is there.\n";
+        assert_eq!(
+            join_segments(engine_output),
+            "So what it opens is a good size window and then it gets compact. The upper bar is there."
+        );
+        let settings = crate::models::AppSettings::defaults();
+        assert_eq!(finish_text("one\ntwo\r\nthree", &settings), "one two three");
+    }
+
+    #[test]
+    fn a_snippets_line_breaks_survive_segment_joining() {
+        let mut settings = crate::models::AppSettings::defaults();
+        settings.snippets = vec![crate::models::Snippet {
+            trigger: "sign off".into(),
+            expansion: "Thanks,\nSudeepta".into(),
+        }];
+        assert_eq!(finish_text("Okay\n sign off", &settings), "Okay Thanks,\nSudeepta");
+    }
+
+    #[test]
+    fn a_fix_for_a_phrase_also_catches_it_joined_or_hyphenated() {
+        let learned = vec![term("super base", "Supabase", 1)];
+        assert_eq!(
+            apply_learned_terms("superbase, super-base and Super Base", &learned),
+            "Supabase, Supabase and Supabase"
+        );
+        // Still whole words only.
+        assert_eq!(apply_learned_terms("superbases", &learned), "superbases");
+    }
+
+    #[test]
+    fn replacing_in_text_with_letters_that_change_length_when_lowercased_is_safe() {
+        let learned = vec![LearnedTerm { heard: "super base".into(), intended: "Supabase".into(), hits: 1 }];
+        assert_eq!(
+            apply_learned_terms("İstanbul uses super base", &learned),
+            "İstanbul uses Supabase"
+        );
+        assert_eq!(apply_learned_terms("K is the Kelvin sign", &learned), "K is the Kelvin sign");
     }
 }

@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, RUNTIME_PROFILES } from "@/lib/defaults";
 import type {
 	CorrectionCandidate,
 	AppSettings,
+	HistoryEntry,
 	RecordingHistoryItem,
 	RuntimeProfile,
 	TranscriptionResponse,
@@ -14,6 +15,7 @@ import type {
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
 import type {
 	MicrophoneTranscriptionPayload,
+	DictationStatus,
 	InstallInfo,
 	ReadinessCheck,
 	ReadinessReport,
@@ -321,4 +323,51 @@ export async function getInstallInfo(): Promise<InstallInfo> {
 		return { flavor: "native", label: "Web preview", enginesAreBundled: false };
 	}
 	return invokeCommand<InstallInfo>("get_install_info");
+}
+
+const NO_DICTATION: DictationStatus = {
+	supported: false,
+	running: false,
+	key: "",
+	inputMonitoring: false,
+	accessibility: false,
+	problem: null,
+};
+
+export async function getDictationStatus(): Promise<DictationStatus> {
+	if (!isTauriRuntime()) return NO_DICTATION;
+	return invokeCommand<DictationStatus>("dictation_status");
+}
+
+/** Shows the system prompts for whatever access is still missing. */
+export async function requestDictationAccess(): Promise<DictationStatus> {
+	if (!isTauriRuntime()) return NO_DICTATION;
+	return invokeCommand<DictationStatus>("dictation_request_access");
+}
+
+export async function openPrivacySettings(): Promise<void> {
+	if (!isTauriRuntime()) return;
+	await invokeCommand<void>("open_privacy_settings");
+}
+
+export async function listHistory(): Promise<HistoryEntry[]> {
+	if (!isTauriRuntime()) return [];
+	return invokeCommand<HistoryEntry[]>("list_history");
+}
+
+export async function deleteHistoryEntry(id: string): Promise<void> {
+	await invokeCommand<void>("delete_history_entry", { id });
+}
+
+export async function clearHistory(): Promise<void> {
+	await invokeCommand<void>("clear_history");
+}
+
+/** Transcribes a file with the saved settings and keeps the text in History. */
+export async function transcribeFileToHistory(
+	audioPath: string,
+): Promise<HistoryEntry> {
+	return invokeCommand<HistoryEntry>("transcribe_file_to_history", {
+		audioPath,
+	});
 }

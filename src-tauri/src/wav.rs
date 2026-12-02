@@ -34,9 +34,30 @@ pub fn read_mono_16k(path: &Path) -> Result<Vec<f32>> {
     Ok(resample(&mono, spec.sample_rate))
 }
 
+/// Writes 16 kHz mono samples as a 16-bit wav.
+#[allow(dead_code)]
+pub fn write_mono_16k(path: &Path, samples: &[f32]) -> Result<()> {
+    let mut writer = hound::WavWriter::create(
+        path,
+        hound::WavSpec {
+            channels: 1,
+            sample_rate: TARGET_RATE,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )
+    .with_context(|| format!("Could not create {}", path.display()))?;
+    for &sample in samples {
+        writer.write_sample((sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16)?;
+    }
+    writer.finalize()?;
+    Ok(())
+}
+
 /// Each output sample is the average of the input it covers, which filters out
 /// most of what would otherwise alias when lowering the rate.
-fn resample(input: &[f32], rate: u32) -> Vec<f32> {
+#[allow(dead_code)]
+pub fn resample(input: &[f32], rate: u32) -> Vec<f32> {
     if rate == TARGET_RATE || rate == 0 || input.is_empty() {
         return input.to_vec();
     }
@@ -69,6 +90,18 @@ mod tests {
     fn a_steady_signal_stays_steady() {
         let output = resample(&vec![0.5; 4_410], 44_100);
         assert!(output.iter().all(|&sample| (sample - 0.5).abs() < 1e-6));
+    }
+
+    #[test]
+    fn a_written_wav_reads_back_the_same() {
+        let path = std::env::temp_dir().join(format!("loudio-wav-rt-{}.wav", std::process::id()));
+        let samples: Vec<f32> = (0..1_600).map(|i| (i as f32 / 1_600.0) - 0.5).collect();
+        write_mono_16k(&path, &samples).unwrap();
+        let back = read_mono_16k(&path).unwrap();
+        std::fs::remove_file(&path).ok();
+
+        assert_eq!(back.len(), samples.len());
+        assert!(back.iter().zip(&samples).all(|(a, b)| (a - b).abs() < 1e-3));
     }
 
     #[test]
