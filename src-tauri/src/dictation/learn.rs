@@ -94,6 +94,52 @@ fn focused_element() -> Option<Element> {
     }
 }
 
+#[repr(C)]
+struct CfRange {
+    location: isize,
+    length: isize,
+}
+
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXValueGetValue(value: CFTypeRef, the_type: u32, out: *mut c_void) -> bool;
+}
+
+/// `kAXValueCFRangeType`.
+const AX_RANGE: u32 = 4;
+
+/// The character just before the cursor in the focused text field, if it can
+/// be read. Only that character is looked at, to decide on a space.
+pub fn char_before_cursor() -> Option<char> {
+    let field = focused_element()?;
+    if [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
+        .iter()
+        .flatten()
+        .any(|role| role == "AXSecureTextField")
+    {
+        return None;
+    }
+    let range_value = copy_attribute(field.0, "AXSelectedTextRange")?;
+    let mut range = CfRange { location: 0, length: 0 };
+    // SAFETY: the value is an AXValue holding a CFRange, read into one, and
+    // released once read.
+    let read = unsafe {
+        let read = AXValueGetValue(range_value, AX_RANGE, (&mut range as *mut CfRange).cast());
+        CFRelease(range_value);
+        read
+    };
+    if !read || range.location <= 0 {
+        return None;
+    }
+    let text = string_attribute(field.0, "AXValue")?;
+    // Positions count UTF-16 units; decode the last character before the cursor.
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let end = (range.location as usize).min(units.len());
+    char::decode_utf16(units[end.saturating_sub(2)..end].iter().copied())
+        .filter_map(Result::ok)
+        .last()
+}
+
 fn enabled(app: &AppHandle) -> bool {
     crate::paths::settings_path(app)
         .and_then(|path| crate::models::AppSettings::load_or_default(&path))

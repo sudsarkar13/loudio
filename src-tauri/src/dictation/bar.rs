@@ -28,8 +28,9 @@ const LABEL: &str = "bar";
 const WIDTH: f64 = 280.0;
 /// Tall enough for the opened Bar: the hint above, the buttons below.
 const HEIGHT: f64 = 132.0;
-/// Space kept between the Bar and the bottom of the usable screen.
-const MARGIN: f64 = 8.0;
+/// Space kept between the Bar and the bottom of the usable screen (above the
+/// Dock when it shows).
+const MARGIN: f64 = 0.0;
 
 pub const HOVER_EVENT: &str = "bar://hover";
 

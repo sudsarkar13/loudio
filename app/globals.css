@@ -4004,7 +4004,7 @@ summary:focus-visible {
 
 .bar-stage {
 	align-items: flex-end;
-	padding-bottom: 10px;
+	padding-bottom: 4px;
 	box-sizing: border-box;
 }
 

@@ -358,6 +358,15 @@ pub enum Typed {
 pub fn paste(text: &str) -> Result<Typed> {
     use arboard::SetExtApple;
 
+    // Dictating straight after other text needs a space between them.
+    let spaced;
+    let text = if crate::vocabulary::needs_space_before(super::learn::char_before_cursor(), text) {
+        spaced = format!(" {text}");
+        spaced.as_str()
+    } else {
+        text
+    };
+
     let mut clipboard = arboard::Clipboard::new()?;
     let previous = clipboard.get_text().ok();
     clipboard.set().exclude_from_history().text(text.to_string())?;

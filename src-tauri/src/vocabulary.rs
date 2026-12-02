@@ -165,6 +165,82 @@ fn spelling_variants(heard: &str) -> Vec<String> {
     vec![heard.to_string(), words.concat(), words.join("-")]
 }
 
+/// Whether text typed right after `before` needs a space in front of it:
+/// after a word or punctuation yes; after a space, a line break, an opening
+/// bracket or quote, or at the start of a field, no.
+pub fn needs_space_before(before: Option<char>, text: &str) -> bool {
+    let Some(before) = before else {
+        return false;
+    };
+    let Some(first) = text.chars().next() else {
+        return false;
+    };
+    !before.is_whitespace()
+        && !"([{\"'“‘«/@#-".contains(before)
+        && !first.is_whitespace()
+        && !",.;:!?)]}…".contains(first)
+}
+
+/// Spoken "new line" and "new paragraph" become line breaks, when said as a
+/// command: on their own, after a pause or a sentence. "A new line of
+/// products" is left alone.
+pub fn apply_voice_commands(text: &str) -> String {
+    let words: Vec<&str> = text.split(' ').filter(|w| !w.is_empty()).collect();
+    let bare = |w: &str| {
+        w.trim_matches(|c: char| !c.is_alphanumeric())
+            .to_ascii_lowercase()
+    };
+    let ends_clause = |w: &str| w.ends_with(['.', ',', '!', '?', ':', ';']);
+
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0;
+    while index < words.len() {
+        let word = words[index];
+        let command = if bare(word) == "new" && index + 1 < words.len() {
+            match bare(words[index + 1]).as_str() {
+                "line" => Some("\n"),
+                "paragraph" => Some("\n\n"),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let at_boundary = index == 0 || ends_clause(words[index - 1]);
+        let next_starts_fresh = words
+            .get(index + 2)
+            .is_none_or(|next| next.chars().next().is_some_and(char::is_uppercase))
+            || ends_clause(words[index + 1]);
+
+        match command {
+            Some(breaks) if at_boundary && next_starts_fresh => {
+                // "Thanks, new line" should not leave "Thanks," behind.
+                while out.ends_with([' ', ',']) {
+                    out.pop();
+                }
+                out.push_str(breaks);
+                index += 2;
+            }
+            _ => {
+                if !out.is_empty() && !out.ends_with('\n') {
+                    out.push(' ');
+                }
+                // After a break, a new line starts with a capital.
+                if out.ends_with('\n') {
+                    let mut chars = word.chars();
+                    if let Some(first) = chars.next() {
+                        out.extend(first.to_uppercase());
+                        out.push_str(chars.as_str());
+                    }
+                } else {
+                    out.push_str(word);
+                }
+                index += 1;
+            }
+        }
+    }
+    out
+}
+
 /// Puts the engine's segments back together as continuous text.
 ///
 /// Speech is decoded a few seconds at a time, and whisper.cpp's text output
@@ -366,11 +442,12 @@ pub fn finish_text(text: &str, settings: &crate::models::AppSettings) -> String 
 /// between this and the snippets, so the user's saved text is never reworded.
 pub fn prepare_text(text: &str, settings: &crate::models::AppSettings) -> String {
     let corrected = apply_learned_terms(&join_segments(text), &settings.learned_terms);
-    match settings.cleanup_level.as_str() {
+    let tidied = match settings.cleanup_level.as_str() {
         "exact" => corrected,
         // Light, and the rewriting tones, whose rules-only fallback is Light.
         _ => tidy_light(&corrected),
-    }
+    };
+    apply_voice_commands(&tidied)
 }
 
 /// A correction the user might want to keep, derived from their edit.
@@ -788,6 +865,35 @@ mod tests {
         ];
         assert_eq!(apply_snippets("say alpha", &snippets), "say beta here");
         assert_eq!(apply_snippets("say beta", &snippets), "say GAMMA");
+    }
+
+    #[test]
+    fn a_space_goes_between_earlier_text_and_new_dictation() {
+        assert!(needs_space_before(Some('.'), "Hi there"));
+        assert!(needs_space_before(Some('d'), "and more"));
+        assert!(!needs_space_before(Some(' '), "Hi"));
+        assert!(!needs_space_before(Some('\n'), "Hi"));
+        assert!(!needs_space_before(Some('('), "see below"));
+        assert!(!needs_space_before(None, "Hi"));
+        assert!(!needs_space_before(Some('d'), ", and more"));
+    }
+
+    #[test]
+    fn spoken_new_line_and_new_paragraph_break_the_text() {
+        assert_eq!(
+            apply_voice_commands("Thanks for the update. New line. Regards, Sudeepta"),
+            "Thanks for the update.\nRegards, Sudeepta"
+        );
+        assert_eq!(
+            apply_voice_commands("First point. New paragraph. second point."),
+            "First point.\n\nSecond point."
+        );
+        assert_eq!(apply_voice_commands("Thanks, new line, bye"), "Thanks\nBye");
+        // Said as part of a sentence, it stays.
+        assert_eq!(
+            apply_voice_commands("We launched a new line of products"),
+            "We launched a new line of products"
+        );
     }
 
     #[test]
