@@ -93,3 +93,40 @@ export interface DictationStatus {
 	/** Fn is the key, and macOS also opens emoji or dictation on Fn. */
 	fnKeyConflict: boolean;
 }
+
+/** Whether Clearer and Shorter can run here. */
+export interface RewriteStatus {
+	engineReady: boolean;
+	/** Installed but fails to start; reinstalling usually fixes it. */
+	engineBroken: boolean;
+	modelReady: boolean;
+	modelBytes: number;
+	/** Loaded and answering. */
+	loaded: boolean;
+	canInstallEngine: boolean;
+	manualCommand: string;
+}
+
+/** Installing the engine or downloading the model. */
+export interface RewriteProgress {
+	part: "engine" | "model";
+	message: string;
+	/** Only when measured. */
+	percent: number | null;
+	done: boolean;
+	error: boolean;
+}
+
+/** One tone's result in a comparison. */
+export interface ToneAttempt {
+	outcome: "ok" | "rejected" | "short" | "unavailable";
+	text: string | null;
+	millis: number;
+}
+
+export interface TonePreview {
+	exact: string;
+	light: string;
+	clearer: ToneAttempt;
+	shorter: ToneAttempt;
+}

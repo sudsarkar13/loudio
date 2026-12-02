@@ -250,7 +250,7 @@ export function TranscriptionStudio() {
 					: page === "snippets" ?
 						<SnippetsPage settings={settings} setSettings={setSettings} />
 					: page === "tone" ?
-						<TonePage settings={settings} setSettings={setSettings} />
+						<TonePage settings={settings} setSettings={setSettings} history={history} />
 					: page === "setup" ?
 						<SystemSetup wizard={readiness} onDone={() => setPage("home")} />
 					:	null}

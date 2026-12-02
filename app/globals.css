@@ -3925,3 +3925,77 @@ summary:focus-visible {
 .app-content-bleed > .page-enter {
 	height: 100%;
 }
+
+/* Tone ------------------------------------------------------------------ */
+
+.tone-compare {
+	display: flex;
+	flex-direction: column;
+	gap: 0.7rem;
+}
+
+.tone-compare-actions {
+	display: flex;
+	gap: 0.5rem;
+}
+
+.tone-compare-input {
+	resize: vertical;
+	line-height: 1.45;
+}
+
+.tone-compare-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.7rem;
+}
+
+.tone-result {
+	display: flex;
+	flex-direction: column;
+	gap: 0.45rem;
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--glass-border);
+	border-radius: 12px;
+	background: var(--glass-bg);
+	box-shadow: var(--glass-shadow);
+	animation: page-in 220ms var(--ease-out);
+}
+
+.tone-result header {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+}
+
+.tone-result header .muted {
+	font-size: 0.76rem;
+}
+
+.tone-result p {
+	margin: 0;
+	line-height: 1.5;
+	user-select: text;
+}
+
+.tone-setup .setting-row {
+	align-items: flex-start;
+}
+
+.tone-setup .setting-row > div {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.3rem;
+}
+
+.tone-setup .setting-row p {
+	margin: 0;
+	font-size: 0.86rem;
+}
+
+@media (max-width: 760px) {
+	.tone-compare-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

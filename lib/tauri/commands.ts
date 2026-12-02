@@ -17,6 +17,8 @@ import type {
 	MicrophoneTranscriptionPayload,
 	DictationStatus,
 	InstallInfo,
+	RewriteStatus,
+	TonePreview,
 	ReadinessCheck,
 	ReadinessReport,
 } from "@/lib/tauri/types";
@@ -355,4 +357,25 @@ export async function transcribeFileToHistory(
 	return invokeCommand<HistoryEntry>("transcribe_file_to_history", {
 		audioPath,
 	});
+}
+
+export async function getRewriteStatus(): Promise<RewriteStatus | null> {
+	if (!isTauriRuntime()) return null;
+	return invokeCommand<RewriteStatus>("rewrite_status");
+}
+
+/** Installs or repairs llama.cpp; progress arrives as rewrite events. */
+export async function installRewriteEngine(): Promise<void> {
+	await invokeCommand<void>("rewrite_install_engine");
+}
+
+/** Downloads the rewrite model; progress arrives as rewrite events. */
+export async function downloadRewriteModel(): Promise<void> {
+	await invokeCommand<void>("rewrite_download_model");
+}
+
+/** Every tone applied to `text` by the same code dictation uses. */
+export async function previewTones(text: string): Promise<TonePreview | null> {
+	if (!isTauriRuntime()) return null;
+	return invokeCommand<TonePreview>("preview_tones", { text });
 }

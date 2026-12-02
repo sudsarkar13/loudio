@@ -22,6 +22,7 @@ mod paths;
 mod phrases;
 mod process;
 mod recordings;
+mod rewrite;
 mod system_readiness;
 mod transcription;
 mod translation;
@@ -141,6 +142,8 @@ pub fn run() {
                 .and_then(|path| models::AppSettings::load_or_default(&path))
                 .unwrap_or_else(|_| models::AppSettings::defaults());
             dictation::init(app.handle(), &saved);
+            #[cfg(desktop)]
+            rewrite::apply_settings(app.handle(), &saved);
 
             #[cfg(target_os = "linux")]
             if let Some(webview_window) = app.get_webview_window("main") {
@@ -184,6 +187,10 @@ pub fn run() {
             commands::paste_last_dictation,
             commands::open_keyboard_settings,
             commands::install_location_warning,
+            commands::rewrite_status,
+            commands::rewrite_install_engine,
+            commands::rewrite_download_model,
+            commands::preview_tones,
             commands::list_history,
             commands::delete_history_entry,
             commands::clear_history,
@@ -224,6 +231,7 @@ pub fn run() {
                 // A download left running would keep writing the file that the
                 // next start resumes into.
                 crate::download::stop_all();
+                crate::rewrite::stop_now();
                 #[cfg(debug_assertions)]
                 crate::agent_bridge::remove_handshake(_app_handle);
             }

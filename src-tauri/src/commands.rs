@@ -37,7 +37,89 @@ pub fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<(),
     fs::write(path, content).map_err(|e| e.to_string())?;
     // The dictation switch takes effect as soon as it is saved.
     crate::dictation::apply_settings(&app, &settings);
+    crate::rewrite::apply_settings(&app, &settings);
     Ok(())
+}
+
+#[tauri::command]
+pub async fn rewrite_status(app: tauri::AppHandle) -> crate::rewrite::RewriteStatus {
+    crate::rewrite::status(&app).await
+}
+
+#[tauri::command]
+pub async fn rewrite_install_engine(app: tauri::AppHandle) -> Result<(), String> {
+    crate::rewrite::install_engine(&app).await.map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+pub async fn rewrite_download_model(app: tauri::AppHandle) -> Result<(), String> {
+    crate::rewrite::download_model(&app).await.map_err(|e| format!("{e:#}"))?;
+    // A rewriting tone may already be chosen: load the model now.
+    if let Ok(settings) = settings_path(&app).and_then(|path| AppSettings::load_or_default(&path)) {
+        crate::rewrite::apply_settings(&app, &settings);
+    }
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TonePreview {
+    exact: String,
+    light: String,
+    clearer: crate::rewrite::Attempt,
+    shorter: crate::rewrite::Attempt,
+}
+
+/// Every tone applied to the same words, by the same code dictation uses.
+#[tauri::command]
+pub async fn preview_tones(app: tauri::AppHandle, text: String) -> Result<TonePreview, String> {
+    let mut settings = settings_path(&app)
+        .and_then(|path| AppSettings::load_or_default(&path))
+        .map_err(|e| format!("{e:#}"))?;
+    let snippets = settings.snippets.clone();
+    settings.cleanup_level = "exact".into();
+    let exact = crate::vocabulary::finish_text(&text, &settings);
+    settings.cleanup_level = "light".into();
+    let base = crate::vocabulary::prepare_text(&text, &settings);
+    let light = crate::vocabulary::apply_snippets(&base, &snippets);
+
+    let mut clearer = crate::rewrite::preview(&app, &base, crate::rewrite::Style::Clearer).await;
+    let mut shorter = crate::rewrite::preview(&app, &base, crate::rewrite::Style::Shorter).await;
+    for attempt in [&mut clearer, &mut shorter] {
+        if let Some(text) = attempt.text.as_mut() {
+            *text = crate::vocabulary::apply_snippets(text, &snippets);
+        }
+    }
+
+    // The preview loaded the model; if no rewriting tone is chosen, free its
+    // memory after a few idle minutes unless one is chosen meanwhile.
+    let app_for_idle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(300)).await;
+        let wanted = settings_path(&app_for_idle)
+            .and_then(|path| AppSettings::load_or_default(&path))
+            .is_ok_and(|saved| crate::rewrite::Style::from_level(&saved.cleanup_level).is_some());
+        if !wanted {
+            crate::rewrite::stop().await;
+        }
+    });
+    Ok(TonePreview { exact, light, clearer, shorter })
+}
+
+/// The last steps for every desktop transcription: the rewrite the tone asks
+/// for, when it can be trusted, then snippets.
+async fn finish_response(
+    app: &tauri::AppHandle,
+    mut response: TranscriptionResponse,
+    settings: &AppSettings,
+) -> TranscriptionResponse {
+    if let Some(style) = crate::rewrite::Style::from_level(&settings.cleanup_level) {
+        if let Some(rewritten) = crate::rewrite::rewrite(app, &response.text, style).await {
+            response.text = rewritten;
+        }
+    }
+    response.text = crate::vocabulary::apply_snippets(&response.text, &settings.snippets);
+    response
 }
 
 #[tauri::command]
@@ -194,6 +276,7 @@ pub async fn transcribe_audio(
             } else {
                 value
             };
+            let value = finish_response(&app, value, &request.settings).await;
 
             emit_transcription_progress(
                 &app,
@@ -216,6 +299,7 @@ pub async fn transcribe_audio(
             let fallback = transcribe_with_python(&app, &request, &profile).await;
             match fallback {
                 Ok(value) => {
+                    let value = finish_response(&app, value, &request.settings).await;
                     emit_transcription_progress(
                         &app,
                         Some(value.text.clone()),

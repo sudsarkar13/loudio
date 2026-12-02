@@ -177,6 +177,28 @@ pub fn join_segments(text: &str) -> String {
         .join(" ")
 }
 
+/// Removes `*sound*` labels: a short run of words between asterisks. Text with
+/// a single asterisk, or a long stretch between two, is left alone.
+fn strip_asterisk_sounds(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('*') {
+        let after = &rest[open + 1..];
+        match after.find('*') {
+            Some(close) if close > 0 && after[..close].split_whitespace().count() <= 4 => {
+                out.push_str(&rest[..open]);
+                rest = &after[close + 1..];
+            }
+            _ => {
+                out.push_str(&rest[..=open]);
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Sounds Whisper labels rather than words, when written in round brackets.
 const NON_SPEECH_WORDS: [&str; 12] = [
     "silence", "music", "applause", "laughter", "laughs", "inaudible", "noise",
@@ -188,6 +210,9 @@ const NON_SPEECH_WORDS: [&str; 12] = [
 /// of them go; round brackets go only around a known label, since people do
 /// dictate parentheses.
 fn strip_non_speech(text: &str) -> String {
+    // Music notes, and sounds written between asterisks: *humming*, *sighs*.
+    let cleaned = strip_asterisk_sounds(&text.replace(['♪', '♫'], " "));
+    let text = cleaned.as_str();
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(open) = rest.find(['[', '(']) {
@@ -334,14 +359,18 @@ pub fn tidy_light(text: &str) -> String {
 /// Everything done to transcribed text before the user sees it, in one place so
 /// every engine does the same.
 pub fn finish_text(text: &str, settings: &crate::models::AppSettings) -> String {
+    apply_snippets(&prepare_text(text, settings), &settings.snippets)
+}
+
+/// Everything before snippets are expanded. A rewrite (Clearer, Shorter) runs
+/// between this and the snippets, so the user's saved text is never reworded.
+pub fn prepare_text(text: &str, settings: &crate::models::AppSettings) -> String {
     let corrected = apply_learned_terms(&join_segments(text), &settings.learned_terms);
-    // Tidy before expanding: the user's saved text must reach the page exactly
-    // as they wrote it, line breaks and capitals included.
-    let tidied = match settings.cleanup_level.as_str() {
-        "light" => tidy_light(&corrected),
-        _ => corrected,
-    };
-    apply_snippets(&tidied, &settings.snippets)
+    match settings.cleanup_level.as_str() {
+        "exact" => corrected,
+        // Light, and the rewriting tones, whose rules-only fallback is Light.
+        _ => tidy_light(&corrected),
+    }
 }
 
 /// A correction the user might want to keep, derived from their edit.
@@ -715,6 +744,10 @@ mod tests {
             "Send it (by Friday) please"
         );
         assert_eq!(join_segments("[BLANK_AUDIO]"), "");
+        assert_eq!(join_segments("[humming] [train] okay [wind]"), "okay");
+        assert_eq!(join_segments("*humming* send it ♪ now *sighs*"), "send it now");
+        // A lone asterisk is dictated, not a label.
+        assert_eq!(join_segments("rate it 5* please"), "rate it 5* please");
         assert_eq!(join_segments("an open ( bracket"), "an open ( bracket");
     }
 

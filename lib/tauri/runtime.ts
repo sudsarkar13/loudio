@@ -9,6 +9,7 @@ import type {
 	ReadinessProgressEvent,
 	RuntimeBootstrapProgressEvent,
 	TranscriptionProgressEvent,
+	RewriteProgress,
 } from "@/lib/tauri/types";
 
 export function isTauriRuntime(): boolean {
@@ -70,6 +71,16 @@ export async function listenTranscriptionProgress(
 			callback(event.payload);
 		},
 	);
+}
+
+/** Progress of installing the rewrite engine or downloading its model. */
+export async function listenRewriteProgress(
+	callback: (payload: RewriteProgress) => void,
+): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<RewriteProgress>("rewrite://download", (event) => {
+		callback(event.payload);
+	});
 }
 
 /** Fires whenever History gains or loses an entry, from any window. */

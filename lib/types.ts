@@ -47,7 +47,7 @@ export interface AppSettings {
 	dictationKey: DictationKey;
 }
 
-export type CleanupLevel = "exact" | "light";
+export type CleanupLevel = "exact" | "light" | "clearer" | "shorter";
 
 /** Fn, or a right-hand modifier for keyboards without one. */
 export type DictationKey = "fn" | "rightOption" | "rightCommand" | "rightControl";
