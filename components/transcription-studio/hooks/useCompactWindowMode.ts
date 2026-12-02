@@ -22,14 +22,7 @@ export interface UseCompactWindowModeResult {
 }
 
 interface UseCompactWindowModeOptions {
-	hasAcceptedEula: boolean;
-	isCheckingEula: boolean;
 	setStatus: (value: string) => void;
-}
-
-function readStoredCompactMode(): boolean {
-	if (typeof window === "undefined") return false;
-	return window.localStorage.getItem(COMPACT_MODE_STORAGE_KEY) === "true";
 }
 
 function readStoredCompactAnchor(): CompactWindowAnchor {
@@ -38,48 +31,35 @@ function readStoredCompactAnchor(): CompactWindowAnchor {
 	return stored === "top" || stored === "bottom" ? stored : "bottom";
 }
 
-function persistCompactMode(isCompactMode: boolean): void {
-	if (typeof window === "undefined") return;
-	window.localStorage.setItem(
-		COMPACT_MODE_STORAGE_KEY,
-		isCompactMode ? "true" : "false",
-	);
-}
-
 function persistCompactAnchor(anchor: CompactWindowAnchor): void {
 	if (typeof window === "undefined") return;
 	window.localStorage.setItem(COMPACT_ANCHOR_STORAGE_KEY, anchor);
 }
 
+/**
+ * Compact mode lasts until it is switched off or the app quits; every start
+ * opens the full window.
+ *
+ * The window is created at its configured size, so it is only resized when the
+ * user switches mode. Resizing on start made the window open, then visibly
+ * shrink and jump to the centre a moment later.
+ */
 export function useCompactWindowMode({
-	hasAcceptedEula,
-	isCheckingEula,
 	setStatus,
 }: UseCompactWindowModeOptions): UseCompactWindowModeResult {
 	const [isCompactMode, setIsCompactMode] = useState<boolean>(false);
 	const [compactAnchor, setCompactAnchor] =
 		useState<CompactWindowAnchor>("bottom");
 
-	/**
-	 * Whether the stored preferences have been read yet.
-	 *
-	 * State starts at the non-compact defaults and the persist effects below fire
-	 * on mount, so without this the first commit writes `false` over a stored
-	 * `true` — losing compact mode for anyone whose app is closed in the window
-	 * between mount and hydration.
-	 */
+	/** Keeps the first commit from writing the default over a stored anchor. */
 	const hasHydratedRef = useRef<boolean>(false);
 
 	useEffect(() => {
-		setIsCompactMode(readStoredCompactMode());
+		// Earlier versions reopened in compact mode; drop what they stored.
+		window.localStorage.removeItem(COMPACT_MODE_STORAGE_KEY);
 		setCompactAnchor(readStoredCompactAnchor());
 		hasHydratedRef.current = true;
 	}, []);
-
-	useEffect(() => {
-		if (!hasHydratedRef.current) return;
-		persistCompactMode(isCompactMode);
-	}, [isCompactMode]);
 
 	useEffect(() => {
 		if (typeof document === "undefined") return;
@@ -101,25 +81,14 @@ export function useCompactWindowMode({
 		persistCompactAnchor(compactAnchor);
 	}, [compactAnchor]);
 
-	useEffect(() => {
-		if (isCheckingEula || !hasAcceptedEula) return;
+	async function onToggleCompactMode(): Promise<void> {
+		const nextMode = !isCompactMode;
 
 		// Stamped into the log so a microphone failure can be lined up against
 		// the window transition that preceded it.
 		logDiagnostic("info", "window", "Applying window mode", {
-			mode: isCompactMode ? "compact" : "general",
+			mode: nextMode ? "compact" : "general",
 		});
-
-		if (isCompactMode) {
-			void enterCompactWindowMode();
-			return;
-		}
-
-		void exitCompactWindowMode();
-	}, [hasAcceptedEula, isCheckingEula, isCompactMode]);
-
-	async function onToggleCompactMode(): Promise<void> {
-		const nextMode = !isCompactMode;
 
 		try {
 			if (nextMode) {

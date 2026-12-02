@@ -11,8 +11,9 @@ import type {
 
 const COMPACT_WINDOW_WIDTH = 360;
 const COMPACT_WINDOW_HEIGHT = 200;
-const GENERAL_WINDOW_WIDTH = 1000;
-const GENERAL_WINDOW_HEIGHT = 550;
+// Matches the main window in tauri.conf.json.
+const GENERAL_WINDOW_WIDTH = 1200;
+const GENERAL_WINDOW_HEIGHT = 820;
 const COMPACT_WINDOW_MARGIN_BOTTOM = 18;
 // v2: v1 stored *physical* pixels but restored them as *logical* ones, so on
 // any HiDPI display every save/restore round trip multiplied the coordinates by
@@ -197,10 +198,38 @@ async function setWindowBackgroundColor(
 	}
 }
 
+interface WindowFrame {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+/** Where the full window was before compact mode: outer frame, logical pixels. */
+let generalFrameBeforeCompact: WindowFrame | null = null;
+
+async function readLogicalFrame(appWindow: any): Promise<WindowFrame> {
+	const scale: number = await appWindow.scaleFactor();
+	const position = (await appWindow.outerPosition()).toLogical(scale);
+	const size = (await appWindow.outerSize()).toLogical(scale);
+	return {
+		x: position.x,
+		y: position.y,
+		width: size.width,
+		height: size.height,
+	};
+}
+
 export async function enterCompactWindowMode(): Promise<void> {
 	if (!isTauriRuntime()) return;
 
 	const appWindow = getCurrentWindow();
+
+	try {
+		generalFrameBeforeCompact = await readLogicalFrame(appWindow);
+	} catch {
+		generalFrameBeforeCompact = null;
+	}
 
 	await setWindowBackgroundColor(appWindow, [17, 25, 38, 255]);
 	await appWindow.setDecorations(false);
@@ -286,21 +315,54 @@ async function restoreGeneralWindowFrame(appWindow: any): Promise<void> {
 	}
 }
 
+/**
+ * `setSize` sets the content size, and whether the title bar sits on top of the
+ * content or inside it changes once decorations are toggled. Measuring after
+ * the first resize keeps the whole frame at the size asked for either way.
+ */
+async function setOuterSize(
+	appWindow: any,
+	width: number,
+	height: number,
+): Promise<void> {
+	await appWindow.setSize(new LogicalSize(width, height));
+
+	try {
+		const outer = await readLogicalFrame(appWindow);
+		const extraWidth = Math.round(outer.width - width);
+		const extraHeight = Math.round(outer.height - height);
+		if (extraWidth > 0 || extraHeight > 0) {
+			await appWindow.setSize(
+				new LogicalSize(
+					width - Math.max(0, extraWidth),
+					height - Math.max(0, extraHeight),
+				),
+			);
+		}
+	} catch {
+		// The first resize already happened; a few pixels off is acceptable.
+	}
+}
+
 export async function exitCompactWindowMode(): Promise<void> {
 	if (!isTauriRuntime()) return;
 
 	const appWindow = getCurrentWindow();
-	const centeredGeneralPosition = getDefaultGeneralWindowPosition();
+	const previous = generalFrameBeforeCompact;
+	generalFrameBeforeCompact = null;
+
+	const width = previous?.width ?? GENERAL_WINDOW_WIDTH;
+	const height = previous?.height ?? GENERAL_WINDOW_HEIGHT;
+	const position =
+		previous ?
+			clampToVisibleScreen(previous, width, height)
+		:	getDefaultGeneralWindowPosition();
 
 	await restoreGeneralWindowFrame(appWindow);
-	await appWindow.setSize(
-		new LogicalSize(GENERAL_WINDOW_WIDTH, GENERAL_WINDOW_HEIGHT),
-	);
+	await setOuterSize(appWindow, width, height);
 
-	if (centeredGeneralPosition) {
-		await appWindow.setPosition(
-			new LogicalPosition(centeredGeneralPosition.x, centeredGeneralPosition.y),
-		);
+	if (position) {
+		await appWindow.setPosition(new LogicalPosition(position.x, position.y));
 	}
 }
 

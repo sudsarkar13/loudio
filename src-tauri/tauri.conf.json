@@ -32,7 +32,9 @@
 				"width": 1200,
 				"height": 820,
 				"resizable": true,
-				"transparent": true
+				"transparent": true,
+				"theme": "Dark",
+				"backgroundColor": "#0b111b"
 			}
 		]
 	},

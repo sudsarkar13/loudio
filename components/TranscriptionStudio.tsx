@@ -105,11 +105,7 @@ export function TranscriptionStudio() {
 		onToggleCompactMode,
 		onMoveCompactAnchor,
 		onStartCompactDrag,
-	} = useCompactWindowMode({
-		hasAcceptedEula,
-		isCheckingEula,
-		setStatus,
-	});
+	} = useCompactWindowMode({ setStatus });
 
 	const openReadiness = useCallback(() => {
 		// Failing to open readiness used to be silent, which is the worst
