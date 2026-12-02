@@ -17,6 +17,7 @@ mod dictation;
 mod dictation_jni;
 mod install_flavor;
 mod legacy_migration;
+mod model_info;
 mod models;
 mod paths;
 mod phrases;
@@ -187,11 +188,13 @@ pub fn run() {
             commands::paste_last_dictation,
             commands::open_keyboard_settings,
             commands::dictation_toggle,
+            commands::dismiss_tip,
             commands::install_location_warning,
             commands::rewrite_status,
             commands::rewrite_install_engine,
             commands::rewrite_download_model,
             commands::preview_tones,
+            commands::models_info,
             commands::list_history,
             commands::delete_history_entry,
             commands::clear_history,

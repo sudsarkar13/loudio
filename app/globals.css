@@ -4004,7 +4004,9 @@ summary:focus-visible {
 
 .bar-stage {
 	align-items: flex-end;
-	padding-bottom: 4px;
+	/* Lifted a little off the edge: right at it, pointing at the Bar would
+	   bring up a hidden Dock instead. */
+	padding-bottom: 12px;
 	box-sizing: border-box;
 }
 
@@ -4104,4 +4106,146 @@ summary:focus-visible {
 	.bar-open {
 		animation: none;
 	}
+}
+
+/* Settings groups and help ------------------------------------------------- */
+
+.settings-tab-group {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+	padding-bottom: 0.6rem;
+	margin-bottom: 0.5rem;
+	border-bottom: 1px solid var(--border-soft);
+}
+
+.settings-tab-group:last-child {
+	border-bottom: 0;
+}
+
+.settings-tab-group-title {
+	padding: 0.2rem 0.7rem 0.3rem;
+	color: var(--text-faint);
+	font-size: 0.68rem;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.help {
+	display: flex;
+	flex-direction: column;
+	gap: 1.2rem;
+}
+
+.help-steps {
+	margin: 0;
+	padding: 0.6rem 1.1rem 0.6rem 2.2rem;
+}
+
+.help-steps li {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+	padding: 0.45rem 0;
+	font-size: 0.88rem;
+}
+
+.help-models {
+	display: grid;
+	gap: 0.6rem;
+}
+
+.help-model {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--glass-border);
+	border-radius: 12px;
+	background: var(--glass-bg);
+}
+
+.help-model header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.help-model p {
+	margin: 0;
+	font-size: 0.86rem;
+	line-height: 1.45;
+}
+
+.help-model-meta {
+	font-size: 0.8rem !important;
+}
+
+.help-model-path {
+	overflow-wrap: anywhere;
+	color: var(--text-faint);
+	font-size: 0.72rem;
+	user-select: text;
+}
+
+.help-notes {
+	display: flex;
+	flex-direction: column;
+	gap: 0.55rem;
+	padding: 0.9rem 1.1rem;
+}
+
+.help-notes p {
+	margin: 0;
+	font-size: 0.86rem;
+	line-height: 1.5;
+	color: var(--text-muted);
+}
+
+.app-nav-shortcut {
+	margin-left: auto;
+	padding: 0.05rem 0.4rem;
+	border: 1px solid var(--border-soft);
+	border-radius: 6px;
+	color: var(--text-faint);
+	font-family: inherit;
+	font-size: 0.72rem;
+}
+
+.bar-tip {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+	max-width: 260px;
+	padding: 0.5rem 0.55rem 0.5rem 0.8rem;
+	border: 1px solid rgba(88, 166, 255, 0.35);
+	border-radius: 12px;
+	background: rgba(10, 14, 20, 0.95);
+	color: #e6edf3;
+	font-size: 0.76rem;
+	line-height: 1.35;
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+	pointer-events: auto;
+	animation: bar-open 200ms cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+
+.bar-tip-close {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.08);
+	color: #9da7b3;
+	cursor: pointer;
+}
+
+.bar-tip-close:hover {
+	background: rgba(255, 255, 255, 0.18);
+	color: #fff;
 }

@@ -16,6 +16,8 @@ mod capture;
 #[cfg(target_os = "macos")]
 mod learn;
 #[cfg(target_os = "macos")]
+mod tips;
+#[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
 mod service;
@@ -24,6 +26,13 @@ pub use service::{
     apply_settings, init, open_keyboard_settings, open_privacy_settings, paste_last,
     request_access, status, toggle,
 };
+#[cfg(target_os = "macos")]
+pub fn dismiss_tip(app: &tauri::AppHandle) {
+    bar::hide_tip(app);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn dismiss_tip(_app: &tauri::AppHandle) {}
 
 #[cfg(not(target_os = "macos"))]
 mod unsupported;

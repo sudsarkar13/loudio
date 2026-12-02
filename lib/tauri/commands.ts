@@ -17,6 +17,7 @@ import type {
 	MicrophoneTranscriptionPayload,
 	DictationStatus,
 	InstallInfo,
+	ModelInfo,
 	RewriteStatus,
 	TonePreview,
 	ReadinessCheck,
@@ -378,4 +379,10 @@ export async function downloadRewriteModel(): Promise<void> {
 export async function previewTones(text: string): Promise<TonePreview | null> {
 	if (!isTauriRuntime()) return null;
 	return invokeCommand<TonePreview>("preview_tones", { text });
+}
+
+/** Every model Loudio uses, as found on disk. */
+export async function getModelsInfo(): Promise<ModelInfo[]> {
+	if (!isTauriRuntime()) return [];
+	return invokeCommand<ModelInfo[]>("models_info");
 }

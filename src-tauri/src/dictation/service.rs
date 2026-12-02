@@ -383,6 +383,7 @@ fn deliver(
             match macos::paste(&text) {
                 Ok(Typed::Pasted) => {
                     super::learn::watch(app, &text);
+                    super::tips::after_dictation(app, RESULT_PAUSE);
                     ("done", None, RESULT_PAUSE)
                 }
                 Ok(Typed::CopiedOnly(reason)) => ("error", Some(reason), ERROR_PAUSE),

@@ -1,5 +1,5 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { Search, Trash2 } from "lucide-react";
+import { Search, Trash2, Pencil } from "lucide-react";
 
 import {
 	EmptyState,
@@ -35,6 +35,8 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 	const [word, setWord] = useState<string>("");
 	const [heard, setHeard] = useState<string>("");
 	const [query, setQuery] = useState<string>("");
+	// The entry being changed: saving replaces it.
+	const [editing, setEditing] = useState<Entry | null>(null);
 
 	const entries = useMemo<Entry[]>(() => {
 		const words = parseWords(settings.customVocabulary ?? "").map(
@@ -60,8 +62,10 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 		const intended = word.trim();
 		if (!intended) return;
 		const misheard = heard.trim();
+		const replacing = editing;
 
-		setSettings((prev) => {
+		setSettings((base) => {
+			const prev = replacing ? without(base, replacing) : base;
 			if (misheard) {
 				const others = (prev.learnedTerms ?? []).filter(
 					(term) => term.heard.toLowerCase() !== misheard.toLowerCase(),
@@ -82,11 +86,33 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 		});
 		setWord("");
 		setHeard("");
+		setEditing(null);
+	}
+
+	function edit(entry: Entry): void {
+		setEditing(entry);
+		if (entry.kind === "word") {
+			setWord(entry.word);
+			setHeard("");
+		} else {
+			setWord(entry.term.intended);
+			setHeard(entry.term.heard);
+		}
+	}
+
+	function cancelEdit(): void {
+		setEditing(null);
+		setWord("");
+		setHeard("");
 	}
 
 	function remove(entry: Entry): void {
-		setSettings((prev) =>
-			entry.kind === "word" ?
+		setSettings((prev) => without(prev, entry));
+		if (editing?.key === entry.key) cancelEdit();
+	}
+
+	function without(prev: AppSettings, entry: Entry): AppSettings {
+		return entry.kind === "word" ?
 				{
 					...prev,
 					customVocabulary: parseWords(prev.customVocabulary ?? "")
@@ -98,8 +124,7 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 					learnedTerms: (prev.learnedTerms ?? []).filter(
 						(term) => term.heard !== entry.term.heard,
 					),
-				},
-		);
+				};
 	}
 
 	return (
@@ -129,7 +154,7 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 				}}>
 				<label className="add-field">
 					<span className="label">Word or phrase</span>
-					<input
+					<input autoCorrect="off" autoCapitalize="off" autoComplete="off" spellCheck={false}
 						className="field"
 						value={word}
 						placeholder="Supabase"
@@ -138,7 +163,7 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 				</label>
 				<label className="add-field">
 					<span className="label">Often misheard as (optional)</span>
-					<input
+					<input autoCorrect="off" autoCapitalize="off" autoComplete="off" spellCheck={false}
 						className="field"
 						value={heard}
 						placeholder="super base"
@@ -146,14 +171,23 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 					/>
 				</label>
 				<button type="submit" className="btn btn-primary" disabled={!word.trim()}>
-					Add
+					{editing ? "Save" : "Add"}
 				</button>
+				{editing ?
+					<button type="button" className="btn btn-ghost" onClick={cancelEdit}>
+						Cancel
+					</button>
+				:	null}
 			</form>
+			<p className="page-note">
+				Saved exactly as you type it, capitals included. A word in lower case is
+				capitalised only when it starts a sentence.
+			</p>
 
 			<div className="list-tools">
 				<label className="search-box">
 					<Search size={14} aria-hidden="true" />
-					<input
+					<input autoCorrect="off" autoCapitalize="off" autoComplete="off" spellCheck={false}
 						type="search"
 						aria-label="Search the dictionary"
 						placeholder="Search"
@@ -185,6 +219,13 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 									</>
 								}
 							</span>
+							<button
+								type="button"
+								className="icon-btn"
+								aria-label={`Edit ${entry.kind === "word" ? entry.word : entry.term.heard}`}
+								onClick={() => edit(entry)}>
+								<Pencil size={15} />
+							</button>
 							<button
 								type="button"
 								className="icon-btn"

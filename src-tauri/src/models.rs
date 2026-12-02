@@ -75,6 +75,9 @@ pub struct AppSettings {
     /// Keep the Bar on screen while idle, as a dash that opens on hover.
     #[serde(default = "default_true")]
     pub show_bar_always: bool,
+    /// A short tip above the Bar after each dictation.
+    #[serde(default = "default_true")]
+    pub show_tips: bool,
 }
 
 fn default_dictation_key() -> String {

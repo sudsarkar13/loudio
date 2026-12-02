@@ -78,7 +78,7 @@ export function SnippetsPage({ settings, setSettings }: SnippetsPageProps) {
 				}}>
 				<label className="add-field">
 					<span className="label">When I say</span>
-					<input
+					<input autoCorrect="off" autoCapitalize="off" autoComplete="off" spellCheck={false}
 						className="field"
 						value={trigger}
 						placeholder="my email address"
@@ -87,7 +87,7 @@ export function SnippetsPage({ settings, setSettings }: SnippetsPageProps) {
 				</label>
 				<label className="add-field add-field-wide">
 					<span className="label">Type this</span>
-					<textarea
+					<textarea autoCorrect="off" autoCapitalize="off" autoComplete="off" spellCheck={false}
 						className="textarea field"
 						rows={2}
 						value={expansion}

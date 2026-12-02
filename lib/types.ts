@@ -49,6 +49,8 @@ export interface AppSettings {
 	learnFromCorrections: boolean;
 	/** Keep the Bar on screen while idle, as a dash that opens on hover. */
 	showBarAlways: boolean;
+	/** A short tip above the Bar after each dictation. */
+	showTips: boolean;
 }
 
 export type CleanupLevel = "exact" | "light" | "clearer" | "shorter";

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Check, X } from "lucide-react";
 
+import { ModelsHelp } from "@/components/home/ModelsHelp";
 import { KeyChip, SettingRow, Switch } from "@/components/home/parts";
 import { isTauriRuntime } from "@/lib/tauri";
 import type { DictationStatus } from "@/lib/tauri/types";
@@ -20,17 +21,41 @@ const DICTATION_KEYS: Array<{ value: DictationKey; label: string }> = [
 	{ value: "rightControl", label: "Right Control ⌃" },
 ];
 
-export type SettingsSection = "general" | "speech" | "dictation" | "system" | "privacy" | "about";
+export type SettingsSection =
+	| "general"
+	| "speech"
+	| "dictation"
+	| "system"
+	| "privacy"
+	| "help"
+	| "about";
 
 type Section = SettingsSection;
 
-const SECTIONS: Array<{ id: Section; label: string }> = [
-	{ id: "general", label: "General" },
-	{ id: "speech", label: "Speech" },
-	{ id: "dictation", label: "Dictation" },
-	{ id: "system", label: "System" },
-	{ id: "privacy", label: "Privacy" },
-	{ id: "about", label: "About" },
+/** Settings in groups, the way the sidebar shows them. */
+const SECTION_GROUPS: Array<{ title: string; items: Array<{ id: Section; label: string }> }> = [
+	{
+		title: "Loudio",
+		items: [
+			{ id: "general", label: "General" },
+			{ id: "dictation", label: "Dictation" },
+			{ id: "speech", label: "Speech" },
+		],
+	},
+	{
+		title: "This computer",
+		items: [
+			{ id: "system", label: "System" },
+			{ id: "privacy", label: "Privacy" },
+		],
+	},
+	{
+		title: "Help",
+		items: [
+			{ id: "help", label: "Models and help" },
+			{ id: "about", label: "About" },
+		],
+	},
 ];
 
 interface LanguageOption {
@@ -146,18 +171,23 @@ export function SettingsPage(props: SettingsPageProps) {
 
 			<div className="settings-layout">
 				<div className="settings-tabs" role="tablist" aria-label="Settings sections">
-					{SECTIONS.map((item) => (
-						<button
-							key={item.id}
-							type="button"
-							role="tab"
-							aria-selected={section === item.id}
-							className={
-								section === item.id ? "settings-tab settings-tab-active" : "settings-tab"
-							}
-							onClick={() => setSection(item.id)}>
-							{item.label}
-						</button>
+					{SECTION_GROUPS.map((group) => (
+						<div key={group.title} className="settings-tab-group" role="presentation">
+							<span className="settings-tab-group-title">{group.title}</span>
+							{group.items.map((item) => (
+								<button
+									key={item.id}
+									type="button"
+									role="tab"
+									aria-selected={section === item.id}
+									className={
+										section === item.id ? "settings-tab settings-tab-active" : "settings-tab"
+									}
+									onClick={() => setSection(item.id)}>
+									{item.label}
+								</button>
+							))}
+						</div>
 					))}
 				</div>
 
@@ -347,6 +377,18 @@ export function SettingsPage(props: SettingsPageProps) {
 								:	null}
 								{status?.supported ?
 									<SettingRow
+										title="Show tips after dictating"
+										hint="A short tip above the Bar about a feature you may not have tried. Close it, or it goes by itself after a few seconds. Needs the Bar shown at all times.">
+										<Switch
+											label="Show tips after dictating"
+											checked={settings.showTips}
+											disabled={!settings.showBarAlways}
+											onChange={(showTips) => patch({ showTips })}
+										/>
+									</SettingRow>
+								:	null}
+								{status?.supported ?
+									<SettingRow
 										title="Key to hold"
 										hint="Most keyboards not made by Apple have no fn key; choose a right-hand key instead. Pressing another key while holding it cancels, so shortcuts still work.">
 										<Select
@@ -456,6 +498,8 @@ export function SettingsPage(props: SettingsPageProps) {
 								/>
 							</SettingRow>
 						</Group>
+					: section === "help" ?
+						<ModelsHelp />
 					:	<Group>
 							<SettingRow title="Loudio" hint={version ? `Version ${version}` : undefined} />
 							<SettingRow

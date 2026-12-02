@@ -19,6 +19,7 @@ export {
 	deleteHistoryEntry,
 	downloadRewriteModel,
 	getRewriteStatus,
+	getModelsInfo,
 	installRewriteEngine,
 	previewTones,
 	listHistory,

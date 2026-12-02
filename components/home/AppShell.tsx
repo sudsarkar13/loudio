@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
 
 import {
 	MAIN_PAGES,
@@ -23,10 +25,13 @@ function NavButton({
 	item,
 	active,
 	onNavigate,
+	shortcut,
 }: {
 	item: NavItem;
 	active: boolean;
 	onNavigate: (page: PageId) => void;
+	/** Shown at the end of the row, as the platform writes it. */
+	shortcut?: string;
 }) {
 	const Icon = item.icon;
 	return (
@@ -34,11 +39,24 @@ function NavButton({
 			type="button"
 			className={active ? "app-nav-item app-nav-item-active" : "app-nav-item"}
 			aria-current={active ? "page" : undefined}
+			aria-keyshortcuts={shortcut}
 			onClick={() => onNavigate(item.id)}>
 			<Icon size={17} aria-hidden="true" />
 			<span>{item.label}</span>
+			{shortcut ?
+				<kbd className="app-nav-shortcut">{shortcut}</kbd>
+			:	null}
 		</button>
 	);
+}
+
+/** ⌘, on a Mac, Ctrl+, elsewhere; known only once running in the window. */
+function useSettingsShortcut(): string {
+	const [shortcut, setShortcut] = useState<string>("");
+	useEffect(() => {
+		setShortcut(/mac/i.test(navigator.userAgent) ? "⌘," : "Ctrl+,");
+	}, []);
+	return shortcut;
 }
 
 export function AppShell({
@@ -49,6 +67,7 @@ export function AppShell({
 	fullBleed = false,
 	children,
 }: AppShellProps) {
+	const settingsShortcut = useSettingsShortcut();
 	return (
 		<div className="app-root">
 			<nav className="app-sidebar" aria-label="Loudio">
@@ -69,6 +88,7 @@ export function AppShell({
 						item={SETTINGS_PAGE}
 						active={page === SETTINGS_PAGE.id}
 						onNavigate={onNavigate}
+						shortcut={settingsShortcut || undefined}
 					/>
 				</div>
 			</nav>

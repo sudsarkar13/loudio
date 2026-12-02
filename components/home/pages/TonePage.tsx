@@ -165,7 +165,7 @@ export function TonePage({ settings, setSettings, history }: TonePageProps) {
 						</button>
 					</div>
 				</div>
-				<textarea
+				<textarea autoCorrect="off" autoCapitalize="off" autoComplete="off" spellCheck={false}
 					className="textarea field tone-compare-input"
 					rows={3}
 					value={text}

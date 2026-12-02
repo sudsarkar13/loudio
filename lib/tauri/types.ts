@@ -130,3 +130,14 @@ export interface TonePreview {
 	clearer: ToneAttempt;
 	shorter: ToneAttempt;
 }
+
+/** A model Loudio uses, for the help page. */
+export interface ModelInfo {
+	name: string;
+	role: string;
+	detail: string;
+	bytes: number | null;
+	installed: boolean;
+	inUse: boolean;
+	location: string | null;
+}

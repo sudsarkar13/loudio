@@ -33,6 +33,14 @@ const HEIGHT: f64 = 132.0;
 const MARGIN: f64 = 0.0;
 
 pub const HOVER_EVENT: &str = "bar://hover";
+pub const TIP_EVENT: &str = "bar://tip";
+
+/// A tip is showing above the Bar; it needs the mouse for its close button.
+static TIP_VISIBLE: AtomicBool = AtomicBool::new(false);
+/// Each tip gets a number, so closing an old one never closes a newer one.
+static TIP_GENERATION: AtomicU64 = AtomicU64::new(0);
+/// How long a tip stays unless closed.
+const TIP_FOR: Duration = Duration::from_secs(8);
 
 /// Kept on screen while idle.
 static ALWAYS_ON: AtomicBool = AtomicBool::new(false);
@@ -80,8 +88,93 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     Ok(window)
 }
 
-/// Bottom centre of the main screen, above the Dock.
+/// Bottom centre of the main screen, above the Dock: from AppKit's own idea of
+/// the usable area, measured on the main thread and kept here.
+static PLACE: Mutex<Option<(f64, f64)>> = Mutex::new(None);
+
 fn position(app: &AppHandle) -> (f64, f64) {
+    if let Some(place) = PLACE.lock().ok().and_then(|place| *place) {
+        return place;
+    }
+    fallback_position(app)
+}
+
+/// Re-reads where the Bar belongs, for when it is shown: displays, the Dock
+/// and the menu bar can all have changed.
+fn refresh_position(app: &AppHandle) {
+    let _ = app.run_on_main_thread(|| {
+        if let Some(place) = appkit_position() {
+            if let Ok(mut slot) = PLACE.lock() {
+                *slot = Some(place);
+            }
+        }
+    });
+}
+
+/// Tauri's work area leaves out the menu bar's height when placing from the
+/// bottom, which put the Bar about 30 points too high; `visibleFrame` is exact
+/// and allows for a Dock that is shown, hidden or on the side.
+#[cfg(target_arch = "aarch64")]
+fn appkit_position() -> Option<(f64, f64)> {
+    use std::ffi::{c_char, c_void};
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Rect {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    }
+
+    #[link(name = "AppKit", kind = "framework")]
+    extern "C" {}
+    #[link(name = "objc")]
+    extern "C" {
+        fn objc_getClass(name: *const c_char) -> *const c_void;
+        fn sel_registerName(name: *const c_char) -> *const c_void;
+        fn objc_msgSend();
+    }
+
+    // SAFETY: plain AppKit getters on the main thread, called with the
+    // argument and return types they are declared with. On arm64 a rectangle
+    // comes back in registers, so plain objc_msgSend is right.
+    unsafe {
+        let selector = |name: &[u8]| sel_registerName(name.as_ptr().cast());
+        let object: extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+            std::mem::transmute(objc_msgSend as *const ());
+        let index: extern "C" fn(*const c_void, *const c_void, usize) -> *const c_void =
+            std::mem::transmute(objc_msgSend as *const ());
+        let count: extern "C" fn(*const c_void, *const c_void) -> usize =
+            std::mem::transmute(objc_msgSend as *const ());
+        let rect: extern "C" fn(*const c_void, *const c_void) -> Rect =
+            std::mem::transmute(objc_msgSend as *const ());
+
+        let class = objc_getClass(b"NSScreen\0".as_ptr().cast());
+        if class.is_null() {
+            return None;
+        }
+        let screens = object(class, selector(b"screens\0"));
+        if screens.is_null() || count(screens, selector(b"count\0")) == 0 {
+            return None;
+        }
+        // The first screen is the one with the menu bar.
+        let main = index(screens, selector(b"objectAtIndex:\0"), 0);
+        let frame = rect(main, selector(b"frame\0"));
+        let visible = rect(main, selector(b"visibleFrame\0"));
+        // AppKit measures up from the bottom; windows are placed down from the top.
+        let bottom = frame.height - visible.y;
+        let left = visible.x + (visible.width - WIDTH) / 2.0;
+        Some((left, bottom - HEIGHT - MARGIN))
+    }
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn appkit_position() -> Option<(f64, f64)> {
+    None
+}
+
+fn fallback_position(app: &AppHandle) -> (f64, f64) {
     let Some(monitor) = app.primary_monitor().ok().flatten() else {
         return (400.0, 600.0);
     };
@@ -113,6 +206,7 @@ pub fn prepare(app: &AppHandle) {
 /// Shows the Bar in `state`. Returns the number of this change.
 pub fn show(app: &AppHandle, state: &'static str, locked: bool, message: Option<String>) -> u64 {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    refresh_position(app);
     if let Some(window) = window(app) {
         let (x, y) = position(app);
         let _ = window.set_position(tauri::LogicalPosition::new(x, y));
@@ -141,6 +235,7 @@ pub fn hide(app: &AppHandle) {
 }
 
 fn show_idle(app: &AppHandle) {
+    refresh_position(app);
     let key = KEY_LABEL.lock().map(|label| label.clone()).unwrap_or_default();
     if let Some(window) = window(app) {
         let (x, y) = position(app);
@@ -183,7 +278,7 @@ fn watch_hover(app: &AppHandle) {
         if let Some(window) = app.get_webview_window(LABEL) {
             let _ = window.set_ignore_cursor_events(true);
         }
-        while ALWAYS_ON.load(Ordering::SeqCst) {
+        while ALWAYS_ON.load(Ordering::SeqCst) || TIP_VISIBLE.load(Ordering::SeqCst) {
             thread::sleep(Duration::from_millis(80));
             let Some(pointer) = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
                 .ok()
@@ -194,7 +289,7 @@ fn watch_hover(app: &AppHandle) {
             };
             let (left, top) = position(&app);
             let (x, y) = (pointer.x - left, pointer.y - top);
-            let now = is_over_bar(x, y, hovered);
+            let now = is_over_bar(x, y, hovered || TIP_VISIBLE.load(Ordering::SeqCst));
             if now != hovered {
                 hovered = now;
                 HOVERED.store(hovered, Ordering::SeqCst);
@@ -209,6 +304,31 @@ fn watch_hover(app: &AppHandle) {
         }
         HOVER_WATCHING.store(false, Ordering::SeqCst);
     });
+}
+
+/// Shows a tip above the Bar, which stays on screen at rest. Closes itself
+/// after a while.
+pub fn show_tip(app: &AppHandle, text: String) {
+    if !ALWAYS_ON.load(Ordering::SeqCst) {
+        return;
+    }
+    let generation = TIP_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    TIP_VISIBLE.store(true, Ordering::SeqCst);
+    let _ = app.emit(TIP_EVENT, Some(text));
+    watch_hover(app);
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(TIP_FOR);
+        if TIP_GENERATION.load(Ordering::SeqCst) == generation {
+            hide_tip(&app);
+        }
+    });
+}
+
+pub fn hide_tip(app: &AppHandle) {
+    TIP_GENERATION.fetch_add(1, Ordering::SeqCst);
+    TIP_VISIBLE.store(false, Ordering::SeqCst);
+    let _ = app.emit(TIP_EVENT, Option::<String>::None);
 }
 
 /// Whether a point in the Bar window's coordinates is over the Bar: the dash

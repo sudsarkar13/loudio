@@ -151,8 +151,48 @@ pub fn apply_learned_terms(text: &str, learned: &[LearnedTerm]) -> String {
         let intended = term.intended.trim();
         spelling_variants(term.heard.trim())
             .iter()
-            .fold(acc, |acc, heard| replace_whole_words(&acc, heard, intended))
+            .fold(acc, |acc, heard| {
+                with_sentence_case(&replace_whole_words(&acc, heard, intended), intended)
+            })
     })
+}
+
+/// A word saved all in lower case ("loudio") still starts a sentence with a
+/// capital; a word saved with any capital ("iPhone", "Supabase") is left
+/// exactly as saved.
+fn with_sentence_case(text: &str, term: &str) -> String {
+    // Any capital in it ("iPhone") makes the spelling deliberate.
+    if term.is_empty() || term.chars().any(char::is_uppercase) {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(found) = rest.find(term) {
+        let (before, from) = rest.split_at(found);
+        out.push_str(before);
+        let starts_sentence = out
+            .trim_end_matches(' ')
+            .chars()
+            .last()
+            .is_none_or(|c| matches!(c, '.' | '!' | '?' | '\n'));
+        let after_ok = !from[term.len()..]
+            .chars()
+            .next()
+            .is_some_and(char::is_alphanumeric);
+        let before_ok = !out.chars().last().is_some_and(char::is_alphanumeric);
+        if starts_sentence && before_ok && after_ok {
+            let mut chars = term.chars();
+            if let Some(first) = chars.next() {
+                out.extend(first.to_uppercase());
+                out.push_str(chars.as_str());
+            }
+        } else {
+            out.push_str(term);
+        }
+        rest = &from[term.len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A misheard phrase also comes out joined up or hyphenated: a fix saved for
@@ -865,6 +905,17 @@ mod tests {
         ];
         assert_eq!(apply_snippets("say alpha", &snippets), "say beta here");
         assert_eq!(apply_snippets("say beta", &snippets), "say GAMMA");
+    }
+
+    #[test]
+    fn a_lower_case_term_is_capitalised_only_at_a_sentence_start() {
+        let learned = vec![term("lowdio", "loudio", 1), term("i phone", "iPhone", 1)];
+        assert_eq!(
+            apply_learned_terms("Lowdio is ready. I use lowdio daily on my i phone.", &learned),
+            "Loudio is ready. I use loudio daily on my iPhone."
+        );
+        // Capitals as saved are kept even mid-sentence.
+        assert_eq!(apply_learned_terms("i phone first", &learned), "iPhone first");
     }
 
     #[test]

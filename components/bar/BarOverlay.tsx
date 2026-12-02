@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ClipboardPaste, Mic } from "lucide-react";
+import { ClipboardPaste, Mic, X } from "lucide-react";
 
 type BarState = "idle" | "listening" | "working" | "done" | "error";
 
@@ -30,6 +30,7 @@ function shape(level: number): number {
 export function BarOverlay() {
 	const [payload, setPayload] = useState<BarPayload | null>(null);
 	const [hovered, setHovered] = useState<boolean>(false);
+	const [tip, setTip] = useState<string | null>(null);
 	const [heights, setHeights] = useState<number[]>(() =>
 		Array.from({ length: BAR_COUNT }, () => 0.12),
 	);
@@ -57,6 +58,10 @@ export function BarOverlay() {
 			setHovered(event.payload);
 		}).then(keep);
 
+		void listen<string | null>("bar://tip", (event) => {
+			setTip(event.payload);
+		}).then(keep);
+
 		void listen<number>("dictation://level", (event) => {
 			const level = shape(event.payload);
 			setHeights((previous) => {
@@ -82,13 +87,31 @@ export function BarOverlay() {
 
 	if (payload.state === "idle") {
 		const key = payload.message || "fn";
+		const tipCard =
+			tip ?
+				<div className="bar-tip" role="status">
+					<span>{tip}</span>
+					<button
+						type="button"
+						className="bar-tip-close"
+						aria-label="Close tip"
+						onClick={() => {
+							setTip(null);
+							void invoke("dismiss_tip");
+						}}>
+						<X size={13} />
+					</button>
+				</div>
+			:	null;
 		return (
 			<div className={hovered ? "bar-stage bar-stage-open" : "bar-stage"}>
 				{hovered ?
 					<div className="bar-open">
-						<div className="bar-hint">
-							Click or hold <kbd>{key}</kbd> to dictate
-						</div>
+						{tipCard ?? (
+							<div className="bar-hint">
+								Click or hold <kbd>{key}</kbd> to dictate
+							</div>
+						)}
 						<div className="bar-actions">
 							<button
 								type="button"
@@ -106,6 +129,11 @@ export function BarOverlay() {
 								<ClipboardPaste size={16} />
 							</button>
 						</div>
+					</div>
+				: tipCard ?
+					<div className="bar-open">
+						{tipCard}
+						<div className="bar-dash" aria-label="Loudio is ready" />
 					</div>
 				:	<div className="bar-dash" aria-label="Loudio is ready" />}
 			</div>

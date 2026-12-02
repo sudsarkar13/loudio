@@ -41,6 +41,12 @@ pub fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<(),
     Ok(())
 }
 
+/// Every model Loudio uses, for the help page.
+#[tauri::command]
+pub async fn models_info(app: tauri::AppHandle) -> Vec<crate::model_info::ModelInfo> {
+    crate::model_info::list(&app).await
+}
+
 #[tauri::command]
 pub async fn rewrite_status(app: tauri::AppHandle) -> crate::rewrite::RewriteStatus {
     crate::rewrite::status(&app).await
@@ -174,6 +180,12 @@ mod location_tests {
 #[tauri::command]
 pub fn open_keyboard_settings() {
     crate::dictation::open_keyboard_settings();
+}
+
+/// The close button on a tip above the Bar.
+#[tauri::command]
+pub fn dismiss_tip(app: tauri::AppHandle) {
+    crate::dictation::dismiss_tip(&app);
 }
 
 /// The Bar's microphone button.
