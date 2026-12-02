@@ -11,7 +11,7 @@ use crate::{
         ensure_homebrew_available, ensure_python_whisper_runtime, venv_python_path,
     },
     paths::{app_data_dir, runtime_dir},
-    process::{command_available, run_command},
+    process::{command_available, run_command_streaming},
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -80,6 +80,10 @@ pub struct ReadinessProgressEvent {
     pub message: String,
     pub done: bool,
     pub error: bool,
+    /// True while the work cannot be measured: the UI shows it as ongoing,
+    /// with `message`, and ignores `percent`.
+    #[serde(default)]
+    pub indeterminate: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -137,8 +141,44 @@ fn emit_progress(app: &AppHandle, id: &str, percent: u8, message: &str, done: bo
             message: message.to_string(),
             done,
             error,
+            indeterminate: false,
         },
     );
+}
+
+/// Reports work in progress. `percent` is given only when it was measured;
+/// otherwise the step shows as ongoing.
+fn emit_activity(app: &AppHandle, id: &str, message: &str, percent: Option<u8>) {
+    let _ = app.emit(
+        "readiness-progress",
+        ReadinessProgressEvent {
+            id: id.to_string(),
+            percent: percent.unwrap_or(0),
+            message: message.to_string(),
+            done: false,
+            error: false,
+            indeterminate: percent.is_none(),
+        },
+    );
+}
+
+/// Runs an install or upgrade command, showing each line it prints and, when
+/// the package manager says how many packages it will install, how many are
+/// done.
+async fn run_install(app: &AppHandle, id: &str, bin: &str, args: &[String]) -> Result<()> {
+    let mut progress = crate::install_progress::InstallProgress::default();
+    let mut last_sent: Option<std::time::Instant> = None;
+    run_command_streaming(bin, args, |line| {
+        let percent = progress.observe(line);
+        // A few updates a second is plenty; a chatty install would otherwise
+        // flood the window with events.
+        if last_sent.is_none_or(|at| at.elapsed() >= std::time::Duration::from_millis(120)) {
+            last_sent = Some(std::time::Instant::now());
+            emit_activity(app, id, &crate::install_progress::summarize_line(line), percent);
+        }
+    })
+    .await
+    .map(|_| ())
 }
 
 /// Runs a per-check detection future and emits a completion progress event so
@@ -190,7 +230,7 @@ async fn check_ffmpeg(app: &AppHandle) -> ReadinessCheck {
         };
     }
 
-    emit_progress(app, &id, 5, "Detecting FFmpeg…", false, false);
+    emit_activity(app, &id, "Detecting FFmpeg…", None);
 
     if let Some(bin) = detect_ffmpeg_bin().await {
         let version = match Command::new(&bin).arg("-version").output().await {
@@ -337,7 +377,7 @@ async fn stable_update_for(
 
 async fn check_whisper_cpp(app: &AppHandle) -> ReadinessCheck {
     let id = "whisper-cpp".to_string();
-    emit_progress(app, &id, 5, "Detecting whisper.cpp…", false, false);
+    emit_activity(app, &id, "Detecting whisper.cpp…", None);
 
     if let Some(bin) = detect_whisper_cli(None).await {
         // Report the version, not the binary path: the path told the user
@@ -413,7 +453,7 @@ async fn pip_package_version(python: &str, package: &str) -> Option<String> {
 
 async fn check_python(app: &AppHandle) -> ReadinessCheck {
     let id = "python".to_string();
-    emit_progress(app, &id, 5, "Detecting Python…", false, false);
+    emit_activity(app, &id, "Detecting Python…", None);
 
     let candidates = if current_os() == "windows" {
         vec!["python", "py", "python3"]
@@ -462,7 +502,7 @@ async fn check_python(app: &AppHandle) -> ReadinessCheck {
 
 async fn check_openai_whisper(app: &AppHandle) -> ReadinessCheck {
     let id = "openai-whisper".to_string();
-    emit_progress(app, &id, 5, "Detecting openai-whisper…", false, false);
+    emit_activity(app, &id, "Detecting openai-whisper…", None);
 
     if let Some(python) = detect_python_with_whisper().await {
         let version = pip_package_version(&python, "openai-whisper").await;
@@ -525,7 +565,7 @@ async fn check_openai_whisper(app: &AppHandle) -> ReadinessCheck {
 
 async fn check_models_dir(app: &AppHandle) -> ReadinessCheck {
     let id = "models-dir".to_string();
-    emit_progress(app, &id, 5, "Checking models directory…", false, false);
+    emit_activity(app, &id, "Checking models directory…", None);
 
     match runtime_dir(app) {
         Ok(dir) => {
@@ -817,7 +857,7 @@ fn all_required_pass(report: &ReadinessReport) -> bool {
 /// and applying a stale offer could downgrade a working install.
 #[tauri::command]
 pub async fn update_readiness_item(app: AppHandle, id: String) -> Result<ReadinessCheck, String> {
-    emit_progress(&app, &id, 0, "Checking for a stable update…", false, false);
+    emit_activity(&app, &id, "Checking for a stable update…", None);
 
     let current = match id.as_str() {
         "ffmpeg" => check_ffmpeg(&app).await,
@@ -862,31 +902,17 @@ async fn update_whisper_cpp(app: &AppHandle, target: &str) -> Result<ReadinessCh
             let brew = ensure_homebrew_available()
                 .await
                 .context("Homebrew is required to update whisper.cpp on macOS")?;
-            emit_progress(
-                app,
-                "whisper-cpp",
-                60,
-                "Running: brew upgrade whisper-cpp",
-                false,
-                false,
-            );
-            run_command(&brew, &["upgrade".into(), "whisper-cpp".into()])
+            emit_activity(app, "whisper-cpp", "Running: brew upgrade whisper-cpp", None);
+            run_install(app, "whisper-cpp", &brew, &["upgrade".into(), "whisper-cpp".into()])
                 .await
                 .context("brew upgrade whisper-cpp failed")?;
         }
         "linux" => {
             ensure_linux_privilege_app(app, "whisper-cpp", "snap refresh whisper-cpp --stable")
                 .await?;
-            emit_progress(
-                app,
-                "whisper-cpp",
-                60,
-                &format!("Running: sudo snap refresh whisper-cpp --stable (to {target})"),
-                false,
-                false,
-            );
+            emit_activity(app, "whisper-cpp", &format!("Running: sudo snap refresh whisper-cpp --stable (to {target})"), None);
             // --stable, never a bare refresh: the tracked channel may be beta.
-            run_command(
+            run_install(app, "whisper-cpp", 
                 "sudo",
                 &[
                     "-n".into(),
@@ -911,31 +937,17 @@ async fn update_ffmpeg(app: &AppHandle, target: &str) -> Result<ReadinessCheck> 
             let brew = ensure_homebrew_available()
                 .await
                 .context("Homebrew is required to update FFmpeg on macOS")?;
-            emit_progress(
-                app,
-                "ffmpeg",
-                60,
-                "Running: brew upgrade ffmpeg",
-                false,
-                false,
-            );
-            run_command(&brew, &["upgrade".into(), "ffmpeg".into()])
+            emit_activity(app, "ffmpeg", "Running: brew upgrade ffmpeg", None);
+            run_install(app, "ffmpeg", &brew, &["upgrade".into(), "ffmpeg".into()])
                 .await
                 .context("brew upgrade ffmpeg failed")?;
         }
         "linux" => {
             ensure_linux_privilege_app(app, "ffmpeg", "apt-get install --only-upgrade -y ffmpeg")
                 .await?;
-            emit_progress(
-                app,
-                "ffmpeg",
-                60,
-                &format!("Running: sudo apt-get install --only-upgrade ffmpeg (to {target})"),
-                false,
-                false,
-            );
+            emit_activity(app, "ffmpeg", &format!("Running: sudo apt-get install --only-upgrade ffmpeg (to {target})"), None);
             // --only-upgrade so this can never pull in a fresh install tree.
-            run_command(
+            run_install(app, "ffmpeg", 
                 "sudo",
                 &[
                     "-n".into(),
@@ -957,7 +969,7 @@ async fn update_ffmpeg(app: &AppHandle, target: &str) -> Result<ReadinessCheck> 
 
 #[tauri::command]
 pub async fn install_readiness_item(app: AppHandle, id: String) -> Result<ReadinessCheck, String> {
-    emit_progress(&app, &id, 0, "Starting…", false, false);
+    emit_activity(&app, &id, "Starting…", None);
 
     let result = match id.as_str() {
         "ffmpeg" => install_ffmpeg(&app).await,
@@ -982,35 +994,21 @@ pub async fn install_readiness_item(app: AppHandle, id: String) -> Result<Readin
 }
 
 async fn install_ffmpeg(app: &AppHandle) -> Result<ReadinessCheck> {
-    emit_progress(app, "ffmpeg", 20, "Preparing installer…", false, false);
+    emit_activity(app, "ffmpeg", "Preparing installer…", None);
     match current_os() {
         "macos" => {
             let brew = ensure_homebrew_available()
                 .await
                 .context("Homebrew is required to install FFmpeg on macOS")?;
-            emit_progress(
-                app,
-                "ffmpeg",
-                60,
-                "Running: brew install ffmpeg",
-                false,
-                false,
-            );
-            run_command(&brew, &["install".into(), "ffmpeg".into()])
+            emit_activity(app, "ffmpeg", "Running: brew install ffmpeg", None);
+            run_install(app, "ffmpeg", &brew, &["install".into(), "ffmpeg".into()])
                 .await
                 .context("brew install ffmpeg failed")?;
         }
         "linux" => {
             ensure_linux_privilege_app(app, "ffmpeg", "apt-get install -y ffmpeg").await?;
-            emit_progress(
-                app,
-                "ffmpeg",
-                60,
-                "Running: sudo apt-get install -y ffmpeg",
-                false,
-                false,
-            );
-            let sudo_result = run_command(
+            emit_activity(app, "ffmpeg", "Running: sudo apt-get install -y ffmpeg", None);
+            let sudo_result = run_install(app, "ffmpeg", 
                 "sudo",
                 &[
                     "-n".into(),
@@ -1022,21 +1020,14 @@ async fn install_ffmpeg(app: &AppHandle) -> Result<ReadinessCheck> {
             )
             .await;
             if sudo_result.is_err() {
-                run_command("apt-get", &["install".into(), "-y".into(), "ffmpeg".into()])
+                run_install(app, "ffmpeg", "apt-get", &["install".into(), "-y".into(), "ffmpeg".into()])
                     .await
                     .context("apt-get install ffmpeg failed")?;
             }
         }
         "windows" => {
-            emit_progress(
-                app,
-                "ffmpeg",
-                60,
-                "Running: winget install -e --id Gyan.FFmpeg",
-                false,
-                false,
-            );
-            run_command(
+            emit_activity(app, "ffmpeg", "Running: winget install -e --id Gyan.FFmpeg", None);
+            run_install(app, "ffmpeg", 
                 "winget",
                 &[
                     "install".into(),
@@ -1054,21 +1045,14 @@ async fn install_ffmpeg(app: &AppHandle) -> Result<ReadinessCheck> {
 }
 
 async fn install_whisper_cpp(app: &AppHandle) -> Result<ReadinessCheck> {
-    emit_progress(app, "whisper-cpp", 20, "Preparing installer…", false, false);
+    emit_activity(app, "whisper-cpp", "Preparing installer…", None);
     match current_os() {
         "macos" => {
             let brew = ensure_homebrew_available()
                 .await
                 .context("Homebrew is required to install whisper.cpp on macOS")?;
-            emit_progress(
-                app,
-                "whisper-cpp",
-                60,
-                "Running: brew install whisper-cpp",
-                false,
-                false,
-            );
-            run_command(&brew, &["install".into(), "whisper-cpp".into()])
+            emit_activity(app, "whisper-cpp", "Running: brew install whisper-cpp", None);
+            run_install(app, "whisper-cpp", &brew, &["install".into(), "whisper-cpp".into()])
                 .await
                 .context("brew install whisper-cpp failed")?;
         }
@@ -1079,31 +1063,17 @@ async fn install_whisper_cpp(app: &AppHandle) -> Result<ReadinessCheck> {
                 "apt-get update && sudo apt-get install -y snapd && sudo snap install whisper-cpp && sudo snap alias whisper-cpp.cli whisper-cli",
             )
             .await?;
-            emit_progress(
-                app,
-                "whisper-cpp",
-                55,
-                "Running: sudo apt-get update",
-                false,
-                false,
-            );
+            emit_activity(app, "whisper-cpp", "Running: sudo apt-get update", None);
             let sudo_result =
-                run_command("sudo", &["-n".into(), "apt-get".into(), "update".into()]).await;
+                run_install(app, "whisper-cpp", "sudo", &["-n".into(), "apt-get".into(), "update".into()]).await;
             if sudo_result.is_err() {
-                run_command("apt-get", &["update".into()])
+                run_install(app, "whisper-cpp", "apt-get", &["update".into()])
                     .await
                     .context("apt-get update failed")?;
             }
 
-            emit_progress(
-                app,
-                "whisper-cpp",
-                65,
-                "Running: sudo apt-get install -y snapd",
-                false,
-                false,
-            );
-            let sudo_result = run_command(
+            emit_activity(app, "whisper-cpp", "Running: sudo apt-get install -y snapd", None);
+            let sudo_result = run_install(app, "whisper-cpp", 
                 "sudo",
                 &[
                     "-n".into(),
@@ -1115,20 +1085,13 @@ async fn install_whisper_cpp(app: &AppHandle) -> Result<ReadinessCheck> {
             )
             .await;
             if sudo_result.is_err() {
-                run_command("apt-get", &["install".into(), "-y".into(), "snapd".into()])
+                run_install(app, "whisper-cpp", "apt-get", &["install".into(), "-y".into(), "snapd".into()])
                     .await
                     .context("apt-get install snapd failed")?;
             }
 
-            emit_progress(
-                app,
-                "whisper-cpp",
-                78,
-                "Running: sudo snap install whisper-cpp",
-                false,
-                false,
-            );
-            let sudo_result = run_command(
+            emit_activity(app, "whisper-cpp", "Running: sudo snap install whisper-cpp", None);
+            let sudo_result = run_install(app, "whisper-cpp", 
                 "sudo",
                 &[
                     "-n".into(),
@@ -1139,20 +1102,13 @@ async fn install_whisper_cpp(app: &AppHandle) -> Result<ReadinessCheck> {
             )
             .await;
             if sudo_result.is_err() {
-                run_command("snap", &["install".into(), "whisper-cpp".into()])
+                run_install(app, "whisper-cpp", "snap", &["install".into(), "whisper-cpp".into()])
                     .await
                     .context("snap install whisper-cpp failed")?;
             }
 
-            emit_progress(
-                app,
-                "whisper-cpp",
-                88,
-                "Running: sudo snap alias whisper-cpp.cli whisper-cli",
-                false,
-                false,
-            );
-            let sudo_result = run_command(
+            emit_activity(app, "whisper-cpp", "Running: sudo snap alias whisper-cpp.cli whisper-cli", None);
+            let sudo_result = run_install(app, "whisper-cpp", 
                 "sudo",
                 &[
                     "-n".into(),
@@ -1164,7 +1120,7 @@ async fn install_whisper_cpp(app: &AppHandle) -> Result<ReadinessCheck> {
             )
             .await;
             if sudo_result.is_err() {
-                let alias_result = run_command(
+                let alias_result = run_install(app, "whisper-cpp", 
                     "snap",
                     &[
                         "alias".into(),
@@ -1180,15 +1136,8 @@ async fn install_whisper_cpp(app: &AppHandle) -> Result<ReadinessCheck> {
             }
         }
         "windows" => {
-            emit_progress(
-                app,
-                "whisper-cpp",
-                60,
-                "Running: winget install -e --id ggml.whisper-cpp",
-                false,
-                false,
-            );
-            run_command(
+            emit_activity(app, "whisper-cpp", "Running: winget install -e --id ggml.whisper-cpp", None);
+            run_install(app, "whisper-cpp", 
                 "winget",
                 &[
                     "install".into(),
@@ -1206,21 +1155,14 @@ async fn install_whisper_cpp(app: &AppHandle) -> Result<ReadinessCheck> {
 }
 
 async fn install_python(app: &AppHandle) -> Result<ReadinessCheck> {
-    emit_progress(app, "python", 20, "Preparing installer…", false, false);
+    emit_activity(app, "python", "Preparing installer…", None);
     match current_os() {
         "macos" => {
             let brew = ensure_homebrew_available()
                 .await
                 .context("Homebrew is required to install Python on macOS")?;
-            emit_progress(
-                app,
-                "python",
-                60,
-                "Running: brew install python@3.11",
-                false,
-                false,
-            );
-            run_command(&brew, &["install".into(), "python@3.11".into()])
+            emit_activity(app, "python", "Running: brew install python@3.11", None);
+            run_install(app, "python", &brew, &["install".into(), "python@3.11".into()])
                 .await
                 .context("brew install python failed")?;
         }
@@ -1231,15 +1173,8 @@ async fn install_python(app: &AppHandle) -> Result<ReadinessCheck> {
                 "apt-get install -y python3 python3-pip python3-venv",
             )
             .await?;
-            emit_progress(
-                app,
-                "python",
-                60,
-                "Running: sudo apt-get install -y python3 python3-pip python3-venv",
-                false,
-                false,
-            );
-            let sudo_result = run_command(
+            emit_activity(app, "python", "Running: sudo apt-get install -y python3 python3-pip python3-venv", None);
+            let sudo_result = run_install(app, "python", 
                 "sudo",
                 &[
                     "-n".into(),
@@ -1253,7 +1188,7 @@ async fn install_python(app: &AppHandle) -> Result<ReadinessCheck> {
             )
             .await;
             if sudo_result.is_err() {
-                run_command(
+                run_install(app, "python", 
                     "apt-get",
                     &[
                         "install".into(),
@@ -1268,15 +1203,8 @@ async fn install_python(app: &AppHandle) -> Result<ReadinessCheck> {
             }
         }
         "windows" => {
-            emit_progress(
-                app,
-                "python",
-                60,
-                "Running: winget install -e --id Python.Python.3.11",
-                false,
-                false,
-            );
-            run_command(
+            emit_activity(app, "python", "Running: winget install -e --id Python.Python.3.11", None);
+            run_install(app, "python", 
                 "winget",
                 &[
                     "install".into(),
@@ -1294,7 +1222,7 @@ async fn install_python(app: &AppHandle) -> Result<ReadinessCheck> {
 }
 
 async fn install_openai_whisper(app: &AppHandle) -> Result<ReadinessCheck> {
-    emit_progress(app, "openai-whisper", 20, "Preparing venv…", false, false);
+    emit_activity(app, "openai-whisper", "Preparing venv…", None);
     ensure_python_whisper_runtime(app)
         .await
         .context("Failed to install openai-whisper")?;
@@ -1302,14 +1230,7 @@ async fn install_openai_whisper(app: &AppHandle) -> Result<ReadinessCheck> {
 }
 
 async fn install_models_dir(app: &AppHandle) -> Result<ReadinessCheck> {
-    emit_progress(
-        app,
-        "models-dir",
-        50,
-        "Creating models directory…",
-        false,
-        false,
-    );
+    emit_activity(app, "models-dir", "Creating models directory…", None);
     let dir = runtime_dir(app)?.join("models");
     if !dir.exists() {
         std::fs::create_dir_all(&dir).context("Failed to create models directory")?;
@@ -1321,14 +1242,7 @@ async fn ensure_linux_privilege_app(app: &AppHandle, id: &str, action: &str) -> 
     if command_available("sudo", &["-n", "true"]).await {
         return Ok(());
     }
-    emit_progress(
-        app,
-        id,
-        35,
-        "Administrator privileges required. Use the manual command shown below.",
-        false,
-        false,
-    );
+    emit_activity(app, id, "Administrator privileges required. Use the manual command shown below.", None);
     Err(anyhow!(
         "Automatic install needs passwordless sudo or root. Run manually: sudo {action}"
     ))

@@ -10,6 +10,8 @@ export interface RuntimeBootstrapProgressEvent {
 	percent: number;
 	message: string;
 	done: boolean;
+	/** True when `percent` was not measured; show the step as ongoing. */
+	indeterminate: boolean;
 }
 
 export interface TranscriptionProgressEvent {
@@ -61,6 +63,8 @@ export interface ReadinessProgressEvent {
 	message: string;
 	done: boolean;
 	error: boolean;
+	/** True when `percent` was not measured; show the step as ongoing. */
+	indeterminate?: boolean;
 }
 
 /** How Loudio was installed. Decides whether it may update itself. */

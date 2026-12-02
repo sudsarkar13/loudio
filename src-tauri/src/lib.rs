@@ -6,10 +6,12 @@ mod binaries;
 mod bootstrap;
 mod commands;
 mod disk;
+mod download;
 #[cfg(target_os = "android")]
 mod embedded_engine;
 mod diagnostics;
 mod history;
+mod install_progress;
 mod dictation;
 #[cfg(target_os = "android")]
 mod dictation_jni;
@@ -193,8 +195,11 @@ pub fn run() {
             // Delete the bridge handshake on the way out. A stale file naming a
             // dead port is worse than no file: an agent reads it, connects to
             // nothing, and reports the app as broken rather than as not running.
-            #[cfg(debug_assertions)]
             if matches!(_event, tauri::RunEvent::Exit) {
+                // A download left running would keep writing the file that the
+                // next start resumes into.
+                crate::download::stop_all();
+                #[cfg(debug_assertions)]
                 crate::agent_bridge::remove_handshake(_app_handle);
             }
         });

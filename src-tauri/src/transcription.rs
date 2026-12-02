@@ -74,7 +74,11 @@ async fn remote_content_length(url: &str) -> Option<u64> {
 /// saved verbatim because `curl` was not run with `-f`) leaves a short file that
 /// `exists()` happily accepts forever — whisper.cpp then fails on every
 /// subsequent run with "not all tensors loaded from model file".
-pub async fn ensure_ggml_model(app: &tauri::AppHandle, model: &str) -> Result<PathBuf> {
+pub async fn ensure_ggml_model(
+    app: &tauri::AppHandle,
+    model: &str,
+    mut on_event: impl FnMut(crate::download::DownloadEvent),
+) -> Result<PathBuf> {
     let model_path = runtime_dir(app)?
         .join("models")
         .join(format!("ggml-{model}.bin"));
@@ -122,25 +126,9 @@ pub async fn ensure_ggml_model(app: &tauri::AppHandle, model: &str) -> Result<Pa
         &format!("the {model} whisper model"),
     )?;
 
-    run_command(
-        "curl",
-        &[
-            // -f: fail on HTTP errors instead of writing the error body as weights.
-            // -C -: resume a partial transfer. --retry: survive flaky connections.
-            "-fL".into(),
-            "-C".into(),
-            "-".into(),
-            "--retry".into(),
-            "3".into(),
-            "--retry-delay".into(),
-            "2".into(),
-            "-o".into(),
-            part_path.to_string_lossy().to_string(),
-            url.clone(),
-        ],
-    )
-    .await
-    .with_context(|| format!("Failed to download whisper model ggml-{model}.bin"))?;
+    crate::download::download_resumable(&url, &part_path, expected_len, &mut on_event)
+        .await
+        .with_context(|| format!("Failed to download whisper model ggml-{model}.bin"))?;
 
     let downloaded_len = fs::metadata(&part_path)
         .with_context(|| format!("Model download produced no file at {}", part_path.display()))?
@@ -229,7 +217,37 @@ pub async fn transcribe_with_whisper_cpp(
     profile: &RuntimeProfile,
 ) -> Result<TranscriptionResponse> {
     let model = model_name(&request.settings, profile);
-    let model_path = ensure_ggml_model(app, &model).await?;
+    let mut reported: Option<u64> = None;
+    let model_path = ensure_ggml_model(app, &model, |event| match event {
+        crate::download::DownloadEvent::Progress { received, total } => {
+            let Some(total) = total.filter(|&total| total > 0) else {
+                return;
+            };
+            let percent = received * 100 / total;
+            if reported != Some(percent) {
+                reported = Some(percent);
+                emit_transcription_progress(
+                    app,
+                    None,
+                    format!(
+                        "Downloading the {model} speech model (one time): {} of {} MB ({percent}%)",
+                        received / 1_000_000,
+                        total / 1_000_000
+                    ),
+                    false,
+                    false,
+                );
+            }
+        }
+        crate::download::DownloadEvent::Retrying { wait_secs } => emit_transcription_progress(
+            app,
+            None,
+            format!("Connection lost. Resuming the download in {wait_secs} s…"),
+            false,
+            false,
+        ),
+    })
+    .await?;
 
     let whisper_cli = detect_whisper_cli(request.settings.manual_engine_path.as_deref())
         .await

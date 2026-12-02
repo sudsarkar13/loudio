@@ -30,6 +30,91 @@ pub async fn run_command(bin: &str, args: &[String]) -> Result<(String, String)>
     Ok((stdout, stderr))
 }
 
+/// Like [`run_command`], but hands each line of output to `on_line` as it is
+/// printed, so a long install can show what it is doing instead of a frozen bar.
+///
+/// Carriage returns count as line ends too: download bars redraw one line with
+/// `\r`, and each redraw is a fresh reading.
+pub async fn run_command_streaming(
+    bin: &str,
+    args: &[String],
+    mut on_line: impl FnMut(&str),
+) -> Result<(String, String)> {
+    use std::process::Stdio;
+    use tokio::io::AsyncReadExt;
+
+    let mut child = Command::new(bin)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .with_context(|| format!("Failed to launch command: {bin}"))?;
+
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(bool, Vec<u8>)>();
+    let mut readers = Vec::new();
+    for (is_err, pipe) in [
+        (false, child.stdout.take().map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)),
+        (true, child.stderr.take().map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)),
+    ] {
+        let Some(mut pipe) = pipe else { continue };
+        let tx = tx.clone();
+        readers.push(tokio::spawn(async move {
+            let mut buffer = [0u8; 4096];
+            while let Ok(read) = pipe.read(&mut buffer).await {
+                if read == 0 || tx.send((is_err, buffer[..read].to_vec())).is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+    drop(tx);
+
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    let (mut out_line, mut err_line) = (Vec::new(), Vec::new());
+    while let Some((is_err, chunk)) = rx.recv().await {
+        let (all, line) = if is_err {
+            (&mut stderr, &mut err_line)
+        } else {
+            (&mut stdout, &mut out_line)
+        };
+        all.extend_from_slice(&chunk);
+        for byte in chunk {
+            if byte == b'\n' || byte == b'\r' {
+                let text = String::from_utf8_lossy(line).trim().to_string();
+                if !text.is_empty() {
+                    on_line(&text);
+                }
+                line.clear();
+            } else {
+                line.push(byte);
+            }
+        }
+    }
+    for line in [out_line, err_line] {
+        let text = String::from_utf8_lossy(&line).trim().to_string();
+        if !text.is_empty() {
+            on_line(&text);
+        }
+    }
+    for reader in readers {
+        let _ = reader.await;
+    }
+
+    let status = child.wait().await.context("Failed to wait for command")?;
+    let stdout = String::from_utf8_lossy(&stdout).to_string();
+    let stderr = String::from_utf8_lossy(&stderr).to_string();
+    if !status.success() {
+        return Err(anyhow!(
+            "Command failed: {} {}\n{}",
+            bin,
+            args.join(" "),
+            if stderr.trim().is_empty() { stdout.clone() } else { stderr.clone() }
+        ));
+    }
+    Ok((stdout, stderr))
+}
+
 pub async fn command_available(bin: &str, args: &[&str]) -> bool {
     Command::new(bin)
         .args(args)
@@ -63,6 +148,8 @@ pub fn mime_type_to_extension(mime_type: Option<&str>) -> &'static str {
     }
 }
 
+/// A start-up step. Its `percent` is only a position in the list of steps, so
+/// the UI is told it was not measured.
 pub fn emit_runtime_bootstrap_progress(
     app: &AppHandle,
     percent: u8,
@@ -75,6 +162,20 @@ pub fn emit_runtime_bootstrap_progress(
             percent,
             message: message.into(),
             done,
+            indeterminate: !done,
+        },
+    );
+}
+
+/// Measured start-up progress, such as bytes of a download.
+pub fn emit_runtime_bootstrap_measured(app: &AppHandle, percent: u8, message: impl Into<String>) {
+    let _ = app.emit(
+        "runtime-bootstrap-progress",
+        RuntimeBootstrapProgressEvent {
+            percent: percent.min(99),
+            message: message.into(),
+            done: false,
+            indeterminate: false,
         },
     );
 }
@@ -147,5 +248,28 @@ mod tests {
         assert_eq!(mime_type_to_extension(None), "webm");
         assert_eq!(mime_type_to_extension(Some("")), "webm");
         assert_eq!(mime_type_to_extension(Some("application/octet-stream")), "webm");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn streamed_output_arrives_line_by_line_including_redraws() {
+        let mut lines = Vec::new();
+        let (stdout, _) = super::run_command_streaming(
+            "sh",
+            &["-c".into(), "echo one; printf '10%%\\r55%%\\n'; echo warn >&2; printf tail".into()],
+            |line| lines.push(line.to_string()),
+        )
+        .await
+        .unwrap();
+        lines.sort();
+        assert_eq!(lines, vec!["10%", "55%", "one", "tail", "warn"]);
+        assert!(stdout.contains("one"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failing_streamed_command_is_an_error() {
+        let result = super::run_command_streaming("sh", &["-c".into(), "echo nope >&2; exit 3".into()], |_| {}).await;
+        assert!(format!("{:#}", result.unwrap_err()).contains("nope"));
     }
 }

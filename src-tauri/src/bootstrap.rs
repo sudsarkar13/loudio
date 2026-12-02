@@ -2,13 +2,50 @@ use tauri::AppHandle;
 
 use crate::{
     binaries::{
-        detect_ffmpeg_bin, detect_whisper_cli, ensure_homebrew_available,
-        ensure_python_whisper_runtime,
+        detect_ffmpeg_bin, detect_whisper_cli, ensure_homebrew_available, installed_python_whisper,
     },
-    paths::runtime_dir,
-    process::{command_available, emit_runtime_bootstrap_progress, run_command},
+    download::DownloadEvent,
+    install_progress::{summarize_line, InstallProgress},
+    models::{runtime_profiles, AppSettings, Engine},
+    paths::{runtime_dir, settings_path},
+    process::{
+        command_available, emit_runtime_bootstrap_measured, emit_runtime_bootstrap_progress,
+        run_command, run_command_streaming,
+    },
     system_readiness::manual_command_for,
+    transcription::{ensure_ggml_model, model_name},
 };
+
+/// Runs an install, showing each line it prints; a percentage appears only
+/// once the package manager says how many packages it will install.
+async fn install_with_progress(app: &AppHandle, bin: &str, args: &[String]) -> anyhow::Result<()> {
+    let mut progress = InstallProgress::default();
+    let mut last_sent: Option<std::time::Instant> = None;
+    run_command_streaming(bin, args, |line| {
+        let percent = progress.observe(line);
+        if last_sent.is_none_or(|at| at.elapsed() >= std::time::Duration::from_millis(120)) {
+            last_sent = Some(std::time::Instant::now());
+            match percent {
+                Some(percent) => emit_runtime_bootstrap_measured(app, percent, summarize_line(line)),
+                None => emit_runtime_bootstrap_progress(app, 0, summarize_line(line), false),
+            }
+        }
+    })
+    .await
+    .map(|_| ())
+}
+
+/// The whisper.cpp model the saved settings ask for, if whisper.cpp is the
+/// engine in use.
+fn selected_ggml_model(app: &AppHandle) -> Option<String> {
+    let settings = settings_path(app)
+        .and_then(|path| AppSettings::load_or_default(&path))
+        .ok()?;
+    let profile = runtime_profiles()
+        .into_iter()
+        .find(|profile| profile.id == settings.profile_id)?;
+    matches!(profile.engine, Engine::WhisperCpp).then(|| model_name(&settings, &profile))
+}
 
 /// Installs `packages` with apt, preferring passwordless sudo and falling back
 /// to a direct call for the (rare) case where Loudio already runs as root.
@@ -59,7 +96,7 @@ pub async fn bootstrap_runtime(app: AppHandle) -> Result<String, String> {
             match ensure_homebrew_available().await {
                 Ok(brew_bin) => {
                     messages.push(format!("Homebrew ready at {brew_bin}."));
-                    run_command(&brew_bin, &["install".into(), "ffmpeg".into()])
+                    install_with_progress(&app, &brew_bin, &["install".into(), "ffmpeg".into()])
                         .await
                         .map(|_| ())
                         .map_err(|e| e.to_string())
@@ -118,7 +155,7 @@ pub async fn bootstrap_runtime(app: AppHandle) -> Result<String, String> {
             match ensure_homebrew_available().await {
                 Ok(brew_bin) => {
                     messages.push(format!("Homebrew ready at {brew_bin}."));
-                    run_command(&brew_bin, &["install".into(), "whisper-cpp".into()])
+                    install_with_progress(&app, &brew_bin, &["install".into(), "whisper-cpp".into()])
                         .await
                         .map(|_| ())
                         .map_err(|e| e.to_string())
@@ -159,34 +196,59 @@ pub async fn bootstrap_runtime(app: AppHandle) -> Result<String, String> {
         }
     }
 
-    emit_runtime_bootstrap_progress(&app, 82, "Checking Python Whisper availability…", false);
-    match ensure_python_whisper_runtime(&app).await {
-        Ok(python_bin) => {
-            if python_bin.contains("python-venv") {
-                messages.push("OpenAI Whisper installed in app-local virtual environment.".into());
+    // Downloaded here rather than at the first dictation, which would otherwise
+    // sit on "working" for minutes while hundreds of megabytes arrive.
+    if let Some(model) = selected_ggml_model(&app) {
+        emit_runtime_bootstrap_progress(&app, 78, format!("Checking the {model} speech model…"), false);
+        let mut reported: Option<u64> = None;
+        let result = ensure_ggml_model(&app, &model, |event| match event {
+            DownloadEvent::Progress { received, total } => {
+                let Some(total) = total.filter(|&total| total > 0) else {
+                    return;
+                };
+                let percent = received * 100 / total;
+                if reported != Some(percent) {
+                    reported = Some(percent);
+                    emit_runtime_bootstrap_measured(
+                        &app,
+                        percent as u8,
+                        format!(
+                            "Downloading the {model} speech model (one time): {} of {} MB",
+                            received / 1_000_000,
+                            total / 1_000_000
+                        ),
+                    );
+                }
+            }
+            DownloadEvent::Retrying { wait_secs } => {
+                // The measured share stays where it was; only the message
+                // changes, and the next progress event restores the number.
+                reported = None;
                 emit_runtime_bootstrap_progress(
                     &app,
-                    95,
-                    "Python Whisper ready (app-local venv).",
+                    0,
+                    format!("Connection lost. Resuming the {model} model download in {wait_secs} s…"),
                     false,
                 );
-            } else {
-                messages.push("OpenAI Whisper (Python) detected.".into());
-                emit_runtime_bootstrap_progress(&app, 95, "Python Whisper detected.", false);
             }
+        })
+        .await;
+        match result {
+            Ok(_) => messages.push(format!("The {model} speech model is ready.")),
+            Err(error) => messages.push(format!(
+                "The {model} speech model could not be downloaded yet: {error:#}"
+            )),
         }
-        Err(error) => {
-            messages.push(format!(
-                "Python Whisper unavailable. Automatic app-local setup failed: {}",
-                error
-            ));
-            emit_runtime_bootstrap_progress(
-                &app,
-                95,
-                "Python Whisper setup failed. whisper.cpp profile remains available.",
-                false,
-            );
-        }
+    }
+
+    // Detected only. Python Whisper is an optional second engine of about a
+    // gigabyte; installing it uninvited on every start is not this routine's
+    // job. Setup offers it, and choosing that engine installs it.
+    emit_runtime_bootstrap_progress(&app, 92, "Checking Python Whisper availability…", false);
+    if installed_python_whisper(&app).await.is_some() {
+        messages.push("OpenAI Whisper (Python) detected.".into());
+    } else {
+        messages.push("OpenAI Whisper (Python) is not installed; it is optional.".into());
     }
 
     emit_runtime_bootstrap_progress(&app, 100, "Runtime check complete.", true);

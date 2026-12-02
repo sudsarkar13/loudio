@@ -3685,3 +3685,9 @@ summary:focus-visible {
 	height: 100%;
 	max-height: 100%;
 }
+
+/* Work that cannot be measured: a moving band, and no number. */
+.readiness-progress-ongoing .readiness-progress-shimmer {
+	width: 35%;
+	background: linear-gradient(90deg, transparent 0%, var(--focus) 50%, transparent 100%);
+}

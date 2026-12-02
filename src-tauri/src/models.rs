@@ -160,6 +160,8 @@ pub struct RuntimeBootstrapProgressEvent {
     pub percent: u8,
     pub message: String,
     pub done: bool,
+    /// True when `percent` was not measured: the UI shows the step as ongoing.
+    pub indeterminate: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

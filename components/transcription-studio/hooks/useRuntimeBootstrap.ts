@@ -17,6 +17,8 @@ export interface UseRuntimeBootstrapResult {
 	setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
 	isBootstrapping: boolean;
 	runtimeBootstrapPercent: number;
+	/** Whether `runtimeBootstrapPercent` was measured, as a download is. */
+	runtimeBootstrapIsMeasured: boolean;
 	runtimeBootstrapMessage: string;
 	hasCompletedRuntimeSetup: boolean;
 }
@@ -38,6 +40,8 @@ export function useRuntimeBootstrap({
 	);
 	const [runtimeBootstrapPercent, setRuntimeBootstrapPercent] =
 		useState<number>(0);
+	const [runtimeBootstrapIsMeasured, setRuntimeBootstrapIsMeasured] =
+		useState<boolean>(false);
 	const [runtimeBootstrapMessage, setRuntimeBootstrapMessage] =
 		useState<string>("Waiting for EULA acceptance…");
 	const [isBootstrapping, setIsBootstrapping] = useState<boolean>(false);
@@ -74,6 +78,7 @@ export function useRuntimeBootstrap({
 					await listenRuntimeBootstrapProgress((event) => {
 						if (!mounted) return;
 						setRuntimeBootstrapPercent(event.percent);
+						setRuntimeBootstrapIsMeasured(!event.indeterminate && !event.done);
 						setRuntimeBootstrapMessage(event.message);
 						setStatus(event.message);
 					});
@@ -130,6 +135,7 @@ export function useRuntimeBootstrap({
 		setSettings,
 		isBootstrapping,
 		runtimeBootstrapPercent,
+		runtimeBootstrapIsMeasured,
 		runtimeBootstrapMessage,
 		hasCompletedRuntimeSetup,
 	};

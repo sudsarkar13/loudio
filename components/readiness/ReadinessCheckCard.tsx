@@ -160,6 +160,8 @@ export function ReadinessCheckCard({
 		}
 	};
 
+	const isMeasured = progress !== undefined && !progress.indeterminate && !progress.done;
+
 	return (
 		<article
 			className={`readiness-card readiness-card-${check.state}${isInstalling ? " readiness-card-installing" : ""}`}
@@ -211,18 +213,28 @@ export function ReadinessCheckCard({
 				:	null}
 
 				{isInstalling || (progress && progress.percent > 0 && !progress.done) ?
-					<div className="readiness-progress" aria-live="polite">
+					<div
+						// A percentage is shown only when it was measured; otherwise the
+						// bar says "working" and the line below says what is happening.
+						className={
+							isMeasured ? "readiness-progress" : (
+								"readiness-progress readiness-progress-ongoing"
+							)
+						}
+						aria-live="polite">
 						<div className="readiness-progress-track">
 							<div
 								className="readiness-progress-bar"
-								style={{ width: `${progress?.percent ?? 0}%` }}
+								style={{ width: `${isMeasured ? (progress?.percent ?? 0) : 0}%` }}
 							/>
 							<span className="readiness-progress-shimmer" aria-hidden="true" />
 						</div>
 						<span className="readiness-progress-text">
-							<span className="readiness-progress-percent">
-								{progress?.percent ?? 0}%
-							</span>
+							{isMeasured ?
+								<span className="readiness-progress-percent">
+									{progress?.percent ?? 0}%
+								</span>
+							:	null}
 							<span className="readiness-progress-message">
 								{progress?.message ?? "Working…"}
 							</span>

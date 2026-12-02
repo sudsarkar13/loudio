@@ -66,6 +66,7 @@ export function TranscriptionStudio() {
 		setSettings,
 		isBootstrapping,
 		runtimeBootstrapPercent,
+		runtimeBootstrapIsMeasured,
 		runtimeBootstrapMessage,
 	} = useRuntimeBootstrap({
 		hasAcceptedEula,
@@ -164,7 +165,10 @@ export function TranscriptionStudio() {
 						<ReadinessDriftBanner driftIds={driftIds} onReview={openReadiness} />
 						{isBootstrapping ?
 							<p className="app-status" role="status">
-								Preparing the speech engine… {Math.round(runtimeBootstrapPercent)}%
+								Preparing the speech engine…
+								{runtimeBootstrapIsMeasured ?
+									` ${Math.round(runtimeBootstrapPercent)}%`
+								:	""}
 								{runtimeBootstrapMessage ? ` · ${runtimeBootstrapMessage}` : ""}
 							</p>
 						: setupFailed ?

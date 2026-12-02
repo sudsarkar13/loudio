@@ -338,6 +338,18 @@ pub async fn resolve_venv_python() -> Option<String> {
     None
 }
 
+/// The Python Whisper interpreter if it is already installed. Never installs.
+pub async fn installed_python_whisper(app: &tauri::AppHandle) -> Option<String> {
+    if let Some(system_python) = detect_python_with_whisper().await {
+        return Some(system_python);
+    }
+    let venv_python = venv_python_path(&runtime_dir(app).ok()?.join("python-venv"));
+    let venv_python = venv_python.to_string_lossy().to_string();
+    command_available(&venv_python, &["-m", "whisper", "--help"])
+        .await
+        .then_some(venv_python)
+}
+
 pub async fn ensure_python_whisper_runtime(app: &tauri::AppHandle) -> Result<String> {
     if let Some(system_python) = detect_python_with_whisper().await {
         return Ok(system_python);
