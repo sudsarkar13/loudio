@@ -35,7 +35,6 @@ pub fn read_mono_16k(path: &Path) -> Result<Vec<f32>> {
 }
 
 /// Writes 16 kHz mono samples as a 16-bit wav.
-#[allow(dead_code)]
 pub fn write_mono_16k(path: &Path, samples: &[f32]) -> Result<()> {
     let mut writer = hound::WavWriter::create(
         path,

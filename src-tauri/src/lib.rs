@@ -19,6 +19,7 @@ mod install_flavor;
 mod legacy_migration;
 mod models;
 mod paths;
+mod phrases;
 mod process;
 mod recordings;
 mod system_readiness;
@@ -26,7 +27,6 @@ mod transcription;
 mod translation;
 mod versions;
 mod vocabulary;
-#[cfg(any(target_os = "android", target_os = "macos", test))]
 mod wav;
 
 #[cfg(target_os = "linux")]

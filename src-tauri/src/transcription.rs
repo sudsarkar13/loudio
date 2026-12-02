@@ -266,14 +266,12 @@ pub async fn transcribe_with_whisper_cpp(
         fs::create_dir_all(parent)?;
     }
 
-    let mut args = vec![
-        "-f".into(),
-        workspace.audio.to_string_lossy().to_string(),
+    // Everything but the input and output names, which differ between one run
+    // over the whole recording and one run over its phrases.
+    let mut args: Vec<String> = vec![
         "-m".into(),
         workspace.model.to_string_lossy().to_string(),
         "-otxt".into(),
-        "-of".into(),
-        workspace.output_root.to_string_lossy().to_string(),
     ];
 
     // Passed unconditionally, including the literal "auto".
@@ -313,14 +311,46 @@ pub async fn transcribe_with_whisper_cpp(
     }
 
     let started = Instant::now();
-    let (_stdout, stderr) = run_command(&whisper_cli, &args).await?;
+
+    // With Auto Detect, each phrase is heard in its own language; see
+    // `phrases`. Translation always produces English, so it gains nothing.
+    let per_phrase = if request.settings.language == "auto" && request.settings.task != "translate" {
+        let work = workspace
+            .output_root
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(std::env::temp_dir);
+        transcribe_per_phrase(&whisper_cli, &args, &workspace.audio, &work)
+            .await
+            .unwrap_or_else(|error| {
+                eprintln!("Phrase-by-phrase transcription failed, using one pass: {error:#}");
+                None
+            })
+    } else {
+        None
+    };
+
+    let (text, stderr) = match per_phrase {
+        Some(result) => result,
+        None => {
+            let mut whole_args: Vec<String> = vec![
+                "-f".into(),
+                workspace.audio.to_string_lossy().to_string(),
+                "-of".into(),
+                workspace.output_root.to_string_lossy().to_string(),
+            ];
+            whole_args.extend(args);
+            let (_stdout, stderr) = run_command(&whisper_cli, &whole_args).await?;
+            let txt_path = workspace.output_root.with_extension("txt");
+            let text = fs::read_to_string(&txt_path).with_context(|| {
+                format!("Missing transcription output file: {}", txt_path.display())
+            })?;
+            let _ = fs::remove_file(&txt_path);
+            (text, stderr)
+        }
+    };
     let elapsed = started.elapsed().as_millis();
 
-    let txt_path = workspace.output_root.with_extension("txt");
-    let text = fs::read_to_string(&txt_path)
-        .with_context(|| format!("Missing transcription output file: {}", txt_path.display()))?;
-
-    let _ = fs::remove_file(&txt_path);
     if workspace.staged {
         let _ = fs::remove_file(&workspace.audio);
     }
@@ -341,6 +371,86 @@ pub async fn transcribe_with_whisper_cpp(
         elapsed_ms: elapsed,
         model_used: format!("whisper.cpp:{model}"),
     })
+}
+
+/// Transcribes each phrase of `audio` separately, in one whisper.cpp run, and
+/// joins the text. `None` when there is only one phrase or the audio cannot be
+/// read here: the caller then transcribes the recording whole.
+async fn transcribe_per_phrase(
+    whisper_cli: &str,
+    engine_args: &[String],
+    audio: &Path,
+    work: &Path,
+) -> Result<Option<(String, String)>> {
+    let mut scratch: Vec<PathBuf> = Vec::new();
+    let result = per_phrase_run(whisper_cli, engine_args, audio, work, &mut scratch).await;
+    for path in scratch {
+        let _ = fs::remove_file(path);
+    }
+    result
+}
+
+async fn per_phrase_run(
+    whisper_cli: &str,
+    engine_args: &[String],
+    audio: &Path,
+    work: &Path,
+    scratch: &mut Vec<PathBuf>,
+) -> Result<Option<(String, String)>> {
+    let id = Uuid::new_v4();
+    let is_wav = audio
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("wav"));
+    let wav_path = if is_wav {
+        audio.to_path_buf()
+    } else {
+        let converted = work.join(format!("phrase-{id}-source.wav"));
+        scratch.push(converted.clone());
+        if crate::binaries::convert_audio_to_wav_16k(audio, &converted)
+            .await
+            .is_err()
+        {
+            return Ok(None);
+        }
+        converted
+    };
+    let Ok(samples) = crate::wav::read_mono_16k(&wav_path) else {
+        return Ok(None);
+    };
+
+    let pieces = crate::phrases::split_at_pauses(&samples);
+    if pieces.len() < 2 {
+        return Ok(None);
+    }
+
+    // whisper.cpp names each result after its input: `<input>.txt`.
+    let mut args: Vec<String> = Vec::new();
+    let mut outputs: Vec<PathBuf> = Vec::new();
+    for (index, piece) in pieces.iter().enumerate() {
+        let path = work.join(format!("phrase-{id}-{index}.wav"));
+        crate::wav::write_mono_16k(&path, &samples[piece.clone()])?;
+        let output = PathBuf::from(format!("{}.txt", path.display()));
+        scratch.push(path.clone());
+        scratch.push(output.clone());
+        outputs.push(output);
+        args.push("-f".into());
+        args.push(path.to_string_lossy().to_string());
+    }
+    args.extend(engine_args.iter().cloned());
+    if let Some(context) = crate::phrases::audio_context_for(&pieces) {
+        args.push("-ac".into());
+        args.push(context.to_string());
+    }
+
+    let (_stdout, stderr) = run_command(whisper_cli, &args).await?;
+    let mut text = Vec::new();
+    for output in &outputs {
+        text.push(
+            fs::read_to_string(output)
+                .with_context(|| format!("Missing transcription output file: {}", output.display()))?,
+        );
+    }
+    Ok(Some((text.join(" "), stderr)))
 }
 
 /// Pulls the language code out of whisper.cpp's auto-detect line, which looks
@@ -556,6 +666,35 @@ pub async fn transcribe_with_python(
 
 #[cfg(test)]
 mod tests {
+
+    /// Runs the real engine; skipped unless asked for:
+    /// `LOUDIO_TEST_MODEL=<ggml model> LOUDIO_TEST_CLIP=<wav> cargo test --lib -- --ignored phrase`
+    #[tokio::test]
+    #[ignore = "needs whisper-cli, a model and a clip"]
+    async fn phrase_by_phrase_transcription_runs_the_real_engine() {
+        let model = std::env::var("LOUDIO_TEST_MODEL").expect("LOUDIO_TEST_MODEL");
+        let clip = std::env::var("LOUDIO_TEST_CLIP").expect("LOUDIO_TEST_CLIP");
+        let work = std::env::temp_dir().join(format!("loudio-phrases-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&work).unwrap();
+        let args: Vec<String> =
+            vec!["-m".into(), model, "-otxt".into(), "-l".into(), "auto".into()];
+
+        let started = std::time::Instant::now();
+        let result = super::transcribe_per_phrase("whisper-cli", &args, std::path::Path::new(&clip), &work)
+            .await
+            .unwrap();
+        match result {
+            Some((text, _)) => println!(
+                "{:.2}s: {}",
+                started.elapsed().as_secs_f32(),
+                crate::vocabulary::join_segments(&text)
+            ),
+            // No pause long enough: the caller transcribes it in one pass.
+            None => println!("not split"),
+        }
+        assert!(std::fs::read_dir(&work).unwrap().next().is_none(), "pieces are cleaned up");
+        std::fs::remove_dir_all(&work).ok();
+    }
     use super::parse_detected_language;
 
     #[test]

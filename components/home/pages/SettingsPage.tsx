@@ -150,7 +150,7 @@ export function SettingsPage(props: SettingsPageProps) {
 									title={isTranslating ? "Spoken language" : "Language"}
 									hint={
 										settings.language === "auto" ?
-											"Each recording is heard in the language it was spoken in."
+											"Each phrase is kept in the language it was spoken in, so you can mix languages; pause briefly when you switch."
 										:	"Speech in any other language is turned into this one. Choose Auto Detect to keep each language as spoken."
 									}>
 									<Select
