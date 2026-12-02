@@ -21,6 +21,7 @@ export {
 	getCurrentRecordingsOutputDir,
 	getDictationStatus,
 	getInstallInfo,
+	getInstallLocationWarning,
 	getMicrophoneRecordingPlaybackUrl,
 	getPersistedSettings,
 	getRecordingsDiskUsage,

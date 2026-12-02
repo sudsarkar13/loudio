@@ -41,13 +41,31 @@ sudo apt install ./Loudio_<version>_amd64.deb
 ### macOS
 
 Download `Loudio_<version>_aarch64.dmg` from the
-[latest release](https://github.com/sudsarkar13/loudio/releases/latest). The
-build is ad-hoc signed rather than notarized, so the first launch needs
-**right-click → Open** to get past the "unidentified developer" prompt.
+[latest release](https://github.com/sudsarkar13/loudio/releases/latest), open it
+and drag Loudio into **Applications**. Open it from Applications, not from the
+disk image: a copy run from the disk image cannot update itself, and the access
+you give it does not last.
+
+Loudio is signed with its own certificate rather than notarized by Apple, so
+macOS blocks the first launch once:
+
+- **macOS 15 and later:** close the warning, open **System Settings → Privacy &
+  Security**, click **Open Anyway** next to Loudio, and confirm.
+- **macOS 12 to 14:** right-click Loudio, choose **Open**, then **Open** again.
+
+Updates install without this step.
+
+To dictate into other apps, turn on **Dictate in any app** in **Settings →
+Dictation** and click **Allow access**. macOS asks once each for **Microphone**
+(to hear you), **Input Monitoring** (to see the key you hold) and
+**Accessibility** (to type at your cursor). Dictation starts as soon as access
+is given, and updates keep the permissions. If pressing fn also opens the emoji
+picker, set **Press 🌐 key to** to **Do Nothing** in **System Settings →
+Keyboard**, or choose another key in Loudio.
 
 Releases up to and including **v1.0.4** shipped without a bundle signature, so
 macOS may instead refuse them with **"Loudio is damaged and can't be opened"** —
-which right-click → Open cannot dismiss. Clear the quarantine flag instead:
+which neither of the steps above can dismiss. Clear the quarantine flag instead:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Loudio.app

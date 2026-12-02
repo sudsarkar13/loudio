@@ -552,6 +552,19 @@ jobs:
                 exit 1
                 ;;
             esac
+
+            # The hardened runtime denies the microphone without this
+            # entitlement, silently: dictation records nothing and every
+            # attempt fails with "No sound came from the microphone".
+            if codesign -d --entitlements - --xml "$app" 2>/dev/null \
+              | grep -q "com.apple.security.device.audio-input"; then
+              echo "  Microphone entitlement present."
+            else
+              echo "::error::$app is signed without the microphone entitlement"
+              echo "::error::(com.apple.security.device.audio-input). Check"
+              echo "::error::bundle.macOS.entitlements in tauri.conf.json."
+              exit 1
+            fi
           done
           if [ "$found" -eq 0 ]; then
             echo "::error::No .app bundle found to verify."
@@ -661,6 +674,47 @@ jobs:
           files: dist/*
           prerelease: ${{ needs.validate.outputs.prerelease }}
           make_latest: ${{ needs.validate.outputs.prerelease == 'false' }}
+          draft: false
+
+      # Beta, release-candidate and alpha installs read their updates from
+      # update-feed/beta.json (see BETA_UPDATE_FEED in src-tauri/src/lib.rs),
+      # because a prerelease is never "latest" and so never reaches the stable
+      # feed. Every release refreshes it, stable ones included, so a beta
+      # install also moves on to the stable release once that ships. Stable
+      # installs never read it.
+      - name: Refresh the beta update feed
+        id: feed
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p feed
+          # The feed only moves forward: a stable hotfix published after a
+          # newer beta must not send beta testers back to the hotfix.
+          current="$(curl -fsSL "https://github.com/$REPO/releases/download/update-feed/beta.json" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])' || true)"
+          if [ -n "$current" ] && python3 .github/scripts/semver_newer.py "$current" "$VERSION"; then
+            echo "The beta feed already offers $current, newer than $VERSION; leaving it."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cp dist/latest.json feed/beta.json
+          cat feed/beta.json
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the beta update feed
+        if: steps.feed.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: update-feed
+          name: Update feed for beta installs (not a release)
+          body: |
+            Holds `beta.json`, which beta installs of Loudio read to find
+            their next update. Download Loudio from the latest release instead.
+          files: feed/beta.json
+          prerelease: true
+          make_latest: false
           draft: false
 
   # ---------------------------------------------------------------------------

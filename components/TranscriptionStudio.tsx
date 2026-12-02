@@ -24,7 +24,7 @@ import { useDictationStatus } from "@/components/home/useDictationStatus";
 import { useHistory } from "@/components/home/useHistory";
 import { UpdateReadyBanner } from "@/components/transcription-studio/components/UpdateReadyBanner";
 import { useAutoUpdate } from "@/components/transcription-studio/hooks/useAutoUpdate";
-import { isTauriRuntime } from "@/lib/tauri";
+import { getInstallLocationWarning, isTauriRuntime } from "@/lib/tauri";
 
 /** How long a message from a menu command stays up. */
 const FLASH_MS = 6000;
@@ -41,6 +41,14 @@ export function TranscriptionStudio() {
 	}, [flash]);
 
 	const appUpdate = useAutoUpdate();
+
+	// Running from the disk image: updates and permissions both fail there.
+	const [locationWarning, setLocationWarning] = useState<string | null>(null);
+	useEffect(() => {
+		void getInstallLocationWarning()
+			.then(setLocationWarning)
+			.catch(() => setLocationWarning(null));
+	}, []);
 	const [page, setPage] = useState<PageId>("home");
 
 	// One readiness state for the whole window: the setup page installs
@@ -162,6 +170,11 @@ export function TranscriptionStudio() {
 				fullBleed={page === "setup"}
 				notice={
 					page === "setup" ? null : <>
+						{locationWarning ?
+							<p className="app-status app-status-error" role="alert">
+								{locationWarning}
+							</p>
+						:	null}
 						<ReadinessDriftBanner driftIds={driftIds} onReview={openReadiness} />
 						{isBootstrapping ?
 							<p className="app-status" role="status">

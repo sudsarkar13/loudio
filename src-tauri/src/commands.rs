@@ -55,6 +55,40 @@ pub fn open_privacy_settings() {
     crate::dictation::open_privacy_settings();
 }
 
+/// A warning when Loudio runs from the mounted disk image, or from the copy
+/// macOS moves a quarantined app to. Updates cannot replace it there, and
+/// permissions granted to it belong to a copy that goes away.
+#[tauri::command]
+pub fn install_location_warning() -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    location_warning(&exe.to_string_lossy()).map(str::to_string)
+}
+
+fn location_warning(executable: &str) -> Option<&'static str> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    (executable.starts_with("/Volumes/") || executable.contains("/AppTranslocation/")).then_some(
+        "Loudio is running from the disk image. Quit it, drag Loudio into Applications, and open it from there, so it can update itself and keep the access you give it.",
+    )
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod location_tests {
+    use super::location_warning;
+
+    #[test]
+    fn running_from_the_disk_image_or_a_moved_copy_is_flagged() {
+        assert!(location_warning("/Volumes/Loudio/Loudio.app/Contents/MacOS/loudio").is_some());
+        assert!(location_warning(
+            "/private/var/folders/x/AppTranslocation/1234/d/Loudio.app/Contents/MacOS/loudio"
+        )
+        .is_some());
+        assert!(location_warning("/Applications/Loudio.app/Contents/MacOS/loudio").is_none());
+        assert!(location_warning("/Users/me/Applications/Loudio.app/Contents/MacOS/loudio").is_none());
+    }
+}
+
 #[tauri::command]
 pub fn open_keyboard_settings() {
     crate::dictation::open_keyboard_settings();

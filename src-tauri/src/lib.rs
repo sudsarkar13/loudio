@@ -73,8 +73,31 @@ fn allow_linux_microphone_requests(webview_window: &tauri::WebviewWindow) -> tau
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Where beta, release-candidate and alpha installs look for updates.
+///
+/// Every release, beta or stable, refreshes this file, so a beta install is
+/// offered the next beta and, once it ships, the stable release. Stable
+/// installs keep the `releases/latest` feed in `tauri.conf.json`, which betas
+/// never appear in.
+const BETA_UPDATE_FEED: &str =
+    "https://github.com/sudsarkar13/loudio/releases/download/update-feed/beta.json";
+
+/// The update feed for a build with this version, when it differs from the
+/// stable one in the configuration.
+fn update_feed_override(version: &str) -> Option<&'static str> {
+    version.contains('-').then_some(BETA_UPDATE_FEED)
+}
+
 pub fn run() {
     tracing_subscriber::fmt::init();
+
+    let mut context = tauri::generate_context!();
+    let version = context.package_info().version.to_string();
+    if let Some(feed) = update_feed_override(&version) {
+        if let Some(updater) = context.config_mut().plugins.0.get_mut("updater") {
+            updater["endpoints"] = serde_json::json!([feed]);
+        }
+    }
 
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -160,6 +183,7 @@ pub fn run() {
             commands::open_privacy_settings,
             commands::paste_last_dictation,
             commands::open_keyboard_settings,
+            commands::install_location_warning,
             commands::list_history,
             commands::delete_history_entry,
             commands::clear_history,
@@ -190,7 +214,7 @@ pub fn run() {
             #[cfg(debug_assertions)]
             commands::agent_bridge_publish_state,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|_app_handle, _event| {
             // Delete the bridge handshake on the way out. A stale file naming a
@@ -204,4 +228,16 @@ pub fn run() {
                 crate::agent_bridge::remove_handshake(_app_handle);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{update_feed_override, BETA_UPDATE_FEED};
+
+    #[test]
+    fn prereleases_follow_the_beta_feed_and_releases_keep_the_stable_one() {
+        assert_eq!(update_feed_override("1.1.0-beta.1"), Some(BETA_UPDATE_FEED));
+        assert_eq!(update_feed_override("1.2.0-rc.2"), Some(BETA_UPDATE_FEED));
+        assert_eq!(update_feed_override("1.1.0"), None);
+    }
 }

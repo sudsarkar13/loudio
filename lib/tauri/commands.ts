@@ -317,6 +317,12 @@ export async function requestDictationAccess(): Promise<DictationStatus> {
 	return invokeCommand<DictationStatus>("dictation_request_access");
 }
 
+/** Set when Loudio runs from its disk image rather than Applications. */
+export async function getInstallLocationWarning(): Promise<string | null> {
+	if (!isTauriRuntime()) return null;
+	return invokeCommand<string | null>("install_location_warning");
+}
+
 /** Opens Keyboard settings, where macOS's own use of Fn is set. */
 export async function openKeyboardSettings(): Promise<void> {
 	if (!isTauriRuntime()) return;

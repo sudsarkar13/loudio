@@ -72,9 +72,18 @@ if [ -n "$DMG_ARM" ]; then
 Apple Silicon only (M1 and later). Intel Macs are no longer supported, because
 Apple is ending Intel support in macOS.
 
-Open the `.dmg` and drag Loudio to Applications. Builds are unsigned unless
-release signing is configured, so the first launch needs
-**right-click → Open** to get past Gatekeeper.
+Open the `.dmg`, drag Loudio to **Applications**, and open it from there, not
+from the disk image: a copy run from the disk image cannot update itself.
+
+Loudio is signed with its own certificate rather than notarized by Apple, so
+macOS blocks the first launch once. On macOS 15 and later, close the warning,
+open **System Settings → Privacy & Security** and click **Open Anyway** next to
+Loudio. On macOS 12 to 14, right-click Loudio, choose **Open**, then **Open**
+again. Updates install without this step.
+
+To dictate into other apps, turn on **Dictate in any app** in **Settings →
+Dictation** and click **Allow access**. macOS asks once each for Microphone,
+Input Monitoring and Accessibility; updates keep them.
 
 Runtime dependencies install through Homebrew, either by hand or via
 **Help → Run Runtime Bootstrap**:
