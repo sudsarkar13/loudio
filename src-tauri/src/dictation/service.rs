@@ -352,7 +352,10 @@ fn deliver(
             }
             crate::history::record_dictation(app, &text);
             match macos::paste(&text) {
-                Ok(Typed::Pasted) => ("done", None, RESULT_PAUSE),
+                Ok(Typed::Pasted) => {
+                    super::learn::watch(app, &text);
+                    ("done", None, RESULT_PAUSE)
+                }
                 Ok(Typed::CopiedOnly(reason)) => ("error", Some(reason), ERROR_PAUSE),
                 Err(error) => (
                     "error",

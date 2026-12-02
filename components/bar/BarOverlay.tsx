@@ -72,7 +72,7 @@ export function BarOverlay() {
 	if (payload === null) return null;
 
 	const text =
-		payload.state === "done" ? "Typed"
+		payload.state === "done" ? (payload.message ?? "Typed")
 		: payload.state === "error" ? (payload.message ?? "Something went wrong")
 		: payload.state === "working" ? "Working…"
 		: payload.locked ? "Listening, press again to finish"

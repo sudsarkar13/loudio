@@ -427,6 +427,15 @@ export function SettingsPage(props: SettingsPageProps) {
 								hint="Speech is turned into text here. There is no account, nothing is uploaded, and nothing about your use is collected. The only network use is downloading speech models and checking for updates."
 							/>
 							<SettingRow
+								title="Learn from my corrections"
+								hint="When you fix a misheard word right after dictating, Loudio reads that one text field for a short while and adds the fix to your Dictionary. Password fields are never read, and nothing but the word pair is kept.">
+								<Switch
+									label="Learn from my corrections"
+									checked={settings.learnFromCorrections}
+									onChange={(learnFromCorrections) => patch({ learnFromCorrections })}
+								/>
+							</SettingRow>
+							<SettingRow
 								title="Keep dictation history"
 								hint="The text of each dictation is saved in History on this computer. Audio is never kept. Delete entries there at any time.">
 								<Switch

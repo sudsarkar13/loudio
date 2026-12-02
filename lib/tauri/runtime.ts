@@ -73,6 +73,16 @@ export async function listenTranscriptionProgress(
 	);
 }
 
+/** A word the person fixed right after dictating, to add to the dictionary. */
+export async function listenLearnedCorrection(
+	callback: (payload: { heard: string; intended: string }) => void,
+): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<{ heard: string; intended: string }>("dictation://learned", (event) => {
+		callback(event.payload);
+	});
+}
+
 /** Progress of installing the rewrite engine or downloading its model. */
 export async function listenRewriteProgress(
 	callback: (payload: RewriteProgress) => void,

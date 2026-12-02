@@ -5,6 +5,7 @@ export {
 	isTauriRuntime,
 	invokeCommand,
 	listenHistoryChanged,
+	listenLearnedCorrection,
 	listenRewriteProgress,
 	listenReadinessProgress,
 	listenRuntimeBootstrapProgress,

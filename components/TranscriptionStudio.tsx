@@ -25,7 +25,11 @@ import { useDictationStatus } from "@/components/home/useDictationStatus";
 import { useHistory } from "@/components/home/useHistory";
 import { UpdateReadyBanner } from "@/components/transcription-studio/components/UpdateReadyBanner";
 import { useAutoUpdate } from "@/components/transcription-studio/hooks/useAutoUpdate";
-import { getInstallLocationWarning, isTauriRuntime } from "@/lib/tauri";
+import {
+	getInstallLocationWarning,
+	isTauriRuntime,
+	listenLearnedCorrection,
+} from "@/lib/tauri";
 
 /** How long a message from a menu command stays up. */
 const FLASH_MS = 6000;
@@ -97,6 +101,38 @@ export function TranscriptionStudio() {
 	});
 
 	const dictation = useDictationStatus(settings.dictationEnabled);
+
+	// A word fixed right after dictating joins the dictionary, or counts once
+	// more if it is already there; saving the settings makes the next
+	// dictation use it.
+	useEffect(() => {
+		let disposed = false;
+		let unlisten: (() => void) | null = null;
+		void listenLearnedCorrection(({ heard, intended }) => {
+			setSettings((prev) => {
+				const terms = prev.learnedTerms ?? [];
+				const same = (term: { heard: string }) =>
+					term.heard.toLowerCase() === heard.toLowerCase();
+				const existing = terms.find(same);
+				return {
+					...prev,
+					learnedTerms:
+						existing ?
+							terms.map((term) =>
+								same(term) ? { ...term, intended, hits: term.hits + 1 } : term,
+							)
+						:	[...terms, { heard, intended, hits: 1 }],
+				};
+			});
+		}).then((stop) => {
+			if (disposed) stop();
+			else unlisten = stop;
+		});
+		return () => {
+			disposed = true;
+			unlisten?.();
+		};
+	}, [setSettings]);
 	// A web preview has nothing on disk; let it show an empty History at once.
 	const history = useHistory(
 		!isTauri || (hasAcceptedEula && !isCheckingEula),

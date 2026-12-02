@@ -45,6 +45,8 @@ export interface AppSettings {
 	keepHistory: boolean;
 	/** The key held to dictate. */
 	dictationKey: DictationKey;
+	/** Add words fixed right after dictating to the dictionary. */
+	learnFromCorrections: boolean;
 }
 
 export type CleanupLevel = "exact" | "light" | "clearer" | "shorter";

@@ -381,6 +381,48 @@ pub struct CorrectionCandidate {
     pub intended: String,
 }
 
+/// Whether a correction looks like a misheard word, safe to apply to every
+/// later dictation, rather than a change of wording.
+///
+/// Learned on its own, "send" -> "email" would rewrite every "send" from then
+/// on. A mishearing either sounds and spells alike ("Laudio" -> "Loudio",
+/// "flat pack" -> "Flatpak"), or turns into a term with capitals inside it,
+/// digits or symbols ("CACD" -> "CI/CD").
+pub fn learnable(candidate: &CorrectionCandidate) -> bool {
+    let letters = |text: &str| -> Vec<char> {
+        text.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let (heard, intended) = (letters(&candidate.heard), letters(&candidate.intended));
+    if heard.len() < 2 || intended.len() < 2 || heard == intended {
+        return false;
+    }
+    let distance = edit_distance(&heard, &intended);
+    let similar = (distance as f32) <= heard.len().max(intended.len()) as f32 * 0.5;
+
+    let looks_like_a_term = candidate
+        .intended
+        .chars()
+        .skip(1)
+        .any(|c| c.is_uppercase() || c.is_ascii_digit() || "/.-_+#&".contains(c));
+    similar || (looks_like_a_term && intended.len() >= 2)
+}
+
+fn edit_distance(a: &[char], b: &[char]) -> usize {
+    let mut previous: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut current = vec![i + 1];
+        for (j, cb) in b.iter().enumerate() {
+            let cost = usize::from(ca != cb);
+            current.push((previous[j] + cost).min(previous[j + 1] + 1).min(current[j] + 1));
+        }
+        previous = current;
+    }
+    previous[b.len()]
+}
+
 /// Longest word runs that differ between the engine output and the user's edit.
 ///
 /// Suggestions only — nothing is learned without confirmation. Blind diffing
@@ -544,6 +586,23 @@ mod tests {
             apply_learned_terms("super base is up", &learned),
             "Supabase is up"
         );
+    }
+
+    #[test]
+    fn only_mishearings_are_learned_not_rewording() {
+        let case = |heard: &str, intended: &str| {
+            learnable(&CorrectionCandidate { heard: heard.into(), intended: intended.into() })
+        };
+        assert!(case("Laudio", "Loudio"));
+        assert!(case("flat pack", "Flatpak"));
+        assert!(case("CACD", "CI/CD"));
+        assert!(case("super base", "Supabase"));
+        assert!(case("Riya", "Priya"));
+        // Rewording is editing, not a mishearing.
+        assert!(!case("send", "email"));
+        assert!(!case("quickly", "soon"));
+        assert!(!case("Send", "Email"));
+        assert!(!case("a", "an"));
     }
 
     #[test]

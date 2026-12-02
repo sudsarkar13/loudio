@@ -49,6 +49,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	dictationEnabled: false,
 	keepHistory: true,
 	dictationKey: "fn",
+	learnFromCorrections: true,
 };
 
 export const LANGUAGES: Array<{ value: string; label: string }> = [

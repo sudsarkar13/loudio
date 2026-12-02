@@ -69,6 +69,9 @@ pub struct AppSettings {
     /// "rightControl".
     #[serde(default = "default_dictation_key")]
     pub dictation_key: String,
+    /// Add words the person fixes right after dictating to the dictionary.
+    #[serde(default = "default_true")]
+    pub learn_from_corrections: bool,
 }
 
 fn default_dictation_key() -> String {
