@@ -6,14 +6,14 @@ import { Copy, FileAudio, Mic, Trash2 } from "lucide-react";
 import { OlderRecordings } from "@/components/home/OlderRecordings";
 import { EmptyState, PageHeader } from "@/components/home/parts";
 import type { UseHistoryResult } from "@/components/home/useHistory";
-import type { PageId } from "@/components/home/nav";
+import type { SettingsSection } from "@/components/home/pages/SettingsPage";
 import type { AppSettings, HistoryEntry } from "@/lib/types";
 
 interface HistoryPageProps {
 	history: UseHistoryResult;
 	settings: AppSettings;
 	isTauri: boolean;
-	onNavigate: (page: PageId) => void;
+	onOpenSettings: (section: SettingsSection) => void;
 }
 
 export function formatEntryTime(entry: HistoryEntry): string {
@@ -52,7 +52,7 @@ export function HistoryEntryRow({
 	);
 }
 
-export function HistoryPage({ history, settings, isTauri, onNavigate }: HistoryPageProps) {
+export function HistoryPage({ history, settings, isTauri, onOpenSettings }: HistoryPageProps) {
 	// Clearing everything cannot be undone, so it takes a second press.
 	const [confirmingClear, setConfirmingClear] = useState<boolean>(false);
 	const [recordingStatus, setRecordingStatus] = useState<string>("");
@@ -81,7 +81,7 @@ export function HistoryPage({ history, settings, isTauri, onNavigate }: HistoryP
 			{!settings.keepHistory ?
 				<p className="page-note">
 					New dictations are not being kept.{" "}
-					<button type="button" className="link-btn" onClick={() => onNavigate("settings")}>
+					<button type="button" className="link-btn" onClick={() => onOpenSettings("privacy")}>
 						Change this in Settings
 					</button>
 				</p>

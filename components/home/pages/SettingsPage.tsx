@@ -8,7 +8,7 @@ import {
 } from "react";
 import { Check, X } from "lucide-react";
 
-import { KeyChip, PageHeader, SettingRow, Switch } from "@/components/home/parts";
+import { KeyChip, SettingRow, Switch } from "@/components/home/parts";
 import { isTauriRuntime } from "@/lib/tauri";
 import type { DictationStatus } from "@/lib/tauri/types";
 import type { AppSettings, DictationKey, RuntimeProfile } from "@/lib/types";
@@ -20,7 +20,9 @@ const DICTATION_KEYS: Array<{ value: DictationKey; label: string }> = [
 	{ value: "rightControl", label: "Right Control ⌃" },
 ];
 
-type Section = "general" | "speech" | "dictation" | "system" | "privacy" | "about";
+export type SettingsSection = "general" | "speech" | "dictation" | "system" | "privacy" | "about";
+
+type Section = SettingsSection;
 
 const SECTIONS: Array<{ id: Section; label: string }> = [
 	{ id: "general", label: "General" },
@@ -57,6 +59,8 @@ interface SettingsPageProps {
 	onOpenReadiness: () => void;
 	/** Page to open on first show, for links from elsewhere in the app. */
 	initialSection?: Section;
+	/** Closes the panel Settings is shown in. */
+	onClose: () => void;
 }
 
 function Group({ title, children }: { title?: string; children: ReactNode }) {
@@ -123,11 +127,22 @@ export function SettingsPage(props: SettingsPageProps) {
 		translateTarget !== "auto" && translateTarget !== "en" && translateTarget !== "";
 	const status = dictation.status;
 	const missingAccess =
-		status !== null && status.supported && (!status.inputMonitoring || !status.accessibility);
+		status !== null &&
+		status.supported &&
+		(!status.microphone || !status.inputMonitoring || !status.accessibility);
 
 	return (
-		<div className="app-page">
-			<PageHeader title="Settings" />
+		<>
+			<header className="settings-dialog-head">
+				<h1>Settings</h1>
+				<button
+					type="button"
+					className="icon-btn settings-close"
+					aria-label="Close Settings"
+					onClick={props.onClose}>
+					<X size={16} />
+				</button>
+			</header>
 
 			<div className="settings-layout">
 				<div className="settings-tabs" role="tablist" aria-label="Settings sections">
@@ -355,6 +370,7 @@ export function SettingsPage(props: SettingsPageProps) {
 							{status?.supported ?
 								<Group title="Access this needs">
 									<ul className="access-list">
+										<Access granted={status.microphone} label="Microphone: hears you" />
 										<Access granted={status.inputMonitoring} label="Input Monitoring: sees the key" />
 										<Access granted={status.accessibility} label="Accessibility: types the text" />
 									</ul>
@@ -430,6 +446,6 @@ export function SettingsPage(props: SettingsPageProps) {
 					}
 				</div>
 			</div>
-		</div>
+		</>
 	);
 }

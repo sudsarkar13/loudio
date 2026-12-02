@@ -35,7 +35,11 @@ export function useDictationStatus(enabled: boolean) {
 
 	// Access is granted in System Settings, often without coming back to this
 	// window; checking keeps dictation from waiting for a click to start.
-	const isWaitingForAccess = enabled && status !== null && status.supported && !status.running;
+	const isWaitingForAccess =
+		enabled &&
+		status !== null &&
+		status.supported &&
+		(!status.running || !status.microphone || !status.accessibility);
 	useEffect(() => {
 		if (!isWaitingForAccess) return;
 		const timer = window.setInterval(() => void refresh(), 2000);

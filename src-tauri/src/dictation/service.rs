@@ -157,6 +157,7 @@ pub fn status(app: &AppHandle) -> Status {
         key: macos::hold_key().label().to_string(),
         input_monitoring: access.input_monitoring,
         accessibility: access.accessibility,
+        microphone: macos::microphone() == macos::Microphone::Allowed,
         problem: service.problem.lock().ok().and_then(|slot| slot.clone()),
         fn_key_conflict: macos::hold_key() == super::HoldKey::Fn && macos::fn_key_conflict(),
     }
@@ -172,7 +173,7 @@ pub fn open_keyboard_settings() {
 }
 
 pub fn open_privacy_settings() {
-    macos::open_privacy_settings(macos::access().input_monitoring);
+    macos::open_privacy_settings();
 }
 
 /// Types the last result again, for when it went to the wrong place.

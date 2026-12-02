@@ -41,6 +41,7 @@ pub struct Status {
     pub key: String,
     pub input_monitoring: bool,
     pub accessibility: bool,
+    pub microphone: bool,
     pub problem: Option<String>,
     /// The key is Fn, and macOS also gives Fn a job of its own ("Press 🌐 key
     /// to"), so each press would open the emoji picker or Apple Dictation too.
@@ -88,6 +89,7 @@ impl Status {
             key: String::new(),
             input_monitoring: false,
             accessibility: false,
+            microphone: false,
             problem: None,
             fn_key_conflict: false,
         }

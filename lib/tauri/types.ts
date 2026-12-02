@@ -86,6 +86,8 @@ export interface DictationStatus {
 	key: string;
 	inputMonitoring: boolean;
 	accessibility: boolean;
+	/** Allowed to record. */
+	microphone: boolean;
 	/** Set when the last attempt failed, in words for the person. */
 	problem: string | null;
 	/** Fn is the key, and macOS also opens emoji or dictation on Fn. */

@@ -42,6 +42,7 @@ let appliedAutoCopy: boolean | null = null;
 export interface DesktopMenuActions {
 	/** Picks an audio file and transcribes it into History. */
 	transcribeFile: () => Promise<void>;
+	openSettings: () => void;
 	toggleAutoCopy: () => void;
 	bootstrapRuntime: () => Promise<void>;
 	openSystemReadiness: () => void;
@@ -107,6 +108,16 @@ async function buildMenu(aboutIcon: MenuIcon): Promise<BuiltMenu> {
 		id: "file",
 		text: "File",
 		items: [
+			{
+				id: "file_settings",
+				// ⌘, on macOS and Ctrl+, elsewhere: each platform's usual key.
+				text: "Settings…",
+				accelerator: "CmdOrCtrl+,",
+				action: () => {
+					currentActions?.openSettings();
+				},
+			},
+			{ item: "Separator" },
 			{
 				id: "file_transcribe",
 				text: "Transcribe Audio File…",

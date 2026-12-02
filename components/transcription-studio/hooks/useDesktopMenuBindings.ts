@@ -4,6 +4,7 @@ import type { AppSettings } from "@/lib/types";
 
 interface UseDesktopMenuBindingsOptions {
   onTranscribeFile: () => Promise<void>;
+  onOpenSettings: () => void;
   setStatus: (value: string) => void;
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
   settings: AppSettings;
@@ -12,6 +13,7 @@ interface UseDesktopMenuBindingsOptions {
 
 export function useDesktopMenuBindings({
   onTranscribeFile,
+  onOpenSettings,
   setStatus,
   setSettings,
   settings,
@@ -21,6 +23,7 @@ export function useDesktopMenuBindings({
     if (isAndroidRuntime()) return;
     void setupDesktopAppMenu({
       transcribeFile: onTranscribeFile,
+      openSettings: onOpenSettings,
       toggleAutoCopy: () => {
         setSettings((prev: AppSettings) => ({
           ...prev,
@@ -36,10 +39,26 @@ export function useDesktopMenuBindings({
       isAutoCopyEnabled: settings.autoCopy,
     });
   }, [
+    onOpenSettings,
     onOpenSystemReadiness,
     onTranscribeFile,
     setSettings,
     setStatus,
     settings.autoCopy,
   ]);
+
+  // The same key in the window itself, for when the menu does not see it,
+  // such as a Linux desktop that hides the menu bar.
+  useEffect(() => {
+    const isMac = /mac/i.test(navigator.userAgent);
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const modifier = isMac ? event.metaKey : event.ctrlKey;
+      if (modifier && !event.altKey && !event.shiftKey && event.key === ",") {
+        event.preventDefault();
+        onOpenSettings();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onOpenSettings]);
 }

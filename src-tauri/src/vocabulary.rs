@@ -171,7 +171,47 @@ fn spelling_variants(heard: &str) -> Vec<String> {
 /// puts each piece on its own line, so a sentence spoken across a boundary was
 /// typed with a line break in the middle of it.
 pub fn join_segments(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    strip_non_speech(text)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Sounds Whisper labels rather than words, when written in round brackets.
+const NON_SPEECH_WORDS: [&str; 12] = [
+    "silence", "music", "applause", "laughter", "laughs", "inaudible", "noise",
+    "coughing", "coughs", "sighs", "background noise", "upbeat music",
+];
+
+/// Removes the labels Whisper writes for silence and noise: `[BLANK_AUDIO]`,
+/// `[ Silence ]`, `(music)`. Square brackets are never dictated text, so all
+/// of them go; round brackets go only around a known label, since people do
+/// dictate parentheses.
+fn strip_non_speech(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find(['[', '(']) {
+        let (before, from) = rest.split_at(open);
+        out.push_str(before);
+        let closing = if from.starts_with('[') { ']' } else { ')' };
+        match from.find(closing) {
+            Some(close) => {
+                let label = from[1..close].trim().to_ascii_lowercase();
+                let is_label = closing == ']'
+                    || NON_SPEECH_WORDS.contains(&label.as_str());
+                if !is_label {
+                    out.push_str(&from[..=close]);
+                }
+                rest = &from[close + 1..];
+            }
+            None => {
+                out.push_str(from);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Replaces each spoken trigger with its saved text.
@@ -660,6 +700,22 @@ mod tests {
         ];
         assert_eq!(apply_snippets("say alpha", &snippets), "say beta here");
         assert_eq!(apply_snippets("say beta", &snippets), "say GAMMA");
+    }
+
+    #[test]
+    fn whispers_labels_for_silence_and_noise_are_removed() {
+        assert_eq!(
+            join_segments("and answering a few questions. [BLANK_AUDIO]"),
+            "and answering a few questions."
+        );
+        assert_eq!(join_segments("[ Silence ] Hello (music) there"), "Hello there");
+        // Dictated brackets that are not labels stay.
+        assert_eq!(
+            join_segments("Send it (by Friday) please"),
+            "Send it (by Friday) please"
+        );
+        assert_eq!(join_segments("[BLANK_AUDIO]"), "");
+        assert_eq!(join_segments("an open ( bracket"), "an open ( bracket");
     }
 
     #[test]

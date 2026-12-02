@@ -17,7 +17,8 @@ import type { PageId } from "@/components/home/nav";
 import { DictionaryPage } from "@/components/home/pages/DictionaryPage";
 import { HistoryPage } from "@/components/home/pages/HistoryPage";
 import { HomePage } from "@/components/home/pages/HomePage";
-import { SettingsPage } from "@/components/home/pages/SettingsPage";
+import { SettingsPage, type SettingsSection } from "@/components/home/pages/SettingsPage";
+import { SettingsDialog } from "@/components/home/SettingsDialog";
 import { SnippetsPage } from "@/components/home/pages/SnippetsPage";
 import { TonePage } from "@/components/home/pages/TonePage";
 import { useDictationStatus } from "@/components/home/useDictationStatus";
@@ -50,6 +51,19 @@ export function TranscriptionStudio() {
 			.catch(() => setLocationWarning(null));
 	}, []);
 	const [page, setPage] = useState<PageId>("home");
+
+	// Settings opens over the current page rather than replacing it.
+	const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+	const openSettings = useCallback((section: SettingsSection = "general") => {
+		setSettingsSection(section);
+	}, []);
+	const navigate = useCallback(
+		(target: PageId) => {
+			if (target === "settings") openSettings();
+			else setPage(target);
+		},
+		[openSettings],
+	);
 
 	// One readiness state for the whole window: the setup page installs
 	// through it, and the sidebar and the startup gate read from it.
@@ -117,6 +131,7 @@ export function TranscriptionStudio() {
 
 	useDesktopMenuBindings({
 		onTranscribeFile,
+		onOpenSettings: openSettings,
 		setStatus: setFlash,
 		setSettings,
 		settings,
@@ -142,7 +157,7 @@ export function TranscriptionStudio() {
 			updateSettings: (patch) => {
 				setSettings((prev) => ({ ...prev, ...patch }));
 			},
-			navigate: setPage,
+			navigate,
 			openReadiness,
 		},
 	);
@@ -165,8 +180,8 @@ export function TranscriptionStudio() {
 	return (
 		<div className="loudio-shell loudio-shell-app">
 			<AppShell
-				page={page}
-				onNavigate={setPage}
+				page={settingsSection ? "settings" : page}
+				onNavigate={navigate}
 				fullBleed={page === "setup"}
 				notice={
 					page === "setup" ? null : <>
@@ -214,50 +229,64 @@ export function TranscriptionStudio() {
 						</button>
 					:	null
 				}>
-				{page === "home" ?
-					<HomePage
-						settings={settings}
-						dictation={dictation.status}
-						history={history}
-						onNavigate={setPage}
-					/>
-				: page === "history" ?
-					<HistoryPage
-						history={history}
-						settings={settings}
-						isTauri={isTauri}
-						onNavigate={setPage}
-					/>
-				: page === "dictionary" ?
-					<DictionaryPage settings={settings} setSettings={setSettings} />
-				: page === "snippets" ?
-					<SnippetsPage settings={settings} setSettings={setSettings} />
-				: page === "tone" ?
-					<TonePage settings={settings} setSettings={setSettings} />
-				: page === "setup" ?
-					<SystemSetup wizard={readiness} onDone={() => setPage("home")} />
-				:	<SettingsPage
-						settings={settings}
-						setSettings={setSettings}
-						profiles={profiles}
-						activeProfileModel={activeProfile?.model}
-						modelOptions={MODEL_OPTIONS}
-						languages={LANGUAGES}
-						dictation={{
-							status: dictation.status,
-							requestAccess: dictation.requestAccess,
-							openPrivacySettings: dictation.openPrivacySettings,
-							openKeyboardSettings: dictation.openKeyboardSettings,
-						}}
-						updates={{
-							supported: appUpdate.isSupported,
-							enabled: appUpdate.isEnabled,
-							setEnabled: appUpdate.setEnabled,
-						}}
-						onOpenReadiness={openReadiness}
-					/>
-				}
+				<div className="page-enter" key={page}>
+					{page === "home" ?
+						<HomePage
+							settings={settings}
+							dictation={dictation.status}
+							history={history}
+							onNavigate={navigate}
+							onOpenSettings={openSettings}
+						/>
+					: page === "history" ?
+						<HistoryPage
+							history={history}
+							settings={settings}
+							isTauri={isTauri}
+							onOpenSettings={openSettings}
+						/>
+					: page === "dictionary" ?
+						<DictionaryPage settings={settings} setSettings={setSettings} />
+					: page === "snippets" ?
+						<SnippetsPage settings={settings} setSettings={setSettings} />
+					: page === "tone" ?
+						<TonePage settings={settings} setSettings={setSettings} />
+					: page === "setup" ?
+						<SystemSetup wizard={readiness} onDone={() => setPage("home")} />
+					:	null}
+				</div>
 			</AppShell>
+			{settingsSection ?
+				<SettingsDialog onClose={() => setSettingsSection(null)}>
+					{(close) => (
+						<SettingsPage
+								settings={settings}
+								setSettings={setSettings}
+								profiles={profiles}
+								activeProfileModel={activeProfile?.model}
+								modelOptions={MODEL_OPTIONS}
+								languages={LANGUAGES}
+								dictation={{
+									status: dictation.status,
+									requestAccess: dictation.requestAccess,
+									openPrivacySettings: dictation.openPrivacySettings,
+									openKeyboardSettings: dictation.openKeyboardSettings,
+								}}
+								updates={{
+									supported: appUpdate.isSupported,
+									enabled: appUpdate.isEnabled,
+									setEnabled: appUpdate.setEnabled,
+								}}
+								onOpenReadiness={() => {
+									close();
+									openReadiness();
+								}}
+								initialSection={settingsSection}
+								onClose={close}
+							/>
+					)}
+				</SettingsDialog>
+			:	null}
 		</div>
 	);
 }

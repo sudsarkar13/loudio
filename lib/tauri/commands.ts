@@ -302,6 +302,7 @@ const NO_DICTATION: DictationStatus = {
 	key: "",
 	inputMonitoring: false,
 	accessibility: false,
+	microphone: false,
 	problem: null,
 	fnKeyConflict: false,
 };

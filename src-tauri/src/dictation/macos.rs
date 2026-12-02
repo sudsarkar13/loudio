@@ -34,6 +34,51 @@ extern "C" {
     fn AXIsProcessTrusted() -> bool;
 }
 
+#[link(name = "AVFoundation", kind = "framework")]
+extern "C" {
+    static AVMediaTypeAudio: *const std::ffi::c_void;
+}
+
+#[link(name = "objc")]
+extern "C" {
+    fn objc_getClass(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
+    fn sel_registerName(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
+    fn objc_msgSend();
+}
+
+/// Where the microphone permission stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Microphone {
+    NotAsked,
+    Denied,
+    Allowed,
+}
+
+/// Reads the microphone permission without prompting.
+pub fn microphone() -> Microphone {
+    // SAFETY: `+[AVCaptureDevice authorizationStatusForMediaType:]` takes one
+    // object argument and returns an NSInteger; the class and the media-type
+    // constant come from AVFoundation, which is linked above.
+    unsafe {
+        let class = objc_getClass(b"AVCaptureDevice\0".as_ptr().cast());
+        if class.is_null() {
+            return Microphone::NotAsked;
+        }
+        let selector = sel_registerName(b"authorizationStatusForMediaType:\0".as_ptr().cast());
+        let send: extern "C" fn(
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+        ) -> isize = std::mem::transmute(objc_msgSend as *const ());
+        match send(class, selector, AVMediaTypeAudio) {
+            3 => Microphone::Allowed,
+            0 => Microphone::NotAsked,
+            // 1 restricted, 2 denied.
+            _ => Microphone::Denied,
+        }
+    }
+}
+
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
     fn CGPreflightListenEventAccess() -> bool;
@@ -125,30 +170,79 @@ pub fn access() -> Access {
     }
 }
 
-/// Shows the system prompts for whatever is still missing.
+/// Asks for everything dictation needs, one dialog at a time, then opens
+/// System Settings at whatever is still missing.
+///
+/// macOS shows each of these prompts at most once per app, so asking again
+/// usually shows nothing; opening the right page is what makes the button
+/// always do something. Runs on its own thread because it waits for answers.
 pub fn request_access() {
-    // SAFETY: argument-free system requests.
-    unsafe {
-        if !CGPreflightListenEventAccess() {
-            CGRequestListenEventAccess();
+    thread::spawn(|| {
+        if microphone() == Microphone::NotAsked {
+            // Opening the input is what makes macOS ask for the microphone.
+            if let Ok(recorder) = super::capture::Recorder::start() {
+                thread::sleep(Duration::from_millis(300));
+                let _ = recorder.finish();
+            }
+            // Wait for the answer, so the next dialog does not cover it.
+            let asked_at = Instant::now();
+            while microphone() == Microphone::NotAsked
+                && asked_at.elapsed() < Duration::from_secs(60)
+            {
+                thread::sleep(Duration::from_millis(250));
+            }
         }
-        if !CGPreflightPostEventAccess() {
-            CGRequestPostEventAccess();
+
+        // SAFETY: argument-free system requests.
+        unsafe {
+            if !CGPreflightListenEventAccess() {
+                CGRequestListenEventAccess();
+            }
+            if !CGPreflightPostEventAccess() {
+                CGRequestPostEventAccess();
+            }
         }
-    }
+
+        thread::sleep(Duration::from_millis(1500));
+        open_settings_for_missing();
+    });
 }
 
-pub fn open_privacy_settings(accessibility: bool) {
-    let pane = if accessibility {
+/// Opens System Settings at the first permission still missing, if any.
+pub fn open_settings_for_missing() {
+    let current = access();
+    let pane = if microphone() == Microphone::Denied {
+        "Privacy_Microphone"
+    } else if !current.input_monitoring {
+        "Privacy_ListenEvent"
+    } else if !current.accessibility {
         "Privacy_Accessibility"
     } else {
-        "Privacy_ListenEvent"
+        return;
     };
+    open_pane(pane);
+}
+
+fn open_pane(pane: &str) {
     let _ = std::process::Command::new("open")
         .arg(format!(
             "x-apple.systempreferences:com.apple.preference.security?{pane}"
         ))
         .spawn();
+}
+
+/// Opens Privacy & Security at the first missing permission, or at Input
+/// Monitoring when nothing is missing.
+pub fn open_privacy_settings() {
+    let current = access();
+    if microphone() == Microphone::Allowed && current.input_monitoring && current.accessibility {
+        open_pane("Privacy_ListenEvent");
+    } else {
+        open_settings_for_missing();
+        if microphone() == Microphone::NotAsked && current.input_monitoring && current.accessibility {
+            open_pane("Privacy_Microphone");
+        }
+    }
 }
 
 /// Whether the dictation key is down right now, according to the system.

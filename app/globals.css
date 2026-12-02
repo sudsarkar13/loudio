@@ -3691,3 +3691,237 @@ summary:focus-visible {
 	width: 35%;
 	background: linear-gradient(90deg, transparent 0%, var(--focus) 50%, transparent 100%);
 }
+
+/* ===================================================================== */
+/* Motion, glass and feedback                                             */
+/* ===================================================================== */
+
+:root {
+	--ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--ease-spring: cubic-bezier(0.3, 1.35, 0.5, 1);
+	--glass-bg: linear-gradient(180deg, rgba(30, 39, 52, 0.62), rgba(20, 26, 35, 0.52));
+	--glass-border: rgba(255, 255, 255, 0.08);
+	--glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 30px rgba(0, 0, 0, 0.22);
+}
+
+/* Every control answers the pointer: a quick colour change on hover and a
+   small press when clicked. */
+.btn,
+.icon-btn,
+.app-nav-item,
+.settings-tab,
+.level-card,
+.list-row,
+.link-btn,
+.switch {
+	transition:
+		background-color 140ms var(--ease-out),
+		border-color 140ms var(--ease-out),
+		color 140ms var(--ease-out),
+		box-shadow 180ms var(--ease-out),
+		transform 120ms var(--ease-out),
+		opacity 140ms var(--ease-out);
+}
+
+.btn:hover:not(:disabled) {
+	border-color: #4b5a6f;
+	background: #223047;
+}
+
+.btn-primary:hover:not(:disabled) {
+	border-color: #58a6ff;
+	background: #24476d;
+	box-shadow: 0 0 0 3px rgba(47, 129, 247, 0.18), 0 6px 18px rgba(47, 129, 247, 0.22);
+}
+
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.app-nav-item:active,
+.settings-tab:active,
+.level-card:active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+/* The switch's knob settles with a little give. */
+.switch-knob {
+	transition: transform 220ms var(--ease-spring);
+}
+
+/* Rows show their actions when pointed at, so a long list stays calm. */
+.list-row:hover {
+	background: rgba(255, 255, 255, 0.035);
+}
+
+.history-entry .icon-btn {
+	opacity: 0;
+}
+
+.history-entry:hover .icon-btn,
+.history-entry:focus-within .icon-btn {
+	opacity: 1;
+}
+
+@media (hover: none) {
+	.history-entry .icon-btn {
+		opacity: 1;
+	}
+}
+
+/* Frosted surfaces over the background's colour. */
+.app-sidebar {
+	background: rgba(12, 16, 22, 0.5);
+	backdrop-filter: blur(22px) saturate(150%);
+	-webkit-backdrop-filter: blur(22px) saturate(150%);
+}
+
+.hero-card,
+.intro-banner,
+.list,
+.setting-card,
+.level-card {
+	border-color: var(--glass-border);
+	background: var(--glass-bg);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: blur(18px) saturate(140%);
+	-webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.level-card:hover:not(:disabled) {
+	border-color: rgba(88, 166, 255, 0.35);
+	transform: translateY(-1px);
+}
+
+/* A page fades in when it is opened. */
+.page-enter {
+	animation: page-in 220ms var(--ease-out);
+}
+
+@keyframes page-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* Settings: a panel over the app ---------------------------------------- */
+
+.settings-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 50;
+	display: grid;
+	place-items: center;
+	padding: 2.5rem 2rem 2rem;
+	background: rgba(4, 7, 11, 0.5);
+	backdrop-filter: blur(8px) saturate(120%);
+	-webkit-backdrop-filter: blur(8px) saturate(120%);
+	animation: overlay-in 180ms var(--ease-out);
+}
+
+.settings-overlay.is-closing {
+	animation: overlay-out 150ms ease-in forwards;
+}
+
+.settings-dialog {
+	display: flex;
+	flex-direction: column;
+	width: min(920px, 100%);
+	height: min(660px, 100%);
+	overflow: hidden;
+	border: 1px solid rgba(255, 255, 255, 0.09);
+	border-radius: 16px;
+	background: linear-gradient(180deg, rgba(30, 38, 51, 0.9), rgba(16, 22, 31, 0.92));
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.06),
+		0 30px 90px rgba(0, 0, 0, 0.55);
+	backdrop-filter: blur(28px) saturate(150%);
+	-webkit-backdrop-filter: blur(28px) saturate(150%);
+	outline: none;
+	animation: dialog-in 240ms var(--ease-spring);
+}
+
+.settings-overlay.is-closing .settings-dialog {
+	animation: dialog-out 150ms ease-in forwards;
+}
+
+.settings-dialog-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 1rem 1.2rem 0.7rem 1.4rem;
+}
+
+.settings-dialog-head h1 {
+	margin: 0;
+	font-size: 1.15rem;
+}
+
+.settings-dialog .settings-layout {
+	flex: 1;
+	min-height: 0;
+	align-items: stretch;
+	padding: 0.2rem 1.2rem 1.2rem 1.2rem;
+}
+
+.settings-dialog .settings-body {
+	min-height: 0;
+	overflow-y: auto;
+	padding-right: 0.3rem;
+}
+
+.settings-dialog .settings-tab-active {
+	box-shadow: inset 2px 0 0 #58a6ff;
+}
+
+@keyframes overlay-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes overlay-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes dialog-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.97);
+	}
+}
+
+@keyframes dialog-out {
+	to {
+		opacity: 0;
+		transform: translateY(4px) scale(0.98);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.page-enter,
+	.settings-overlay,
+	.settings-dialog,
+	.settings-overlay.is-closing,
+	.settings-overlay.is-closing .settings-dialog {
+		animation: none;
+	}
+
+	.btn:active:not(:disabled),
+	.icon-btn:active:not(:disabled),
+	.app-nav-item:active,
+	.settings-tab:active,
+	.level-card:active:not(:disabled),
+	.level-card:hover:not(:disabled) {
+		transform: none;
+	}
+}
+
+.app-content-bleed > .page-enter {
+	height: 100%;
+}

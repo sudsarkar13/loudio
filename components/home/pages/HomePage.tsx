@@ -1,5 +1,6 @@
 import { EmptyState, KeyChip, PageHeader } from "@/components/home/parts";
 import type { PageId } from "@/components/home/nav";
+import type { SettingsSection } from "@/components/home/pages/SettingsPage";
 import { HistoryEntryRow } from "@/components/home/pages/HistoryPage";
 import type { UseHistoryResult } from "@/components/home/useHistory";
 import type { DictationStatus } from "@/lib/tauri/types";
@@ -10,6 +11,7 @@ interface HomePageProps {
 	dictation: DictationStatus | null;
 	history: UseHistoryResult;
 	onNavigate: (page: PageId) => void;
+	onOpenSettings: (section: SettingsSection) => void;
 }
 
 const RECENT_COUNT = 6;
@@ -17,8 +19,8 @@ const RECENT_COUNT = 6;
 function DictationCard({
 	settings,
 	dictation,
-	onNavigate,
-}: Pick<HomePageProps, "settings" | "dictation" | "onNavigate">) {
+	onOpenSettings,
+}: Pick<HomePageProps, "settings" | "dictation" | "onOpenSettings">) {
 	if (dictation === null) return null;
 
 	if (!dictation.supported) {
@@ -55,14 +57,20 @@ function DictationCard({
 			<button
 				type="button"
 				className="btn btn-primary"
-				onClick={() => onNavigate("settings")}>
+				onClick={() => onOpenSettings("dictation")}>
 				Set up dictation
 			</button>
 		</section>
 	);
 }
 
-export function HomePage({ settings, dictation, history, onNavigate }: HomePageProps) {
+export function HomePage({
+	settings,
+	dictation,
+	history,
+	onNavigate,
+	onOpenSettings,
+}: HomePageProps) {
 	const recent = history.entries.slice(0, RECENT_COUNT);
 
 	return (
@@ -72,7 +80,7 @@ export function HomePage({ settings, dictation, history, onNavigate }: HomePageP
 			<DictationCard
 				settings={settings}
 				dictation={dictation}
-				onNavigate={onNavigate}
+				onOpenSettings={onOpenSettings}
 			/>
 
 			<section>
