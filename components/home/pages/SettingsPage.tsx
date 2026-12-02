@@ -11,7 +11,14 @@ import { Check, X } from "lucide-react";
 import { KeyChip, PageHeader, SettingRow, Switch } from "@/components/home/parts";
 import { isTauriRuntime } from "@/lib/tauri";
 import type { DictationStatus } from "@/lib/tauri/types";
-import type { AppSettings, RuntimeProfile } from "@/lib/types";
+import type { AppSettings, DictationKey, RuntimeProfile } from "@/lib/types";
+
+const DICTATION_KEYS: Array<{ value: DictationKey; label: string }> = [
+	{ value: "fn", label: "fn (🌐)" },
+	{ value: "rightOption", label: "Right Option ⌥" },
+	{ value: "rightCommand", label: "Right Command ⌘" },
+	{ value: "rightControl", label: "Right Control ⌃" },
+];
 
 type Section = "general" | "speech" | "dictation" | "system" | "privacy" | "about";
 
@@ -40,6 +47,7 @@ interface SettingsPageProps {
 		status: DictationStatus | null;
 		requestAccess: () => void;
 		openPrivacySettings: () => void;
+		openKeyboardSettings: () => void;
 	};
 	updates: {
 		supported: boolean;
@@ -311,7 +319,39 @@ export function SettingsPage(props: SettingsPageProps) {
 										onChange={(dictationEnabled) => patch({ dictationEnabled })}
 									/>
 								</SettingRow>
+								{status?.supported ?
+									<SettingRow
+										title="Key to hold"
+										hint="Most keyboards not made by Apple have no fn key; choose a right-hand key instead. Pressing another key while holding it cancels, so shortcuts still work.">
+										<Select
+											label="Key to hold"
+											value={settings.dictationKey}
+											onChange={(value) =>
+												patch({ dictationKey: value as DictationKey })
+											}>
+											{DICTATION_KEYS.map((key) => (
+												<option key={key.value} value={key.value}>
+													{key.label}
+												</option>
+											))}
+										</Select>
+									</SettingRow>
+								:	null}
 							</Group>
+							{status?.fnKeyConflict && settings.dictationEnabled ?
+								<Group>
+									<SettingRow
+										title="macOS also uses fn"
+										hint="Each press may open the emoji picker or Apple's dictation as well. In Keyboard settings, set “Press 🌐 key to” to “Do Nothing”, or choose another key above.">
+										<button
+											type="button"
+											className="btn btn-ghost"
+											onClick={dictation.openKeyboardSettings}>
+											Open Keyboard settings
+										</button>
+									</SettingRow>
+								</Group>
+							:	null}
 							{status?.supported ?
 								<Group title="Access this needs">
 									<ul className="access-list">
@@ -331,9 +371,8 @@ export function SettingsPage(props: SettingsPageProps) {
 										:	null}
 									</div>
 									<p className="setting-note">
-										After allowing access, quit and reopen Loudio once. If another dictation
-										app uses the same key, quit it. If the key opens the emoji picker, set
-										“Press fn key to” to “Do Nothing” in System Settings, then Keyboard.
+										Dictation starts by itself once access is allowed. If another dictation
+										app uses the same key, quit it or choose another key.
 									</p>
 									{status.problem ?
 										<p className="setting-problem">{status.problem}</p>

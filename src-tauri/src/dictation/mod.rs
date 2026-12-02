@@ -19,14 +19,16 @@ mod macos;
 mod service;
 #[cfg(target_os = "macos")]
 pub use service::{
-    apply_settings, init, open_privacy_settings, paste_last, request_access, status,
+    apply_settings, init, open_keyboard_settings, open_privacy_settings, paste_last,
+    request_access, status,
 };
 
 #[cfg(not(target_os = "macos"))]
 mod unsupported;
 #[cfg(not(target_os = "macos"))]
 pub use unsupported::{
-    apply_settings, init, open_privacy_settings, paste_last, request_access, status,
+    apply_settings, init, open_keyboard_settings, open_privacy_settings, paste_last,
+    request_access, status,
 };
 
 /// What the Settings page needs to know, in words a person can act on.
@@ -40,6 +42,41 @@ pub struct Status {
     pub input_monitoring: bool,
     pub accessibility: bool,
     pub problem: Option<String>,
+    /// The key is Fn, and macOS also gives Fn a job of its own ("Press 🌐 key
+    /// to"), so each press would open the emoji picker or Apple Dictation too.
+    pub fn_key_conflict: bool,
+}
+
+/// The key that is held to dictate. Fn first; the right-hand modifiers are for
+/// keyboards that have no Fn key, which is most that are not Apple's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HoldKey {
+    Fn,
+    RightOption,
+    RightCommand,
+    RightControl,
+}
+
+impl HoldKey {
+    /// From the saved setting; anything unknown means Fn.
+    pub fn from_setting(value: &str) -> Self {
+        match value {
+            "rightOption" => Self::RightOption,
+            "rightCommand" => Self::RightCommand,
+            "rightControl" => Self::RightControl,
+            _ => Self::Fn,
+        }
+    }
+
+    /// As it is printed on the keyboard.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fn => "fn",
+            Self::RightOption => "right ⌥ option",
+            Self::RightCommand => "right ⌘ command",
+            Self::RightControl => "right ⌃ control",
+        }
+    }
 }
 
 impl Status {
@@ -52,6 +89,22 @@ impl Status {
             input_monitoring: false,
             accessibility: false,
             problem: None,
+            fn_key_conflict: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::HoldKey;
+
+    #[test]
+    fn the_setting_names_each_key_and_defaults_to_fn() {
+        assert_eq!(HoldKey::from_setting("rightOption"), HoldKey::RightOption);
+        assert_eq!(HoldKey::from_setting("rightCommand"), HoldKey::RightCommand);
+        assert_eq!(HoldKey::from_setting("rightControl"), HoldKey::RightControl);
+        assert_eq!(HoldKey::from_setting("fn"), HoldKey::Fn);
+        assert_eq!(HoldKey::from_setting(""), HoldKey::Fn);
+        assert_eq!(HoldKey::from_setting("capsLock"), HoldKey::Fn);
     }
 }

@@ -159,6 +159,7 @@ pub fn run() {
             commands::dictation_request_access,
             commands::open_privacy_settings,
             commands::paste_last_dictation,
+            commands::open_keyboard_settings,
             commands::list_history,
             commands::delete_history_entry,
             commands::clear_history,

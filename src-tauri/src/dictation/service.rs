@@ -123,6 +123,8 @@ pub fn init(app: &AppHandle, settings: &AppSettings) {
 /// Starts or stops dictation to match the saved settings.
 pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
     let service = app.state::<Service>();
+    // Read by the key listener on every event, so a new key works at once.
+    macos::set_hold_key(super::HoldKey::from_setting(&settings.dictation_key));
     service
         .enabled
         .store(settings.dictation_enabled, Ordering::SeqCst);
@@ -152,16 +154,21 @@ pub fn status(app: &AppHandle) -> Status {
     Status {
         supported: true,
         running: started && service.enabled.load(Ordering::SeqCst),
-        key: macos::KEY_NAME.to_string(),
+        key: macos::hold_key().label().to_string(),
         input_monitoring: access.input_monitoring,
         accessibility: access.accessibility,
         problem: service.problem.lock().ok().and_then(|slot| slot.clone()),
+        fn_key_conflict: macos::hold_key() == super::HoldKey::Fn && macos::fn_key_conflict(),
     }
 }
 
 pub fn request_access(app: &AppHandle) -> Status {
     macos::request_access();
     status(app)
+}
+
+pub fn open_keyboard_settings() {
+    macos::open_keyboard_settings();
 }
 
 pub fn open_privacy_settings() {

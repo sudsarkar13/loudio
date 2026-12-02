@@ -3,7 +3,7 @@
 
 use std::{
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicU8, AtomicUsize, Ordering},
         mpsc, Arc,
     },
     thread,
@@ -24,9 +24,8 @@ use core_graphics::{
     event_source::{CGEventSource, CGEventSourceStateID},
 };
 
-use super::machine::Input;
+use super::{machine::Input, HoldKey};
 
-const FN_KEYCODE: i64 = 63;
 const ESCAPE_KEYCODE: i64 = 53;
 const V_KEYCODE: u16 = 9;
 
@@ -45,7 +44,69 @@ extern "C" {
     fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
 }
 
-pub const KEY_NAME: &str = "fn";
+/// The key being watched, changed live from Settings.
+static HOLD_KEY: AtomicU8 = AtomicU8::new(0);
+
+pub fn set_hold_key(key: HoldKey) {
+    HOLD_KEY.store(key as u8, Ordering::SeqCst);
+}
+
+pub fn hold_key() -> HoldKey {
+    match HOLD_KEY.load(Ordering::SeqCst) {
+        1 => HoldKey::RightOption,
+        2 => HoldKey::RightCommand,
+        3 => HoldKey::RightControl,
+        _ => HoldKey::Fn,
+    }
+}
+
+/// The key's virtual key code, as `FlagsChanged` reports it.
+fn keycode(key: HoldKey) -> i64 {
+    match key {
+        HoldKey::Fn => 63,
+        HoldKey::RightOption => 61,
+        HoldKey::RightCommand => 54,
+        HoldKey::RightControl => 62,
+    }
+}
+
+/// The flag bit that is set while this exact key, on this side, is down.
+fn side_mask(key: HoldKey) -> u64 {
+    match key {
+        HoldKey::Fn => 0x0080_0000,
+        HoldKey::RightOption => 0x0000_0040,
+        HoldKey::RightCommand => 0x0000_0010,
+        HoldKey::RightControl => 0x0000_2000,
+    }
+}
+
+/// The flag bit for the key on either side. Only used to check whether a held
+/// key is still down, where wrongly saying "up" would cut a dictation short.
+fn either_side_mask(key: HoldKey) -> u64 {
+    match key {
+        HoldKey::Fn => 0x0080_0000,
+        HoldKey::RightOption => 0x0008_0000,
+        HoldKey::RightCommand => 0x0010_0000,
+        HoldKey::RightControl => 0x0004_0000,
+    }
+}
+
+/// Whether macOS also acts on Fn: "Press 🌐 key to" is set to something other
+/// than Do Nothing. Unset counts as a conflict, since macOS's default is not
+/// Do Nothing.
+pub fn fn_key_conflict() -> bool {
+    std::process::Command::new("defaults")
+        .args(["read", "com.apple.HIToolbox", "AppleFnUsageType"])
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim() != "0")
+        .unwrap_or(false)
+}
+
+pub fn open_keyboard_settings() {
+    let _ = std::process::Command::new("open")
+        .arg("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
+        .spawn();
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Access {
@@ -94,10 +155,10 @@ pub fn open_privacy_settings(accessibility: bool) {
 ///
 /// Used to notice a release that was never reported (a locked screen, sleep).
 pub fn key_is_down() -> bool {
-    const SECONDARY_FN: u64 = 0x0080_0000;
     const HID_SYSTEM_STATE: i32 = 1;
+    let mask = either_side_mask(hold_key());
     // SAFETY: a plain state query with a constant argument.
-    unsafe { CGEventSourceFlagsState(HID_SYSTEM_STATE) & SECONDARY_FN != 0 }
+    unsafe { CGEventSourceFlagsState(HID_SYSTEM_STATE) & mask != 0 }
 }
 
 /// Starts watching the key on its own thread, which lives as long as the app.
@@ -134,11 +195,9 @@ pub fn start_listener(on_input: impl Fn(Input, Instant) + Send + 'static) -> Res
                     }
                     CGEventType::FlagsChanged
                         if event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE)
-                            == FN_KEYCODE =>
+                            == keycode(hold_key()) =>
                     {
-                        let down = event
-                            .get_flags()
-                            .contains(CGEventFlags::CGEventFlagSecondaryFn);
+                        let down = event.get_flags().bits() & side_mask(hold_key()) != 0;
                         on_input(if down { Input::KeyDown } else { Input::KeyUp }, at);
                     }
                     CGEventType::KeyDown => {

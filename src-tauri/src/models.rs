@@ -65,6 +65,14 @@ pub struct AppSettings {
     /// Keep the text of each dictation in History. Audio is never kept.
     #[serde(default = "default_true")]
     pub keep_history: bool,
+    /// The key held to dictate: "fn", "rightOption", "rightCommand" or
+    /// "rightControl".
+    #[serde(default = "default_dictation_key")]
+    pub dictation_key: String,
+}
+
+fn default_dictation_key() -> String {
+    "fn".into()
 }
 
 fn default_true() -> bool {

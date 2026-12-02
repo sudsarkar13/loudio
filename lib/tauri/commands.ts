@@ -303,6 +303,7 @@ const NO_DICTATION: DictationStatus = {
 	inputMonitoring: false,
 	accessibility: false,
 	problem: null,
+	fnKeyConflict: false,
 };
 
 export async function getDictationStatus(): Promise<DictationStatus> {
@@ -314,6 +315,12 @@ export async function getDictationStatus(): Promise<DictationStatus> {
 export async function requestDictationAccess(): Promise<DictationStatus> {
 	if (!isTauriRuntime()) return NO_DICTATION;
 	return invokeCommand<DictationStatus>("dictation_request_access");
+}
+
+/** Opens Keyboard settings, where macOS's own use of Fn is set. */
+export async function openKeyboardSettings(): Promise<void> {
+	if (!isTauriRuntime()) return;
+	await invokeCommand<void>("open_keyboard_settings");
 }
 
 export async function openPrivacySettings(): Promise<void> {

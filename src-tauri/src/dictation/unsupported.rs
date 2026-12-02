@@ -19,6 +19,8 @@ pub fn request_access(app: &AppHandle) -> Status {
 
 pub fn open_privacy_settings() {}
 
+pub fn open_keyboard_settings() {}
+
 pub fn paste_last(_app: &AppHandle) -> Result<(), String> {
     Err("Dictation into other apps is not available on this system yet.".into())
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
 	getDictationStatus,
+	openKeyboardSettings,
 	openPrivacySettings,
 	requestDictationAccess,
 } from "@/lib/tauri";
@@ -57,5 +58,15 @@ export function useDictationStatus(enabled: boolean) {
 		void openPrivacySettings().catch(() => undefined);
 	}, []);
 
-	return { status, refresh, requestAccess, openPrivacySettings: openSettings };
+	const openKeyboard = useCallback((): void => {
+		void openKeyboardSettings().catch(() => undefined);
+	}, []);
+
+	return {
+		status,
+		refresh,
+		requestAccess,
+		openPrivacySettings: openSettings,
+		openKeyboardSettings: openKeyboard,
+	};
 }

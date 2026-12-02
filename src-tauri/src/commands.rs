@@ -56,6 +56,11 @@ pub fn open_privacy_settings() {
 }
 
 #[tauri::command]
+pub fn open_keyboard_settings() {
+    crate::dictation::open_keyboard_settings();
+}
+
+#[tauri::command]
 pub fn paste_last_dictation(app: tauri::AppHandle) -> Result<(), String> {
     crate::dictation::paste_last(&app)
 }

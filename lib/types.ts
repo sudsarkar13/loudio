@@ -43,9 +43,14 @@ export interface AppSettings {
 	dictationEnabled: boolean;
 	/** Keep the text of each dictation in History. Audio is never kept. */
 	keepHistory: boolean;
+	/** The key held to dictate. */
+	dictationKey: DictationKey;
 }
 
 export type CleanupLevel = "exact" | "light";
+
+/** Fn, or a right-hand modifier for keyboards without one. */
+export type DictationKey = "fn" | "rightOption" | "rightCommand" | "rightControl";
 
 /** Saying `trigger` types `expansion`. */
 export interface Snippet {

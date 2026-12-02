@@ -234,6 +234,7 @@ export function TranscriptionStudio() {
 							status: dictation.status,
 							requestAccess: dictation.requestAccess,
 							openPrivacySettings: dictation.openPrivacySettings,
+							openKeyboardSettings: dictation.openKeyboardSettings,
 						}}
 						updates={{
 							supported: appUpdate.isSupported,

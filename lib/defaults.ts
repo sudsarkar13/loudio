@@ -48,6 +48,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	cleanupLevel: "exact",
 	dictationEnabled: false,
 	keepHistory: true,
+	dictationKey: "fn",
 };
 
 export const LANGUAGES: Array<{ value: string; label: string }> = [

@@ -88,4 +88,6 @@ export interface DictationStatus {
 	accessibility: boolean;
 	/** Set when the last attempt failed, in words for the person. */
 	problem: string | null;
+	/** Fn is the key, and macOS also opens emoji or dictation on Fn. */
+	fnKeyConflict: boolean;
 }

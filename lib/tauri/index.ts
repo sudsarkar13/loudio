@@ -30,6 +30,7 @@ export {
 	listLegacyRecordingDirs,
 	listMicrophoneRecordingHistory,
 	migrateLegacyRecordings,
+	openKeyboardSettings,
 	openPrivacySettings,
 	requestDictationAccess,
 	readFullLicense,
