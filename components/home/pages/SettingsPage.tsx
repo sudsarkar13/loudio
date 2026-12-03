@@ -10,7 +10,7 @@ import { Check, X } from "lucide-react";
 
 import { ModelsHelp } from "@/components/home/ModelsHelp";
 import { KeyChip, SettingRow, Switch } from "@/components/home/parts";
-import { isTauriRuntime } from "@/lib/tauri";
+import { getOpenAtLogin, isTauriRuntime, setOpenAtLogin } from "@/lib/tauri";
 import type { DictationStatus } from "@/lib/tauri/types";
 import type { AppSettings, DictationKey, RuntimeProfile } from "@/lib/types";
 
@@ -131,10 +131,49 @@ function Access({ granted, label }: { granted: boolean; label: string }) {
 	);
 }
 
+/** Read from and written to macOS's Login Items, not the settings file, so
+ *  it stays right when changed in System Settings. */
+function OpenAtLoginSwitch() {
+	const [enabled, setEnabled] = useState<boolean | null>(null);
+	const [problem, setProblem] = useState<string>("");
+
+	useEffect(() => {
+		if (!isTauriRuntime()) return;
+		void getOpenAtLogin()
+			.then(setEnabled)
+			.catch(() => setEnabled(false));
+	}, []);
+
+	const change = (next: boolean) => {
+		setProblem("");
+		setEnabled(next);
+		void setOpenAtLogin(next).catch((failure) => {
+			setEnabled(!next);
+			setProblem(String(failure));
+		});
+	};
+
+	return (
+		<SettingRow
+			title="Open at login"
+			hint={problem || "Loudio starts when you log in, so dictation is ready without opening it."}>
+			<Switch
+				label="Open at login"
+				checked={enabled ?? false}
+				disabled={enabled === null}
+				onChange={change}
+			/>
+		</SettingRow>
+	);
+}
+
 export function SettingsPage(props: SettingsPageProps) {
 	const { settings, setSettings, dictation, updates } = props;
 	const [section, setSection] = useState<Section>(props.initialSection ?? "general");
 	const [version, setVersion] = useState<string>("");
+	// Known only once running in the window, like the ⌘, chip.
+	const [isMac, setIsMac] = useState<boolean>(false);
+	useEffect(() => setIsMac(/mac/i.test(navigator.userAgent)), []);
 
 	useEffect(() => {
 		if (!isTauriRuntime()) return;
@@ -450,7 +489,31 @@ export function SettingsPage(props: SettingsPageProps) {
 							:	null}
 						</>
 					: section === "system" ?
-						<Group>
+						<>
+						<Group title="Running in the background">
+							<OpenAtLoginSwitch />
+							<SettingRow
+								title="Keep running when the window is closed"
+								hint="Loudio stays in the menu bar, so dictation and notes keep working. Quit from the menu-bar icon or with ⌘Q.">
+								<Switch
+									label="Keep running when the window is closed"
+									checked={settings.keepRunning}
+									onChange={(keepRunning) => patch({ keepRunning })}
+								/>
+							</SettingRow>
+							{isMac ?
+								<SettingRow
+									title="Show Loudio in the Dock"
+									hint="Off: Loudio lives only in the menu bar. Open the window from the menu-bar icon.">
+									<Switch
+										label="Show Loudio in the Dock"
+										checked={settings.showInDock}
+										onChange={(showInDock) => patch({ showInDock })}
+									/>
+								</SettingRow>
+							:	null}
+						</Group>
+						<Group title="Updates and tools">
 							<SettingRow
 								title="Automatic updates"
 								hint={
@@ -473,6 +536,7 @@ export function SettingsPage(props: SettingsPageProps) {
 								</button>
 							</SettingRow>
 						</Group>
+						</>
 					: section === "privacy" ?
 						<Group>
 							<SettingRow

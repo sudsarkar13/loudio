@@ -423,3 +423,12 @@ export async function deleteNote(id: string): Promise<void> {
 export async function resummarizeNote(id: string): Promise<Note> {
 	return invokeCommand<Note>("notes_resummarize", { id });
 }
+
+/** Whether Loudio opens when you log in, as macOS's Login Items has it. */
+export async function getOpenAtLogin(): Promise<boolean> {
+	return invokeCommand<boolean>("open_at_login_enabled");
+}
+
+export async function setOpenAtLogin(enabled: boolean): Promise<void> {
+	await invokeCommand<void>("set_open_at_login", { enabled });
+}

@@ -38,6 +38,8 @@ pub fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<(),
     // The dictation switch takes effect as soon as it is saved.
     crate::dictation::apply_settings(&app, &settings);
     crate::rewrite::apply_settings(&app, &settings);
+    #[cfg(desktop)]
+    crate::tray::apply_settings(&app, &settings);
     Ok(())
 }
 

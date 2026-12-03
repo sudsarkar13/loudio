@@ -51,6 +51,10 @@ export interface AppSettings {
 	showBarAlways: boolean;
 	/** A short tip above the Bar after each dictation. */
 	showTips: boolean;
+	/** Closing the window leaves Loudio running in the menu bar. */
+	keepRunning: boolean;
+	/** Show Loudio's icon in the Dock (macOS). */
+	showInDock: boolean;
 }
 
 export type CleanupLevel = "exact" | "light" | "clearer" | "shorter";

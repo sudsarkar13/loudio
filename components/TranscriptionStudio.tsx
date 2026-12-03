@@ -31,6 +31,7 @@ import {
 	getInstallLocationWarning,
 	isTauriRuntime,
 	listenLearnedCorrection,
+	listenAppNavigate,
 } from "@/lib/tauri";
 
 /** How long a message from a menu command stays up. */
@@ -70,6 +71,20 @@ export function TranscriptionStudio() {
 		},
 		[openSettings],
 	);
+
+	// The menu-bar menu opens pages here.
+	useEffect(() => {
+		let stop: (() => void) | null = null;
+		let disposed = false;
+		void listenAppNavigate((target) => navigate(target as PageId)).then((dispose) => {
+			if (disposed) dispose();
+			else stop = dispose;
+		});
+		return () => {
+			disposed = true;
+			stop?.();
+		};
+	}, [navigate]);
 
 	// One readiness state for the whole window: the setup page installs
 	// through it, and the sidebar and the startup gate read from it.

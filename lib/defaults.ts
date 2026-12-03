@@ -52,6 +52,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	learnFromCorrections: true,
 	showBarAlways: true,
 	showTips: true,
+	keepRunning: true,
+	showInDock: true,
 };
 
 export const LANGUAGES: Array<{ value: string; label: string }> = [

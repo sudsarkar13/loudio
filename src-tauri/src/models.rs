@@ -78,6 +78,12 @@ pub struct AppSettings {
     /// A short tip above the Bar after each dictation.
     #[serde(default = "default_true")]
     pub show_tips: bool,
+    /// Closing the window leaves Loudio running in the menu bar.
+    #[serde(default = "default_true")]
+    pub keep_running: bool,
+    /// Show Loudio's icon in the Dock (macOS). The menu-bar icon stays either way.
+    #[serde(default = "default_true")]
+    pub show_in_dock: bool,
 }
 
 fn default_dictation_key() -> String {

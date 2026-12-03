@@ -28,6 +28,8 @@ mod recordings;
 mod rewrite;
 mod system_readiness;
 mod transcription;
+#[cfg(desktop)]
+mod tray;
 mod translation;
 mod versions;
 mod vocabulary;
@@ -149,6 +151,8 @@ pub fn run() {
             rewrite::apply_settings(app.handle(), &saved);
             #[cfg(desktop)]
             notes::recover(app.handle());
+            #[cfg(desktop)]
+            tray::init(app.handle(), &saved)?;
 
             #[cfg(target_os = "linux")]
             if let Some(webview_window) = app.get_webview_window("main") {
@@ -217,6 +221,10 @@ pub fn run() {
             notes::notes_delete,
             #[cfg(desktop)]
             notes::notes_resummarize,
+            #[cfg(desktop)]
+            tray::open_at_login_enabled,
+            #[cfg(desktop)]
+            tray::set_open_at_login,
             commands::list_history,
             commands::delete_history_entry,
             commands::clear_history,
@@ -250,6 +258,11 @@ pub fn run() {
         .build(context)
         .expect("error while building tauri application")
         .run(|_app_handle, _event| {
+            // Clicking the Dock icon brings the window back after it was closed.
+            #[cfg(target_os = "macos")]
+            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
+                crate::tray::show_main(_app_handle);
+            }
             // Delete the bridge handshake on the way out. A stale file naming a
             // dead port is worse than no file: an agent reads it, connects to
             // nothing, and reports the app as broken rather than as not running.

@@ -73,7 +73,9 @@ pub fn current() -> Option<Recording> {
 }
 
 fn announce(app: &AppHandle) {
-    let _ = app.emit(RECORDING_EVENT, current());
+    let recording = current();
+    crate::tray::notes_changed(app, recording.is_some());
+    let _ = app.emit(RECORDING_EVENT, recording);
 }
 
 fn default_title(started_ms: u64) -> String {

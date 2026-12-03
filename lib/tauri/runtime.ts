@@ -89,6 +89,12 @@ export async function listenNotesRecording(
 	);
 }
 
+/** The menu-bar menu asks the window to show a page, or "settings". */
+export async function listenAppNavigate(callback: (page: string) => void): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<string>("app://navigate", (event) => callback(event.payload));
+}
+
 /** A word the person fixed right after dictating, to add to the dictionary. */
 export async function listenLearnedCorrection(
 	callback: (payload: { heard: string; intended: string }) => void,
