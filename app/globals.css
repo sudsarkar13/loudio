@@ -2877,6 +2877,8 @@ summary:focus-visible {
 
 .app-nav-foot {
 	margin-top: auto;
+	padding-top: 0.6rem;
+	border-top: 1px solid var(--border-soft);
 }
 
 .app-nav-item {
@@ -3496,6 +3498,24 @@ summary:focus-visible {
 		margin-top: 0;
 	}
 
+	/* A row of icons: the groups run together, without titles or dividers. */
+	.app-nav-group {
+		flex: 1;
+		flex-direction: row;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.app-nav-group-title {
+		display: none;
+	}
+
+	.app-nav-foot {
+		padding-top: 0;
+		border-top: 0;
+	}
+
 	.app-nav-item {
 		flex: 1;
 		flex-direction: column;
@@ -4110,7 +4130,8 @@ summary:focus-visible {
 
 /* Settings groups and help ------------------------------------------------- */
 
-.settings-tab-group {
+.settings-tab-group,
+.app-nav-group {
 	display: flex;
 	flex-direction: column;
 	gap: 0.15rem;
@@ -4119,11 +4140,13 @@ summary:focus-visible {
 	border-bottom: 1px solid var(--border-soft);
 }
 
-.settings-tab-group:last-child {
+.settings-tab-group:last-child,
+.app-nav-group:last-child {
 	border-bottom: 0;
 }
 
-.settings-tab-group-title {
+.settings-tab-group-title,
+.app-nav-group-title {
 	padding: 0.2rem 0.7rem 0.3rem;
 	color: var(--text-faint);
 	font-size: 0.68rem;

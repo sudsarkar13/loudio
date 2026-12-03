@@ -26,15 +26,28 @@ export interface NavItem {
 	icon: LucideIcon;
 }
 
-/** Pages in sidebar order. Settings sits apart, at the bottom. */
-export const MAIN_PAGES: NavItem[] = [
-	{ id: "home", label: "Home", icon: House },
-	{ id: "history", label: "History", icon: History },
-	{ id: "notes", label: "Notes", icon: NotebookPen },
-	{ id: "dictionary", label: "Dictionary", icon: BookText },
-	{ id: "snippets", label: "Snippets", icon: Scissors },
-	{ id: "tone", label: "Tone", icon: Type },
+/** Pages in sidebar order, in groups like the Settings window's. Settings
+ *  sits apart, at the bottom. */
+export const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
+	{
+		title: "Loudio",
+		items: [
+			{ id: "home", label: "Home", icon: House },
+			{ id: "history", label: "History", icon: History },
+			{ id: "notes", label: "Notes", icon: NotebookPen },
+		],
+	},
+	{
+		title: "Your words",
+		items: [
+			{ id: "dictionary", label: "Dictionary", icon: BookText },
+			{ id: "snippets", label: "Snippets", icon: Scissors },
+			{ id: "tone", label: "Tone", icon: Type },
+		],
+	},
 ];
+
+export const MAIN_PAGES: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
 export const SETTINGS_PAGE: NavItem = {
 	id: "settings",

@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
-	MAIN_PAGES,
+	NAV_GROUPS,
 	SETTINGS_PAGE,
 	type NavItem,
 	type PageId,
@@ -31,7 +31,7 @@ function NavButton({
 	active: boolean;
 	onNavigate: (page: PageId) => void;
 	/** Shown at the end of the row, as the platform writes it. */
-	shortcut?: string;
+	shortcut?: { label: string; aria: string };
 }) {
 	const Icon = item.icon;
 	return (
@@ -39,22 +39,26 @@ function NavButton({
 			type="button"
 			className={active ? "app-nav-item app-nav-item-active" : "app-nav-item"}
 			aria-current={active ? "page" : undefined}
-			aria-keyshortcuts={shortcut}
+			aria-keyshortcuts={shortcut?.aria}
 			onClick={() => onNavigate(item.id)}>
 			<Icon size={17} aria-hidden="true" />
 			<span>{item.label}</span>
 			{shortcut ?
-				<kbd className="app-nav-shortcut">{shortcut}</kbd>
+				<kbd className="app-nav-shortcut">{shortcut.label}</kbd>
 			:	null}
 		</button>
 	);
 }
 
-/** ⌘, on a Mac, Ctrl+, elsewhere; known only once running in the window. */
-function useSettingsShortcut(): string {
-	const [shortcut, setShortcut] = useState<string>("");
+/** ⌘ + , on a Mac, Ctrl + , elsewhere; known only once running in the window. */
+function useSettingsShortcut(): { label: string; aria: string } | undefined {
+	const [shortcut, setShortcut] = useState<{ label: string; aria: string }>();
 	useEffect(() => {
-		setShortcut(/mac/i.test(navigator.userAgent) ? "⌘," : "Ctrl+,");
+		setShortcut(
+			/mac/i.test(navigator.userAgent) ?
+				{ label: "⌘ + ,", aria: "Meta+Comma" }
+			:	{ label: "Ctrl + ,", aria: "Control+Comma" },
+		);
 	}, []);
 	return shortcut;
 }
@@ -73,13 +77,20 @@ export function AppShell({
 			<nav className="app-sidebar" aria-label="Loudio">
 				<div className="app-brand">Loudio</div>
 				<div className="app-nav">
-					{MAIN_PAGES.map((item) => (
-						<NavButton
-							key={item.id}
-							item={item}
-							active={page === item.id}
-							onNavigate={onNavigate}
-						/>
+					{NAV_GROUPS.map((group) => (
+						<div key={group.title} className="app-nav-group" role="group" aria-label={group.title}>
+							<span className="app-nav-group-title" aria-hidden="true">
+								{group.title}
+							</span>
+							{group.items.map((item) => (
+								<NavButton
+									key={item.id}
+									item={item}
+									active={page === item.id}
+									onNavigate={onNavigate}
+								/>
+							))}
+						</div>
 					))}
 				</div>
 				<div className="app-nav-foot">
@@ -88,7 +99,7 @@ export function AppShell({
 						item={SETTINGS_PAGE}
 						active={page === SETTINGS_PAGE.id}
 						onNavigate={onNavigate}
-						shortcut={settingsShortcut || undefined}
+						shortcut={settingsShortcut}
 					/>
 				</div>
 			</nav>
