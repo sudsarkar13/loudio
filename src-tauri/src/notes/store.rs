@@ -19,7 +19,13 @@ pub struct Segment {
     pub source: String,
     /// Since the note started.
     pub start_ms: u64,
+    /// Where the piece ends, for matching it to a speaker.
+    #[serde(default)]
+    pub end_ms: Option<u64>,
     pub text: String,
+    /// Which of the others spoke, from 1, once speakers are told apart.
+    #[serde(default)]
+    pub speaker: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -30,7 +36,7 @@ pub struct Note {
     pub created_at_ms: u64,
     #[serde(default)]
     pub ended_at_ms: Option<u64>,
-    /// "recording", "summarizing" or "done".
+    /// "recording", "labelling", "summarizing" or "done".
     pub status: String,
     #[serde(default)]
     pub segments: Vec<Segment>,
@@ -40,6 +46,10 @@ pub struct Note {
     pub decisions: Vec<String>,
     #[serde(default)]
     pub action_items: Vec<String>,
+    /// Names given to the speakers: the first is Speaker 1's. Empty means
+    /// "Speaker 1" and so on.
+    #[serde(default)]
+    pub speaker_names: Vec<String>,
     /// Something the reader should know, such as only the microphone being
     /// recorded.
     #[serde(default)]
@@ -70,6 +80,23 @@ fn note_path(app: &AppHandle, id: &str) -> Result<PathBuf> {
     Ok(notes_dir(app)?.join(format!("{id}.json")))
 }
 
+/// What a line of the transcript is labelled with: "You", a speaker's name,
+/// "Speaker 2", or "Others" before speakers are told apart.
+pub fn speaker_label(note: &Note, segment: &Segment) -> String {
+    if segment.source == "you" {
+        return "You".into();
+    }
+    match segment.speaker {
+        Some(number) => note
+            .speaker_names
+            .get(number as usize - 1)
+            .map(|name| name.trim())
+            .filter(|name| !name.is_empty())
+            .map_or_else(|| format!("Speaker {number}"), str::to_string),
+        None => "Others".into(),
+    }
+}
+
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -88,6 +115,7 @@ pub fn create(app: &AppHandle, title: String) -> Result<Note> {
         summary: None,
         decisions: Vec::new(),
         action_items: Vec::new(),
+        speaker_names: Vec::new(),
         problem: None,
     };
     save(app, &note)?;
@@ -170,18 +198,43 @@ pub fn is_echo(text: &str, start_ms: u64, segments: &[Segment]) -> bool {
         })
 }
 
+/// Removes lines heard on the microphone that turn out to be `others`, the
+/// call from the speakers. Needed because pieces finish transcribing in any
+/// order: the microphone's copy is often written before the call's own.
+pub fn drop_echoes_of(segments: &mut Vec<Segment>, others: &Segment) {
+    segments.retain(|segment| {
+        segment.source != "you"
+            || !is_echo(&segment.text, segment.start_ms, std::slice::from_ref(others))
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn others(start_ms: u64, text: &str) -> Segment {
-        Segment { source: "others".into(), start_ms, text: text.into() }
+        Segment { source: "others".into(), start_ms, end_ms: None, text: text.into(), speaker: None }
     }
 
     #[test]
     fn the_call_heard_through_the_microphone_is_an_echo() {
         let said = [others(10_000, "Let's move the launch to the second week of March.")];
         assert!(is_echo("let's move the launch to the second week of march", 11_500, &said));
+    }
+
+    #[test]
+    fn an_echo_written_first_is_removed_when_the_call_line_arrives() {
+        let mine = Segment {
+            source: "you".into(),
+            start_ms: 9_400,
+            end_ms: None,
+            text: "Thanks, the beta is ready, but we found two crashes on older phones.".into(),
+            speaker: None,
+        };
+        let reply = Segment { text: "Sounds good to me, go ahead.".into(), start_ms: 12_000, ..mine.clone() };
+        let mut segments = vec![mine, reply.clone()];
+        drop_echoes_of(&mut segments, &others(4_800, "Thanks, the beta is ready, but we found two crashes on older phones."));
+        assert_eq!(segments, vec![reply]);
     }
 
     #[test]

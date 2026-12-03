@@ -223,6 +223,12 @@ pub fn run() {
             #[cfg(desktop)]
             notes::notes_resummarize,
             #[cfg(desktop)]
+            notes::notes_speakers_status,
+            #[cfg(desktop)]
+            notes::notes_speakers_install,
+            #[cfg(desktop)]
+            notes::notes_rename_speaker,
+            #[cfg(desktop)]
             tray::open_at_login_enabled,
             #[cfg(desktop)]
             tray::set_open_at_login,

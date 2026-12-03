@@ -24,6 +24,7 @@ import type {
 	NoteListing,
 	NoteRecording,
 	RewriteStatus,
+	SpeakersStatus,
 	TonePreview,
 	ReadinessCheck,
 	ReadinessReport,
@@ -390,6 +391,21 @@ export async function previewTones(text: string): Promise<TonePreview | null> {
 export async function getModelsInfo(): Promise<ModelInfo[]> {
 	if (!isTauriRuntime()) return [];
 	return invokeCommand<ModelInfo[]>("models_info");
+}
+
+/** Whether speaker labels can run here, and whether they are downloaded. */
+export async function getSpeakersStatus(): Promise<SpeakersStatus> {
+	return invokeCommand<SpeakersStatus>("notes_speakers_status");
+}
+
+/** Downloads the speaker engine and models; progress comes as events. */
+export async function installSpeakers(): Promise<void> {
+	await invokeCommand<void>("notes_speakers_install");
+}
+
+/** Names one speaker in a note; an empty name goes back to "Speaker N". */
+export async function renameSpeaker(id: string, speaker: number, name: string): Promise<void> {
+	await invokeCommand<void>("notes_rename_speaker", { id, speaker, name });
 }
 
 export async function startNotes(): Promise<Note> {

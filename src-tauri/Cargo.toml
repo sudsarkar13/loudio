@@ -50,6 +50,8 @@ hound = "3.5"
 # people in a call), captured separately. Core Audio taps on macOS, WASAPI on
 # Windows, PipeWire or PulseAudio on Linux. MIT or Apache-2.0.
 capture-system-or-process-audio = "1.4"
+# Checks the speaker-label downloads against their published digests.
+sha2 = "0.10"
 
 # Android cannot start whisper-cli, curl or ffmpeg, so the engine is linked in
 # and the model is downloaded and the audio read by the app itself.

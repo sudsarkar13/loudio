@@ -147,7 +147,10 @@ export interface NoteSegment {
 	/** "you" is the microphone; "others" is the call's sound. */
 	source: "you" | "others";
 	startMs: number;
+	endMs?: number | null;
 	text: string;
+	/** Which of the others spoke, from 1, once speakers are told apart. */
+	speaker?: number | null;
 }
 
 export interface Note {
@@ -155,12 +158,27 @@ export interface Note {
 	title: string;
 	createdAtMs: number;
 	endedAtMs: number | null;
-	status: "recording" | "summarizing" | "done";
+	status: "recording" | "labelling" | "summarizing" | "done";
 	segments: NoteSegment[];
 	summary: string | null;
 	decisions: string[];
 	actionItems: string[];
+	/** Names for the speakers; the first is Speaker 1's. Empty means unnamed. */
+	speakerNames?: string[];
 	problem: string | null;
+}
+
+export interface SpeakersStatus {
+	/** Speaker labels can run on this computer. */
+	supported: boolean;
+	installed: boolean;
+}
+
+export interface SpeakersProgress {
+	message: string;
+	percent: number | null;
+	done: boolean;
+	error: boolean;
 }
 
 export interface NoteListing {

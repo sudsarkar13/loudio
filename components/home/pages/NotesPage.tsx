@@ -3,10 +3,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Copy, Square, Trash2 } from "lucide-react";
 
-import { EmptyState, IntroBanner, PageHeader } from "@/components/home/parts";
+import { EmptyState, IntroBanner, PageHeader, SettingRow } from "@/components/home/parts";
 import type { UseNotesResult } from "@/components/home/useNotes";
-import { copyToClipboard, deleteNote, getNote, renameNote, resummarizeNote } from "@/lib/tauri";
-import type { Note } from "@/lib/tauri/types";
+import { useSpeakerLabels } from "@/components/home/useSpeakerLabels";
+import {
+	copyToClipboard,
+	deleteNote,
+	getNote,
+	renameNote,
+	renameSpeaker,
+	resummarizeNote,
+} from "@/lib/tauri";
+import type { Note, NoteSegment } from "@/lib/tauri/types";
 
 function clock(ms: number): string {
 	const total = Math.max(0, Math.floor(ms / 1000));
@@ -28,9 +36,25 @@ function when(ms: number): string {
 
 const STATUS: Record<Note["status"], string> = {
 	recording: "Recording",
+	labelling: "Telling speakers apart",
 	summarizing: "Writing notes",
 	done: "Done",
 };
+
+/** "You", a speaker's name, "Speaker 2", or "Others" before speakers are told apart. */
+function speakerLabel(note: Note, segment: NoteSegment): string {
+	if (segment.source === "you") return "You";
+	if (!segment.speaker) return "Others";
+	const name = note.speakerNames?.[segment.speaker - 1]?.trim();
+	return name || `Speaker ${segment.speaker}`;
+}
+
+/** A colour for each voice: You, Others, then four for numbered speakers. */
+function speakerClass(segment: NoteSegment): string {
+	if (segment.source === "you") return "notes-speaker-you";
+	if (!segment.speaker) return "notes-speaker-others";
+	return `notes-speaker-s${((segment.speaker - 1) % 4) + 1}`;
+}
 
 /** The note as Markdown, for pasting elsewhere. */
 function asMarkdown(note: Note): string {
@@ -40,7 +64,7 @@ function asMarkdown(note: Note): string {
 	if (note.actionItems.length) lines.push("## Action items", "", ...note.actionItems.map((a) => `- ${a}`), "");
 	lines.push("## Transcript", "");
 	for (const segment of note.segments) {
-		lines.push(`**${segment.source === "you" ? "You" : "Others"}** (${clock(segment.startMs)}): ${segment.text}`);
+		lines.push(`**${speakerLabel(note, segment)}** (${clock(segment.startMs)}): ${segment.text}`);
 	}
 	return lines.join("\n");
 }
@@ -96,6 +120,8 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 				happens, and adds a title, summary, decisions and action items when you stop.
 				Everything stays on this computer; only the text is kept.
 			</IntroBanner>
+
+			<SpeakerLabelsCard />
 
 			{notes.recording ?
 				<p className="app-status notes-consent" role="status">
@@ -213,7 +239,11 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 			{note.problem ? <p className="app-status app-status-error">{note.problem}</p> : null}
 			{message ? <p className="app-status">{message}</p> : null}
 
-			{note.status === "summarizing" ?
+			{note.status === "labelling" ?
+				<p className="app-status" role="status">
+					Telling the speakers apart…
+				</p>
+			: note.status === "summarizing" ?
 				<p className="app-status" role="status">
 					Writing the summary, decisions and action items…
 				</p>
@@ -248,6 +278,8 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 				</section>
 			:	null}
 
+			<SpeakerNames note={note} onRenamed={() => void load()} />
+
 			<section className="setting-group">
 				<h3>Transcript</h3>
 				{note.segments.length === 0 ?
@@ -257,8 +289,8 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 				:	<ol className="list notes-transcript">
 						{note.segments.map((segment, index) => (
 							<li key={`${segment.startMs}-${index}`} className="list-row">
-								<span className={`notes-speaker notes-speaker-${segment.source}`}>
-									{segment.source === "you" ? "You" : "Others"}
+								<span className={`notes-speaker ${speakerClass(segment)}`}>
+									{speakerLabel(note, segment)}
 								</span>
 								<span className="notes-time muted">{clock(segment.startMs)}</span>
 								<span className="notes-text">{segment.text}</span>
@@ -307,5 +339,75 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 				}
 			</div>
 		</div>
+	);
+}
+
+/** Offers the speaker-labels download until it is on this computer. */
+function SpeakerLabelsCard() {
+	const { status, progress, isInstalling, install } = useSpeakerLabels();
+	if (!status?.supported || status.installed) return null;
+	const failed = progress?.done && progress.error;
+	return (
+		<section className="setting-group">
+			<div className="setting-card">
+				<SettingRow
+					title="Tell speakers apart"
+					hint={
+						(isInstalling || failed) && progress ?
+							progress.message
+						:	"Label the others on a call Speaker 1, Speaker 2 and so on, and name them afterwards. Downloads 55 MB. While notes are taken, the call's sound is kept on this computer until the labels are done, then deleted."
+					}>
+					<button
+						type="button"
+						className="btn btn-ghost"
+						disabled={isInstalling}
+						onClick={() => void install()}>
+						{isInstalling ?
+							progress?.percent != null ?
+								`${progress.percent}%`
+							:	"Downloading…"
+						: failed ?
+							"Try again"
+						:	"Download"}
+					</button>
+				</SettingRow>
+			</div>
+		</section>
+	);
+}
+
+/** Names for the numbered speakers in a note, saved when a field is left. */
+function SpeakerNames({ note, onRenamed }: { note: Note; onRenamed: () => void }) {
+	const numbers = [
+		...new Set(note.segments.map((segment) => segment.speaker).filter((n): n is number => !!n)),
+	].sort((a, b) => a - b);
+	if (numbers.length === 0) return null;
+	return (
+		<section className="setting-group">
+			<h3>Speakers</h3>
+			<div className="setting-card notes-block notes-speaker-names">
+				{numbers.map((number) => (
+					<label key={number} className="notes-speaker-name">
+						<span className={`notes-speaker notes-speaker-s${((number - 1) % 4) + 1}`}>
+							Speaker {number}
+						</span>
+						<input
+							className="field"
+							placeholder="Name"
+							defaultValue={note.speakerNames?.[number - 1] ?? ""}
+							maxLength={60}
+							onBlur={(event) => {
+								const name = event.target.value.trim();
+								if (name === (note.speakerNames?.[number - 1] ?? "").trim()) return;
+								void renameSpeaker(note.id, number, name).then(onRenamed);
+							}}
+							onKeyDown={(event) => {
+								if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+							}}
+						/>
+					</label>
+				))}
+			</div>
+		</section>
 	);
 }

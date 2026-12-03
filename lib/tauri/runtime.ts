@@ -10,6 +10,7 @@ import type {
 	RuntimeBootstrapProgressEvent,
 	TranscriptionProgressEvent,
 	RewriteProgress,
+	SpeakersProgress,
 } from "@/lib/tauri/types";
 
 export function isTauriRuntime(): boolean {
@@ -87,6 +88,14 @@ export async function listenNotesRecording(
 	return listen<{ noteId: string; startedMs: number } | null>("notes://recording", (event) =>
 		callback(event.payload),
 	);
+}
+
+/** Progress of the speaker-labels download. */
+export async function listenSpeakersProgress(
+	callback: (progress: SpeakersProgress) => void,
+): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<SpeakersProgress>("notes://speakers-download", (event) => callback(event.payload));
 }
 
 /** The menu-bar menu asks the window to show a page, or "settings". */

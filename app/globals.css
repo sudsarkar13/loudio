@@ -4374,9 +4374,45 @@ summary:focus-visible {
 
 .notes-speaker {
 	flex: none;
-	width: 3.6rem;
+	width: 6.5rem;
+	overflow: hidden;
 	font-size: 0.78rem;
 	font-weight: 700;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.notes-speaker-s1 {
+	color: #7ee787;
+}
+
+.notes-speaker-s2 {
+	color: #ffa657;
+}
+
+.notes-speaker-s3 {
+	color: #f778ba;
+}
+
+.notes-speaker-s4 {
+	color: #79c0ff;
+}
+
+.notes-speaker-names {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.notes-speaker-name {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+}
+
+.notes-speaker-name .field {
+	flex: 1;
+	max-width: 18rem;
 }
 
 .notes-speaker-you {

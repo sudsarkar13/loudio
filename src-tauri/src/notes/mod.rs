@@ -7,8 +7,13 @@
 //! recording carries on, so a long meeting is written up minutes after it
 //! ends. When it stops, the local model adds a title, summary, decisions and
 //! action items. Only text is kept; the audio is deleted once transcribed.
+//!
+//! With speaker labels downloaded, the call's sound is also kept in one file
+//! while recording, so the voices in it can be told apart when it ends; the
+//! file is deleted as soon as that is done.
 
 mod segmenter;
+pub mod speakers;
 pub mod store;
 mod summarize;
 
@@ -150,7 +155,12 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
                 let tx = pieces_tx.clone();
                 let stop = Arc::clone(&stop);
                 let app = app.clone();
-                thread::spawn(move || record(&app, source, manager, stop, tx));
+                // The call's sound, kept only to tell its voices apart.
+                let keep = (source == Source::Others && speakers::is_installed(&app))
+                    .then(|| others_audio_path(&app, &note.id).ok())
+                    .flatten()
+                    .and_then(|path| hound::WavWriter::create(path, wav_spec()).ok());
+                thread::spawn(move || record(&app, source, manager, stop, tx, keep));
             }
             Err(error) => {
                 note.problem = Some(format!(
@@ -191,7 +201,22 @@ pub fn stop(app: &AppHandle) -> Option<String> {
     Some(session.note_id)
 }
 
-/// Reads one source until stopped, handing on each piece it finishes.
+type AudioFile = hound::WavWriter<std::io::BufWriter<std::fs::File>>;
+
+fn wav_spec() -> hound::WavSpec {
+    hound::WavSpec {
+        channels: 1,
+        sample_rate: RATE as u32,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    }
+}
+
+/// Where the call's sound is kept while notes are taken, for speaker labels.
+fn others_audio_path(app: &AppHandle, note_id: &str) -> Result<std::path::PathBuf> {
+    Ok(crate::paths::work_dir(app)?.join(format!("note-{note_id}-others.wav")))
+}
+
 fn log(app: &AppHandle, level: &str, message: String, fields: serde_json::Value) {
     crate::diagnostics::record(
         app,
@@ -210,6 +235,7 @@ fn record(
     mut manager: CaptureManager,
     stop: Arc<AtomicBool>,
     pieces: mpsc::Sender<(Source, Piece)>,
+    mut keep: Option<AudioFile>,
 ) {
     const BLOCK: usize = RATE / 10;
     let mut bytes = vec![0u8; BLOCK * 4];
@@ -253,6 +279,16 @@ fn record(
                 .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
         );
         loudest = samples.iter().fold(loudest, |peak, s| peak.max(s.abs()));
+        if let Some(file) = keep.as_mut() {
+            let written = samples
+                .iter()
+                .try_for_each(|sample| file.write_sample((sample.clamp(-1.0, 1.0) * 32_767.0) as i16));
+            if let Err(error) = written {
+                // Speaker labels are lost, the transcript is not.
+                log(app, "warn", format!("Keeping the call's sound failed: {error}"), serde_json::Value::Null);
+                keep = None;
+            }
+        }
         for piece in segmenter.push(&samples) {
             if pieces.send((source, piece)).is_err() {
                 return;
@@ -264,6 +300,10 @@ fn record(
     }
     manager.stop(Stop::Drain);
     manager.wait_cleanup(Duration::from_secs(2));
+    // Before the sender goes, so the file is whole when transcribing ends.
+    if let Some(file) = keep {
+        let _ = file.finalize();
+    }
 }
 
 /// Transcribes pieces as they come, then writes the notes when recording ends.
@@ -302,11 +342,18 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
         if source == Source::You && store::is_echo(&text, start_ms, &note.segments) {
             continue;
         }
-        note.segments.push(Segment {
+        let end_ms = start_ms + (piece.samples.len() as u64 * 1000) / RATE as u64;
+        let segment = Segment {
             source: source.name().into(),
             start_ms,
+            end_ms: Some(end_ms),
             text,
-        });
+            speaker: None,
+        };
+        if source == Source::Others {
+            store::drop_echoes_of(&mut note.segments, &segment);
+        }
+        note.segments.push(segment);
         note.segments.sort_by_key(|segment| segment.start_ms);
         let _ = store::save(app, &note);
     }
@@ -316,6 +363,7 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
         return;
     };
     note.ended_at_ms = Some(store::now_ms());
+    label_speakers(app, &mut note).await;
     note.status = "summarizing".into();
     let _ = store::save(app, &note);
     if let Err(error) = summarize::summarize(app, &mut note).await {
@@ -325,9 +373,44 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
     let _ = store::save(app, &note);
 }
 
+/// Tells the others on the call apart in the kept sound, labels their lines,
+/// and deletes the sound.
+async fn label_speakers(app: &AppHandle, note: &mut Note) {
+    let Ok(path) = others_audio_path(app, &note.id) else {
+        return;
+    };
+    if !path.exists() {
+        return;
+    }
+    note.status = "labelling".into();
+    let _ = store::save(app, note);
+    match speakers::diarize(app, &path).await {
+        Ok(turns) => {
+            for segment in note.segments.iter_mut().filter(|segment| segment.source == "others") {
+                let end = segment.end_ms.unwrap_or(segment.start_ms + 5_000);
+                segment.speaker = speakers::speaker_for(&turns, segment.start_ms, end);
+            }
+        }
+        Err(error) => {
+            log(app, "warn", format!("Speakers were not told apart: {error:#}"), serde_json::Value::Null);
+            note.problem = Some(format!("Speakers could not be told apart: {error:#}"));
+        }
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
 /// Notes left unfinished because Loudio quit or crashed while taking them.
 /// What was heard is kept; the summary can be written from the note.
 pub fn recover(app: &AppHandle) {
+    // Sound kept for speaker labels by a session that never finished.
+    if let Ok(entries) = crate::paths::work_dir(app).and_then(|dir| Ok(std::fs::read_dir(dir)?)) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with("note-") && name.ends_with("-others.wav") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
     let Ok(listings) = store::list(app) else {
         return;
     };
@@ -420,6 +503,40 @@ pub async fn toggle(app: AppHandle) -> Result<(), String> {
     } else {
         start(&app).await.map(|_| ()).map_err(text_error)
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeakersStatus {
+    pub supported: bool,
+    pub installed: bool,
+}
+
+#[tauri::command]
+pub fn notes_speakers_status(app: AppHandle) -> SpeakersStatus {
+    SpeakersStatus { supported: speakers::is_supported(), installed: speakers::is_installed(&app) }
+}
+
+#[tauri::command]
+pub async fn notes_speakers_install(app: AppHandle) -> Result<(), String> {
+    speakers::install(&app).await.map_err(text_error)
+}
+
+/// Names one of the others on the call; an empty name goes back to
+/// "Speaker 2" and so on.
+#[tauri::command]
+pub fn notes_rename_speaker(app: AppHandle, id: String, speaker: u32, name: String) -> Result<(), String> {
+    let name = name.trim().to_string();
+    if !(1..=50).contains(&speaker) || name.chars().count() > 60 {
+        return Err("A speaker's name needs at most 60 characters.".into());
+    }
+    let mut note = store::load(&app, &id).map_err(text_error)?;
+    let index = speaker as usize - 1;
+    if note.speaker_names.len() <= index {
+        note.speaker_names.resize(index + 1, String::new());
+    }
+    note.speaker_names[index] = name;
+    store::save(&app, &note).map_err(text_error)
 }
 
 #[tauri::command]
