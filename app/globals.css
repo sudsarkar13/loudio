@@ -4249,3 +4249,19 @@ summary:focus-visible {
 	background: rgba(255, 255, 255, 0.18);
 	color: #fff;
 }
+
+/* The chosen tone, above the frosted card style. */
+.level-card.level-card-selected {
+	border-color: #58a6ff;
+	background: linear-gradient(180deg, rgba(47, 129, 247, 0.2), rgba(47, 129, 247, 0.08));
+	box-shadow:
+		0 0 0 1px #58a6ff inset,
+		0 8px 24px rgba(47, 129, 247, 0.18);
+}
+
+.level-card-chosen {
+	border-color: rgba(88, 166, 255, 0.5);
+	background: rgba(47, 129, 247, 0.25);
+	color: #cfe5ff;
+}
+

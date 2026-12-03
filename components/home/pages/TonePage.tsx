@@ -124,6 +124,9 @@ export function TonePage({ settings, setSettings, history }: TonePageProps) {
 							onClick={() => choose(level.id)}>
 							<span className="level-card-title">
 								{level.title}
+								{selected ?
+									<span className="chip level-card-chosen">In use</span>
+								:	null}
 								{level.rewrites ?
 									<span className="chip chip-quiet">
 										{available ? "Local model" : "Needs the rewrite model"}
@@ -165,7 +168,7 @@ export function TonePage({ settings, setSettings, history }: TonePageProps) {
 						</button>
 					</div>
 				</div>
-				<textarea autoCorrect="off" autoCapitalize="off" autoComplete="off" spellCheck={false}
+				<textarea
 					className="textarea field tone-compare-input"
 					rows={3}
 					value={text}
