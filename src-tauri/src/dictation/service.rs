@@ -214,7 +214,7 @@ pub fn paste_last(app: &AppHandle) -> Result<(), String> {
         .ok()
         .and_then(|slot| slot.clone())
         .ok_or_else(|| "There is nothing to paste yet.".to_string())?;
-    macos::paste(&text)
+    macos::paste(&text, &known_names(app))
         .map(|_| ())
         .map_err(|error| format!("{error}"))
 }
@@ -380,7 +380,7 @@ fn deliver(
                 *slot = Some(text.clone());
             }
             crate::history::record_dictation(app, &text);
-            match macos::paste(&text) {
+            match macos::paste(&text, &known_names(app)) {
                 Ok(Typed::Pasted) => {
                     super::learn::watch(app, &text);
                     super::tips::after_dictation(app, RESULT_PAUSE);
@@ -400,6 +400,17 @@ fn deliver(
     };
     let generation = bar::show(app, state, false, message);
     bar::hide_after(app, generation, pause);
+}
+
+/// Names and terms the person spelled with capitals, in the Dictionary or by
+/// correcting a dictation: these keep their capital mid-sentence.
+fn known_names(app: &AppHandle) -> Vec<String> {
+    settings_path(app)
+        .and_then(|path| AppSettings::load_or_default(&path))
+        .map(|settings| {
+            crate::vocabulary::vocabulary_terms(&settings.custom_vocabulary, &settings.learned_terms)
+        })
+        .unwrap_or_default()
 }
 
 fn transcribe(app: &AppHandle, clip: &Clip) -> Result<String, String> {

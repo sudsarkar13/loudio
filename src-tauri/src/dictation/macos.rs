@@ -355,16 +355,18 @@ pub enum Typed {
 /// previous clipboard text is put back afterwards, but only if the clipboard
 /// still holds what Loudio put there. Only text is preserved: an image or file
 /// on the clipboard is replaced, and the dictation stays there.
-pub fn paste(text: &str) -> Result<Typed> {
+pub fn paste(text: &str, names: &[String]) -> Result<Typed> {
     use arboard::SetExtApple;
 
-    // Dictating straight after other text needs a space between them.
-    let spaced;
-    let text = if crate::vocabulary::needs_space_before(super::learn::char_before_cursor(), text) {
-        spaced = format!(" {text}");
-        spaced.as_str()
-    } else {
-        text
+    // Continue the text already in the field: a space after a word, a small
+    // letter in the middle of a sentence, no full stop before more words.
+    let fitted;
+    let text = match super::learn::text_around_cursor() {
+        Some(around) => {
+            fitted = crate::vocabulary::fit_to_context(text, &around.before, &around.after, names);
+            fitted.as_str()
+        }
+        None => text,
     };
 
     let mut clipboard = arboard::Clipboard::new()?;

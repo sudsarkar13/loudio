@@ -108,9 +108,23 @@ extern "C" {
 /// `kAXValueCFRangeType`.
 const AX_RANGE: u32 = 4;
 
-/// The character just before the cursor in the focused text field, if it can
-/// be read. Only that character is looked at, to decide on a space.
-pub fn char_before_cursor() -> Option<char> {
+/// Text on either side of the cursor in the focused field.
+pub struct AroundCursor {
+    /// Up to `BEFORE_UNITS` of the text before the cursor.
+    pub before: String,
+    /// Up to `AFTER_UNITS` of the text after the cursor, or after the
+    /// selection that the dictation will replace.
+    pub after: String,
+}
+
+/// How much is read, in UTF-16 units. Enough to see the sentence the cursor is
+/// in and the names used in it; it is only held while the dictation is typed.
+const BEFORE_UNITS: usize = 600;
+const AFTER_UNITS: usize = 40;
+
+/// The text around the cursor in the focused text field, if it can be read.
+/// Password fields are never read.
+pub fn text_around_cursor() -> Option<AroundCursor> {
     let field = focused_element()?;
     if [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
         .iter()
@@ -128,16 +142,21 @@ pub fn char_before_cursor() -> Option<char> {
         CFRelease(range_value);
         read
     };
-    if !read || range.location <= 0 {
+    if !read || range.location < 0 || range.length < 0 {
         return None;
     }
     let text = string_attribute(field.0, "AXValue")?;
-    // Positions count UTF-16 units; decode the last character before the cursor.
+    // Positions count UTF-16 units. A character cut in half at the far edge
+    // decodes to a replacement mark, which nothing here looks at.
     let units: Vec<u16> = text.encode_utf16().collect();
-    let end = (range.location as usize).min(units.len());
-    char::decode_utf16(units[end.saturating_sub(2)..end].iter().copied())
-        .filter_map(Result::ok)
-        .last()
+    let cursor = (range.location as usize).min(units.len());
+    let selection_end = (cursor + range.length as usize).min(units.len());
+    Some(AroundCursor {
+        before: String::from_utf16_lossy(&units[cursor.saturating_sub(BEFORE_UNITS)..cursor]),
+        after: String::from_utf16_lossy(
+            &units[selection_end..(selection_end + AFTER_UNITS).min(units.len())],
+        ),
+    })
 }
 
 fn enabled(app: &AppHandle) -> bool {

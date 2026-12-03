@@ -221,6 +221,75 @@ pub fn needs_space_before(before: Option<char>, text: &str) -> bool {
         && !",.;:!?)]}…".contains(first)
 }
 
+/// Whether `word` is spelled with a capital on purpose: "I", an acronym or a
+/// name like "iPhone", a term the person saved, or a word already written
+/// with a capital in the text before.
+fn keeps_capital(word: &str, before: &str, names: &[String]) -> bool {
+    let bare = word.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'' && c != '’');
+    if bare == "I" || bare.starts_with("I'") || bare.starts_with("I’") {
+        return true;
+    }
+    if bare.chars().skip(1).any(char::is_uppercase) {
+        return true;
+    }
+    let core = bare.split(['\'', '’']).next().unwrap_or(bare);
+    names
+        .iter()
+        .flat_map(|name| name.split_whitespace())
+        .any(|name| name == core)
+        || before
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|seen| seen == core)
+}
+
+/// Fits dictated text to what is already around the cursor, so dictating in
+/// the middle of writing reads as one piece:
+///
+/// - a space after a word or punctuation, none after a space or line break;
+/// - a small letter when the cursor is in the middle of a sentence, and a
+///   capital after a full stop, a line break or at the start of the field;
+/// - no full stop at the end when more of the sentence follows the cursor,
+///   and a space before the words that follow.
+///
+/// `names` are terms spelled with capitals on purpose, kept as they are.
+pub fn fit_to_context(text: &str, before: &str, after: &str, names: &[String]) -> String {
+    let body = text.trim_start_matches(' ');
+    if body.trim().is_empty() {
+        return text.to_string();
+    }
+    let mut out = body.to_string();
+
+    let last_mark = before.trim_end_matches([' ', '\t']).chars().last();
+    let mid_sentence =
+        last_mark.is_some_and(|c| c.is_alphanumeric() || matches!(c, ',' | ';' | ':' | '-' | '–' | '—'));
+    let starts_sentence = last_mark.is_none_or(|c| matches!(c, '.' | '!' | '?' | '\n' | '…'));
+
+    if let Some(first) = out.chars().next() {
+        let word = out.split_whitespace().next().unwrap_or_default();
+        if mid_sentence && first.is_uppercase() && !keeps_capital(word, before, names) {
+            out = first.to_lowercase().chain(out.chars().skip(1)).collect();
+        } else if starts_sentence && first.is_lowercase() {
+            out = first.to_uppercase().chain(out.chars().skip(1)).collect();
+        }
+    }
+
+    let next = after.chars().next();
+    let next_word = after.trim_start_matches([' ', '\t']).chars().next();
+    let continues = next_word.is_some_and(|c| c.is_lowercase() || c.is_ascii_digit())
+        || next.is_some_and(|c| matches!(c, ',' | ';' | ':' | '.' | '!' | '?'));
+    if continues && out.ends_with('.') && !out.ends_with("..") {
+        out.pop();
+    }
+    if next.is_some_and(|c| c.is_alphanumeric() || matches!(c, '(' | '"' | '“')) {
+        out.push(' ');
+    }
+
+    if needs_space_before(before.chars().last(), &out) {
+        out.insert(0, ' ');
+    }
+    out
+}
+
 /// Spoken "new line" and "new paragraph" become line breaks, when said as a
 /// command: on their own, after a pause or a sentence. "A new line of
 /// products" is left alone.
@@ -921,6 +990,26 @@ mod tests {
     #[test]
     fn a_space_goes_between_earlier_text_and_new_dictation() {
         assert!(needs_space_before(Some('.'), "Hi there"));
+        let none: [String; 0] = [];
+        let names = ["Priya".to_string(), "Loudio".to_string()];
+        // A new sentence after a full stop: a space, and the capital stays.
+        assert_eq!(fit_to_context("Hi there.", "That was better.", "", &none), " Hi there.");
+        // In the middle of a sentence: a small letter.
+        assert_eq!(fit_to_context("Before Friday.", "Send the plan", "", &none), " before Friday.");
+        assert_eq!(fit_to_context("And more.", "apples, pears,", "", &none), " and more.");
+        // Names, "I" and acronyms keep their capitals.
+        assert_eq!(fit_to_context("Priya will send it.", "I think", "", &names), " Priya will send it.");
+        assert_eq!(fit_to_context("I agree.", "Honestly", "", &none), " I agree.");
+        assert_eq!(fit_to_context("API keys.", "the", "", &none), " API keys.");
+        assert_eq!(fit_to_context("Ravi said so.", "Ask Ravi and", "", &none), " Ravi said so.");
+        // At the start of the field or a new line: a capital, no space.
+        assert_eq!(fit_to_context("hello there.", "", "", &none), "Hello there.");
+        assert_eq!(fit_to_context("hello.", "Dear team,\n", "", &none), "Hello.");
+        // Inserted before more of the sentence: no full stop, a space after.
+        assert_eq!(fit_to_context("Really.", "It is ", "good news.", &none), "really ");
+        assert_eq!(fit_to_context("Today.", "We ship", ", then rest.", &none), " today");
+        // Before a new sentence the full stop stays.
+        assert_eq!(fit_to_context("Done.", "", "Next we test.", &none), "Done. ");
         assert!(needs_space_before(Some('d'), "and more"));
         assert!(!needs_space_before(Some(' '), "Hi"));
         assert!(!needs_space_before(Some('\n'), "Hi"));
