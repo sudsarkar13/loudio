@@ -18,6 +18,9 @@ import type {
 	DictationStatus,
 	InstallInfo,
 	ModelInfo,
+	Note,
+	NoteListing,
+	NoteRecording,
 	RewriteStatus,
 	TonePreview,
 	ReadinessCheck,
@@ -385,4 +388,38 @@ export async function previewTones(text: string): Promise<TonePreview | null> {
 export async function getModelsInfo(): Promise<ModelInfo[]> {
 	if (!isTauriRuntime()) return [];
 	return invokeCommand<ModelInfo[]>("models_info");
+}
+
+export async function startNotes(): Promise<Note> {
+	return invokeCommand<Note>("notes_start");
+}
+
+export async function stopNotes(): Promise<void> {
+	await invokeCommand<string | null>("notes_stop");
+}
+
+export async function getNotesRecording(): Promise<NoteRecording | null> {
+	if (!isTauriRuntime()) return null;
+	return invokeCommand<NoteRecording | null>("notes_current");
+}
+
+export async function listNotes(): Promise<NoteListing[]> {
+	if (!isTauriRuntime()) return [];
+	return invokeCommand<NoteListing[]>("notes_list");
+}
+
+export async function getNote(id: string): Promise<Note> {
+	return invokeCommand<Note>("notes_get", { id });
+}
+
+export async function renameNote(id: string, title: string): Promise<void> {
+	await invokeCommand<void>("notes_rename", { id, title });
+}
+
+export async function deleteNote(id: string): Promise<void> {
+	await invokeCommand<void>("notes_delete", { id });
+}
+
+export async function resummarizeNote(id: string): Promise<Note> {
+	return invokeCommand<Note>("notes_resummarize", { id });
 }

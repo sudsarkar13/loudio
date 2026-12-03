@@ -73,6 +73,22 @@ export async function listenTranscriptionProgress(
 	);
 }
 
+/** A note was created, changed or deleted. */
+export async function listenNotesChanged(callback: (id: string) => void): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<string>("notes://changed", (event) => callback(event.payload));
+}
+
+/** Note-taking started or stopped. */
+export async function listenNotesRecording(
+	callback: (recording: { noteId: string; startedMs: number } | null) => void,
+): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<{ noteId: string; startedMs: number } | null>("notes://recording", (event) =>
+		callback(event.payload),
+	);
+}
+
 /** A word the person fixed right after dictating, to add to the dictionary. */
 export async function listenLearnedCorrection(
 	callback: (payload: { heard: string; intended: string }) => void,

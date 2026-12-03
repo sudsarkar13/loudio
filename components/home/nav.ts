@@ -2,6 +2,7 @@ import {
 	BookText,
 	History,
 	House,
+	NotebookPen,
 	Scissors,
 	Settings,
 	Type,
@@ -14,6 +15,7 @@ export type PageId =
 	| "snippets"
 	| "tone"
 	| "history"
+	| "notes"
 	| "settings"
 	/** System setup: reached from "Action needed", Settings and the menu. */
 	| "setup";
@@ -28,6 +30,7 @@ export interface NavItem {
 export const MAIN_PAGES: NavItem[] = [
 	{ id: "home", label: "Home", icon: House },
 	{ id: "history", label: "History", icon: History },
+	{ id: "notes", label: "Notes", icon: NotebookPen },
 	{ id: "dictionary", label: "Dictionary", icon: BookText },
 	{ id: "snippets", label: "Snippets", icon: Scissors },
 	{ id: "tone", label: "Tone", icon: Type },

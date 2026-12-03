@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Loudio needs microphone access to record audio locally for transcription.</string>
+  <string>Loudio hears you while you dictate or take notes, and turns your speech into text on this computer. Nothing is uploaded.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Loudio records the sound of your calls only while you take notes, and turns it into text on this computer. Nothing is uploaded.</string>
 </dict>
 </plist>

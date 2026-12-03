@@ -141,3 +141,38 @@ export interface ModelInfo {
 	inUse: boolean;
 	location: string | null;
 }
+
+/** One stretch of speech in a note. */
+export interface NoteSegment {
+	/** "you" is the microphone; "others" is the call's sound. */
+	source: "you" | "others";
+	startMs: number;
+	text: string;
+}
+
+export interface Note {
+	id: string;
+	title: string;
+	createdAtMs: number;
+	endedAtMs: number | null;
+	status: "recording" | "summarizing" | "done";
+	segments: NoteSegment[];
+	summary: string | null;
+	decisions: string[];
+	actionItems: string[];
+	problem: string | null;
+}
+
+export interface NoteListing {
+	id: string;
+	title: string;
+	createdAtMs: number;
+	endedAtMs: number | null;
+	status: Note["status"];
+	words: number;
+}
+
+export interface NoteRecording {
+	noteId: string;
+	startedMs: number;
+}

@@ -19,6 +19,8 @@ mod install_flavor;
 mod legacy_migration;
 mod model_info;
 mod models;
+#[cfg(desktop)]
+mod notes;
 mod paths;
 mod phrases;
 mod process;
@@ -145,6 +147,8 @@ pub fn run() {
             dictation::init(app.handle(), &saved);
             #[cfg(desktop)]
             rewrite::apply_settings(app.handle(), &saved);
+            #[cfg(desktop)]
+            notes::recover(app.handle());
 
             #[cfg(target_os = "linux")]
             if let Some(webview_window) = app.get_webview_window("main") {
@@ -195,6 +199,24 @@ pub fn run() {
             commands::rewrite_download_model,
             commands::preview_tones,
             commands::models_info,
+            #[cfg(desktop)]
+            notes::notes_start,
+            #[cfg(desktop)]
+            notes::notes_stop,
+            #[cfg(desktop)]
+            notes::notes_toggle,
+            #[cfg(desktop)]
+            notes::notes_current,
+            #[cfg(desktop)]
+            notes::notes_list,
+            #[cfg(desktop)]
+            notes::notes_get,
+            #[cfg(desktop)]
+            notes::notes_rename,
+            #[cfg(desktop)]
+            notes::notes_delete,
+            #[cfg(desktop)]
+            notes::notes_resummarize,
             commands::list_history,
             commands::delete_history_entry,
             commands::clear_history,

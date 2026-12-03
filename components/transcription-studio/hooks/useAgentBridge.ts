@@ -41,6 +41,7 @@ export interface AgentBridgeActions {
 const PAGES: readonly PageId[] = [
 	"home",
 	"history",
+	"notes",
 	"dictionary",
 	"snippets",
 	"tone",

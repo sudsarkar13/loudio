@@ -78,7 +78,7 @@ from the disk image: a copy run from the disk image cannot update itself.
 Loudio is signed with its own certificate rather than notarized by Apple, so
 macOS blocks the first launch once. On macOS 15 and later, close the warning,
 open **System Settings → Privacy & Security** and click **Open Anyway** next to
-Loudio. On macOS 12 to 14, right-click Loudio, choose **Open**, then **Open**
+Loudio. On macOS 13 and 14, right-click Loudio, choose **Open**, then **Open**
 again. Updates install without this step.
 
 To dictate into other apps, turn on **Dictate in any app** in **Settings →

@@ -46,6 +46,10 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 # Reads and writes the wav pieces that mixed-language speech is split into.
 hound = "3.5"
+# The note-taker: the microphone and the computer's sound output (the other
+# people in a call), captured separately. Core Audio taps on macOS, WASAPI on
+# Windows, PipeWire or PulseAudio on Linux. MIT or Apache-2.0.
+capture-system-or-process-audio = "1.4"
 
 # Android cannot start whisper-cli, curl or ffmpeg, so the engine is linked in
 # and the model is downloaded and the audio read by the app itself.

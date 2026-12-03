@@ -494,6 +494,51 @@ pub async fn preview(app: &AppHandle, text: &str, style: Style) -> Attempt {
     }
 }
 
+/// Asks the local model for a free-form answer, loading it first if needed.
+/// For meeting notes, where there is no fixed text to check an answer against.
+/// With `schema`, the answer is held to that JSON schema as it is written: a
+/// small model otherwise drifts from the shape it was asked for.
+pub async fn complete(
+    app: &AppHandle,
+    system: &str,
+    user: &str,
+    max_tokens: usize,
+    timeout: Duration,
+    schema: Option<serde_json::Value>,
+) -> Result<String> {
+    let port = ensure_started(app).await?;
+    let mut request = json!({
+        "messages": [
+            { "role": "system", "content": system },
+            { "role": "user", "content": user },
+        ],
+        "temperature": 0.2,
+        "max_tokens": max_tokens,
+        "cache_prompt": true,
+    });
+    if let Some(schema) = schema {
+        request["response_format"] = json!({
+            "type": "json_schema",
+            "json_schema": { "name": "answer", "schema": schema },
+        });
+    }
+    let request = request.to_string();
+    let (status, body) = http(port, "POST", "/v1/chat/completions", Some(&request), timeout).await?;
+    if status != 200 {
+        return Err(anyhow!("The local model answered with status {status}"));
+    }
+    let answer: serde_json::Value = serde_json::from_str(&body)?;
+    answer["choices"][0]["message"]["content"]
+        .as_str()
+        .map(|text| text.trim().to_string())
+        .ok_or_else(|| anyhow!("The local model sent no text"))
+}
+
+/// Whether the engine and model are both present, without starting anything.
+pub fn is_installed(app: &AppHandle) -> bool {
+    model_ready(app) && engine_candidates().iter().any(|path| path.exists())
+}
+
 /// One request to a running server. `Ok(None)`: answered, but refused by the
 /// checks.
 async fn run(port: u16, text: &str, style: Style) -> Result<Option<String>> {

@@ -51,7 +51,7 @@ macOS blocks the first launch once:
 
 - **macOS 15 and later:** close the warning, open **System Settings → Privacy &
   Security**, click **Open Anyway** next to Loudio, and confirm.
-- **macOS 12 to 14:** right-click Loudio, choose **Open**, then **Open** again.
+- **macOS 13 and 14:** right-click Loudio, choose **Open**, then **Open** again.
 
 Updates install without this step.
 

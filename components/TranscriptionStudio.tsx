@@ -17,6 +17,8 @@ import type { PageId } from "@/components/home/nav";
 import { DictionaryPage } from "@/components/home/pages/DictionaryPage";
 import { HistoryPage } from "@/components/home/pages/HistoryPage";
 import { HomePage } from "@/components/home/pages/HomePage";
+import { NotesPage } from "@/components/home/pages/NotesPage";
+import { useNotes } from "@/components/home/useNotes";
 import { SettingsPage, type SettingsSection } from "@/components/home/pages/SettingsPage";
 import { SettingsDialog } from "@/components/home/SettingsDialog";
 import { SnippetsPage } from "@/components/home/pages/SnippetsPage";
@@ -101,6 +103,7 @@ export function TranscriptionStudio() {
 	});
 
 	const dictation = useDictationStatus(settings.dictationEnabled);
+	const notes = useNotes();
 
 	// A word fixed right after dictating joins the dictionary, or counts once
 	// more if it is already there; saving the settings makes the next
@@ -281,7 +284,9 @@ export function TranscriptionStudio() {
 							isTauri={isTauri}
 							onOpenSettings={openSettings}
 						/>
-					: page === "dictionary" ?
+					: page === "notes" ?
+					<NotesPage notes={notes} />
+				: page === "dictionary" ?
 						<DictionaryPage settings={settings} setSettings={setSettings} />
 					: page === "snippets" ?
 						<SnippetsPage settings={settings} setSettings={setSettings} />

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ClipboardPaste, Mic, X } from "lucide-react";
+import { ClipboardPaste, Mic, NotebookPen, Square, X } from "lucide-react";
 
 type BarState = "idle" | "listening" | "working" | "done" | "error";
 
@@ -31,6 +31,7 @@ export function BarOverlay() {
 	const [payload, setPayload] = useState<BarPayload | null>(null);
 	const [hovered, setHovered] = useState<boolean>(false);
 	const [tip, setTip] = useState<string | null>(null);
+	const [takingNotes, setTakingNotes] = useState<boolean>(false);
 	const [heights, setHeights] = useState<number[]>(() =>
 		Array.from({ length: BAR_COUNT }, () => 0.12),
 	);
@@ -61,6 +62,13 @@ export function BarOverlay() {
 		void listen<string | null>("bar://tip", (event) => {
 			setTip(event.payload);
 		}).then(keep);
+
+		void listen<unknown>("notes://recording", (event) => {
+			setTakingNotes(event.payload !== null);
+		}).then(keep);
+		void invoke<unknown>("notes_current")
+			.then((recording) => setTakingNotes(recording !== null))
+			.catch(() => undefined);
 
 		void listen<number>("dictation://level", (event) => {
 			const level = shape(event.payload);
@@ -122,6 +130,14 @@ export function BarOverlay() {
 							</button>
 							<button
 								type="button"
+								className={takingNotes ? "bar-button bar-button-notes-on" : "bar-button"}
+								aria-label={takingNotes ? "Stop taking notes" : "Take notes"}
+								title={takingNotes ? "Stop taking notes" : "Take notes"}
+								onClick={() => void invoke("notes_toggle").catch(() => undefined)}>
+								{takingNotes ? <Square size={14} /> : <NotebookPen size={16} />}
+							</button>
+							<button
+								type="button"
 								className="bar-button"
 								aria-label="Paste the last dictation"
 								title="Paste the last dictation"
@@ -133,9 +149,15 @@ export function BarOverlay() {
 				: tipCard ?
 					<div className="bar-open">
 						{tipCard}
-						<div className="bar-dash" aria-label="Loudio is ready" />
+						<div
+							className={takingNotes ? "bar-dash bar-dash-notes" : "bar-dash"}
+							aria-label={takingNotes ? "Taking notes" : "Loudio is ready"}
+						/>
 					</div>
-				:	<div className="bar-dash" aria-label="Loudio is ready" />}
+				:	<div
+							className={takingNotes ? "bar-dash bar-dash-notes" : "bar-dash"}
+							aria-label={takingNotes ? "Taking notes" : "Loudio is ready"}
+						/>}
 			</div>
 		);
 	}
