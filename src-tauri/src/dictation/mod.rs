@@ -34,6 +34,17 @@ pub fn dismiss_tip(app: &tauri::AppHandle) {
 #[cfg(not(target_os = "macos"))]
 pub fn dismiss_tip(_app: &tauri::AppHandle) {}
 
+/// Clicking the Bar makes Loudio the active app; this makes the app that was
+/// in front active again. Called by each Bar button before it acts.
+pub fn give_back_focus(window: &tauri::Window) {
+    #[cfg(target_os = "macos")]
+    if window.label() == "bar" {
+        bar::give_back_focus();
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+}
+
 #[cfg(not(target_os = "macos"))]
 mod unsupported;
 #[cfg(not(target_os = "macos"))]

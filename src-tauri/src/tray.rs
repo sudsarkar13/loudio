@@ -24,14 +24,30 @@ struct Tray {
     notes: MenuItem<tauri::Wry>,
 }
 
+/// The menu-bar icon: the logo's microphone and speech bubble, whose bubble
+/// fills in while notes are taken. Black for macOS to tint, white for Linux
+/// panels (they do not tint, and most are dark), in colour for Windows.
 fn icon(recording: bool) -> Option<Image<'static>> {
-    let bytes: &'static [u8] = if recording {
-        include_bytes!("../icons/tray-recording.png")
-    } else {
-        include_bytes!("../icons/tray.png")
-    };
+    macro_rules! pick {
+        ($platform:literal) => {
+            if recording {
+                &include_bytes!(concat!("../icons/tray/tray-recording-", $platform, ".png"))[..]
+            } else {
+                &include_bytes!(concat!("../icons/tray/tray-", $platform, ".png"))[..]
+            }
+        };
+    }
+    #[cfg(target_os = "macos")]
+    let bytes: &'static [u8] = pick!("macos");
+    #[cfg(target_os = "windows")]
+    let bytes: &'static [u8] = pick!("windows");
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let bytes: &'static [u8] = pick!("linux");
     Image::from_bytes(bytes).ok()
 }
+
+/// Only macOS recolours a template image to suit the menu bar.
+const TEMPLATE: bool = cfg!(target_os = "macos");
 
 fn notes_label(recording: bool) -> &'static str {
     if recording {
@@ -119,14 +135,14 @@ pub fn init(app: &AppHandle, settings: &AppSettings) -> tauri::Result<()> {
         .tooltip("Loudio")
         .menu(&menu)
         .show_menu_on_left_click(true)
-        .icon_as_template(true)
+        .icon_as_template(TEMPLATE)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_main(app),
             "notes" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
                     // A failure shows on the Notes page, where it can be read.
-                    if crate::notes::notes_toggle(app.clone()).await.is_err() {
+                    if crate::notes::toggle(app.clone()).await.is_err() {
                         open_page(&app, "notes");
                     }
                 });
@@ -174,7 +190,7 @@ pub fn notes_changed(app: &AppHandle, recording: bool) {
     };
     let _ = tray.notes.set_text(notes_label(recording));
     let _ = tray.icon.set_icon(icon(recording));
-    let _ = tray.icon.set_icon_as_template(true);
+    let _ = tray.icon.set_icon_as_template(TEMPLATE);
     let _ = tray
         .icon
         .set_tooltip(Some(if recording { "Loudio: taking notes" } else { "Loudio" }));
@@ -184,13 +200,21 @@ pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
     KEEP_RUNNING.store(settings.keep_running, Ordering::SeqCst);
     #[cfg(target_os = "macos")]
     {
+        // Settings are applied on every save and at start; only an actual
+        // change touches the Dock. 0 unknown, 1 shown, 2 hidden.
+        static DOCK: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+        let wanted = if settings.show_in_dock { 1 } else { 2 };
+        let before = DOCK.swap(wanted, Ordering::SeqCst);
+        if before == wanted || (before == 0 && settings.show_in_dock) {
+            return;
+        }
         let _ = app.set_dock_visibility(settings.show_in_dock);
         // Leaving or joining the Dock makes macOS switch to another app; keep
-        // Loudio in front if its window is open.
+        // Loudio in front if the person is changing it from the open window.
         let open = app
             .get_webview_window(MAIN)
             .is_some_and(|window| window.is_visible().unwrap_or(false));
-        if open {
+        if open && before != 0 {
             activate(app);
         }
     }

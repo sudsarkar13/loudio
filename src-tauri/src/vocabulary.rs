@@ -356,10 +356,224 @@ pub fn apply_voice_commands(text: &str) -> String {
 /// puts each piece on its own line, so a sentence spoken across a boundary was
 /// typed with a line break in the middle of it.
 pub fn join_segments(text: &str) -> String {
-    strip_non_speech(text)
+    let joined = strip_non_speech(text)
         .split_whitespace()
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" ");
+    drop_invented_outro(&joined)
+}
+
+/// Verbs that start an instruction to change selected text.
+const EDIT_VERBS: &[&str] = &[
+    "make", "rewrite", "rephrase", "reword", "fix", "correct", "shorten", "summarize",
+    "summarise", "translate", "expand", "simplify", "turn", "convert", "change", "format",
+    "polish", "improve", "proofread", "capitalize", "capitalise", "tidy", "clean",
+];
+
+/// Words that point at the selection, or at a property of it.
+const EDIT_REFERENCES: &[&str] = &[
+    "this", "it", "that", "these", "them", "everything", "text", "selection", "grammar",
+    "spelling", "punctuation", "tone", "wording", "paragraph", "paragraphs", "sentence",
+    "sentences", "list", "bullets", "email", "message", "up",
+];
+
+/// The instruction in a dictation said over selected text, if it is one.
+///
+/// Dictating over a selection normally replaces it, so only clear instructions
+/// count: anything starting "Loudio, …"; a lone command ("Summarize."); or a
+/// command verb with a word pointing at the text within its first few words
+/// ("make this shorter", "fix the grammar", "translate to Spanish"). "Fix the
+/// bug in login" is dictation.
+pub fn edit_instruction(text: &str) -> Option<String> {
+    let words: Vec<String> = text
+        .split_whitespace()
+        .map(|word| {
+            word.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase()
+        })
+        .filter(|word| !word.is_empty())
+        .collect();
+    if words.is_empty() || words.len() > 30 {
+        return None;
+    }
+    let clean = |text: &str| text.trim().trim_end_matches(['.', '!']).trim().to_string();
+
+    // "Loudio, make it formal" or "Hey Loudio, …".
+    let skip = match words.first().map(String::as_str) {
+        Some("loudio") => Some(1),
+        Some("hey") if words.get(1).is_some_and(|w| w == "loudio") => Some(2),
+        _ => None,
+    };
+    if let Some(skip) = skip {
+        if words.len() == skip {
+            return None;
+        }
+        let rest = text
+            .split_whitespace()
+            .skip(skip)
+            .collect::<Vec<_>>()
+            .join(" ");
+        let rest = rest.trim_start_matches([',', ':', ' ']);
+        return Some(clean(rest));
+    }
+
+    // "Please make this shorter", "Can you fix the grammar?": a tone that
+    // rewrites dictation can add these too.
+    let polite = match (words[0].as_str(), words.get(1).map(String::as_str)) {
+        ("please", _) => 1,
+        ("can" | "could" | "would", Some("you")) => {
+            if words.get(2).is_some_and(|w| w == "please") { 3 } else { 2 }
+        }
+        _ => 0,
+    };
+    let words = &words[polite..];
+    if words.is_empty() || !EDIT_VERBS.contains(&words[0].as_str()) {
+        return None;
+    }
+    let lone = words.len() == 1;
+    let points_at_text = words
+        .iter()
+        .skip(1)
+        .take(4)
+        .any(|word| EDIT_REFERENCES.contains(&word.as_str()));
+    let translate_to = words[0] == "translate"
+        && words.iter().skip(1).take(3).any(|word| word == "to" || word == "into");
+    (lone || points_at_text || translate_to).then(|| clean(text).trim_end_matches('?').to_string())
+}
+
+/// Whether a word is noise the speech model made up: one short run of
+/// characters repeated, such as "ప్ల్ల్ల్ల్ల్ల్".
+fn is_garbage_word(word: &str) -> bool {
+    let core: Vec<char> = word
+        .trim_matches(|c: char| c.is_ascii_punctuation())
+        .chars()
+        .collect();
+    let mut distinct = core.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    core.len() >= 8 && distinct.len() <= 3
+}
+
+/// Removes what the speech model invents over silence from the vocabulary it
+/// was given: sentences that are only the listed terms ("Pricing, Supabase,
+/// via the."), the "Technical vocabulary:" lead itself, and noise words.
+pub fn drop_prompt_echo(text: &str, terms: &[String]) -> String {
+    let is_term = |piece: &str| terms.iter().any(|term| term.eq_ignore_ascii_case(piece));
+    let kept: Vec<String> = split_sentences(text)
+        .into_iter()
+        .filter_map(|sentence| {
+            let words: Vec<&str> = sentence
+                .split_whitespace()
+                .filter(|word| !is_garbage_word(word))
+                .collect();
+            let sentence = words.join(" ");
+            if !sentence.chars().any(char::is_alphanumeric) {
+                return None;
+            }
+            if sentence.to_lowercase().contains("technical vocabulary") {
+                return None;
+            }
+            let pieces: Vec<&str> = sentence
+                .trim_end_matches(['.', '!', '?'])
+                .split(',')
+                .map(str::trim)
+                .filter(|piece| !piece.is_empty())
+                .collect();
+            let echo = pieces.len() >= 2 && pieces.iter().all(|piece| is_term(piece));
+            (!echo).then_some(sentence)
+        })
+        .collect();
+    kept.join(" ")
+}
+
+/// Splits text after each ".", "!" or "?" that ends a sentence.
+fn split_sentences(text: &str) -> Vec<&str> {
+    let mut sentences = Vec::new();
+    let mut start = 0;
+    for (index, c) in text.char_indices() {
+        if matches!(c, '.' | '!' | '?') {
+            let end = index + c.len_utf8();
+            if end == text.len() || text[end..].starts_with(' ') {
+                sentences.push(text[start..end].trim());
+                start = end;
+            }
+        }
+    }
+    if start < text.len() && !text[start..].trim().is_empty() {
+        sentences.push(text[start..].trim());
+    }
+    sentences
+}
+
+/// Lines the speech model writes over silence, learned from video subtitles.
+/// Matched in lower case anywhere in a sentence at the end of a dictation.
+const OUTRO_PHRASES: &[&str] = &[
+    "that's it for this video",
+    "that's all for this video",
+    "in the next video",
+    "subscribe to my channel",
+    "subscribe to the channel",
+    "like and subscribe",
+    "subtitles by",
+    "captions by",
+    "amara.org",
+    "transcribed by",
+];
+
+/// The same, but only when the sentence ends with them: "thanks for watching
+/// the kids" is a real sentence.
+const OUTRO_ENDINGS: &[&str] = &["thanks for watching", "thank you for watching", "so much for watching", "very much for watching"];
+
+/// Short goodbyes, removed only together with an outro.
+const FAREWELLS: &[&str] = &["bye", "bye bye", "bye-bye", "goodbye", "see you"];
+
+/// Removes the sentences at the end that the speech model made up over
+/// silence, such as "That's it for this video. Thank you for watching. Bye!".
+/// Only a run at the very end goes, and only if it has an outro in it: a
+/// dictation that ends "Okay, bye." keeps it.
+pub fn drop_invented_outro(text: &str) -> String {
+    let mut sentences: Vec<&str> = Vec::new();
+    let mut start = 0;
+    for (index, c) in text.char_indices() {
+        if matches!(c, '.' | '!' | '?') {
+            let end = index + c.len_utf8();
+            if end == text.len() || text[end..].starts_with(' ') {
+                sentences.push(&text[start..end]);
+                start = end;
+            }
+        }
+    }
+    if start < text.len() {
+        sentences.push(&text[start..]);
+    }
+
+    let bare = |sentence: &str| {
+        sentence
+            .trim()
+            .trim_end_matches(['.', '!', '?'])
+            .to_lowercase()
+            .replace('’', "'")
+    };
+    let is_outro = |words: &str| {
+        OUTRO_PHRASES.iter().any(|phrase| words.contains(phrase))
+            || OUTRO_ENDINGS.iter().any(|ending| words.ends_with(ending))
+    };
+
+    let mut keep = sentences.len();
+    let mut found = false;
+    while keep > 0 {
+        let words = bare(sentences[keep - 1]);
+        if is_outro(&words) {
+            found = true;
+        } else if !FAREWELLS.contains(&words.as_str()) {
+            break;
+        }
+        keep -= 1;
+    }
+    if !found {
+        return text.to_string();
+    }
+    sentences[..keep].concat().trim().to_string()
 }
 
 /// Removes `*sound*` labels: a short run of words between asterisks. Text with
@@ -550,7 +764,9 @@ pub fn finish_text(text: &str, settings: &crate::models::AppSettings) -> String 
 /// Everything before snippets are expanded. A rewrite (Clearer, Shorter) runs
 /// between this and the snippets, so the user's saved text is never reworded.
 pub fn prepare_text(text: &str, settings: &crate::models::AppSettings) -> String {
-    let corrected = apply_learned_terms(&join_segments(text), &settings.learned_terms);
+    let terms = vocabulary_terms(&settings.custom_vocabulary, &settings.learned_terms);
+    let heard = drop_prompt_echo(&join_segments(text), &terms);
+    let corrected = apply_learned_terms(&heard, &settings.learned_terms);
     let tidied = match settings.cleanup_level.as_str() {
         "exact" => corrected,
         // Light, and the rewriting tones, whose rules-only fallback is Light.
@@ -990,6 +1206,58 @@ mod tests {
     #[test]
     fn a_space_goes_between_earlier_text_and_new_dictation() {
         assert!(needs_space_before(Some('.'), "Hi there"));
+        // Lines made up over silence go; the same words said earlier stay.
+        assert_eq!(
+            drop_invented_outro(
+                "We can hide the app and go back into the app. That's it for this video. Thank you so much for watching. I'll see you in the next video. Bye!"
+            ),
+            "We can hide the app and go back into the app."
+        );
+        assert_eq!(drop_invented_outro("Thanks for watching!"), "");
+        // The vocabulary hint read back over silence, and noise words.
+        let terms: Vec<String> = ["pricing", "The Attorney", "Wisper flow", "REA Skills", "via the", "supabase"]
+            .iter()
+            .map(|t| t.to_string())
+            .collect();
+        assert_eq!(
+            drop_prompt_echo(
+                "The Attorney, Wisper flow, pricing, supabase, via the. REA Skills, The Attorney, Wisper flow, pricing, supabase, via the. ప్ల్ల్ల్ల్ల్ల్. Make this shorter man.",
+                &terms
+            ),
+            "Make this shorter man."
+        );
+        // A real list that happens to use the terms is kept when it says more.
+        assert_eq!(
+            drop_prompt_echo("We compared pricing, Supabase and Firebase.", &terms),
+            "We compared pricing, Supabase and Firebase."
+        );
+        assert_eq!(drop_prompt_echo("Okay. Sounds good!", &terms), "Okay. Sounds good!");
+        // Instructions over selected text, and dictation that is not one.
+        assert_eq!(edit_instruction("Make this shorter.").as_deref(), Some("Make this shorter"));
+        assert_eq!(edit_instruction("Fix the grammar.").as_deref(), Some("Fix the grammar"));
+        assert_eq!(edit_instruction("Translate to Spanish.").as_deref(), Some("Translate to Spanish"));
+        assert_eq!(edit_instruction("Summarize.").as_deref(), Some("Summarize"));
+        assert_eq!(
+            edit_instruction("Could you please fix the spelling?").as_deref(),
+            Some("Could you please fix the spelling")
+        );
+        assert_eq!(edit_instruction("Please make it more formal.").as_deref(), Some("Please make it more formal"));
+        assert_eq!(
+            edit_instruction("Loudio, write it as a friendly reply.").as_deref(),
+            Some("write it as a friendly reply")
+        );
+        assert_eq!(edit_instruction("Fix the bug in login before Friday."), None);
+        assert_eq!(edit_instruction("Make sure Priya gets the invite."), None);
+        assert_eq!(edit_instruction("Thanks, see you tomorrow."), None);
+        assert_eq!(edit_instruction("Loudio."), None);
+        assert_eq!(drop_invented_outro("Okay, bye."), "Okay, bye.");
+        for kept in [
+            "Thanks for watching the kids. Bye.",
+            "I'll send you this video tonight.",
+            "Subscribe to the newsletter first, then we send the invite.",
+        ] {
+            assert_eq!(drop_invented_outro(kept), kept);
+        }
         let none: [String; 0] = [];
         let names = ["Priya".to_string(), "Loudio".to_string()];
         // A new sentence after a full stop: a space, and the capital stays.

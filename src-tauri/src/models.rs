@@ -78,6 +78,9 @@ pub struct AppSettings {
     /// A short tip above the Bar after each dictation.
     #[serde(default = "default_true")]
     pub show_tips: bool,
+    /// With text selected, a spoken instruction ("make this shorter") edits it.
+    #[serde(default = "default_true")]
+    pub edit_by_voice: bool,
     /// Closing the window leaves Loudio running in the menu bar.
     #[serde(default = "default_true")]
     pub keep_running: bool,

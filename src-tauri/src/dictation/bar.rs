@@ -9,7 +9,7 @@
 
 use std::{
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
         Mutex,
     },
     thread,
@@ -48,6 +48,9 @@ static HOVER_WATCHING: AtomicBool = AtomicBool::new(false);
 /// Whether the pointer is over the Bar now, so a Bar that returns to rest
 /// under the pointer opens again at once.
 static HOVERED: AtomicBool = AtomicBool::new(false);
+/// The app in front when the pointer reached the Bar. Clicking the Bar makes
+/// Loudio active, so this app is made active again before anything is typed.
+static APP_IN_FRONT: AtomicI32 = AtomicI32::new(0);
 /// The key to show in the hint, such as "fn".
 static KEY_LABEL: Mutex<String> = Mutex::new(String::new());
 
@@ -267,6 +270,80 @@ pub fn set_always_on(app: &AppHandle, on: bool, key_label: &str) {
     }
 }
 
+#[link(name = "objc")]
+extern "C" {
+    fn objc_getClass(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
+    fn sel_registerName(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
+    fn objc_msgSend();
+}
+
+/// The process id of the app in front, or 0.
+fn frontmost_app() -> i32 {
+    use std::ffi::c_void;
+    // SAFETY: `+[NSWorkspace sharedWorkspace]`, `-frontmostApplication` and
+    // `-processIdentifier`, called with the types they are declared with.
+    unsafe {
+        let class = objc_getClass(b"NSWorkspace\0".as_ptr().cast());
+        if class.is_null() {
+            return 0;
+        }
+        let object: extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+            std::mem::transmute(objc_msgSend as *const ());
+        let workspace = object(class, sel_registerName(b"sharedWorkspace\0".as_ptr().cast()));
+        if workspace.is_null() {
+            return 0;
+        }
+        let app = object(workspace, sel_registerName(b"frontmostApplication\0".as_ptr().cast()));
+        if app.is_null() {
+            return 0;
+        }
+        let pid: extern "C" fn(*const c_void, *const c_void) -> i32 =
+            std::mem::transmute(objc_msgSend as *const ());
+        pid(app, sel_registerName(b"processIdentifier\0".as_ptr().cast()))
+    }
+}
+
+/// Makes the app that was in front before the Bar was clicked active again, so
+/// dictation types into it and its selection can be read. Returns once it is
+/// in front, or after half a second.
+pub fn give_back_focus() {
+    use std::ffi::c_void;
+    let pid = APP_IN_FRONT.load(Ordering::SeqCst);
+    if pid <= 0 || pid == std::process::id() as i32 {
+        return;
+    }
+    // SAFETY: `+[NSRunningApplication runningApplicationWithProcessIdentifier:]`
+    // and `-activateWithOptions:`, with the types they are declared with.
+    unsafe {
+        let class = objc_getClass(b"NSRunningApplication\0".as_ptr().cast());
+        if class.is_null() {
+            return;
+        }
+        let by_pid: extern "C" fn(*const c_void, *const c_void, i32) -> *const c_void =
+            std::mem::transmute(objc_msgSend as *const ());
+        let app = by_pid(
+            class,
+            sel_registerName(b"runningApplicationWithProcessIdentifier:\0".as_ptr().cast()),
+            pid,
+        );
+        if app.is_null() {
+            return;
+        }
+        let activate: extern "C" fn(*const c_void, *const c_void, usize) -> bool =
+            std::mem::transmute(objc_msgSend as *const ());
+        // NSApplicationActivateIgnoringOtherApps.
+        activate(app, sel_registerName(b"activateWithOptions:\0".as_ptr().cast()), 1 << 1);
+    }
+    for _ in 0..10 {
+        if frontmost_app() == pid {
+            // Let its window become key before keys are sent to it.
+            thread::sleep(Duration::from_millis(60));
+            return;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// Lets the mouse reach the Bar only while the pointer is over it.
 fn watch_hover(app: &AppHandle) {
     if HOVER_WATCHING.swap(true, Ordering::SeqCst) {
@@ -292,6 +369,9 @@ fn watch_hover(app: &AppHandle) {
             let now = is_over_bar(x, y, hovered || TIP_VISIBLE.load(Ordering::SeqCst));
             if now != hovered {
                 hovered = now;
+                if hovered {
+                    APP_IN_FRONT.store(frontmost_app(), Ordering::SeqCst);
+                }
                 HOVERED.store(hovered, Ordering::SeqCst);
                 if let Some(window) = app.get_webview_window(LABEL) {
                     let _ = window.set_ignore_cursor_events(!hovered);

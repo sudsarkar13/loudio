@@ -122,6 +122,30 @@ pub struct AroundCursor {
 const BEFORE_UNITS: usize = 600;
 const AFTER_UNITS: usize = 40;
 
+/// The selected text in the focused field, if the app exposes it. Password
+/// fields are never read.
+pub fn selected_text() -> Option<String> {
+    let field = focused_element()?;
+    if [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
+        .iter()
+        .flatten()
+        .any(|role| role == "AXSecureTextField")
+    {
+        return None;
+    }
+    string_attribute(field.0, "AXSelectedText").filter(|text| !text.trim().is_empty())
+}
+
+/// Whether the focused field is a password field.
+pub fn in_password_field() -> bool {
+    focused_element().is_some_and(|field| {
+        [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
+            .iter()
+            .flatten()
+            .any(|role| role == "AXSecureTextField")
+    })
+}
+
 /// The text around the cursor in the focused text field, if it can be read.
 /// Password fields are never read.
 pub fn text_around_cursor() -> Option<AroundCursor> {

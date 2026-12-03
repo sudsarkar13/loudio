@@ -192,13 +192,28 @@ pub fn dismiss_tip(app: tauri::AppHandle) {
 
 /// The Bar's microphone button.
 #[tauri::command]
-pub fn dictation_toggle(app: tauri::AppHandle) {
-    crate::dictation::toggle(&app);
+///
+/// Async, so waiting for the other app to come back to the front happens off
+/// the main thread, which macOS needs free to switch apps.
+pub async fn dictation_toggle(app: tauri::AppHandle, window: tauri::Window) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        crate::dictation::give_back_focus(&window);
+        crate::dictation::toggle(&app);
+    })
+    .await;
 }
 
 #[tauri::command]
-pub fn paste_last_dictation(app: tauri::AppHandle) -> Result<(), String> {
-    crate::dictation::paste_last(&app)
+pub async fn paste_last_dictation(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::dictation::give_back_focus(&window);
+        crate::dictation::paste_last(&app)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

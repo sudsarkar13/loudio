@@ -165,7 +165,7 @@ export function BarOverlay() {
 	const text =
 		payload.state === "done" ? (payload.message ?? "Typed")
 		: payload.state === "error" ? (payload.message ?? "Something went wrong")
-		: payload.state === "working" ? "Working…"
+		: payload.state === "working" ? (payload.message ?? "Working…")
 		: payload.locked ? "Listening · click to finish"
 		: "Listening";
 

@@ -28,6 +28,7 @@ use super::{machine::Input, HoldKey};
 
 const ESCAPE_KEYCODE: i64 = 53;
 const V_KEYCODE: u16 = 9;
+const C_KEYCODE: u16 = 8;
 
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
@@ -356,18 +357,63 @@ pub enum Typed {
 /// still holds what Loudio put there. Only text is preserved: an image or file
 /// on the clipboard is replaced, and the dictation stays there.
 pub fn paste(text: &str, names: &[String]) -> Result<Typed> {
-    use arboard::SetExtApple;
-
     // Continue the text already in the field: a space after a word, a small
     // letter in the middle of a sentence, no full stop before more words.
-    let fitted;
-    let text = match super::learn::text_around_cursor() {
-        Some(around) => {
-            fitted = crate::vocabulary::fit_to_context(text, &around.before, &around.after, names);
-            fitted.as_str()
+    match super::learn::text_around_cursor() {
+        Some(around) => paste_as_is(&crate::vocabulary::fit_to_context(
+            text,
+            &around.before,
+            &around.after,
+            names,
+        )),
+        None => paste_as_is(text),
+    }
+}
+
+/// The selected text, for apps that do not expose it to accessibility: copied
+/// with ⌘C, then the clipboard is put back. `None` when nothing is selected.
+pub fn copy_selection() -> Option<String> {
+    use arboard::SetExtApple;
+
+    if super::learn::in_password_field() {
+        return None;
+    }
+    // SAFETY: argument-free system query.
+    if !unsafe { CGPreflightPostEventAccess() } {
+        return None;
+    }
+    let mut clipboard = arboard::Clipboard::new().ok()?;
+    let previous = clipboard.get_text().ok();
+    // A marker shows whether ⌘C copied anything: with nothing selected, most
+    // apps leave the clipboard alone.
+    let marker = format!("loudio-selection-{}", uuid::Uuid::new_v4());
+    clipboard.set().exclude_from_history().text(marker.clone()).ok()?;
+    send_command_key(C_KEYCODE).ok()?;
+    let mut copied = None;
+    for _ in 0..10 {
+        thread::sleep(Duration::from_millis(40));
+        match clipboard.get_text() {
+            Ok(current) if current != marker => {
+                copied = Some(current);
+                break;
+            }
+            _ => {}
         }
-        None => text,
-    };
+    }
+    match previous {
+        Some(previous) => {
+            let _ = clipboard.set().exclude_from_history().text(previous);
+        }
+        None => {
+            let _ = clipboard.clear();
+        }
+    }
+    copied.filter(|text| !text.trim().is_empty())
+}
+
+/// Types `text` exactly as given, by pasting.
+pub fn paste_as_is(text: &str) -> Result<Typed> {
+    use arboard::SetExtApple;
 
     let mut clipboard = arboard::Clipboard::new()?;
     let previous = clipboard.get_text().ok();
@@ -382,7 +428,7 @@ pub fn paste(text: &str, names: &[String]) -> Result<Typed> {
     }
 
     thread::sleep(Duration::from_millis(40));
-    send_command_v()?;
+    send_command_key(V_KEYCODE)?;
     // Slow apps read the clipboard late; restoring too soon pastes the old text.
     thread::sleep(Duration::from_millis(700));
 
@@ -395,11 +441,11 @@ pub fn paste(text: &str, names: &[String]) -> Result<Typed> {
     Ok(Typed::Pasted)
 }
 
-fn send_command_v() -> Result<()> {
+fn send_command_key(keycode: u16) -> Result<()> {
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
         .map_err(|_| anyhow!("Could not create a key event."))?;
     for down in [true, false] {
-        let event = CGEvent::new_keyboard_event(source.clone(), V_KEYCODE, down)
+        let event = CGEvent::new_keyboard_event(source.clone(), keycode, down)
             .map_err(|_| anyhow!("Could not create a key event."))?;
         event.set_flags(CGEventFlags::CGEventFlagCommand);
         event.post(CGEventTapLocation::HID);

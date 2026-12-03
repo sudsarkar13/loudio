@@ -407,7 +407,13 @@ pub fn notes_stop(app: AppHandle) -> Option<String> {
 
 /// The Bar's notes button: starts when idle, stops when recording.
 #[tauri::command]
-pub async fn notes_toggle(app: AppHandle) -> Result<(), String> {
+pub async fn notes_toggle(app: AppHandle, window: tauri::Window) -> Result<(), String> {
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::dictation::give_back_focus(&window)).await;
+    toggle(app).await
+}
+
+/// Starts or stops taking notes.
+pub async fn toggle(app: AppHandle) -> Result<(), String> {
     if current().is_some() {
         stop(&app);
         Ok(())

@@ -416,6 +416,17 @@ export function SettingsPage(props: SettingsPageProps) {
 								:	null}
 								{status?.supported ?
 									<SettingRow
+										title="Edit selected text by voice"
+										hint="Select text, hold the key and say what to do: “make this shorter”, “fix the grammar”, “translate to Spanish”, or start with “Loudio,” for anything else. Uses the rewrite model from Tone.">
+										<Switch
+											label="Edit selected text by voice"
+											checked={settings.editByVoice}
+											onChange={(editByVoice) => patch({ editByVoice })}
+										/>
+									</SettingRow>
+								:	null}
+								{status?.supported ?
+									<SettingRow
 										title="Show tips after dictating"
 										hint="A short tip above the Bar about a feature you may not have tried. Close it, or it goes by itself after a few seconds. Needs the Bar shown at all times.">
 										<Switch

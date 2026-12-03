@@ -52,6 +52,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	learnFromCorrections: true,
 	showBarAlways: true,
 	showTips: true,
+	editByVoice: true,
 	keepRunning: true,
 	showInDock: true,
 };

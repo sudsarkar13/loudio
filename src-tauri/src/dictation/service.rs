@@ -374,6 +374,28 @@ fn deliver(
         return;
     }
 
+    // With text selected, a spoken instruction edits it instead.
+    let outcome = match outcome {
+        Ok(text) => match edit_selection(app, &text) {
+            Some(Ok(edited)) => {
+                if let Ok(mut slot) = last_text.lock() {
+                    *slot = Some(edited.clone());
+                }
+                let (state, message, pause) = match macos::paste_as_is(&edited) {
+                    Ok(Typed::Pasted) => ("done", Some("Edited".to_string()), RESULT_PAUSE),
+                    Ok(Typed::CopiedOnly(reason)) => ("error", Some(reason), ERROR_PAUSE),
+                    Err(error) => ("error", Some(format!("Could not type it: {error}")), ERROR_PAUSE),
+                };
+                let generation = bar::show(app, state, false, message);
+                bar::hide_after(app, generation, pause);
+                return;
+            }
+            Some(Err(message)) => Err(message),
+            None => Ok(text),
+        },
+        Err(message) => Err(message),
+    };
+
     let (state, message, pause) = match outcome {
         Ok(text) => {
             if let Ok(mut slot) = last_text.lock() {
@@ -400,6 +422,27 @@ fn deliver(
     };
     let generation = bar::show(app, state, false, message);
     bar::hide_after(app, generation, pause);
+}
+
+/// When `spoken` is an instruction and text is selected, the selection changed
+/// as it says. `None`: not an edit, so `spoken` is typed as usual.
+fn edit_selection(app: &AppHandle, spoken: &str) -> Option<Result<String, String>> {
+    let wanted = settings_path(app)
+        .and_then(|path| AppSettings::load_or_default(&path))
+        .is_ok_and(|settings| settings.edit_by_voice);
+    if !wanted {
+        return None;
+    }
+    let instruction = crate::vocabulary::edit_instruction(spoken)?;
+    let selected = super::learn::selected_text().or_else(macos::copy_selection)?;
+    if selected.chars().count() > crate::rewrite::MAX_EDIT_CHARS {
+        return Some(Err("That is too much text to edit at once. Select less.".into()));
+    }
+    bar::show(app, "working", false, Some("Editing…".into()));
+    Some(
+        tauri::async_runtime::block_on(crate::rewrite::edit(app, &instruction, &selected))
+            .map_err(|error| format!("{error}")),
+    )
 }
 
 /// Names and terms the person spelled with capitals, in the Dictionary or by
