@@ -190,6 +190,15 @@ pub fn dismiss_tip(app: tauri::AppHandle) {
     crate::dictation::dismiss_tip(&app);
 }
 
+/// Whether each saved correction is used, still being learned, or ignored as
+/// a rewording; for the Dictionary.
+#[tauri::command]
+pub fn learned_term_statuses(
+    terms: Vec<crate::models::LearnedTerm>,
+) -> Vec<crate::vocabulary::TermStatus> {
+    terms.iter().map(crate::vocabulary::term_status).collect()
+}
+
 /// The Bar's microphone button.
 #[tauri::command]
 ///

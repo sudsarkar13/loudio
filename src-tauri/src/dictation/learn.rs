@@ -183,6 +183,18 @@ pub fn text_around_cursor() -> Option<AroundCursor> {
     })
 }
 
+/// Whether the same fix was made before, so this one confirms it.
+fn seen_before(app: &AppHandle, candidate: &crate::vocabulary::CorrectionCandidate) -> bool {
+    crate::paths::settings_path(app)
+        .and_then(|path| crate::models::AppSettings::load_or_default(&path))
+        .is_ok_and(|settings| {
+            settings.learned_terms.iter().any(|term| {
+                term.heard.eq_ignore_ascii_case(&candidate.heard)
+                    && term.intended.eq_ignore_ascii_case(&candidate.intended)
+            })
+        })
+}
+
 fn enabled(app: &AppHandle) -> bool {
     crate::paths::settings_path(app)
         .and_then(|path| crate::models::AppSettings::load_or_default(&path))
@@ -252,14 +264,20 @@ pub fn watch(app: &AppHandle, typed: &str) {
             }
 
             let learned: Vec<_> = crate::vocabulary::correction_candidates(&learned_from, region)
-                .into_iter()
+                .iter()
+                .filter_map(crate::vocabulary::tidy_correction)
                 .filter(crate::vocabulary::learnable)
                 .collect();
             for candidate in &learned {
                 let _ = app.emit(LEARNED_EVENT, candidate);
             }
             if let Some(first) = learned.first() {
-                let generation = bar::show(&app, "done", false, Some(format!("Learned: {}", first.intended)));
+                let message = if crate::vocabulary::needs_second_fix(first) && !seen_before(&app, first) {
+                    format!("Noted: {}. Fix it once more and Loudio learns it.", first.intended)
+                } else {
+                    format!("Learned: {}", first.intended)
+                };
+                let generation = bar::show(&app, "done", false, Some(message));
                 bar::hide_after(&app, generation, BAR_PAUSE);
             }
             learned_from = region.to_string();

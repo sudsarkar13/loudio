@@ -75,7 +75,12 @@ export interface LearnedTerm {
 	heard: string;
 	intended: string;
 	hits: number;
+	/** Added by the person in the Dictionary, so used at once. */
+	manual?: boolean;
 }
+
+/** Whether a saved correction is used: "learning" waits for the same fix again. */
+export type LearnedTermStatus = "active" | "learning" | "ignored";
 
 export interface TranscriptionRequest {
 	audioPath: string;

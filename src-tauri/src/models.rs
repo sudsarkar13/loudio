@@ -150,6 +150,9 @@ pub struct LearnedTerm {
     /// the prompt, which is capped well below an unbounded dictionary.
     #[serde(default = "one")]
     pub hits: u32,
+    /// Added by the person in the Dictionary, so trusted at once.
+    #[serde(default)]
+    pub manual: bool,
 }
 
 fn one() -> u32 {

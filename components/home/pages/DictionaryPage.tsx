@@ -1,4 +1,4 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Search, Trash2, Pencil } from "lucide-react";
 
 import {
@@ -6,11 +6,54 @@ import {
 	IntroBanner,
 	PageHeader,
 } from "@/components/home/parts";
-import type { AppSettings, LearnedTerm } from "@/lib/types";
+import { getLearnedTermStatuses, isTauriRuntime } from "@/lib/tauri";
+import type { AppSettings, LearnedTerm, LearnedTermStatus } from "@/lib/types";
 
 interface DictionaryPageProps {
 	settings: AppSettings;
 	setSettings: Dispatch<SetStateAction<AppSettings>>;
+}
+
+/** How Loudio treats each learned fix, by what was heard. The rules live in
+ *  the app's core, so they are asked for rather than repeated here. */
+function useTermStatuses(terms: LearnedTerm[] | undefined): Map<string, LearnedTermStatus> {
+	const [statuses, setStatuses] = useState<Map<string, LearnedTermStatus>>(new Map());
+	useEffect(() => {
+		if (!isTauriRuntime() || !terms || terms.length === 0) {
+			setStatuses(new Map());
+			return;
+		}
+		let current = true;
+		void getLearnedTermStatuses(terms)
+			.then((list) => {
+				if (current) setStatuses(new Map(terms.map((term, index) => [term.heard, list[index]])));
+			})
+			.catch(() => undefined);
+		return () => {
+			current = false;
+		};
+	}, [terms]);
+	return statuses;
+}
+
+function TermStatusChip({ status }: { status: LearnedTermStatus | undefined }) {
+	if (status === "learning") {
+		return (
+			<span className="chip term-status" title="Fix it the same way once more and Loudio uses it.">
+				Learning
+			</span>
+		);
+	}
+	if (status === "ignored") {
+		return (
+			<span
+				className="chip term-status term-status-ignored"
+				title="This looks like a change of wording, not a misheard word, so Loudio does not use it. Remove it, or edit it into the word you meant.">
+				Not used
+			</span>
+		);
+	}
+	return null;
 }
 
 /** The saved word list is one name per line, or separated by commas. */
@@ -37,6 +80,8 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 	const [query, setQuery] = useState<string>("");
 	// The entry being changed: saving replaces it.
 	const [editing, setEditing] = useState<Entry | null>(null);
+
+	const statuses = useTermStatuses(settings.learnedTerms);
 
 	const entries = useMemo<Entry[]>(() => {
 		const words = parseWords(settings.customVocabulary ?? "").map(
@@ -74,7 +119,7 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 					...prev,
 					learnedTerms: [
 						...others,
-						{ heard: misheard, intended, hits: 1 },
+						{ heard: misheard, intended, hits: 1, manual: true },
 					],
 				};
 			}
@@ -216,6 +261,7 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 										<span className="muted">{entry.term.heard}</span>
 										<span aria-hidden="true"> → </span>
 										{entry.term.intended}
+										<TermStatusChip status={statuses.get(entry.term.heard)} />
 									</>
 								}
 							</span>

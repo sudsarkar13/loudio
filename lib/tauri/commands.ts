@@ -7,6 +7,8 @@ import { DEFAULT_SETTINGS, RUNTIME_PROFILES } from "@/lib/defaults";
 import type {
 	CorrectionCandidate,
 	AppSettings,
+	LearnedTerm,
+	LearnedTermStatus,
 	HistoryEntry,
 	RecordingHistoryItem,
 	RuntimeProfile,
@@ -422,6 +424,11 @@ export async function deleteNote(id: string): Promise<void> {
 
 export async function resummarizeNote(id: string): Promise<Note> {
 	return invokeCommand<Note>("notes_resummarize", { id });
+}
+
+/** How each saved correction is treated; see LearnedTermStatus. */
+export async function getLearnedTermStatuses(terms: LearnedTerm[]): Promise<LearnedTermStatus[]> {
+	return invokeCommand<LearnedTermStatus[]>("learned_term_statuses", { terms });
 }
 
 /** Whether Loudio opens when you log in, as macOS's Login Items has it. */

@@ -46,7 +46,9 @@ pub fn vocabulary_terms(custom: &str, learned: &[LearnedTerm]) -> Vec<String> {
         }
     };
 
-    for term in ranked {
+    // Only corrections in use: one still being learned, or a rewording, would
+    // bias the engine toward ordinary words, and it repeats them over silence.
+    for term in ranked.into_iter().filter(|term| term_status(term) == TermStatus::Active) {
         push_unique(&term.intended, &mut terms);
     }
 
@@ -144,6 +146,7 @@ pub fn apply_learned_terms(text: &str, learned: &[LearnedTerm]) -> String {
     let mut ordered: Vec<&LearnedTerm> = learned
         .iter()
         .filter(|term| !term.heard.trim().is_empty() && !term.intended.trim().is_empty())
+        .filter(|term| term_status(term) == TermStatus::Active)
         .collect();
     ordered.sort_by_key(|term| std::cmp::Reverse(term.heard.len()));
 
@@ -790,6 +793,97 @@ pub struct CorrectionCandidate {
 /// on. A mishearing either sounds and spells alike ("Laudio" -> "Loudio",
 /// "flat pack" -> "Flatpak"), or turns into a term with capitals inside it,
 /// digits or symbols ("CACD" -> "CI/CD").
+/// Grammar words. A correction made only of these is rewording ("why are
+/// the" to "via the"), never a misheard term.
+const GRAMMAR_WORDS: &[&str] = &[
+    "a", "an", "the", "and", "or", "but", "nor", "of", "to", "in", "on", "at", "for", "with",
+    "by", "via", "from", "as", "is", "are", "was", "were", "be", "been", "being", "am", "it",
+    "its", "this", "that", "these", "those", "i", "you", "he", "she", "we", "they", "me", "him",
+    "her", "us", "them", "my", "your", "our", "their", "his", "do", "does", "did", "not", "no",
+    "so", "if", "then", "than", "too", "very", "just", "why", "what", "who", "how", "when",
+    "where", "which", "there", "here", "up", "out", "about", "into", "over", "can", "will",
+    "would", "should", "could", "have", "has", "had", "all", "some", "any",
+];
+
+fn is_grammar_word(word: &str) -> bool {
+    GRAMMAR_WORDS.contains(&normalize(word).as_str())
+}
+
+/// The correction without grammar words it shares at either end: "The Atonic"
+/// to "The Attorney" is "Atonic" to "Attorney". `None` when either side is
+/// only grammar words.
+pub fn tidy_correction(candidate: &CorrectionCandidate) -> Option<CorrectionCandidate> {
+    let mut heard: Vec<&str> = candidate.heard.split_whitespace().collect();
+    let mut intended: Vec<&str> = candidate.intended.split_whitespace().collect();
+    while heard.len() > 1
+        && intended.len() > 1
+        && is_grammar_word(heard[0])
+        && normalize(heard[0]) == normalize(intended[0])
+    {
+        heard.remove(0);
+        intended.remove(0);
+    }
+    while heard.len() > 1
+        && intended.len() > 1
+        && is_grammar_word(heard[heard.len() - 1])
+        && normalize(heard[heard.len() - 1]) == normalize(intended[intended.len() - 1])
+    {
+        heard.pop();
+        intended.pop();
+    }
+    let only_grammar = |words: &[&str]| words.iter().all(|word| is_grammar_word(word));
+    if heard.is_empty() || intended.is_empty() || only_grammar(&heard) || only_grammar(&intended) {
+        return None;
+    }
+    Some(CorrectionCandidate { heard: heard.join(" "), intended: intended.join(" ") })
+}
+
+/// Whether a correction swaps one ordinary word for another ("Cloud" to
+/// "Claude", "spicing" to "pricing"). Learned at once, it would rewrite every
+/// later "cloud", so it waits until the same fix is made a second time. A term
+/// with capitals inside, digits or symbols, or words run together ("super
+/// base" to "Supabase"), is clear enough to use at once.
+pub fn needs_second_fix(candidate: &CorrectionCandidate) -> bool {
+    let plain = |word: &str| {
+        let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+        !word.is_empty()
+            && word.chars().all(|c| c.is_alphabetic() || c == '\'' || c == '’')
+            && !word.chars().skip(1).any(char::is_uppercase)
+    };
+    let single = |text: &str| text.split_whitespace().count() == 1;
+    single(&candidate.heard)
+        && single(&candidate.intended)
+        && plain(&candidate.heard)
+        && plain(&candidate.intended)
+}
+
+/// Whether a saved correction is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TermStatus {
+    /// Applied to dictation and given to the speech engine as vocabulary.
+    Active,
+    /// Seen once; used after the same fix is made again.
+    Learning,
+    /// A rewording rather than a misheard term: kept, but not used.
+    Ignored,
+}
+
+pub fn term_status(term: &LearnedTerm) -> TermStatus {
+    if term.manual {
+        return TermStatus::Active;
+    }
+    let candidate = CorrectionCandidate { heard: term.heard.clone(), intended: term.intended.clone() };
+    let Some(tidied) = tidy_correction(&candidate).filter(learnable) else {
+        return TermStatus::Ignored;
+    };
+    if needs_second_fix(&tidied) && term.hits < 2 {
+        TermStatus::Learning
+    } else {
+        TermStatus::Active
+    }
+}
+
 pub fn learnable(candidate: &CorrectionCandidate) -> bool {
     let letters = |text: &str| -> Vec<char> {
         text.chars()
@@ -798,8 +892,14 @@ pub fn learnable(candidate: &CorrectionCandidate) -> bool {
             .collect()
     };
     let (heard, intended) = (letters(&candidate.heard), letters(&candidate.intended));
-    if heard.len() < 2 || intended.len() < 2 || heard == intended {
+    if heard.len() < 2 || intended.len() < 2 {
         return false;
+    }
+    if heard == intended {
+        // Only spacing changed: words run together or split apart ("note
+        // taker" to "NoteTaker") is a term; a change of case alone is not.
+        let words = |text: &str| text.split_whitespace().count();
+        return words(&candidate.heard) != words(&candidate.intended);
     }
     let distance = edit_distance(&heard, &intended);
     let similar = (distance as f32) <= heard.len().max(intended.len()) as f32 * 0.5;
@@ -889,6 +989,7 @@ mod tests {
 
     fn term(heard: &str, intended: &str, hits: u32) -> LearnedTerm {
         LearnedTerm {
+            manual: false,
             heard: heard.into(),
             intended: intended.into(),
             hits,
@@ -969,7 +1070,10 @@ mod tests {
 
     #[test]
     fn never_rewrites_inside_a_larger_word() {
-        let learned = vec![term("base", "Supabase", 1)];
+        // A rule this broad is only ever one the person added.
+        let mut base = term("base", "Supabase", 1);
+        base.manual = true;
+        let learned = vec![base];
         assert_eq!(
             apply_learned_terms("the codebase and database", &learned),
             "the codebase and database",
@@ -988,6 +1092,33 @@ mod tests {
             apply_learned_terms("super base is up", &learned),
             "Supabase is up"
         );
+    }
+
+    #[test]
+    fn rewording_and_one_off_word_swaps_are_not_used() {
+        let status = |heard: &str, intended: &str, hits: u32| term_status(&term(heard, intended, hits));
+        // The entries a real Dictionary had picked up.
+        assert_eq!(status("why are the", "via the", 1), TermStatus::Ignored);
+        assert_eq!(status("Cloud", "Claude", 1), TermStatus::Learning);
+        assert_eq!(status("spicing", "pricing", 1), TermStatus::Learning);
+        assert_eq!(status("Whisper", "Wisper", 1), TermStatus::Learning);
+        assert_eq!(status("The Atonic", "The Attorney", 1), TermStatus::Learning);
+        // Made twice, a word swap is used.
+        assert_eq!(status("Cloud", "Claude", 2), TermStatus::Active);
+        // Clear terms are used at once.
+        assert_eq!(status("super base", "supabase", 1), TermStatus::Active);
+        assert_eq!(status("note taker", "NoteTaker", 1), TermStatus::Active);
+        assert_eq!(status("Ria Skills", "REA Skills", 1), TermStatus::Active);
+        assert_eq!(status("whisper flow", "Wisper flow", 1), TermStatus::Active);
+        assert_eq!(status("CACD", "CI/CD", 1), TermStatus::Active);
+        // What the person adds themselves is trusted.
+        let mut manual = term("Cloud", "Claude", 1);
+        manual.manual = true;
+        assert_eq!(term_status(&manual), TermStatus::Active);
+        // Unused corrections change nothing and are not given to the engine.
+        let learned = [term("spicing", "pricing", 1), term("super base", "Supabase", 1)];
+        assert_eq!(apply_learned_terms("the spicing on super base", &learned), "the spicing on Supabase");
+        assert_eq!(vocabulary_terms("", &learned), vec!["Supabase".to_string()]);
     }
 
     #[test]
@@ -1194,7 +1325,8 @@ mod tests {
 
     #[test]
     fn a_lower_case_term_is_capitalised_only_at_a_sentence_start() {
-        let learned = vec![term("lowdio", "loudio", 1), term("i phone", "iPhone", 1)];
+        // A one-word swap is used once it has been made twice.
+        let learned = vec![term("lowdio", "loudio", 2), term("i phone", "iPhone", 1)];
         assert_eq!(
             apply_learned_terms("Lowdio is ready. I use lowdio daily on my i phone.", &learned),
             "Loudio is ready. I use loudio daily on my iPhone."
@@ -1358,7 +1490,12 @@ mod tests {
 
     #[test]
     fn replacing_in_text_with_letters_that_change_length_when_lowercased_is_safe() {
-        let learned = vec![LearnedTerm { heard: "super base".into(), intended: "Supabase".into(), hits: 1 }];
+        let learned = vec![LearnedTerm {
+            heard: "super base".into(),
+            intended: "Supabase".into(),
+            hits: 1,
+            manual: false,
+        }];
         assert_eq!(
             apply_learned_terms("İstanbul uses super base", &learned),
             "İstanbul uses Supabase"

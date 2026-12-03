@@ -30,6 +30,7 @@ export {
 	renameNote,
 	resummarizeNote,
 	getOpenAtLogin,
+	getLearnedTermStatuses,
 	setOpenAtLogin,
 	startNotes,
 	stopNotes,

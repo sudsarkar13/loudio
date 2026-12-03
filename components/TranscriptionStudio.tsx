@@ -137,7 +137,11 @@ export function TranscriptionStudio() {
 					learnedTerms:
 						existing ?
 							terms.map((term) =>
-								same(term) ? { ...term, intended, hits: term.hits + 1 } : term,
+								!same(term) ? term
+									// The same fix again confirms it; a different one starts over.
+								: term.intended.toLowerCase() === intended.toLowerCase() ?
+									{ ...term, intended, hits: term.hits + 1 }
+								:	{ heard, intended, hits: 1 },
 							)
 						:	[...terms, { heard, intended, hits: 1 }],
 				};
