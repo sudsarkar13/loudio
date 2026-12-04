@@ -466,6 +466,7 @@ async fn transcribe_piece(app: &AppHandle, piece: &Piece) -> Result<String> {
     let request = TranscriptionRequest {
         audio_path: path.to_string_lossy().to_string(),
         settings,
+        context_before: None,
     };
     let result = crate::transcription::transcribe_with_whisper_cpp(app, &request, &profile).await;
     let _ = std::fs::remove_file(&path);

@@ -164,6 +164,10 @@ fn one() -> u32 {
 pub struct TranscriptionRequest {
     pub audio_path: String,
     pub settings: AppSettings,
+    /// Text already written before the cursor, when dictating into a field:
+    /// a rewriting tone makes the new words continue it. Never changed itself.
+    #[serde(default)]
+    pub context_before: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -444,7 +444,7 @@ async fn http(
 
 /// The rewritten text, or `None` when there is nothing to gain, the model is
 /// not ready, or its answer failed the checks. `None` means: use the input.
-pub async fn rewrite(app: &AppHandle, text: &str, style: Style) -> Option<String> {
+pub async fn rewrite(app: &AppHandle, text: &str, style: Style, before: Option<&str>) -> Option<String> {
     if !worth_rewriting(text) {
         return None;
     }
@@ -463,7 +463,88 @@ pub async fn rewrite(app: &AppHandle, text: &str, style: Style) -> Option<String
         });
         return None;
     };
-    run(port, text, style).await.ok().flatten()
+    run(port, text, style, before).await.ok().flatten()
+}
+
+/// Added to a tone's instructions when the person is dictating into text that
+/// is already there.
+///
+/// Tested against the 1.5B model: told to leave the earlier text out, it put
+/// it back in most replies, which would duplicate it on the page. Asked for it
+/// word for word instead, it is reliable, and `continuation` cuts it off.
+const CONTEXT_NOTE: &str = "Text the person had already written comes first, inside \
+<before> tags; the <text> continues it. Reply with the <before> text exactly as it is, \
+character for character, followed by the edited <text>, so it continues naturally: \
+matching tense, names and terms, and not repeating what <before> already says.";
+
+/// The new words in a reply given the earlier text as context, with that text
+/// removed. Only the person's own new words are ever typed: a reply that
+/// changed the earlier text, or mixed it in, gives `None`.
+pub fn continuation(reply: &str, before: &str) -> Option<String> {
+    let reply = reply.trim();
+    let before_letters: Vec<char> = before
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect();
+    if before_letters.is_empty() {
+        return Some(reply.to_string());
+    }
+
+    // The reply starts with the earlier text, letter for letter: keep the rest.
+    let mut matched = 0;
+    let mut cut = None;
+    for (index, c) in reply.char_indices() {
+        if !c.is_alphanumeric() {
+            continue;
+        }
+        let same = c.to_lowercase().eq(std::iter::once(before_letters[matched]));
+        if !same {
+            break;
+        }
+        matched += 1;
+        if matched == before_letters.len() {
+            cut = Some(index + c.len_utf8());
+            break;
+        }
+    }
+    if let Some(cut) = cut {
+        let mut rest = reply[cut..].trim_start();
+        // The earlier text's own last mark is already on the page.
+        if let Some(last) = before.trim_end().chars().last().filter(|c| !c.is_alphanumeric()) {
+            rest = rest.strip_prefix(last).unwrap_or(rest).trim_start();
+        }
+        return (!rest.is_empty()).then(|| rest.to_string());
+    }
+
+    // Not repeated at all: the reply is only the new words, as long as it does
+    // not borrow from the earlier text.
+    if matched > 0 {
+        return None;
+    }
+    let earlier: std::collections::HashSet<String> = words_of(before).into_iter().collect();
+    let content: Vec<String> = words_of(reply).into_iter().filter(|w| w.chars().count() >= 4).collect();
+    let borrowed = content.iter().filter(|w| earlier.contains(*w)).count();
+    (borrowed * 5 <= content.len()).then(|| reply.to_string())
+}
+
+/// How much of the text before the cursor the model is shown: the sentence or
+/// two the new words continue.
+const CONTEXT_CHARS: usize = 400;
+
+/// The end of `before`, cut at a word boundary, or `None` when there is
+/// nothing worth showing.
+fn context_tail(before: Option<&str>) -> Option<String> {
+    let before = before?.trim();
+    if before.split_whitespace().count() < 3 {
+        return None;
+    }
+    let chars: Vec<char> = before.chars().collect();
+    if chars.len() <= CONTEXT_CHARS {
+        return Some(before.to_string());
+    }
+    let tail: String = chars[chars.len() - CONTEXT_CHARS..].iter().collect();
+    Some(tail.split_once(' ').map_or(tail.clone(), |(_, rest)| rest.to_string()))
 }
 
 /// What one tone made of a text, for the Tone page.
@@ -487,7 +568,7 @@ pub async fn preview(app: &AppHandle, text: &str, style: Style) -> Attempt {
         return Attempt { outcome: "unavailable", text: None, millis: 0 };
     };
     let started = std::time::Instant::now();
-    let result = run(port, text, style).await;
+    let result = run(port, text, style, None).await;
     let millis = started.elapsed().as_millis() as u64;
     match result {
         Ok(Some(text)) => Attempt { outcome: "ok", text: Some(text), millis },
@@ -626,12 +707,19 @@ pub fn is_installed(app: &AppHandle) -> bool {
 
 /// One request to a running server. `Ok(None)`: answered, but refused by the
 /// checks.
-async fn run(port: u16, text: &str, style: Style) -> Result<Option<String>> {
+async fn run(port: u16, text: &str, style: Style, before: Option<&str>) -> Result<Option<String>> {
     let words = text.split_whitespace().count();
+    let (system, user) = match context_tail(before) {
+        Some(tail) => (
+            format!("{} {CONTEXT_NOTE}", style.instructions()),
+            format!("<before>{tail}</before>\n<text>{text}</text>"),
+        ),
+        None => (style.instructions().to_string(), format!("<text>{text}</text>")),
+    };
     let request = json!({
         "messages": [
-            { "role": "system", "content": style.instructions() },
-            { "role": "user", "content": format!("<text>{text}</text>") },
+            { "role": "system", "content": system },
+            { "role": "user", "content": user },
         ],
         "temperature": 0.2,
         "max_tokens": (words * 3).clamp(64, 768),
@@ -648,7 +736,14 @@ async fn run(port: u16, text: &str, style: Style) -> Result<Option<String>> {
     let content = answer["choices"][0]["message"]["content"]
         .as_str()
         .ok_or_else(|| anyhow!("The rewrite model sent no text"))?;
-    Ok(accept(text, content, style))
+    let content = match context_tail(before) {
+        Some(tail) => match continuation(content, &tail) {
+            Some(new_words) => new_words,
+            None => return Ok(None),
+        },
+        None => content.to_string(),
+    };
+    Ok(accept(text, &content, style))
 }
 
 /// Rewriting a handful of words gains nothing, and the model is weak outside
@@ -731,6 +826,53 @@ mod tests {
 
     const SAID: &str = "um so can you send me the the report by friday afternoon, \
         no wait, thursday morning at 10, and copy Priya on it thanks";
+
+    #[test]
+    fn only_the_new_words_are_kept_from_a_reply_with_context() {
+        // Replies the 1.5B model gave in testing.
+        assert_eq!(
+            continuation(
+                "We met Priya and Ravi at the launch review yesterday. They said that the beta needs two more weeks of testing.",
+                "We met Priya and Ravi at the launch review yesterday."
+            )
+            .as_deref(),
+            Some("They said that the beta needs two more weeks of testing.")
+        );
+        assert_eq!(
+            continuation(
+                "I am writing to confirm the order for the Supabase migration. We discussed this on Monday and the budget is $4000.",
+                "I am writing to confirm the order for the Supabase migration"
+            )
+            .as_deref(),
+            Some(". We discussed this on Monday and the budget is $4000.")
+        );
+        // The earlier text left out: the reply is the new words.
+        assert_eq!(
+            continuation("so i wanted to say thanks for the great work on the release last week", "Dear team,")
+                .as_deref(),
+            Some("so i wanted to say thanks for the great work on the release last week")
+        );
+        // The earlier text's own comma is not typed twice.
+        assert_eq!(
+            continuation("Dear team, thanks for the great work.", "Dear team,").as_deref(),
+            Some("thanks for the great work.")
+        );
+        // The earlier text changed, or mixed into the new words: not used.
+        assert_eq!(
+            continuation(
+                "We met Priya and Ravi at the review. They said the beta needs more testing.",
+                "We met Priya and Ravi at the launch review yesterday."
+            ),
+            None
+        );
+        assert_eq!(
+            continuation(
+                "They said the launch review with Priya and Ravi yesterday needs more testing.",
+                "We met Priya and Ravi at the launch review yesterday."
+            ),
+            None
+        );
+    }
 
     #[test]
     fn a_faithful_rewrite_is_accepted() {

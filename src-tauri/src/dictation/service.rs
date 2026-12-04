@@ -477,6 +477,8 @@ fn transcribe(app: &AppHandle, clip: &Clip) -> Result<String, String> {
         let request = TranscriptionRequest {
             audio_path: path.to_string_lossy().to_string(),
             settings,
+            // Read now, while the field being dictated into has the focus.
+            context_before: super::learn::text_around_cursor().map(|around| around.before),
         };
         tauri::async_runtime::block_on(crate::commands::transcribe_audio(app.clone(), request))
     });

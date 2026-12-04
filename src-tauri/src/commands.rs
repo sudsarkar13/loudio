@@ -120,9 +120,10 @@ async fn finish_response(
     app: &tauri::AppHandle,
     mut response: TranscriptionResponse,
     settings: &AppSettings,
+    context_before: Option<&str>,
 ) -> TranscriptionResponse {
     if let Some(style) = crate::rewrite::Style::from_level(&settings.cleanup_level) {
-        if let Some(rewritten) = crate::rewrite::rewrite(app, &response.text, style).await {
+        if let Some(rewritten) = crate::rewrite::rewrite(app, &response.text, style, context_before).await {
             response.text = rewritten;
         }
     }
@@ -257,6 +258,7 @@ pub async fn transcribe_file_to_history(
         TranscriptionRequest {
             audio_path: audio_path.clone(),
             settings,
+            context_before: None,
         },
     )
     .await?;
@@ -320,7 +322,7 @@ pub async fn transcribe_audio(
             } else {
                 value
             };
-            let value = finish_response(&app, value, &request.settings).await;
+            let value = finish_response(&app, value, &request.settings, request.context_before.as_deref()).await;
 
             emit_transcription_progress(
                 &app,
@@ -343,7 +345,7 @@ pub async fn transcribe_audio(
             let fallback = transcribe_with_python(&app, &request, &profile).await;
             match fallback {
                 Ok(value) => {
-                    let value = finish_response(&app, value, &request.settings).await;
+                    let value = finish_response(&app, value, &request.settings, request.context_before.as_deref()).await;
                     emit_transcription_progress(
                         &app,
                         Some(value.text.clone()),
@@ -539,6 +541,7 @@ pub async fn transcribe_microphone_audio(
         let request = TranscriptionRequest {
             audio_path: input_path.to_string_lossy().to_string(),
             settings: request.settings,
+            context_before: None,
         };
         return transcribe_audio(app, request).await;
     }
@@ -590,6 +593,7 @@ pub async fn transcribe_microphone_audio(
     let transcribe_request = TranscriptionRequest {
         audio_path: prepared_path.to_string_lossy().to_string(),
         settings: request.settings,
+        context_before: None,
     };
 
     let result = transcribe_audio(app.clone(), transcribe_request).await;
