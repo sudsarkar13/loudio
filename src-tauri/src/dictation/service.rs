@@ -311,6 +311,7 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
                 Action::Start { locked } => match Recorder::start() {
                     Ok(active) => {
                         recorder = Some(active);
+                        super::learn::wake_front_app();
                         bar::show(app, "listening", locked, None);
                     }
                     Err(error) => {

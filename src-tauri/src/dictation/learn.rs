@@ -36,6 +36,8 @@ type AxElement = *const c_void;
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
     fn AXUIElementCreateSystemWide() -> AxElement;
+    fn AXUIElementCreateApplication(pid: i32) -> AxElement;
+    fn AXUIElementSetAttributeValue(element: AxElement, attribute: CFStringRef, value: CFTypeRef) -> i32;
     fn AXUIElementCopyAttributeValue(
         element: AxElement,
         attribute: CFStringRef,
@@ -77,6 +79,45 @@ fn string_attribute(element: AxElement, name: &str) -> Option<String> {
             CFRelease(value);
             None
         }
+    }
+}
+
+/// Apps already asked to open up their text to accessibility.
+static WOKEN: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
+
+/// Electron apps (Claude, Slack, Obsidian, VS Code) only describe their text
+/// fields to accessibility once something asks, so Loudio could not see the
+/// text before the cursor in them: no space after a full stop. This asks the
+/// app in front, once; apps that do not know the request ignore it. Called
+/// when dictation starts, which gives the app time to build its description.
+pub fn wake_front_app() {
+    use core_foundation::boolean::CFBoolean;
+
+    let pid = bar::frontmost_app();
+    if pid <= 0 || pid == std::process::id() as i32 {
+        return;
+    }
+    let Ok(mut woken) = WOKEN.lock() else {
+        return;
+    };
+    if woken.contains(&pid) {
+        return;
+    }
+    woken.push(pid);
+    // SAFETY: an application element made with a +1 count, given a CFBoolean,
+    // and released.
+    unsafe {
+        let app = AXUIElementCreateApplication(pid);
+        if app.is_null() {
+            return;
+        }
+        let attribute = CFString::new("AXManualAccessibility");
+        AXUIElementSetAttributeValue(
+            app,
+            attribute.as_concrete_TypeRef(),
+            CFBoolean::true_value().as_CFTypeRef(),
+        );
+        CFRelease(app);
     }
 }
 

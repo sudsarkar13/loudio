@@ -394,7 +394,7 @@ extern "C" {
 }
 
 /// The process id of the app in front, or 0.
-fn frontmost_app() -> i32 {
+pub(super) fn frontmost_app() -> i32 {
     use std::ffi::c_void;
     // SAFETY: `+[NSWorkspace sharedWorkspace]`, `-frontmostApplication` and
     // `-processIdentifier`, called with the types they are declared with.
