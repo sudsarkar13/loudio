@@ -88,7 +88,123 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .visible(false)
         .build()?;
     window.set_ignore_cursor_events(true)?;
+    if let Ok(ns_window) = window.ns_window() {
+        let ns_window = ns_window as usize;
+        let handle = app.clone();
+        let _ = window.run_on_main_thread(move || {
+            // SAFETY: the Bar's own NSWindow, on the main thread.
+            let outcome = unsafe { panel::make_non_activating(ns_window as *mut std::ffi::c_void) };
+            crate::diagnostics::record(
+                &handle,
+                &crate::diagnostics::DiagnosticEvent {
+                    level: if outcome.is_ok() { "info" } else { "warn" }.into(),
+                    scope: "bar".into(),
+                    message: match &outcome {
+                        Ok(()) => "The Bar is a non-activating panel".into(),
+                        Err(reason) => format!("The Bar stays a window: {reason}"),
+                    },
+                    fields: serde_json::Value::Null,
+                },
+            );
+        });
+    }
     Ok(window)
+}
+
+/// Clicking an ordinary window makes its app active, and since the Bar cannot
+/// take the keyboard, macOS hands it to Loudio's main window and raises that.
+/// A non-activating panel, the kind used for floating palettes, takes clicks
+/// without activating its app at all.
+mod panel {
+    use std::ffi::{c_char, c_void, CStr};
+
+    type Id = *mut c_void;
+    type Class = *mut c_void;
+    type Sel = *const c_void;
+
+    #[link(name = "objc")]
+    extern "C" {
+        fn objc_getClass(name: *const c_char) -> *const c_void;
+        fn objc_allocateClassPair(superclass: Class, name: *const c_char, extra: usize) -> Class;
+        fn objc_registerClassPair(class: Class);
+        fn class_addIvar(class: Class, name: *const c_char, size: usize, align: u8, types: *const c_char) -> bool;
+        fn class_addMethod(class: Class, name: Sel, imp: *const c_void, types: *const c_char) -> bool;
+        fn class_getInstanceSize(class: Class) -> usize;
+        fn object_getClass(object: Id) -> Class;
+        fn object_setClass(object: Id, class: Class) -> Class;
+        fn sel_registerName(name: *const c_char) -> Sel;
+        fn objc_msgSend();
+    }
+
+    /// `NSWindowStyleMaskNonactivatingPanel`.
+    const NON_ACTIVATING: usize = 1 << 7;
+
+    extern "C" fn no(_: Id, _: Sel) -> bool {
+        false
+    }
+
+    fn sel(name: &CStr) -> Sel {
+        // SAFETY: a NUL-terminated selector name.
+        unsafe { sel_registerName(name.as_ptr()) }
+    }
+
+    /// A subclass of NSPanel that never takes the keyboard. It also carries the
+    /// `focusable` value tao keeps on its own window class, at the same place,
+    /// so tao reading it still works.
+    unsafe fn panel_class() -> Class {
+        let existing = objc_getClass(c"LoudioBarPanel".as_ptr()) as Class;
+        if !existing.is_null() {
+            return existing;
+        }
+        let class = objc_allocateClassPair(objc_getClass(c"NSPanel".as_ptr()) as Class, c"LoudioBarPanel".as_ptr(), 0);
+        if class.is_null() {
+            return class;
+        }
+        class_addIvar(class, c"focusable".as_ptr(), 1, 0, c"c".as_ptr());
+        for name in [c"canBecomeKeyWindow", c"canBecomeMainWindow"] {
+            class_addMethod(class, sel(name), no as *const c_void, c"c@:".as_ptr());
+        }
+        objc_registerClassPair(class);
+        class
+    }
+
+    /// Turns the Bar into a non-activating panel. Changes nothing when the
+    /// panel would not fit in the memory of the window it replaces.
+    ///
+    /// # Safety
+    /// `window` must be a live NSWindow, used on the main thread.
+    pub unsafe fn make_non_activating(window: Id) -> Result<(), String> {
+        if window.is_null() {
+            return Err("no window".into());
+        }
+        let panel = panel_class();
+        if panel.is_null() {
+            return Err("the panel class could not be made".into());
+        }
+        let current = object_getClass(window);
+        let (panel_size, window_size) = (class_getInstanceSize(panel), class_getInstanceSize(current));
+        if panel_size > window_size {
+            return Err(format!("panel {panel_size} bytes, window {window_size}"));
+        }
+        object_setClass(window, panel);
+
+        let get_mask: extern "C" fn(Id, Sel) -> usize = std::mem::transmute(objc_msgSend as *const ());
+        let set_mask: extern "C" fn(Id, Sel, usize) = std::mem::transmute(objc_msgSend as *const ());
+        let set_bool: extern "C" fn(Id, Sel, bool) = std::mem::transmute(objc_msgSend as *const ());
+        let mask = get_mask(window, sel(c"styleMask"));
+        set_mask(window, sel(c"setStyleMask:"), mask | NON_ACTIVATING);
+        set_bool(window, sel(c"setFloatingPanel:"), true);
+        // Panels hide when their app is inactive, which Loudio usually is.
+        set_bool(window, sel(c"setHidesOnDeactivate:"), false);
+        set_bool(window, sel(c"setBecomesKeyOnlyIfNeeded:"), true);
+        // The style flag alone, set after the window exists, does not reach
+        // the window server; this is the call AppKit makes for it.
+        let responds: extern "C" fn(Id, Sel, Sel) -> bool = std::mem::transmute(objc_msgSend as *const ());
+        if responds(window, sel(c"respondsToSelector:"), sel(c"_setPreventsActivation:")) {
+            set_bool(window, sel(c"_setPreventsActivation:"), true);
+        }
+        Ok(())
+    }
 }
 
 /// Bottom centre of the main screen, above the Dock: from AppKit's own idea of
