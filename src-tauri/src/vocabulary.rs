@@ -664,6 +664,21 @@ pub fn apply_snippets(text: &str, snippets: &[crate::models::Snippet]) -> String
         return whole.expansion.clone();
     }
 
+    // A snippet that ends the dictation ends it as saved: the full stop added
+    // after its trigger must not land after, say, a signature.
+    let unmarked = text.trim_end().trim_end_matches(['.', '!', '?']);
+    let ends_with_trigger = usable.iter().any(|snippet| {
+        let trigger = snippet.trigger.trim();
+        unmarked.len() >= trigger.len()
+            && unmarked.is_char_boundary(unmarked.len() - trigger.len())
+            && unmarked[unmarked.len() - trigger.len()..].eq_ignore_ascii_case(trigger)
+            && !unmarked[..unmarked.len() - trigger.len()]
+                .chars()
+                .last()
+                .is_some_and(char::is_alphanumeric)
+    });
+    let text = if ends_with_trigger { unmarked } else { text };
+
     // Triggers become placeholders first and expansions go in last, so one
     // snippet's text is never rewritten by another snippet's trigger.
     let marked = usable
@@ -775,7 +790,228 @@ pub fn prepare_text(text: &str, settings: &crate::models::AppSettings) -> String
         // Light, and the rewriting tones, whose rules-only fallback is Light.
         _ => tidy_light(&corrected),
     };
-    apply_voice_commands(&tidied)
+    finish_sentences(&apply_voice_commands(&apply_spoken_punctuation(&tidied)))
+}
+
+/// What a spoken punctuation command becomes.
+#[derive(Clone, Copy)]
+enum Mark {
+    /// Joined to the word before: "," "." "?" "!" ":" ";" and a closing quote
+    /// or bracket.
+    After(char),
+    /// Put in front of the next word: an opening quote or bracket.
+    Before(char),
+}
+
+/// Spoken punctuation, longest first. Ambiguous single words ("period",
+/// "colon") have their own checks below.
+const SPOKEN_MARKS: &[(&[&str], Mark)] = &[
+    (&["exclamation", "mark"], Mark::After('!')),
+    (&["exclamation", "point"], Mark::After('!')),
+    (&["question", "mark"], Mark::After('?')),
+    (&["full", "stop"], Mark::After('.')),
+    (&["semi", "colon"], Mark::After(';')),
+    (&["open", "quote"], Mark::Before('"')),
+    (&["begin", "quote"], Mark::Before('"')),
+    (&["start", "quote"], Mark::Before('"')),
+    (&["close", "quote"], Mark::After('"')),
+    (&["end", "quote"], Mark::After('"')),
+    (&["open", "bracket"], Mark::Before('(')),
+    (&["open", "parenthesis"], Mark::Before('(')),
+    (&["open", "paren"], Mark::Before('(')),
+    (&["close", "bracket"], Mark::After(')')),
+    (&["close", "parenthesis"], Mark::After(')')),
+    (&["close", "paren"], Mark::After(')')),
+    (&["unquote"], Mark::After('"')),
+    (&["comma"], Mark::After(',')),
+    (&["semicolon"], Mark::After(';')),
+    (&["period"], Mark::After('.')),
+    (&["colon"], Mark::After(':')),
+];
+
+/// Turns spoken punctuation into marks: "hello comma how are you question
+/// mark" is "hello, how are you?", and "open quote this is final close quote"
+/// puts quotation marks round "this is final". Whatever punctuation the
+/// speech engine already put round the spoken words is replaced, so "Hello,
+/// comma, how" does not become "Hello,, how".
+pub fn apply_spoken_punctuation(text: &str) -> String {
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    let bare = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    let mut out: Vec<String> = Vec::new();
+    let mut opening: Option<char> = None;
+    let mut capital_next = false;
+    let mut index = 0;
+
+    while index < tokens.len() {
+        let matched = SPOKEN_MARKS.iter().find_map(|(words, mark)| {
+            let fits = words.iter().enumerate().all(|(offset, word)| {
+                tokens.get(index + offset).is_some_and(|token| bare(token) == *word)
+            });
+            fits.then_some((words.len(), *mark))
+        });
+        let matched = matched.filter(|(length, mark)| {
+            let single = *length == 1;
+            let word = bare(tokens[index]);
+            // "the trial period", "the colon": words, not marks. Only taken as
+            // marks at the end, or before a word starting a new sentence.
+            if single && (word == "period" || word == "colon") {
+                let last = index + 1 == tokens.len();
+                let before_new_sentence = tokens
+                    .get(index + 1)
+                    .and_then(|next| next.chars().next())
+                    .is_some_and(char::is_uppercase);
+                let after_article = out.last().is_some_and(|previous| {
+                    matches!(bare(previous).as_str(), "the" | "a" | "this" | "that" | "my" | "your")
+                });
+                return (last || before_new_sentence) && !after_article;
+            }
+            // A mark needs a word to join to.
+            !matches!(mark, Mark::After(_)) || !out.is_empty()
+        });
+
+        match matched {
+            Some((length, Mark::After(mark))) => {
+                if let Some(previous) = out.last_mut() {
+                    // The engine's own guess at punctuation gives way to the
+                    // spoken mark; a closing quote keeps what is inside it.
+                    if mark != '"' && mark != ')' {
+                        while previous.ends_with([',', '.', ';', ':', '!', '?']) {
+                            previous.pop();
+                        }
+                    }
+                    previous.push(mark);
+                }
+                capital_next = matches!(mark, '.' | '?' | '!');
+                index += length;
+            }
+            Some((length, Mark::Before(mark))) => {
+                opening = Some(mark);
+                index += length;
+            }
+            None => {
+                let mut word = tokens[index].to_string();
+                if capital_next || opening == Some('"') {
+                    let mut chars = word.chars();
+                    if let Some(first) = chars.next() {
+                        word = first.to_uppercase().chain(chars).collect();
+                    }
+                }
+                if let Some(mark) = opening.take() {
+                    word.insert(0, mark);
+                }
+                capital_next = false;
+                out.push(word);
+                index += 1;
+            }
+        }
+    }
+    out.join(" ")
+}
+
+/// Puts the punctuation of `punctuated`, a tidied copy of `exact`, back onto
+/// `exact`'s own words: Exact keeps every "um" and repeated word, which the
+/// model drops when asked to punctuate, so the Light text is punctuated and
+/// its marks and capitals are carried over word by word. `None` when the two
+/// cannot be lined up.
+pub fn transfer_punctuation(exact: &str, punctuated: &str) -> Option<String> {
+    let core = |token: &str| {
+        token
+            .trim_matches(|c: char| !c.is_alphanumeric() && c != '\'')
+            .to_lowercase()
+    };
+    let marked: Vec<&str> = punctuated.split_whitespace().collect();
+    let sentence_start = |index: usize| index == 0 || marked[index - 1].trim_end_matches(['"', ')']).ends_with(['.', '?', '!']);
+    let mut out: Vec<String> = Vec::new();
+    let mut next = 0;
+    let mut previous_core = String::new();
+    for token in exact.split_whitespace() {
+        let matches = marked.get(next).is_some_and(|candidate| core(candidate) == core(token));
+        if !matches {
+            // Only what Light takes out may be missing: a filler or a repeat.
+            if !is_filler(token) && core(token) != previous_core {
+                return None;
+            }
+            out.push(token.trim_matches(|c: char| matches!(c, ',' | '.' | '?' | '!')).to_string());
+            previous_core = core(token);
+            continue;
+        }
+        previous_core = core(token);
+        let mut word = marked[next].to_string();
+        // A capital the model gave only for starting its sentence goes, when a
+        // kept filler now starts that sentence instead ("Um so, can you").
+        let starts_sentence_here = out
+            .last()
+            .is_none_or(|previous| previous.trim_end_matches(['"', ')']).ends_with(['.', '?', '!']));
+        let original_lower = token.chars().find(|c| c.is_alphabetic()).is_some_and(char::is_lowercase);
+        if sentence_start(next) && !starts_sentence_here && original_lower {
+            if let Some(position) = word.find(char::is_alphabetic) {
+                let lower: String = word[position..].chars().take(1).flat_map(char::to_lowercase).collect();
+                let rest_start = position + word[position..].chars().next().map_or(0, char::len_utf8);
+                word = format!("{}{}{}", &word[..position], lower, &word[rest_start..]);
+            }
+        }
+        out.push(word);
+        next += 1;
+    }
+    (next == marked.len()).then(|| finish_sentences(&out.join(" ")))
+}
+
+const WEEKDAYS_AND_MONTHS: &[&str] = &[
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january",
+    "february", "april", "june", "july", "september", "october", "november", "december",
+];
+
+/// Every tone ends with sentences: a capital at the start of each, "I" and
+/// the days and months with capitals, and a mark at the end. ("May", "March"
+/// and "August" are left alone: they are also ordinary words.)
+pub fn finish_sentences(text: &str) -> String {
+    let trimmed = text.trim_end();
+    if !trimmed.chars().any(char::is_alphanumeric) {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(trimmed.len() + 1);
+    let mut start_of_sentence = true;
+    for (index, piece) in trimmed.split(' ').enumerate() {
+        if index > 0 {
+            out.push(' ');
+        }
+        // A piece can hold line breaks from "new line".
+        for (line_index, token) in piece.split('\n').enumerate() {
+            if line_index > 0 {
+                out.push('\n');
+                start_of_sentence = true;
+            }
+            let core = token.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'').to_lowercase();
+            let capital = start_of_sentence
+                || matches!(core.as_str(), "i" | "i'm" | "i'll" | "i've" | "i'd")
+                || WEEKDAYS_AND_MONTHS.contains(&core.as_str());
+            if capital {
+                let lead = token.len() - token.trim_start_matches(|c: char| !c.is_alphanumeric()).len();
+                let (before, rest) = token.split_at(lead);
+                let mut chars = rest.chars();
+                out.push_str(before);
+                if let Some(first) = chars.next() {
+                    out.extend(first.to_uppercase());
+                }
+                out.push_str(chars.as_str());
+            } else {
+                out.push_str(token);
+            }
+            if token.chars().any(char::is_alphanumeric) {
+                start_of_sentence = token
+                    .trim_end_matches(['"', ')', '\''])
+                    .ends_with(['.', '?', '!']);
+            }
+        }
+    }
+    // A sentence ends with a mark; a trailing comma becomes a full stop.
+    while out.ends_with([',', ';', ':']) {
+        out.pop();
+    }
+    if out.chars().last().is_some_and(|c| c.is_alphanumeric()) {
+        out.push('.');
+    }
+    out
 }
 
 /// A correction the user might want to keep, derived from their edit.
@@ -1281,9 +1517,10 @@ mod tests {
                 "temperature":0.0,"beamSize":5}"#,
         )
         .unwrap();
-        assert_eq!(finish_text("um hello hello", &settings), "um hello hello");
+        // Exact keeps every word; like every tone it ends with a sentence.
+        assert_eq!(finish_text("um hello hello", &settings), "Um hello hello.");
         settings.cleanup_level = "light".into();
-        assert_eq!(finish_text("um hello hello", &settings), "Hello");
+        assert_eq!(finish_text("um hello hello", &settings), "Hello.");
     }
 
     #[test]
@@ -1338,6 +1575,34 @@ mod tests {
     #[test]
     fn a_space_goes_between_earlier_text_and_new_dictation() {
         assert!(needs_space_before(Some('.'), "Hi there"));
+        // Spoken punctuation, including what the engine half-converted.
+        assert_eq!(apply_spoken_punctuation("Hello comma how are you question mark."), "Hello, how are you?");
+        assert_eq!(apply_spoken_punctuation("Hello, comma, how are you?"), "Hello, how are you?");
+        assert_eq!(
+            apply_spoken_punctuation("Open quote this is final close quote he told me"),
+            "\"This is final\" he told me"
+        );
+        assert_eq!(apply_spoken_punctuation("great job exclamation mark see you"), "great job! See you");
+        assert_eq!(apply_spoken_punctuation("The trial period ends soon"), "The trial period ends soon");
+        assert_eq!(apply_spoken_punctuation("That is all period"), "That is all.");
+        assert_eq!(apply_spoken_punctuation("The colon is part of the gut"), "The colon is part of the gut");
+        // Light's punctuation carried onto Exact's own words.
+        assert_eq!(
+            transfer_punctuation(
+                "Um so can you send me the the report by uh Friday afternoon, no wait, Thursday morning at 10, and copy priya on it thanks.",
+                "So, can you send me the report by Friday afternoon? No, wait, Thursday morning at 10, and copy Priya on it, thanks."
+            )
+            .as_deref(),
+            Some("Um so, can you send me the the report by uh Friday afternoon? No, wait, Thursday morning at 10, and copy Priya on it, thanks.")
+        );
+        assert_eq!(transfer_punctuation("hello there friend", "Hello, there."), None);
+        // Sentences finished in every tone.
+        assert_eq!(finish_sentences("we meet on monday and i will bring it"), "We meet on Monday and I will bring it.");
+        assert_eq!(finish_sentences("Done. then we go,"), "Done. Then we go.");
+        assert_eq!(finish_sentences("Is it ready?"), "Is it ready?");
+        assert_eq!(finish_sentences("Thanks\nsee you"), "Thanks\nSee you.");
+        assert_eq!(finish_sentences("\"This is final\""), "\"This is final\"");
+        assert_eq!(finish_sentences("you may go in march"), "You may go in march.");
         // Lines made up over silence go; the same words said earlier stay.
         assert_eq!(
             drop_invented_outro(
@@ -1464,7 +1729,7 @@ mod tests {
             "So what it opens is a good size window and then it gets compact. The upper bar is there."
         );
         let settings = crate::models::AppSettings::defaults();
-        assert_eq!(finish_text("one\ntwo\r\nthree", &settings), "one two three");
+        assert_eq!(finish_text("one\ntwo\r\nthree", &settings), "One two three.");
     }
 
     #[test]

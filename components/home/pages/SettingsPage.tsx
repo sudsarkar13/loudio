@@ -416,6 +416,17 @@ export function SettingsPage(props: SettingsPageProps) {
 								:	null}
 								{status?.supported ?
 									<SettingRow
+										title="Punctuate with the local model"
+										hint="Commas, question marks, exclamation marks and quotation marks in every tone, Exact and Light included; only punctuation and capitals change, never words. You can also say “comma”, “question mark”, “open quote” and “close quote”. Keeps the rewrite model from Tone loaded, about 1.3 GB of memory.">
+										<Switch
+											label="Punctuate with the local model"
+											checked={settings.smartPunctuation}
+											onChange={(smartPunctuation) => patch({ smartPunctuation })}
+										/>
+									</SettingRow>
+								:	null}
+								{status?.supported ?
+									<SettingRow
 										title="Edit selected text by voice"
 										hint="Select text, hold the key and say what to do: “make this shorter”, “fix the grammar”, “translate to Spanish”, or start with “Loudio,” for anything else. Uses the rewrite model from Tone.">
 										<Switch

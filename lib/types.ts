@@ -51,6 +51,8 @@ export interface AppSettings {
 	showBarAlways: boolean;
 	/** A short tip above the Bar after each dictation. */
 	showTips: boolean;
+	/** The local model punctuates every tone; keeps it loaded (about 1.3 GB). */
+	smartPunctuation: boolean;
 	/** With text selected, a spoken instruction ("make this shorter") edits it. */
 	editByVoice: boolean;
 	/** Closing the window leaves Loudio running in the menu bar. */

@@ -78,6 +78,10 @@ pub struct AppSettings {
     /// A short tip above the Bar after each dictation.
     #[serde(default = "default_true")]
     pub show_tips: bool,
+    /// The local model punctuates every tone, Exact and Light included. Keeps
+    /// the model loaded (about 1.3 GB of memory).
+    #[serde(default = "default_true")]
+    pub smart_punctuation: bool,
     /// With text selected, a spoken instruction ("make this shorter") edits it.
     #[serde(default = "default_true")]
     pub edit_by_voice: bool,

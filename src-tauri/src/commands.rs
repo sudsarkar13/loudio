@@ -93,8 +93,27 @@ pub async fn preview_tones(app: tauri::AppHandle, text: String) -> Result<TonePr
 
     let mut clearer = crate::rewrite::preview(&app, &base, crate::rewrite::Style::Clearer).await;
     let mut shorter = crate::rewrite::preview(&app, &base, crate::rewrite::Style::Shorter).await;
+    // As dictated: Exact and Light are punctuated by the model too. The
+    // previews above loaded it.
+    let (mut exact, mut light) = (exact, light);
+    if settings.smart_punctuation {
+        settings.cleanup_level = "exact".into();
+        let exact_base = crate::vocabulary::prepare_text(&text, &settings);
+        if let Some(punctuated) = punctuate_tone(&exact_base, "exact").await {
+            exact = crate::vocabulary::apply_snippets(&punctuated, &snippets);
+        }
+        if let Some(punctuated) = punctuate_tone(&base, "light").await {
+            light = crate::vocabulary::apply_snippets(&punctuated, &snippets);
+        }
+    }
     for attempt in [&mut clearer, &mut shorter] {
         if let Some(text) = attempt.text.as_mut() {
+            // As dictated: the marks-only pass runs after the rewrite too.
+            if settings.smart_punctuation {
+                if let Some(punctuated) = crate::rewrite::punctuate(text).await {
+                    *text = crate::vocabulary::finish_sentences(&punctuated);
+                }
+            }
             *text = crate::vocabulary::apply_snippets(text, &snippets);
         }
     }
@@ -106,12 +125,25 @@ pub async fn preview_tones(app: tauri::AppHandle, text: String) -> Result<TonePr
         tokio::time::sleep(std::time::Duration::from_secs(300)).await;
         let wanted = settings_path(&app_for_idle)
             .and_then(|path| AppSettings::load_or_default(&path))
-            .is_ok_and(|saved| crate::rewrite::Style::from_level(&saved.cleanup_level).is_some());
+            .is_ok_and(|saved| crate::rewrite::wanted(&app_for_idle, &saved));
         if !wanted {
             crate::rewrite::stop().await;
         }
     });
     Ok(TonePreview { exact, light, clearer, shorter })
+}
+
+/// The model's punctuation for a tone that keeps the words. Exact keeps
+/// fillers the model drops, so its Light version is punctuated and the marks
+/// are carried back onto the Exact words.
+async fn punctuate_tone(text: &str, level: &str) -> Option<String> {
+    if level == "exact" {
+        let light = crate::vocabulary::tidy_light(text);
+        let punctuated = crate::rewrite::punctuate(&light).await?;
+        crate::vocabulary::transfer_punctuation(text, &punctuated)
+    } else {
+        crate::rewrite::punctuate(text).await
+    }
 }
 
 /// The last steps for every desktop transcription: the rewrite the tone asks
@@ -122,10 +154,27 @@ async fn finish_response(
     settings: &AppSettings,
     context_before: Option<&str>,
 ) -> TranscriptionResponse {
-    if let Some(style) = crate::rewrite::Style::from_level(&settings.cleanup_level) {
-        if let Some(rewritten) = crate::rewrite::rewrite(app, &response.text, style, context_before).await {
-            response.text = rewritten;
+    // Every tone ends up punctuated: Clearer and Shorter by their rewrite, and
+    // Exact, Light or a refused rewrite by a pass that may change only marks
+    // and capitals. Without the model, the rules' punctuation stands.
+    let rewritten = match crate::rewrite::Style::from_level(&settings.cleanup_level) {
+        Some(style) => crate::rewrite::rewrite(app, &response.text, style, context_before).await,
+        None => None,
+    };
+    match rewritten {
+        // The rewrite punctuates, but leaves out quotation and exclamation
+        // marks; the same marks-only pass adds them, without touching words.
+        Some(text) if settings.smart_punctuation => {
+            let punctuated = crate::rewrite::punctuate(&text).await.unwrap_or(text);
+            response.text = crate::vocabulary::finish_sentences(&punctuated);
         }
+        Some(text) => response.text = text,
+        None if settings.smart_punctuation => {
+            if let Some(punctuated) = punctuate_tone(&response.text, &settings.cleanup_level).await {
+                response.text = punctuated;
+            }
+        }
+        None => {}
     }
     response.text = crate::vocabulary::apply_snippets(&response.text, &settings.snippets);
     response
