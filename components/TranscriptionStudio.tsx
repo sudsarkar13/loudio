@@ -32,6 +32,7 @@ import {
 	isTauriRuntime,
 	listenLearnedCorrection,
 	listenAppNavigate,
+	showMainWindow,
 } from "@/lib/tauri";
 
 /** How long a message from a menu command stays up. */
@@ -179,6 +180,8 @@ export function TranscriptionStudio() {
 		}
 		logDiagnostic("info", "readiness", "Showing setup at startup");
 		setPage("setup");
+		// Started hidden at login, the window would keep setup out of sight.
+		void showMainWindow().catch(() => undefined);
 	}, [isCheckingEula, isTauri, needsWizard]);
 
 	const { transcribeFile } = history;

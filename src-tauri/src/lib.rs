@@ -153,6 +153,8 @@ pub fn run() {
             notes::recover(app.handle());
             #[cfg(desktop)]
             tray::init(app.handle(), &saved)?;
+            #[cfg(desktop)]
+            tray::show_at_start(app.handle());
 
             #[cfg(target_os = "linux")]
             if let Some(webview_window) = app.get_webview_window("main") {
@@ -228,6 +230,8 @@ pub fn run() {
             notes::notes_speakers_install,
             #[cfg(desktop)]
             notes::notes_rename_speaker,
+            #[cfg(desktop)]
+            tray::show_main_window,
             #[cfg(desktop)]
             tray::open_at_login_enabled,
             #[cfg(desktop)]

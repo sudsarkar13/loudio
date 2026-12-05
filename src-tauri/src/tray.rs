@@ -104,6 +104,89 @@ fn activate(app: &AppHandle) {
     let _ = app;
 }
 
+/// Shows the window when Loudio is opened, but not when macOS opens it at
+/// login: then it waits in the menu bar. The window starts hidden
+/// (tauri.conf.json) so it never flashes up first.
+pub fn show_at_start(app: &AppHandle) {
+    let at_login = launched_at_login(app);
+    if !at_login {
+        show_main(app);
+    }
+}
+
+/// Whether macOS opened Loudio as a login item. It says so on the "open
+/// application" Apple event it sends at launch, which is still being handled
+/// while the app finishes launching.
+fn launched_at_login(app: &AppHandle) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::{c_char, c_void};
+        #[link(name = "Foundation", kind = "framework")]
+        extern "C" {}
+        #[link(name = "objc")]
+        extern "C" {
+            fn objc_getClass(name: *const c_char) -> *const c_void;
+            fn sel_registerName(name: *const c_char) -> *const c_void;
+            fn objc_msgSend();
+        }
+        const fn code(four: &[u8; 4]) -> u32 {
+            u32::from_be_bytes(*four)
+        }
+        // SAFETY: `+[NSAppleEventManager sharedAppleEventManager]`,
+        // `-currentAppleEvent`, `-eventID`, `-paramDescriptorForKeyword:` and
+        // `-enumCodeValue`, on the main thread (app setup), with the argument
+        // and return types they are declared with (AEEventID, AEKeyword and
+        // OSType are 32-bit codes).
+        let (event_id, launched_as) = unsafe {
+            let object: extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let number: extern "C" fn(*const c_void, *const c_void) -> u32 =
+                std::mem::transmute(objc_msgSend as *const ());
+            let keyword: extern "C" fn(*const c_void, *const c_void, u32) -> *const c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let class = objc_getClass(b"NSAppleEventManager\0".as_ptr().cast());
+            let manager = if class.is_null() {
+                std::ptr::null()
+            } else {
+                object(class, sel_registerName(b"sharedAppleEventManager\0".as_ptr().cast()))
+            };
+            let event = if manager.is_null() {
+                std::ptr::null()
+            } else {
+                object(manager, sel_registerName(b"currentAppleEvent\0".as_ptr().cast()))
+            };
+            if event.is_null() {
+                (None, None)
+            } else {
+                let id = number(event, sel_registerName(b"eventID\0".as_ptr().cast()));
+                let property =
+                    keyword(event, sel_registerName(b"paramDescriptorForKeyword:\0".as_ptr().cast()), code(b"prdt"));
+                let value = (!property.is_null())
+                    .then(|| number(property, sel_registerName(b"enumCodeValue\0".as_ptr().cast())));
+                (Some(id), value)
+            }
+        };
+        let at_login = launched_as == Some(code(b"lgit"));
+        let name = |value: Option<u32>| value.map(|v| String::from_utf8_lossy(&v.to_be_bytes()).into_owned());
+        crate::diagnostics::record(
+            app,
+            &crate::diagnostics::DiagnosticEvent {
+                level: "info".into(),
+                scope: "window".into(),
+                message: if at_login { "Opened at login: staying in the menu bar" } else { "Opened: showing the window" }
+                    .into(),
+                fields: serde_json::json!({ "event": name(event_id), "launchedAs": name(launched_as) }),
+            },
+        );
+        at_login
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        false
+    }
+}
+
 fn open_page(app: &AppHandle, page: &str) {
     show_main(app);
     let _ = app.emit_to(MAIN, NAVIGATE_EVENT, page);
@@ -288,6 +371,13 @@ mod login {
             Err("macOS did not remove Loudio from Login Items. Remove it in System Settings > General > Login Items.".into())
         }
     }
+}
+
+/// Brings the window forward when something needs the person, such as setup
+/// after Loudio started hidden at login.
+#[tauri::command]
+pub fn show_main_window(app: AppHandle) {
+    show_main(&app);
 }
 
 #[tauri::command]

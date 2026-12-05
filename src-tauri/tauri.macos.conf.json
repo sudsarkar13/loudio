@@ -1,0 +1,17 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"app": {
+		"windows": [
+			{
+				"title": "Loudio",
+				"visible": false,
+				"width": 1200,
+				"height": 820,
+				"resizable": true,
+				"transparent": true,
+				"theme": "Dark",
+				"backgroundColor": "#0b111b"
+			}
+		]
+	}
+}

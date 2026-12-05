@@ -34,6 +34,7 @@ export {
 	installSpeakers,
 	renameSpeaker,
 	getOpenAtLogin,
+	showMainWindow,
 	getLearnedTermStatuses,
 	setOpenAtLogin,
 	startNotes,

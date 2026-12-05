@@ -447,6 +447,11 @@ export async function getLearnedTermStatuses(terms: LearnedTerm[]): Promise<Lear
 	return invokeCommand<LearnedTermStatus[]>("learned_term_statuses", { terms });
 }
 
+/** Brings the main window forward, e.g. when setup is needed after a hidden start. */
+export async function showMainWindow(): Promise<void> {
+	await invokeCommand<void>("show_main_window");
+}
+
 /** Whether Loudio opens when you log in, as macOS's Login Items has it. */
 export async function getOpenAtLogin(): Promise<boolean> {
 	return invokeCommand<boolean>("open_at_login_enabled");
