@@ -8,6 +8,7 @@
 
 use std::{
     io::Read,
+    ops::Range,
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
@@ -19,6 +20,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::process::Command;
 
 use crate::paths::runtime_dir;
+use crate::transcription::TimedWord;
 
 pub const PROGRESS_EVENT: &str = "notes://speakers-download";
 
@@ -338,6 +340,68 @@ pub fn speaker_for(turns: &[Turn], start_ms: u64, end_ms: u64) -> Option<u32> {
     order.iter().position(|&s| s == speaker).map(|index| index as u32 + 1)
 }
 
+/// Splits a line's words where the voice changes: each run of words and who
+/// said it, numbered like `speaker_for`. A change is moved to a sentence end
+/// at most two words before or one after it, since word timings are rough. A
+/// run under 0.4 s between two runs of the same voice is taken as a timing
+/// slip and joined to them.
+pub fn split_at_turns(words: &[TimedWord], turns: &[Turn]) -> Vec<(Option<u32>, Range<usize>)> {
+    // Whisper gives some words no length; give them a moment to be placed.
+    let mut who: Vec<Option<u32>> = words
+        .iter()
+        .map(|word| speaker_for(turns, word.start_ms, word.end_ms.max(word.start_ms + 50)))
+        .collect();
+    // Words between turns belong to whoever spoke before them.
+    let mut last = who.iter().flatten().next().copied();
+    for speaker in &mut who {
+        match speaker {
+            Some(found) => last = Some(*found),
+            None => *speaker = last,
+        }
+    }
+
+    let mut runs: Vec<(Option<u32>, Range<usize>)> = Vec::new();
+    for (index, speaker) in who.iter().enumerate() {
+        match runs.last_mut() {
+            Some((previous, range)) if previous == speaker => range.end = index + 1,
+            _ => runs.push((*speaker, index..index + 1)),
+        }
+    }
+
+    // Timing slips: a short run inside one voice's speech.
+    let lasts = |range: &Range<usize>| words[range.end - 1].end_ms.saturating_sub(words[range.start].start_ms);
+    let mut index = 1;
+    while index + 1 < runs.len() {
+        if runs[index - 1].0 == runs[index + 1].0 && lasts(&runs[index].1) < 400 {
+            let after = runs.remove(index + 1);
+            runs.remove(index);
+            runs[index - 1].1.end = after.1.end;
+        } else {
+            index += 1;
+        }
+    }
+
+    let ends_sentence = |word: &TimedWord| {
+        word.text
+            .trim_end_matches(['"', '\'', ')', '\u{201D}', '\u{2019}'])
+            .ends_with(['.', '?', '!'])
+    };
+    for k in 1..runs.len() {
+        let at = runs[k].1.start;
+        // Each side keeps at least one word.
+        let (low, high) = (runs[k - 1].1.start + 1, runs[k].1.end - 1);
+        let nearest = [Some(at), at.checked_sub(1), Some(at + 1), at.checked_sub(2)]
+            .into_iter()
+            .flatten()
+            .find(|&cut| cut >= low && cut <= high && ends_sentence(&words[cut - 1]));
+        if let Some(cut) = nearest {
+            runs[k - 1].1.end = cut;
+            runs[k].1.start = cut;
+        }
+    }
+    runs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -367,5 +431,57 @@ mod tests {
         assert_eq!(speaker_for(&turns, 0, 5_500), Some(1));
         assert_eq!(speaker_for(&turns, 5_000, 13_000), Some(2));
         assert_eq!(speaker_for(&turns, 20_000, 25_000), None);
+    }
+
+    fn words(timed: &[(u64, u64, &str)]) -> Vec<TimedWord> {
+        timed
+            .iter()
+            .map(|&(start_ms, end_ms, text)| TimedWord { start_ms, end_ms, text: text.into() })
+            .collect()
+    }
+
+    fn texts(words: &[TimedWord], runs: &[(Option<u32>, Range<usize>)]) -> Vec<(Option<u32>, String)> {
+        runs.iter()
+            .map(|(speaker, range)| {
+                let text: String = words[range.clone()].iter().map(|word| word.text.as_str()).collect();
+                (*speaker, text.trim().to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_quick_reply_gets_its_own_line() {
+        // "Is the build ready?" then, with no pause, another voice: "Yes, it is."
+        let said = words(&[
+            (0, 300, " Is"),
+            (300, 500, " the"),
+            (500, 900, " build"),
+            (900, 1500, " ready?"),
+            (1500, 1800, " Yes,"),
+            (1800, 1900, " it"),
+            (1900, 2300, " is."),
+        ]);
+        // The engine hears the change of voice a little early.
+        let turns = vec![
+            Turn { start: 0.0, end: 1.1, speaker: 0 },
+            Turn { start: 1.1, end: 2.4, speaker: 1 },
+        ];
+        let runs = split_at_turns(&said, &turns);
+        assert_eq!(
+            texts(&said, &runs),
+            vec![(Some(1), "Is the build ready?".into()), (Some(2), "Yes, it is.".into())]
+        );
+    }
+
+    #[test]
+    fn one_voice_stays_one_line_through_a_timing_slip() {
+        let said = words(&[(0, 400, " We"), (400, 700, " ship"), (700, 800, " on"), (800, 1300, " Friday.")]);
+        let turns = vec![
+            Turn { start: 0.0, end: 0.65, speaker: 0 },
+            Turn { start: 0.65, end: 0.85, speaker: 1 },
+            Turn { start: 0.85, end: 1.4, speaker: 0 },
+        ];
+        let runs = split_at_turns(&said, &turns);
+        assert_eq!(texts(&said, &runs), vec![(Some(1), "We ship on Friday.".into())]);
     }
 }

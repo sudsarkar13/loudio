@@ -319,8 +319,10 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
         let Some((source, piece)) = next else {
             break;
         };
-        let text = match transcribe_piece(app, &piece).await {
-            Ok(text) => text,
+        // Word timings let a line be split where another voice cuts in.
+        let timed = source == Source::Others && speakers::is_installed(app);
+        let (text, mut words) = match transcribe_piece(app, &piece, timed).await {
+            Ok(heard) => heard,
             Err(error) => {
                 log(app, "warn", format!("A note piece was not transcribed: {error:#}"), serde_json::Value::Null);
                 continue;
@@ -343,12 +345,17 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
             continue;
         }
         let end_ms = start_ms + (piece.samples.len() as u64 * 1000) / RATE as u64;
+        for word in &mut words {
+            word.start_ms += start_ms;
+            word.end_ms += start_ms;
+        }
         let segment = Segment {
             source: source.name().into(),
             start_ms,
             end_ms: Some(end_ms),
             text,
             speaker: None,
+            words,
         };
         if source == Source::Others {
             store::drop_echoes_of(&mut note.segments, &segment);
@@ -364,6 +371,9 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
     };
     note.ended_at_ms = Some(store::now_ms());
     label_speakers(app, &mut note).await;
+    for segment in &mut note.segments {
+        segment.words.clear();
+    }
     note.status = "summarizing".into();
     let _ = store::save(app, &note);
     if let Err(error) = summarize::summarize(app, &mut note).await {
@@ -386,10 +396,16 @@ async fn label_speakers(app: &AppHandle, note: &mut Note) {
     let _ = store::save(app, note);
     match speakers::diarize(app, &path).await {
         Ok(turns) => {
-            for segment in note.segments.iter_mut().filter(|segment| segment.source == "others") {
-                let end = segment.end_ms.unwrap_or(segment.start_ms + 5_000);
-                segment.speaker = speakers::speaker_for(&turns, segment.start_ms, end);
+            let settings = note_settings(app);
+            for segment in std::mem::take(&mut note.segments) {
+                if segment.source == "others" {
+                    note.segments.extend(split_by_speaker(segment, &turns, &settings));
+                } else {
+                    note.segments.push(segment);
+                }
             }
+            // Split lines start later than the line they came from.
+            note.segments.sort_by_key(|segment| segment.start_ms);
         }
         Err(error) => {
             log(app, "warn", format!("Speakers were not told apart: {error:#}"), serde_json::Value::Null);
@@ -397,6 +413,48 @@ async fn label_speakers(app: &AppHandle, note: &mut Note) {
         }
     }
     let _ = std::fs::remove_file(&path);
+}
+
+/// One line of the others' sound, labelled with its speaker, or split into one
+/// line per voice when someone cut in without a pause.
+fn split_by_speaker(
+    mut segment: Segment,
+    turns: &[speakers::Turn],
+    settings: &crate::models::AppSettings,
+) -> Vec<Segment> {
+    let words = std::mem::take(&mut segment.words);
+    let runs = speakers::split_at_turns(&words, turns);
+    if runs.len() < 2 {
+        let end = segment.end_ms.unwrap_or(segment.start_ms + 5_000);
+        segment.speaker = speakers::speaker_for(turns, segment.start_ms, end);
+        return vec![segment];
+    }
+    let last = runs.len() - 1;
+    runs.into_iter()
+        .enumerate()
+        .filter_map(|(index, (speaker, range))| {
+            let said = &words[range];
+            // Whisper marks a change of voice with a lone "-"; each line is one voice.
+            let raw: String = said
+                .iter()
+                .filter(|word| word.text.trim() != "-")
+                .map(|word| word.text.as_str())
+                .collect();
+            // The words are whisper's own; tidy them as the whole line was.
+            let text = crate::vocabulary::prepare_text(raw.trim(), settings);
+            if text.trim().is_empty() {
+                return None;
+            }
+            Some(Segment {
+                source: segment.source.clone(),
+                start_ms: if index == 0 { segment.start_ms } else { said[0].start_ms },
+                end_ms: if index == last { segment.end_ms } else { said.last().map(|word| word.end_ms) },
+                text,
+                speaker,
+                words: Vec::new(),
+            })
+        })
+        .collect()
 }
 
 /// Notes left unfinished because Loudio quit or crashed while taking them.
@@ -420,6 +478,9 @@ pub fn recover(app: &AppHandle) {
         };
         let last_heard = note.segments.last().map_or(0, |segment| segment.start_ms);
         note.ended_at_ms.get_or_insert(note.created_at_ms + last_heard);
+        for segment in &mut note.segments {
+            segment.words.clear();
+        }
         note.status = "done".into();
         note.problem = Some("Loudio closed while taking these notes. What was heard is kept.".into());
         let _ = store::save(app, &note);
@@ -441,16 +502,29 @@ pub async fn resummarize(app: &AppHandle, note_id: &str) -> Result<Note> {
     Ok(note)
 }
 
-async fn transcribe_piece(app: &AppHandle, piece: &Piece) -> Result<String> {
-    use crate::models::{runtime_profiles, AppSettings, Engine, TranscriptionRequest};
-
+/// The person's settings as notes use them: notes are read, not typed, so
+/// fillers go, nothing is reworded and no snippets are expanded.
+fn note_settings(app: &AppHandle) -> crate::models::AppSettings {
+    use crate::models::AppSettings;
     let mut settings = crate::paths::settings_path(app)
         .and_then(|path| AppSettings::load_or_default(&path))
         .unwrap_or_else(|_| AppSettings::defaults());
-    // Notes are read, not typed: fillers out, nothing reworded, no snippets.
     settings.cleanup_level = "light".into();
     settings.snippets.clear();
     settings.task = "transcribe".into();
+    settings
+}
+
+/// The text of one piece and, when `timed`, when each word was said from the
+/// start of the piece.
+async fn transcribe_piece(
+    app: &AppHandle,
+    piece: &Piece,
+    timed: bool,
+) -> Result<(String, Vec<crate::transcription::TimedWord>)> {
+    use crate::models::{runtime_profiles, Engine, TranscriptionRequest};
+
+    let settings = note_settings(app);
     let profile = runtime_profiles()
         .into_iter()
         .find(|profile| profile.id == settings.profile_id && matches!(profile.engine, Engine::WhisperCpp))
@@ -468,9 +542,16 @@ async fn transcribe_piece(app: &AppHandle, piece: &Piece) -> Result<String> {
         settings,
         context_before: None,
     };
-    let result = crate::transcription::transcribe_with_whisper_cpp(app, &request, &profile).await;
+    let result = if timed {
+        crate::transcription::transcribe_with_word_times(app, &request, &profile).await
+    } else {
+        crate::transcription::transcribe_with_whisper_cpp(app, &request, &profile)
+            .await
+            .map(|response| (response, Vec::new()))
+    };
     let _ = std::fs::remove_file(&path);
-    Ok(result?.text.trim().to_string())
+    let (response, words) = result?;
+    Ok((response.text.trim().to_string(), words))
 }
 
 // --- Commands ----------------------------------------------------------------

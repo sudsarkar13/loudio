@@ -216,6 +216,75 @@ pub async fn transcribe_with_whisper_cpp(
     request: &TranscriptionRequest,
     profile: &RuntimeProfile,
 ) -> Result<TranscriptionResponse> {
+    Ok(whisper_cpp(app, request, profile, false).await?.0)
+}
+
+/// One spoken word and when it was said, in milliseconds from the start of
+/// the audio. `text` keeps whisper's leading space and attached punctuation.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimedWord {
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+}
+
+/// Transcribes like `transcribe_with_whisper_cpp` and also says when each word
+/// was spoken. The words are empty when whisper's timings cannot be read.
+pub async fn transcribe_with_word_times(
+    app: &tauri::AppHandle,
+    request: &TranscriptionRequest,
+    profile: &RuntimeProfile,
+) -> Result<(TranscriptionResponse, Vec<TimedWord>)> {
+    whisper_cpp(app, request, profile, true).await
+}
+
+/// Reads whisper.cpp's full JSON output (`-ojf`) into words, moved later by
+/// `offset_ms`. Tokens are joined into words: a token starting with a space
+/// starts a word, anything else (punctuation, the rest of a word) joins it.
+/// `None` when the output is unreadable or a token holds a broken character,
+/// which happens when a non-Latin letter is split across tokens.
+pub fn read_word_times(json: &str, offset_ms: u64) -> Option<Vec<TimedWord>> {
+    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    let mut words: Vec<TimedWord> = Vec::new();
+    for segment in value.get("transcription")?.as_array()? {
+        for token in segment.get("tokens")?.as_array()? {
+            let text = token.get("text")?.as_str()?;
+            // Whisper's own markers, such as "[_BEG_]" and "[_TT_328]".
+            if text.is_empty() || (text.starts_with("[_") && text.ends_with(']')) {
+                continue;
+            }
+            if text.contains('\u{FFFD}') {
+                return None;
+            }
+            let offsets = token.get("offsets")?;
+            let from = offsets.get("from")?.as_u64()? + offset_ms;
+            let to = offsets.get("to")?.as_u64()? + offset_ms;
+            match words.last_mut() {
+                Some(word) if !text.starts_with(' ') => {
+                    word.text.push_str(text);
+                    word.end_ms = word.end_ms.max(to);
+                }
+                _ => words.push(TimedWord { start_ms: from, end_ms: to.max(from), text: text.to_string() }),
+            }
+        }
+    }
+    Some(words)
+}
+
+/// Reads and deletes one `-ojf` output file.
+fn take_word_times(path: &Path, offset_ms: u64) -> Option<Vec<TimedWord>> {
+    let bytes = fs::read(path).ok();
+    let _ = fs::remove_file(path);
+    read_word_times(&String::from_utf8_lossy(&bytes?), offset_ms)
+}
+
+async fn whisper_cpp(
+    app: &tauri::AppHandle,
+    request: &TranscriptionRequest,
+    profile: &RuntimeProfile,
+    timed: bool,
+) -> Result<(TranscriptionResponse, Vec<TimedWord>)> {
     let model = model_name(&request.settings, profile);
     let mut reported: Option<u64> = None;
     let model_path = ensure_ggml_model(app, &model, |event| match event {
@@ -273,6 +342,9 @@ pub async fn transcribe_with_whisper_cpp(
         workspace.model.to_string_lossy().to_string(),
         "-otxt".into(),
     ];
+    if timed {
+        args.push("-ojf".into());
+    }
 
     // Passed unconditionally, including the literal "auto".
     //
@@ -330,7 +402,7 @@ pub async fn transcribe_with_whisper_cpp(
         None
     };
 
-    let (text, stderr) = match per_phrase {
+    let (text, stderr, words) = match per_phrase {
         Some(result) => result,
         None => {
             let mut whole_args: Vec<String> = vec![
@@ -346,7 +418,12 @@ pub async fn transcribe_with_whisper_cpp(
                 format!("Missing transcription output file: {}", txt_path.display())
             })?;
             let _ = fs::remove_file(&txt_path);
-            (text, stderr)
+            let words = if timed {
+                take_word_times(&workspace.output_root.with_extension("json"), 0).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            (text, stderr, words)
         }
     };
     let elapsed = started.elapsed().as_millis();
@@ -358,7 +435,7 @@ pub async fn transcribe_with_whisper_cpp(
     // The prompt only raises the odds; confirmed corrections are exact.
     let text = crate::vocabulary::prepare_text(&text, &request.settings);
 
-    Ok(TranscriptionResponse {
+    let response = TranscriptionResponse {
         text,
         // On auto, report what the engine actually settled on rather than
         // nothing — that is the only way a user can tell a mis-detection apart
@@ -370,7 +447,8 @@ pub async fn transcribe_with_whisper_cpp(
         },
         elapsed_ms: elapsed,
         model_used: format!("whisper.cpp:{model}"),
-    })
+    };
+    Ok((response, words))
 }
 
 /// Transcribes each phrase of `audio` separately, in one whisper.cpp run, and
@@ -381,7 +459,7 @@ async fn transcribe_per_phrase(
     engine_args: &[String],
     audio: &Path,
     work: &Path,
-) -> Result<Option<(String, String)>> {
+) -> Result<Option<(String, String, Vec<TimedWord>)>> {
     let mut scratch: Vec<PathBuf> = Vec::new();
     let result = per_phrase_run(whisper_cli, engine_args, audio, work, &mut scratch).await;
     for path in scratch {
@@ -396,7 +474,7 @@ async fn per_phrase_run(
     audio: &Path,
     work: &Path,
     scratch: &mut Vec<PathBuf>,
-) -> Result<Option<(String, String)>> {
+) -> Result<Option<(String, String, Vec<TimedWord>)>> {
     let id = Uuid::new_v4();
     let is_wav = audio
         .extension()
@@ -442,15 +520,24 @@ async fn per_phrase_run(
         args.push(context.to_string());
     }
 
+    let timed = engine_args.iter().any(|arg| arg == "-ojf");
     let (_stdout, stderr) = run_command(whisper_cli, &args).await?;
     let mut text = Vec::new();
-    for output in &outputs {
+    let mut words = Vec::new();
+    for (output, piece) in outputs.iter().zip(&pieces) {
         text.push(
             fs::read_to_string(output)
                 .with_context(|| format!("Missing transcription output file: {}", output.display()))?,
         );
+        if timed {
+            // Beside `<input>.txt`, whisper writes `<input>.json`.
+            let json = output.with_extension("json");
+            scratch.push(json.clone());
+            let offset_ms = (piece.start as u64 * 1000) / 16_000;
+            words.extend(take_word_times(&json, offset_ms).unwrap_or_default());
+        }
     }
-    Ok(Some((text.join(" "), stderr)))
+    Ok(Some((text.join(" "), stderr, words)))
 }
 
 /// Pulls the language code out of whisper.cpp's auto-detect line, which looks
@@ -667,6 +754,27 @@ pub async fn transcribe_with_python(
 #[cfg(test)]
 mod tests {
 
+    #[test]
+    fn whisper_tokens_are_joined_into_timed_words() {
+        // Trimmed from whisper-cli -ojf output.
+        let json = r#"{"transcription":[{"tokens":[
+            {"text":"[_BEG_]","offsets":{"from":0,"to":0}},
+            {"text":" \"","offsets":{"from":50,"to":70}},
+            {"text":"Hello","offsets":{"from":70,"to":460}},
+            {"text":" going","offsets":{"from":2000,"to":2320}},
+            {"text":"?","offsets":{"from":2590,"to":2660}},
+            {"text":" It","offsets":{"from":2660,"to":2820}},
+            {"text":"[_TT_328]","offsets":{"from":6560,"to":6560}}
+        ]}]}"#;
+        let words = super::read_word_times(json, 1_000).unwrap();
+        let summary: Vec<(u64, u64, &str)> =
+            words.iter().map(|word| (word.start_ms, word.end_ms, word.text.as_str())).collect();
+        assert_eq!(summary, vec![(1_050, 1_460, " \"Hello"), (3_000, 3_660, " going?"), (3_660, 3_820, " It")]);
+        // A letter split across tokens cannot be timed reliably.
+        let broken = r#"{"transcription":[{"tokens":[{"text":" �","offsets":{"from":0,"to":10}}]}]}"#;
+        assert_eq!(super::read_word_times(broken, 0), None);
+    }
+
     /// Runs the real engine; skipped unless asked for:
     /// `LOUDIO_TEST_MODEL=<ggml model> LOUDIO_TEST_CLIP=<wav> cargo test --lib -- --ignored phrase`
     #[tokio::test]
@@ -684,7 +792,7 @@ mod tests {
             .await
             .unwrap();
         match result {
-            Some((text, _)) => println!(
+            Some((text, _, _)) => println!(
                 "{:.2}s: {}",
                 started.elapsed().as_secs_f32(),
                 crate::vocabulary::join_segments(&text)

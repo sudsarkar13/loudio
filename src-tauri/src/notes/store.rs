@@ -26,6 +26,10 @@ pub struct Segment {
     /// Which of the others spoke, from 1, once speakers are told apart.
     #[serde(default)]
     pub speaker: Option<u32>,
+    /// When each word was said, kept only until speakers are told apart, to
+    /// split the line where the voice changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<crate::transcription::TimedWord>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -213,7 +217,7 @@ mod tests {
     use super::*;
 
     fn others(start_ms: u64, text: &str) -> Segment {
-        Segment { source: "others".into(), start_ms, end_ms: None, text: text.into(), speaker: None }
+        Segment { source: "others".into(), start_ms, end_ms: None, text: text.into(), speaker: None, words: Vec::new() }
     }
 
     #[test]
@@ -230,6 +234,7 @@ mod tests {
             end_ms: None,
             text: "Thanks, the beta is ready, but we found two crashes on older phones.".into(),
             speaker: None,
+            words: Vec::new(),
         };
         let reply = Segment { text: "Sounds good to me, go ahead.".into(), start_ms: 12_000, ..mine.clone() };
         let mut segments = vec![mine, reply.clone()];
