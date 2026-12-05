@@ -490,7 +490,7 @@ pub fn drop_prompt_echo(text: &str, terms: &[String]) -> String {
 }
 
 /// Splits text after each ".", "!" or "?" that ends a sentence.
-fn split_sentences(text: &str) -> Vec<&str> {
+pub(crate) fn split_sentences(text: &str) -> Vec<&str> {
     let mut sentences = Vec::new();
     let mut start = 0;
     for (index, c) in text.char_indices() {
