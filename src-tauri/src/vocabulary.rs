@@ -802,6 +802,58 @@ fn alike(a: &str, b: &str) -> bool {
     shared * 2 * 10 >= (a.len() + b.len()) * 8
 }
 
+/// A word or a phrase of up to three words repeated this many times in a row
+/// is Whisper stuck in a loop, not speech: "Done, done, done, done, done…"
+/// for a short "done, but". Twice or three times can be what was said.
+const LOOP_REPEATS: usize = 4;
+
+/// One copy of anything Whisper repeated `LOOP_REPEATS` or more times in a
+/// row, ending with the mark the last copy ended with.
+fn drop_word_loops(text: &str) -> String {
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    let bare = |token: &str| -> String {
+        token.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    };
+    let words: Vec<String> = tokens.iter().map(|token| bare(token)).collect();
+    let mut kept: Vec<String> = Vec::new();
+    let mut index = 0;
+    let mut changed = false;
+    'outer: while index < tokens.len() {
+        for unit in 1..=3 {
+            if words[index..].len() < unit * LOOP_REPEATS || words[index..index + unit].iter().any(String::is_empty) {
+                continue;
+            }
+            let mut copies = 1;
+            while index + (copies + 1) * unit <= tokens.len()
+                && words[index + copies * unit..index + (copies + 1) * unit] == words[index..index + unit]
+            {
+                copies += 1;
+            }
+            if copies >= LOOP_REPEATS {
+                let end = index + copies * unit;
+                // The first copy's words, with the last copy's closing mark.
+                let mut copy: Vec<String> = tokens[index..index + unit].iter().map(|t| t.to_string()).collect();
+                let closing: String = tokens[end - 1].chars().rev().take_while(|c| !c.is_alphanumeric()).collect::<String>().chars().rev().collect();
+                if let Some(last) = copy.last_mut() {
+                    let word: String = last.trim_end_matches(|c: char| !c.is_alphanumeric()).to_string();
+                    *last = word + &closing;
+                }
+                kept.extend(copy);
+                index = end;
+                changed = true;
+                continue 'outer;
+            }
+        }
+        kept.push(tokens[index].to_string());
+        index += 1;
+    }
+    if changed {
+        kept.join(" ")
+    } else {
+        text.to_string()
+    }
+}
+
 /// Whisper sometimes writes a sentence twice in a row, the second time with
 /// slightly different spelling, most often over Hindi and other Indian
 /// languages. The second copy goes. Sentences under four words are left alone:
@@ -847,7 +899,7 @@ fn drop_repeated_sentences(text: &str) -> String {
 
 pub fn prepare_text(text: &str, settings: &crate::models::AppSettings) -> String {
     let terms = vocabulary_terms(&settings.custom_vocabulary, &settings.learned_terms);
-    let heard = drop_prompt_echo(&drop_repeated_sentences(&join_segments(text)), &terms);
+    let heard = drop_prompt_echo(&drop_repeated_sentences(&drop_word_loops(&join_segments(text))), &terms);
     let corrected = apply_learned_terms(&heard, &settings.learned_terms);
     let tidied = match settings.cleanup_level.as_str() {
         "exact" => corrected,
@@ -1286,6 +1338,22 @@ fn normalize(word: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_word_whisper_looped_on_is_kept_once() {
+        // From the user's History, 2026-12-07, for a short "done, but".
+        assert_eq!(drop_word_loops("Done, done, done, done, done, done, done, done, done."), "Done.");
+        assert_eq!(drop_word_loops("Okay send it send it send it send it now"), "Okay send it now");
+        // What people say twice or three times stays.
+        for said in [
+            "No, no, no.",
+            "very, very much changes",
+            "okay, why you should join, okay, why you should join",
+            "Ha ha ha.",
+        ] {
+            assert_eq!(drop_word_loops(said), said);
+        }
+    }
 
     #[test]
     fn a_sentence_whisper_wrote_twice_is_kept_once() {

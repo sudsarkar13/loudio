@@ -535,6 +535,12 @@ fn is_over_bar(x: f64, y: f64, opened: bool) -> bool {
 }
 
 /// Hides the Bar after a pause, unless something newer has appeared.
+/// Whether the Bar still shows what `show` returned `generation` for, and not
+/// something newer such as a dictation.
+pub fn is_current(generation: u64) -> bool {
+    GENERATION.load(Ordering::SeqCst) == generation
+}
+
 pub fn hide_after(app: &AppHandle, generation: u64, pause: Duration) {
     let app = app.clone();
     thread::spawn(move || {

@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ClipboardPaste, Mic, NotebookPen, Square, X } from "lucide-react";
 
-type BarState = "idle" | "listening" | "working" | "done" | "error";
+type BarState = "idle" | "listening" | "working" | "learning" | "done" | "error";
 
 interface BarPayload {
 	state: BarState;
@@ -166,6 +166,7 @@ export function BarOverlay() {
 		payload.state === "done" ? (payload.message ?? "Typed")
 		: payload.state === "error" ? (payload.message ?? "Something went wrong")
 		: payload.state === "working" ? (payload.message ?? "Working…")
+		: payload.state === "learning" ? (payload.message ?? "Learning your fix…")
 		: payload.locked ? "Listening · click to finish"
 		: "Listening";
 
@@ -184,7 +185,7 @@ export function BarOverlay() {
 							/>
 						))}
 					</span>
-				: payload.state === "working" ?
+				: payload.state === "working" || payload.state === "learning" ?
 					<span className="bar-dots" aria-hidden="true">
 						<span />
 						<span />

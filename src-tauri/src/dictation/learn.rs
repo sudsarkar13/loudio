@@ -29,7 +29,8 @@ const WATCH_FOR: Duration = Duration::from_secs(90);
 const POLL: Duration = Duration::from_secs(1);
 /// An edit counts once it has stayed the same this many polls.
 const SETTLED_POLLS: u32 = 3;
-const BAR_PAUSE: Duration = Duration::from_millis(2200);
+/// How long the Bar says what was learned: both words, so long enough to read.
+const BAR_PAUSE: Duration = Duration::from_millis(4000);
 
 type AxElement = *const c_void;
 
@@ -280,10 +281,20 @@ pub fn watch(app: &AppHandle, typed: &str) {
         let mut last_seen = typed.clone();
         let mut unchanged = 0u32;
         let started = Instant::now();
+        // The Bar's "Learning your fix…", while it shows.
+        let mut learning: Option<u64> = None;
+        let stop_learning = |app: &AppHandle, learning: &mut Option<u64>| {
+            if let Some(generation) = learning.take() {
+                if bar::is_current(generation) {
+                    bar::hide(app);
+                }
+            }
+        };
 
         while started.elapsed() < WATCH_FOR {
             thread::sleep(POLL);
             let Some(now) = string_attribute(field.0, "AXValue") else {
+                stop_learning(&app, &mut learning);
                 return;
             };
             // Text around the dictation edited too: its words can no longer be
@@ -292,15 +303,26 @@ pub fn watch(app: &AppHandle, typed: &str) {
                 .strip_prefix(prefix.as_str())
                 .and_then(|rest| rest.strip_suffix(suffix.as_str()))
             else {
+                stop_learning(&app, &mut learning);
                 return;
             };
             if region != last_seen {
                 last_seen = region.to_string();
                 unchanged = 0;
+                // Words of the dictation being changed, not more typed after it.
+                let fixing = region != learned_from && !region.starts_with(learned_from.trim_end());
+                if fixing && learning.is_none() {
+                    learning = Some(bar::show(&app, "learning", false, Some("Learning your fix…".into())));
+                }
                 continue;
             }
             unchanged += 1;
-            if unchanged != SETTLED_POLLS || region == learned_from {
+            if unchanged != SETTLED_POLLS {
+                continue;
+            }
+            if region == learned_from {
+                // Undone, or never changed.
+                stop_learning(&app, &mut learning);
                 continue;
             }
 
@@ -312,16 +334,25 @@ pub fn watch(app: &AppHandle, typed: &str) {
             for candidate in &learned {
                 let _ = app.emit(LEARNED_EVENT, candidate);
             }
-            if let Some(first) = learned.first() {
-                let message = if crate::vocabulary::needs_second_fix(first) && !seen_before(&app, first) {
-                    format!("Noted: {}. Fix it once more and Loudio learns it.", first.intended)
-                } else {
-                    format!("Learned: {}", first.intended)
-                };
-                let generation = bar::show(&app, "done", false, Some(message));
-                bar::hide_after(&app, generation, BAR_PAUSE);
+            // A dictation started meanwhile keeps the Bar.
+            let bar_free = learning.map_or(true, bar::is_current);
+            match learned.first() {
+                Some(first) if bar_free => {
+                    let fix = format!("{} → {}", first.heard, first.intended);
+                    let message = if crate::vocabulary::needs_second_fix(first) && !seen_before(&app, first) {
+                        format!("Noted: {fix}. Fix it once more to learn it.")
+                    } else {
+                        format!("Learned: {fix}")
+                    };
+                    let generation = bar::show(&app, "done", false, Some(message));
+                    bar::hide_after(&app, generation, BAR_PAUSE);
+                    learning = None;
+                }
+                // A rewording, not a misheard word: nothing to say.
+                _ => stop_learning(&app, &mut learning),
             }
             learned_from = region.to_string();
         }
+        stop_learning(&app, &mut learning);
     });
 }
