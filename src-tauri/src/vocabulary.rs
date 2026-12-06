@@ -641,58 +641,116 @@ fn strip_non_speech(text: &str) -> String {
     out
 }
 
-/// Replaces each spoken trigger with its saved text.
+/// The words of `text` as byte ranges, split on white space.
+fn word_spans(text: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut start = None;
+    for (index, c) in text.char_indices() {
+        match (c.is_whitespace(), start) {
+            (false, None) => start = Some(index),
+            (true, Some(from)) => {
+                spans.push((from, index));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(from) = start {
+        spans.push((from, text.len()));
+    }
+    spans
+}
+
+/// A word's letters and digits, in lower case: how triggers are compared, so
+/// the comma or capital a punctuation pass added never hides one.
+fn bare_word(word: &str) -> String {
+    word.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Where `trigger` is said in `text`: ranges of word indexes, in order, not
+/// overlapping.
+fn trigger_runs(words: &[String], trigger: &str) -> Vec<std::ops::Range<usize>> {
+    let wanted: Vec<String> = trigger.split_whitespace().map(bare_word).filter(|w| !w.is_empty()).collect();
+    let mut runs = Vec::new();
+    if wanted.is_empty() {
+        return runs;
+    }
+    let mut index = 0;
+    while index + wanted.len() <= words.len() {
+        if words[index..index + wanted.len()] == wanted[..] {
+            runs.push(index..index + wanted.len());
+            index += wanted.len();
+        } else {
+            index += 1;
+        }
+    }
+    runs
+}
+
+fn usable_snippets(snippets: &[crate::models::Snippet]) -> Vec<&crate::models::Snippet> {
+    let mut usable: Vec<&crate::models::Snippet> = snippets
+        .iter()
+        .filter(|snippet| !bare_word(&snippet.trigger).is_empty() && !snippet.expansion.is_empty())
+        .collect();
+    usable.sort_by_key(|snippet| std::cmp::Reverse(snippet.trigger.split_whitespace().count()));
+    usable
+}
+
+/// Whether the text says one of the snippets' triggers.
+pub fn has_snippet_trigger(text: &str, snippets: &[crate::models::Snippet]) -> bool {
+    let words: Vec<String> = word_spans(text).iter().map(|&(a, b)| bare_word(&text[a..b])).collect();
+    usable_snippets(snippets).iter().any(|snippet| !trigger_runs(&words, &snippet.trigger).is_empty())
+}
+
+/// Replaces each spoken trigger with its saved text. Triggers match word for
+/// word, ignoring capitals and the punctuation between and around the words.
 ///
 /// When the whole utterance is just the trigger, the sentence punctuation Whisper
 /// added around it is dropped too: saying "my email address" should type the
 /// address, not the address and a full stop.
 pub fn apply_snippets(text: &str, snippets: &[crate::models::Snippet]) -> String {
-    let mut usable: Vec<&crate::models::Snippet> = snippets
-        .iter()
-        .filter(|snippet| !snippet.trigger.trim().is_empty() && !snippet.expansion.is_empty())
-        .collect();
-    usable.sort_by_key(|snippet| std::cmp::Reverse(snippet.trigger.len()));
+    let usable = usable_snippets(snippets);
+    let spans = word_spans(text);
+    let words: Vec<String> = spans.iter().map(|&(a, b)| bare_word(&text[a..b])).collect();
+    let spoken: Vec<&String> = words.iter().filter(|w| !w.is_empty()).collect();
 
-    let bare = text
-        .trim()
-        .trim_end_matches(['.', '!', '?', ','])
-        .trim();
-    if let Some(whole) = usable
-        .iter()
-        .find(|snippet| bare.eq_ignore_ascii_case(snippet.trigger.trim()))
-    {
+    if let Some(whole) = usable.iter().find(|snippet| {
+        let wanted: Vec<String> = snippet.trigger.split_whitespace().map(bare_word).filter(|w| !w.is_empty()).collect();
+        spoken.len() == wanted.len() && spoken.iter().zip(&wanted).all(|(a, b)| *a == b)
+    }) {
         return whole.expansion.clone();
     }
 
     // A snippet that ends the dictation ends it as saved: the full stop added
     // after its trigger must not land after, say, a signature.
-    let unmarked = text.trim_end().trim_end_matches(['.', '!', '?']);
     let ends_with_trigger = usable.iter().any(|snippet| {
-        let trigger = snippet.trigger.trim();
-        unmarked.len() >= trigger.len()
-            && unmarked.is_char_boundary(unmarked.len() - trigger.len())
-            && unmarked[unmarked.len() - trigger.len()..].eq_ignore_ascii_case(trigger)
-            && !unmarked[..unmarked.len() - trigger.len()]
-                .chars()
-                .last()
-                .is_some_and(char::is_alphanumeric)
+        trigger_runs(&words, &snippet.trigger).last().is_some_and(|run| run.end == words.len())
     });
-    let text = if ends_with_trigger { unmarked } else { text };
+    let text = if ends_with_trigger { text.trim_end().trim_end_matches(['.', '!', '?']) } else { text };
 
     // Triggers become placeholders first and expansions go in last, so one
     // snippet's text is never rewritten by another snippet's trigger.
-    let marked = usable
-        .iter()
-        .enumerate()
-        .fold(text.to_string(), |acc, (index, snippet)| {
-            replace_whole_words(&acc, snippet.trigger.trim(), &placeholder(index))
-        });
+    let mut marked = text.to_string();
+    for (index, snippet) in usable.iter().enumerate() {
+        let spans = word_spans(&marked);
+        let words: Vec<String> = spans.iter().map(|&(a, b)| bare_word(&marked[a..b])).collect();
+        // From the end, so earlier positions stay valid.
+        for run in trigger_runs(&words, &snippet.trigger).into_iter().rev() {
+            let (first, last) = (spans[run.start], spans[run.end - 1]);
+            // Keep the marks before the first word and after the last.
+            let start = first.0 + marked[first.0..first.1].find(|c: char| c.is_alphanumeric()).unwrap_or(0);
+            let end = marked[last.0..last.1]
+                .rfind(|c: char| c.is_alphanumeric())
+                .map_or(last.1, |at| {
+                    last.0 + at + marked[last.0 + at..].chars().next().map_or(1, char::len_utf8)
+                });
+            marked.replace_range(start..end, &placeholder(index));
+        }
+    }
     usable
         .iter()
         .enumerate()
-        .fold(marked, |acc, (index, snippet)| {
-            acc.replace(&placeholder(index), &snippet.expansion)
-        })
+        .fold(marked, |acc, (index, snippet)| acc.replace(&placeholder(index), &snippet.expansion))
 }
 
 /// Private-use characters never appear in dictated text.
@@ -779,8 +837,6 @@ pub fn finish_text(text: &str, settings: &crate::models::AppSettings) -> String 
     apply_snippets(&prepare_text(text, settings), &settings.snippets)
 }
 
-/// Everything before snippets are expanded. A rewrite (Clearer, Shorter) runs
-/// between this and the snippets, so the user's saved text is never reworded.
 /// Character pairs of a sentence, lower case, letters and digits only: how
 /// alike two sentences are, forgiving the small spelling changes Whisper makes
 /// when it writes the same words twice ("आज हमे" then "अज हमें").
@@ -929,6 +985,8 @@ fn drop_repeated_sentences(text: &str) -> String {
     joined.join(" ")
 }
 
+/// Everything before snippets are expanded. A rewrite (Clearer, Shorter) runs
+/// between this and the snippets, so the user's saved text is never reworded.
 pub fn prepare_text(text: &str, settings: &crate::models::AppSettings) -> String {
     let terms = vocabulary_terms(&settings.custom_vocabulary, &settings.learned_terms);
     let heard = drop_prompt_echo(
@@ -1780,6 +1838,22 @@ mod tests {
             finish_text("Send it to my email", &settings),
             "Send it to john@x.com\nSecond line, um"
         );
+    }
+
+    #[test]
+    fn a_trigger_survives_punctuation_and_capitals() {
+        let snippets = vec![
+            crate::models::Snippet { trigger: "my email address".into(), expansion: "me@example.com".into() },
+            crate::models::Snippet { trigger: "my work email address".into(), expansion: "me@work.ai".into() },
+        ];
+        assert_eq!(apply_snippets("Send it to my work, email address, today.", &snippets), "Send it to me@work.ai, today.");
+        assert_eq!(apply_snippets("Send it to My Work Email Address.", &snippets), "Send it to me@work.ai");
+        assert_eq!(apply_snippets("My work email address?", &snippets), "me@work.ai");
+        assert_eq!(apply_snippets("Mail my email address\nthen my work email address", &snippets), "Mail me@example.com\nthen me@work.ai");
+        // Not the trigger: left alone.
+        assert_eq!(apply_snippets("I will check my work email later.", &snippets), "I will check my work email later.");
+        assert!(has_snippet_trigger("send it to my work email address", &snippets));
+        assert!(!has_snippet_trigger("check my work email", &snippets));
     }
 
     #[test]

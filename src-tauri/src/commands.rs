@@ -157,9 +157,13 @@ async fn finish_response(
     // Every tone ends up punctuated: Clearer and Shorter by their rewrite, and
     // Exact, Light or a refused rewrite by a pass that may change only marks
     // and capitals. Without the model, the rules' punctuation stands.
+    // A dictation that says a snippet's trigger is not reworded: the model
+    // could change the trigger ("my work email address" to "my work email")
+    // and the snippet would never be typed. It is still punctuated.
+    let says_snippet = crate::vocabulary::has_snippet_trigger(&response.text, &settings.snippets);
     let rewritten = match crate::rewrite::Style::from_level(&settings.cleanup_level) {
-        Some(style) => crate::rewrite::rewrite(app, &response.text, style, context_before).await,
-        None => None,
+        Some(style) if !says_snippet => crate::rewrite::rewrite(app, &response.text, style, context_before).await,
+        _ => None,
     };
     match rewritten {
         // The rewrite punctuates, but leaves out quotation and exclamation
