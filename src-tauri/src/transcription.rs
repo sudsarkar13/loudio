@@ -392,7 +392,7 @@ async fn whisper_cpp(
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(std::env::temp_dir);
-        transcribe_per_phrase(&whisper_cli, &args, &workspace.audio, &work)
+        transcribe_per_phrase(&whisper_cli, &args, &workspace.audio, &work, &request.settings.spoken_languages)
             .await
             .unwrap_or_else(|error| {
                 eprintln!("Phrase-by-phrase transcription failed, using one pass: {error:#}");
@@ -402,8 +402,8 @@ async fn whisper_cpp(
         None
     };
 
-    let (text, stderr, words) = match per_phrase {
-        Some(result) => result,
+    let heard = match per_phrase {
+        Some(heard) => heard,
         None => {
             let mut whole_args: Vec<String> = vec![
                 "-f".into(),
@@ -412,20 +412,30 @@ async fn whisper_cpp(
                 workspace.output_root.to_string_lossy().to_string(),
             ];
             whole_args.extend(args);
-            let (_stdout, stderr) = run_command(&whisper_cli, &whole_args).await?;
-            let txt_path = workspace.output_root.with_extension("txt");
-            let text = fs::read_to_string(&txt_path).with_context(|| {
-                format!("Missing transcription output file: {}", txt_path.display())
-            })?;
-            let _ = fs::remove_file(&txt_path);
-            let words = if timed {
-                take_word_times(&workspace.output_root.with_extension("json"), 0).unwrap_or_default()
-            } else {
-                Vec::new()
-            };
-            (text, stderr, words)
+            let spoken: &[String] =
+                if request.settings.language == "auto" { &request.settings.spoken_languages } else { &[] };
+            let mut heard = transcribe_whole(&whisper_cli, &whole_args, &workspace.output_root, spoken).await?;
+            if request.settings.language != "auto" {
+                heard.language = Some(request.settings.language.clone());
+            }
+            heard
         }
     };
+    if !heard.corrected.is_empty() {
+        crate::diagnostics::record(
+            app,
+            &crate::diagnostics::DiagnosticEvent {
+                level: "info".into(),
+                scope: "transcribe".into(),
+                message: "Auto Detect guessed a language you do not speak, or was unsure; heard again".into(),
+                fields: serde_json::json!({
+                    "guesses": heard.corrected.iter().map(|(code, p)| format!("{code} ({p:.2})")).collect::<Vec<_>>(),
+                    "used": heard.language,
+                }),
+            },
+        );
+    }
+    let Heard { text, language, words, .. } = heard;
     let elapsed = started.elapsed().as_millis();
 
     if workspace.staged {
@@ -440,15 +450,95 @@ async fn whisper_cpp(
         // On auto, report what the engine actually settled on rather than
         // nothing — that is the only way a user can tell a mis-detection apart
         // from a bad transcript.
-        language_detected: if request.settings.language == "auto" {
-            parse_detected_language(&stderr)
-        } else {
-            Some(request.settings.language.clone())
-        },
+        language_detected: language,
         elapsed_ms: elapsed,
         model_used: format!("whisper.cpp:{model}"),
     };
     Ok((response, words))
+}
+
+/// Transcribes the recording in one run (`args` names the input and output),
+/// and again in the main language when Auto Detect guessed one the person does
+/// not speak. `spoken` is empty unless Auto Detect is on.
+async fn transcribe_whole(
+    whisper_cli: &str,
+    args: &[String],
+    output_root: &Path,
+    spoken: &[String],
+) -> Result<Heard> {
+    let (_stdout, stderr) = run_command(whisper_cli, args).await?;
+    let mut language = parse_detected_language(&stderr);
+    let mut corrected = Vec::new();
+    if let Some(guess) = detections(&stderr).into_iter().next() {
+        if let Some(main) = language_to_redo(&guess, spoken) {
+            run_command(whisper_cli, &with_language(args, main)).await?;
+            language = Some(main.to_string());
+            corrected.push(guess);
+        }
+    }
+    let txt_path = output_root.with_extension("txt");
+    let text = fs::read_to_string(&txt_path)
+        .with_context(|| format!("Missing transcription output file: {}", txt_path.display()))?;
+    let _ = fs::remove_file(&txt_path);
+    let words = if args.iter().any(|arg| arg == "-ojf") {
+        take_word_times(&output_root.with_extension("json"), 0).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    Ok(Heard { text, language, words, corrected })
+}
+
+/// What one whisper.cpp transcription produced.
+struct Heard {
+    text: String,
+    /// The language the text is in, as far as is known.
+    language: Option<String>,
+    words: Vec<TimedWord>,
+    /// Auto Detect's guesses that were thrown out, with how sure it was.
+    corrected: Vec<(String, f32)>,
+}
+
+/// Every auto-detect line whisper.cpp printed, in order (one per input file):
+/// `auto-detected language: ko (p = 0.420259)`.
+fn detections(output: &str) -> Vec<(String, f32)> {
+    let marker = "auto-detected language: ";
+    output
+        .lines()
+        .filter_map(|line| {
+            let rest = &line[line.find(marker)? + marker.len()..];
+            let code: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+            let p = rest.split("p = ").nth(1)?.trim_end_matches(')').trim().parse().ok()?;
+            (!code.is_empty()).then_some((code, p))
+        })
+        .collect()
+}
+
+/// How sure Auto Detect must be of one of the person's other languages for it
+/// to stand. Their main language always stands: correct English is sometimes
+/// detected at p = 0.17 in a noisy room.
+const OTHER_LANGUAGE_MIN_P: f32 = 0.5;
+
+/// The language to transcribe in again when Auto Detect's guess is not one the
+/// person speaks, or is one of their other languages but unsure. Tested on
+/// short English clips made quiet or noisy: every wrong guess (Korean,
+/// Japanese, Malay, Hindi...) had p below 0.59.
+fn language_to_redo<'a>(guess: &(String, f32), spoken: &'a [String]) -> Option<&'a str> {
+    let main = spoken.first()?;
+    if &guess.0 == main {
+        return None;
+    }
+    let stands = spoken.contains(&guess.0) && guess.1 >= OTHER_LANGUAGE_MIN_P;
+    (!stands).then_some(main.as_str())
+}
+
+/// `args` with `-l` set to `language`.
+fn with_language(args: &[String], language: &str) -> Vec<String> {
+    let mut args = args.to_vec();
+    match args.iter().position(|arg| arg == "-l") {
+        Some(index) if index + 1 < args.len() => args[index + 1] = language.to_string(),
+        _ => args.extend(["-l".to_string(), language.to_string()]),
+    }
+    args
 }
 
 /// Transcribes each phrase of `audio` separately, in one whisper.cpp run, and
@@ -459,9 +549,10 @@ async fn transcribe_per_phrase(
     engine_args: &[String],
     audio: &Path,
     work: &Path,
-) -> Result<Option<(String, String, Vec<TimedWord>)>> {
+    spoken: &[String],
+) -> Result<Option<Heard>> {
     let mut scratch: Vec<PathBuf> = Vec::new();
-    let result = per_phrase_run(whisper_cli, engine_args, audio, work, &mut scratch).await;
+    let result = per_phrase_run(whisper_cli, engine_args, audio, work, spoken, &mut scratch).await;
     for path in scratch {
         let _ = fs::remove_file(path);
     }
@@ -473,8 +564,9 @@ async fn per_phrase_run(
     engine_args: &[String],
     audio: &Path,
     work: &Path,
+    spoken: &[String],
     scratch: &mut Vec<PathBuf>,
-) -> Result<Option<(String, String, Vec<TimedWord>)>> {
+) -> Result<Option<Heard>> {
     let id = Uuid::new_v4();
     let is_wav = audio
         .extension()
@@ -503,6 +595,7 @@ async fn per_phrase_run(
 
     // whisper.cpp names each result after its input: `<input>.txt`.
     let mut args: Vec<String> = Vec::new();
+    let mut inputs: Vec<String> = Vec::new();
     let mut outputs: Vec<PathBuf> = Vec::new();
     for (index, piece) in pieces.iter().enumerate() {
         let path = work.join(format!("phrase-{id}-{index}.wav"));
@@ -513,15 +606,39 @@ async fn per_phrase_run(
         outputs.push(output);
         args.push("-f".into());
         args.push(path.to_string_lossy().to_string());
+        inputs.push(path.to_string_lossy().to_string());
     }
-    args.extend(engine_args.iter().cloned());
+    let mut engine: Vec<String> = engine_args.to_vec();
     if let Some(context) = crate::phrases::audio_context_for(&pieces) {
-        args.push("-ac".into());
-        args.push(context.to_string());
+        engine.push("-ac".into());
+        engine.push(context.to_string());
     }
+    args.extend(engine.iter().cloned());
 
     let timed = engine_args.iter().any(|arg| arg == "-ojf");
     let (_stdout, stderr) = run_command(whisper_cli, &args).await?;
+
+    // Phrases heard in a language the person does not speak are heard again
+    // in their main one, together in one more run that rewrites their files.
+    let guesses = detections(&stderr);
+    let mut languages: Vec<Option<String>> = guesses.iter().map(|(code, _)| Some(code.clone())).collect();
+    let mut corrected = Vec::new();
+    if guesses.len() == inputs.len() {
+        let mut again: Vec<String> = Vec::new();
+        let mut main = None;
+        for (index, guess) in guesses.iter().enumerate() {
+            if let Some(language) = language_to_redo(guess, spoken) {
+                again.extend(["-f".to_string(), inputs[index].clone()]);
+                languages[index] = Some(language.to_string());
+                corrected.push(guess.clone());
+                main = Some(language);
+            }
+        }
+        if let Some(main) = main {
+            again.extend(with_language(&engine, main));
+            run_command(whisper_cli, &again).await?;
+        }
+    }
     let mut text = Vec::new();
     let mut words = Vec::new();
     for (output, piece) in outputs.iter().zip(&pieces) {
@@ -537,7 +654,8 @@ async fn per_phrase_run(
             words.extend(take_word_times(&json, offset_ms).unwrap_or_default());
         }
     }
-    Ok(Some((text.join(" "), stderr, words)))
+    let language = languages.into_iter().flatten().next().or_else(|| parse_detected_language(&stderr));
+    Ok(Some(Heard { text: text.join(" "), language, words, corrected }))
 }
 
 /// Pulls the language code out of whisper.cpp's auto-detect line, which looks
@@ -755,6 +873,29 @@ pub async fn transcribe_with_python(
 mod tests {
 
     #[test]
+    fn auto_detect_keeps_to_the_languages_spoken() {
+        let stderr = "main: processing 'a.wav'\nwhisper_full_with_state: auto-detected language: ko (p = 0.420259)\n\
+            main: processing 'b.wav'\nwhisper_full_with_state: auto-detected language: en (p = 0.969999)\n";
+        assert_eq!(super::detections(stderr), vec![("ko".to_string(), 0.420259), ("en".to_string(), 0.969999)]);
+
+        let spoken = vec!["en".to_string(), "hi".to_string()];
+        let redo = |code: &str, p: f32| super::language_to_redo(&(code.to_string(), p), &spoken);
+        // A language not spoken, however sure.
+        assert_eq!(redo("ko", 0.42), Some("en"));
+        assert_eq!(redo("ms", 0.95), Some("en"));
+        // The main language always stands, even unsure.
+        assert_eq!(redo("en", 0.17), None);
+        // Another spoken language stands only when sure.
+        assert_eq!(redo("hi", 0.26), Some("en"));
+        assert_eq!(redo("hi", 0.8), None);
+        // No list: Auto Detect as it was.
+        assert_eq!(super::language_to_redo(&("ko".to_string(), 0.4), &[]), None);
+
+        let args: Vec<String> = ["-m", "model", "-l", "auto", "-bs", "5"].map(String::from).to_vec();
+        assert_eq!(super::with_language(&args, "en")[3], "en");
+    }
+
+    #[test]
     fn whisper_tokens_are_joined_into_timed_words() {
         // Trimmed from whisper-cli -ojf output.
         let json = r#"{"transcription":[{"tokens":[
@@ -775,6 +916,27 @@ mod tests {
         assert_eq!(super::read_word_times(broken, 0), None);
     }
 
+    /// Runs the real engine on short clips; skipped unless asked for:
+    /// `LOUDIO_TEST_MODEL=<ggml model> LOUDIO_TEST_CLIPS=<wav,wav,...> cargo test --lib -- --ignored short`
+    #[tokio::test]
+    #[ignore = "needs whisper-cli, a model and clips"]
+    async fn short_dictations_stay_in_the_languages_spoken() {
+        let model = std::env::var("LOUDIO_TEST_MODEL").expect("LOUDIO_TEST_MODEL");
+        let clips = std::env::var("LOUDIO_TEST_CLIPS").expect("LOUDIO_TEST_CLIPS");
+        let work = std::env::temp_dir().join(format!("loudio-short-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&work).unwrap();
+        let spoken = vec!["en".to_string(), "hi".to_string()];
+        for clip in clips.split(',') {
+            let root = work.join("out");
+            let args: Vec<String> = vec![
+                "-f".into(), clip.into(), "-of".into(), root.to_string_lossy().to_string(),
+                "-m".into(), model.clone(), "-otxt".into(), "-l".into(), "auto".into(),
+            ];
+            let heard = super::transcribe_whole("whisper-cli", &args, &root, &spoken).await.unwrap();
+            println!("{clip}: {:?} corrected {:?}: {}", heard.language, heard.corrected, heard.text.trim());
+        }
+    }
+
     /// Runs the real engine; skipped unless asked for:
     /// `LOUDIO_TEST_MODEL=<ggml model> LOUDIO_TEST_CLIP=<wav> cargo test --lib -- --ignored phrase`
     #[tokio::test]
@@ -788,11 +950,11 @@ mod tests {
             vec!["-m".into(), model, "-otxt".into(), "-l".into(), "auto".into()];
 
         let started = std::time::Instant::now();
-        let result = super::transcribe_per_phrase("whisper-cli", &args, std::path::Path::new(&clip), &work)
+        let result = super::transcribe_per_phrase("whisper-cli", &args, std::path::Path::new(&clip), &work, &["en".to_string()])
             .await
             .unwrap();
         match result {
-            Some((text, _, _)) => println!(
+            Some(super::Heard { text, .. }) => println!(
                 "{:.2}s: {}",
                 started.elapsed().as_secs_f32(),
                 crate::vocabulary::join_segments(&text)

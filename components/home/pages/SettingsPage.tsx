@@ -97,6 +97,68 @@ function Group({ title, children }: { title?: string; children: ReactNode }) {
 	);
 }
 
+/** The languages Auto Detect keeps to: the main one first, then the others. */
+function SpokenLanguages({
+	spoken,
+	languages,
+	onChange,
+}: {
+	spoken: string[];
+	languages: LanguageOption[];
+	onChange: (spoken: string[]) => void;
+}) {
+	const [main = "en", ...others] = spoken;
+	const name = (code: string) =>
+		languages.find((language) => language.value === code)?.label ?? code;
+	return (
+		<>
+			<SettingRow
+				title="Main language"
+				hint="When Loudio is unsure which language you spoke, or hears one you do not speak, it uses this one.">
+				<Select
+					label="Main language"
+					value={main}
+					onChange={(code) => onChange([code, ...[main, ...others].filter((other) => other !== code)])}>
+					{languages.map((language) => (
+						<option key={language.value} value={language.value}>
+							{language.label}
+						</option>
+					))}
+				</Select>
+			</SettingRow>
+			<SettingRow
+				title="Other languages you speak"
+				hint="Auto Detect keeps to these and your main language.">
+				<div className="btn-row">
+					{others.map((code) => (
+						<button
+							key={code}
+							type="button"
+							className="btn btn-ghost"
+							aria-label={`Remove ${name(code)}`}
+							onClick={() => onChange([main, ...others.filter((other) => other !== code)])}>
+							{name(code)} <X size={14} aria-hidden="true" />
+						</button>
+					))}
+					<Select
+						label="Add a language"
+						value=""
+						onChange={(code) => code && onChange([main, ...others, code])}>
+						<option value="">Add a language…</option>
+						{languages
+							.filter((language) => language.value !== main && !others.includes(language.value))
+							.map((language) => (
+								<option key={language.value} value={language.value}>
+									{language.label}
+								</option>
+							))}
+					</Select>
+				</div>
+			</SettingRow>
+		</>
+	);
+}
+
 function Select({
 	label,
 	value,
@@ -256,6 +318,13 @@ export function SettingsPage(props: SettingsPageProps) {
 										))}
 									</Select>
 								</SettingRow>
+								{settings.language === "auto" ?
+									<SpokenLanguages
+										spoken={settings.spokenLanguages ?? ["en"]}
+										languages={props.languages.filter((language) => language.value !== "auto")}
+										onChange={(spokenLanguages) => patch({ spokenLanguages })}
+									/>
+								:	null}
 								<SettingRow
 									title="Copy results automatically"
 									hint="When a file you transcribe in History is done, its text goes on the clipboard.">

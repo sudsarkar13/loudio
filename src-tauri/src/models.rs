@@ -82,6 +82,12 @@ pub struct AppSettings {
     /// the model loaded (about 1.3 GB of memory).
     #[serde(default = "default_true")]
     pub smart_punctuation: bool,
+    /// The languages the person speaks, the first being their main one. With
+    /// Auto Detect, a guess outside these, or an unsure one, is transcribed
+    /// again in the main language: Whisper often mistakes a short or noisy
+    /// English dictation for Korean or Malay.
+    #[serde(default = "default_spoken_languages")]
+    pub spoken_languages: Vec<String>,
     /// With text selected, a spoken instruction ("make this shorter") edits it.
     #[serde(default = "default_true")]
     pub edit_by_voice: bool,
@@ -99,6 +105,10 @@ fn default_dictation_key() -> String {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_spoken_languages() -> Vec<String> {
+    vec!["en".into()]
 }
 
 /// What a fresh install starts with; every other field has its own default.

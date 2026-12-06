@@ -53,6 +53,8 @@ export interface AppSettings {
 	showTips: boolean;
 	/** The local model punctuates every tone; keeps it loaded (about 1.3 GB). */
 	smartPunctuation: boolean;
+	/** Languages the person speaks, main one first. Auto Detect keeps to these. */
+	spokenLanguages: string[];
 	/** With text selected, a spoken instruction ("make this shorter") edits it. */
 	editByVoice: boolean;
 	/** Closing the window leaves Loudio running in the menu bar. */

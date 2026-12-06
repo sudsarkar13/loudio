@@ -53,6 +53,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	showBarAlways: true,
 	showTips: true,
 	smartPunctuation: true,
+	spokenLanguages: ["en"],
 	editByVoice: true,
 	keepRunning: true,
 	showInDock: true,
