@@ -781,9 +781,73 @@ pub fn finish_text(text: &str, settings: &crate::models::AppSettings) -> String 
 
 /// Everything before snippets are expanded. A rewrite (Clearer, Shorter) runs
 /// between this and the snippets, so the user's saved text is never reworded.
+/// Character pairs of a sentence, lower case, letters and digits only: how
+/// alike two sentences are, forgiving the small spelling changes Whisper makes
+/// when it writes the same words twice ("आज हमे" then "अज हमें").
+fn letter_pairs(sentence: &str) -> Vec<(char, char)> {
+    let letters: Vec<char> = sentence.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    letters.windows(2).map(|pair| (pair[0], pair[1])).collect()
+}
+
+fn alike(a: &str, b: &str) -> bool {
+    let (a, b) = (letter_pairs(a), letter_pairs(b));
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let mut rest = b.clone();
+    let shared = a
+        .iter()
+        .filter(|pair| rest.iter().position(|other| other == *pair).map(|at| rest.swap_remove(at)).is_some())
+        .count();
+    shared * 2 * 10 >= (a.len() + b.len()) * 8
+}
+
+/// Whisper sometimes writes a sentence twice in a row, the second time with
+/// slightly different spelling, most often over Hindi and other Indian
+/// languages. The second copy goes. Sentences under four words are left alone:
+/// "Okay. Okay." is often what was said.
+fn drop_repeated_sentences(text: &str) -> String {
+    // Sentence ends, also where Whisper left out the space after one.
+    let mut sentences: Vec<&str> = Vec::new();
+    let mut start = 0;
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    for (position, &(index, c)) in chars.iter().enumerate() {
+        if !matches!(c, '.' | '?' | '!' | '\u{0964}') {
+            continue;
+        }
+        let next = chars.get(position + 1).map(|&(_, next)| next);
+        let ends = match next {
+            None => true,
+            Some(next) => next.is_whitespace() || (next.is_alphabetic() && !next.is_ascii_lowercase()),
+        };
+        if ends {
+            let end = index + c.len_utf8();
+            sentences.push(&text[start..end]);
+            start = end;
+        }
+    }
+    if start < text.len() {
+        sentences.push(&text[start..]);
+    }
+    let mut kept: Vec<&str> = Vec::new();
+    for sentence in sentences {
+        let repeated = kept.last().is_some_and(|before| {
+            before.split_whitespace().count() >= 4 && alike(before, sentence)
+        });
+        if !repeated {
+            kept.push(sentence);
+        }
+    }
+    let joined: Vec<&str> = kept.iter().map(|sentence| sentence.trim()).filter(|s| !s.is_empty()).collect();
+    if joined.len() == kept.len() && kept.concat() == text {
+        return text.to_string();
+    }
+    joined.join(" ")
+}
+
 pub fn prepare_text(text: &str, settings: &crate::models::AppSettings) -> String {
     let terms = vocabulary_terms(&settings.custom_vocabulary, &settings.learned_terms);
-    let heard = drop_prompt_echo(&join_segments(text), &terms);
+    let heard = drop_prompt_echo(&drop_repeated_sentences(&join_segments(text)), &terms);
     let corrected = apply_learned_terms(&heard, &settings.learned_terms);
     let tidied = match settings.cleanup_level.as_str() {
         "exact" => corrected,
@@ -1222,6 +1286,27 @@ fn normalize(word: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sentence_whisper_wrote_twice_is_kept_once() {
+        // Whisper's output for one Hindi phrase, 2026-12-06.
+        let twice = "आज हमे वेबिनार पेज पर काम करना है, और सारिब तेमपलिप तयार करने है.अज हमें वेबिनार पेच पर काम करना है, और सारिब तेमपलिप तयार करने है.";
+        assert_eq!(
+            drop_repeated_sentences(twice),
+            "आज हमे वेबिनार पेज पर काम करना है, और सारिब तेमपलिप तयार करने है."
+        );
+        let english = "Send the notes to the whole team. Send the notes to the whole team. Then check the icons.";
+        assert_eq!(drop_repeated_sentences(english), "Send the notes to the whole team. Then check the icons.");
+        // What people really say twice, and what only looks alike, stays.
+        for said in [
+            "Okay. Okay.",
+            "Yes, send it. Yes, send it.",
+            "Test it on the cloud as well. Test the input while staying in the cloud as well.",
+            "Version 2.5 is out. It works.",
+        ] {
+            assert_eq!(drop_repeated_sentences(said), said);
+        }
+    }
 
     fn term(heard: &str, intended: &str, hits: u32) -> LearnedTerm {
         LearnedTerm {

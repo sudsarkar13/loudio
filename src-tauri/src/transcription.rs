@@ -612,6 +612,11 @@ async fn per_phrase_run(
     if let Some(context) = crate::phrases::audio_context_for(&pieces) {
         engine.push("-ac".into());
         engine.push(context.to_string());
+        // Every phrase fits one window, so one pass each, without timestamps:
+        // with them Whisper sometimes loops on a Hindi phrase ("तो तो तो…").
+        // Word timings come separately. A longer phrase keeps them, to move
+        // from one 30 s window to the next at a word boundary.
+        engine.push("-nt".into());
     }
     args.extend(engine.iter().cloned());
 
@@ -946,11 +951,15 @@ mod tests {
         let clip = std::env::var("LOUDIO_TEST_CLIP").expect("LOUDIO_TEST_CLIP");
         let work = std::env::temp_dir().join(format!("loudio-phrases-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&work).unwrap();
-        let args: Vec<String> =
+        let mut args: Vec<String> =
             vec!["-m".into(), model, "-otxt".into(), "-l".into(), "auto".into()];
+        // The vocabulary prompt, as Loudio passes it, when one is given.
+        if let Ok(prompt) = std::env::var("LOUDIO_TEST_PROMPT") {
+            args.extend(["--prompt".into(), prompt, "--carry-initial-prompt".into()]);
+        }
 
         let started = std::time::Instant::now();
-        let result = super::transcribe_per_phrase("whisper-cli", &args, std::path::Path::new(&clip), &work, &["en".to_string()])
+        let result = super::transcribe_per_phrase("whisper-cli", &args, std::path::Path::new(&clip), &work, &["en".to_string(), "hi".to_string()])
             .await
             .unwrap();
         match result {

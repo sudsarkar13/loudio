@@ -93,11 +93,13 @@ pub fn split_at_pauses(samples: &[f32]) -> Vec<Range<usize>> {
 ///
 /// Every piece is otherwise encoded as a full 30 s window, which made a split
 /// dictation up to twice as slow. Enough context for the longest piece, and
-/// never under 10 s, measured as fast as one undivided run and as accurate.
+/// never under 20 s: at 10 s Whisper wrote a Hindi sentence twice and heard
+/// Hindi worse (tested 2026-12-06). Six phrases took 5.6 s at 20 s, 4.1 s at
+/// 10 s and 7.1 s at the full 30 s.
 pub fn audio_context_for(pieces: &[Range<usize>]) -> Option<u32> {
     let longest = pieces.iter().map(|piece| piece.len()).max()?;
     let frames = (longest / (SAMPLE_RATE / 50)) as u32 + 64;
-    let frames = frames.max(512);
+    let frames = frames.max(1000);
     (frames < 1500).then_some(frames)
 }
 
@@ -168,7 +170,7 @@ mod tests {
     #[test]
     fn context_fits_the_longest_piece() {
         let short = vec![0..SAMPLE_RATE * 4, SAMPLE_RATE * 4..SAMPLE_RATE * 7];
-        assert_eq!(audio_context_for(&short), Some(512));
+        assert_eq!(audio_context_for(&short), Some(1000));
         let long = vec![0..SAMPLE_RATE * 20];
         assert_eq!(audio_context_for(&long), Some(1064));
         let full = vec![0..SAMPLE_RATE * 29];
