@@ -802,6 +802,38 @@ fn alike(a: &str, b: &str) -> bool {
     shared * 2 * 10 >= (a.len() + b.len()) * 8
 }
 
+/// Whisper now and then writes a dictation in capitals ("SHIP THE TAURI
+/// BUILD TODAY."). Nearly all capitals over three or more words is that, not
+/// speech: it goes back to lower case, sentence starts are capitalised later,
+/// and the person's own terms and "I" keep their spelling.
+fn calm_capitals(text: &str, terms: &[String]) -> String {
+    let letters: Vec<char> = text.chars().filter(|c| c.is_alphabetic()).collect();
+    let upper = letters.iter().filter(|c| c.is_uppercase()).count();
+    if text.split_whitespace().count() < 3 || letters.len() < 8 || upper * 10 < letters.len() * 9 {
+        return text.to_string();
+    }
+    let bare = |word: &str| -> String { word.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() };
+    let lowered = text.to_lowercase();
+    lowered
+        .split(' ')
+        .map(|word| {
+            let core = bare(word);
+            if let Some(term) = terms.iter().find(|term| !term.contains(' ') && bare(term) == core && !core.is_empty()) {
+                // The term's spelling, keeping the marks around the word.
+                let start = word.find(|c: char| c.is_alphanumeric()).unwrap_or(0);
+                let end = word.rfind(|c: char| c.is_alphanumeric()).map_or(word.len(), |i| i + 1);
+                return format!("{}{}{}", &word[..start], term, &word[end..]);
+            }
+            if core == "i" || (word.starts_with("i'") || word.starts_with("i\u{2019}")) {
+                let mut chars = word.chars();
+                return chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default();
+            }
+            word.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// A word or a phrase of up to three words repeated this many times in a row
 /// is Whisper stuck in a loop, not speech: "Done, done, done, done, done…"
 /// for a short "done, but". Twice or three times can be what was said.
@@ -899,7 +931,10 @@ fn drop_repeated_sentences(text: &str) -> String {
 
 pub fn prepare_text(text: &str, settings: &crate::models::AppSettings) -> String {
     let terms = vocabulary_terms(&settings.custom_vocabulary, &settings.learned_terms);
-    let heard = drop_prompt_echo(&drop_repeated_sentences(&drop_word_loops(&join_segments(text))), &terms);
+    let heard = drop_prompt_echo(
+        &calm_capitals(&drop_repeated_sentences(&drop_word_loops(&join_segments(text))), &terms),
+        &terms,
+    );
     let corrected = apply_learned_terms(&heard, &settings.learned_terms);
     let tidied = match settings.cleanup_level.as_str() {
         "exact" => corrected,
@@ -1338,6 +1373,21 @@ fn normalize(word: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dictation_whisper_wrote_in_capitals_is_calmed() {
+        let terms = vec!["REA".to_string(), "PatentProtector.ai".to_string()];
+        // From the user's History, 2026-12-07.
+        assert_eq!(calm_capitals("SHIP THE TOWERY BUILD TODAY.", &terms), "ship the towery build today.");
+        assert_eq!(
+            calm_capitals("I THINK REA SHOULD CHECK PATENTPROTECTOR.AI, I'M SURE.", &terms),
+            "I think REA should check PatentProtector.ai, I'm sure."
+        );
+        // Ordinary text and short acronyms stay.
+        for said in ["Ask REA and the AI team about the API.", "OK, done.", "Send the PDF to HR."] {
+            assert_eq!(calm_capitals(said, &terms), said);
+        }
+    }
 
     #[test]
     fn a_word_whisper_looped_on_is_kept_once() {
