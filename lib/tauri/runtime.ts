@@ -12,6 +12,7 @@ import type {
 	RewriteProgress,
 	SpeakersProgress,
 } from "@/lib/tauri/types";
+import type { LearnedTerm } from "@/lib/types";
 
 export function isTauriRuntime(): boolean {
 	if (typeof window === "undefined") return false;
@@ -104,12 +105,19 @@ export async function listenAppNavigate(callback: (page: string) => void): Promi
 	return listen<string>("app://navigate", (event) => callback(event.payload));
 }
 
-/** A word the person fixed right after dictating, to add to the dictionary. */
+/** A word the person fixed right after dictating, already saved to the dictionary. */
+export interface LearnedCorrection {
+	heard: string;
+	intended: string;
+	/** The dictionary as saved, with this fix in it. */
+	learnedTerms: LearnedTerm[];
+}
+
 export async function listenLearnedCorrection(
-	callback: (payload: { heard: string; intended: string }) => void,
+	callback: (payload: LearnedCorrection) => void,
 ): Promise<() => void> {
 	if (!isTauriRuntime()) return () => {};
-	return listen<{ heard: string; intended: string }>("dictation://learned", (event) => {
+	return listen<LearnedCorrection>("dictation://learned", (event) => {
 		callback(event.payload);
 	});
 }

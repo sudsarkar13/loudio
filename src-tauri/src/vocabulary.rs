@@ -1173,6 +1173,23 @@ pub struct CorrectionCandidate {
     pub intended: String,
 }
 
+/// Adds a fix to the Dictionary, or counts it once more: the same fix again
+/// confirms it, a different fix for the same words starts over.
+pub fn merge_learned(terms: &mut Vec<LearnedTerm>, heard: &str, intended: &str) {
+    match terms.iter_mut().find(|term| term.heard.eq_ignore_ascii_case(heard)) {
+        Some(term) if term.intended.eq_ignore_ascii_case(intended) => {
+            term.intended = intended.to_string();
+            term.hits += 1;
+        }
+        Some(term) => {
+            term.intended = intended.to_string();
+            term.hits = 1;
+            term.manual = false;
+        }
+        None => terms.push(LearnedTerm { heard: heard.to_string(), intended: intended.to_string(), hits: 1, manual: false }),
+    }
+}
+
 /// Whether a correction looks like a misheard word, safe to apply to every
 /// later dictation, rather than a change of wording.
 ///
@@ -1373,6 +1390,18 @@ fn normalize(word: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fix_is_added_or_counted_again() {
+        let mut terms = Vec::new();
+        merge_learned(&mut terms, "Quen", "Qwen");
+        merge_learned(&mut terms, "quen", "Qwen");
+        assert_eq!((terms.len(), terms[0].hits), (1, 2));
+        merge_learned(&mut terms, "Quen", "Kwen");
+        assert_eq!((terms[0].intended.as_str(), terms[0].hits), ("Kwen", 1));
+        merge_learned(&mut terms, "Tori", "Tauri");
+        assert_eq!(terms.len(), 2);
+    }
 
     #[test]
     fn a_dictation_whisper_wrote_in_capitals_is_calmed() {

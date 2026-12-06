@@ -225,6 +225,44 @@ pub fn text_around_cursor() -> Option<AroundCursor> {
     })
 }
 
+/// The payload of `LEARNED_EVENT`: the fix, and the Dictionary as now saved.
+#[derive(serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct Learned {
+    heard: String,
+    intended: String,
+    learned_terms: Vec<crate::models::LearnedTerm>,
+}
+
+/// Saves the fix to the Dictionary right away. The window may be closed to
+/// the menu bar, so it only takes the saved list; it no longer does the saving.
+fn remember(app: &AppHandle, candidate: &crate::vocabulary::CorrectionCandidate) -> Option<Vec<crate::models::LearnedTerm>> {
+    let path = crate::paths::settings_path(app).ok()?;
+    let mut settings = crate::models::AppSettings::load_or_default(&path).ok()?;
+    crate::vocabulary::merge_learned(&mut settings.learned_terms, &candidate.heard, &candidate.intended);
+    let terms = settings.learned_terms.clone();
+    let hits = terms
+        .iter()
+        .find(|term| term.heard.eq_ignore_ascii_case(&candidate.heard))
+        .map_or(0, |term| term.hits);
+    let saved = crate::commands::save_settings(app.clone(), settings);
+    crate::diagnostics::record(
+        app,
+        &crate::diagnostics::DiagnosticEvent {
+            level: if saved.is_ok() { "info" } else { "warn" }.into(),
+            scope: "learn".into(),
+            message: if saved.is_ok() { "Saved a fix to the Dictionary" } else { "Could not save a fix" }.into(),
+            fields: serde_json::json!({
+                "heard": candidate.heard,
+                "intended": candidate.intended,
+                "hits": hits,
+                "error": saved.as_ref().err(),
+            }),
+        },
+    );
+    saved.ok().map(|()| terms)
+}
+
 /// Whether the same fix was made before, so this one confirms it.
 fn seen_before(app: &AppHandle, candidate: &crate::vocabulary::CorrectionCandidate) -> bool {
     crate::paths::settings_path(app)
@@ -331,15 +369,26 @@ pub fn watch(app: &AppHandle, typed: &str) {
                 .filter_map(crate::vocabulary::tidy_correction)
                 .filter(crate::vocabulary::learnable)
                 .collect();
+            // Read before saving: whether this fix confirms an earlier one.
+            let confirms = learned.first().is_some_and(|first| seen_before(&app, first));
             for candidate in &learned {
-                let _ = app.emit(LEARNED_EVENT, candidate);
+                if let Some(learned_terms) = remember(&app, candidate) {
+                    let _ = app.emit(
+                        LEARNED_EVENT,
+                        Learned {
+                            heard: candidate.heard.clone(),
+                            intended: candidate.intended.clone(),
+                            learned_terms,
+                        },
+                    );
+                }
             }
             // A dictation started meanwhile keeps the Bar.
             let bar_free = learning.map_or(true, bar::is_current);
             match learned.first() {
                 Some(first) if bar_free => {
                     let fix = format!("{} → {}", first.heard, first.intended);
-                    let message = if crate::vocabulary::needs_second_fix(first) && !seen_before(&app, first) {
+                    let message = if crate::vocabulary::needs_second_fix(first) && !confirms {
                         format!("Noted: {fix}. Fix it once more to learn it.")
                     } else {
                         format!("Learned: {fix}")

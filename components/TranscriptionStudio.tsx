@@ -32,6 +32,7 @@ import {
 	isTauriRuntime,
 	listenLearnedCorrection,
 	listenAppNavigate,
+	getPersistedSettings,
 	showMainWindow,
 } from "@/lib/tauri";
 
@@ -121,38 +122,34 @@ export function TranscriptionStudio() {
 	const dictation = useDictationStatus(settings.dictationEnabled);
 	const notes = useNotes();
 
-	// A word fixed right after dictating joins the dictionary, or counts once
-	// more if it is already there; saving the settings makes the next
-	// dictation use it.
+	// A word fixed right after dictating is saved to the dictionary by Loudio
+	// itself, even with this window closed; the window takes the saved list.
 	useEffect(() => {
 		let disposed = false;
 		let unlisten: (() => void) | null = null;
-		void listenLearnedCorrection(({ heard, intended }) => {
-			setSettings((prev) => {
-				const terms = prev.learnedTerms ?? [];
-				const same = (term: { heard: string }) =>
-					term.heard.toLowerCase() === heard.toLowerCase();
-				const existing = terms.find(same);
-				return {
-					...prev,
-					learnedTerms:
-						existing ?
-							terms.map((term) =>
-								!same(term) ? term
-									// The same fix again confirms it; a different one starts over.
-								: term.intended.toLowerCase() === intended.toLowerCase() ?
-									{ ...term, intended, hits: term.hits + 1 }
-								:	{ heard, intended, hits: 1 },
-							)
-						:	[...terms, { heard, intended, hits: 1 }],
-				};
-			});
+		// Before anything can be changed here, the window may have missed a
+		// fix saved while it was closed: read the saved list again on focus.
+		const refresh = () => {
+			void getPersistedSettings()
+				.then((saved) => {
+					if (!saved || disposed) return;
+					setSettings((prev) =>
+						JSON.stringify(prev.learnedTerms) === JSON.stringify(saved.learnedTerms) ? prev
+						:	{ ...prev, learnedTerms: saved.learnedTerms },
+					);
+				})
+				.catch(() => undefined);
+		};
+		window.addEventListener("focus", refresh);
+		void listenLearnedCorrection(({ learnedTerms }) => {
+			setSettings((prev) => ({ ...prev, learnedTerms }));
 		}).then((stop) => {
 			if (disposed) stop();
 			else unlisten = stop;
 		});
 		return () => {
 			disposed = true;
+			window.removeEventListener("focus", refresh);
 			unlisten?.();
 		};
 	}, [setSettings]);
