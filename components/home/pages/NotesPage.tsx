@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Copy, Square, Trash2 } from "lucide-react";
 
-import { EmptyState, IntroBanner, PageHeader, SettingRow } from "@/components/home/parts";
+import { EmptyState, IntroBanner, IntroInfo, PageHeader, SettingRow } from "@/components/home/parts";
+import { SelectBox, SelectionTools, SelectSpace, useSelection } from "@/components/home/Selection";
 import type { UseNotesResult } from "@/components/home/useNotes";
 import { useSpeakerLabels } from "@/components/home/useSpeakerLabels";
 import {
@@ -81,6 +82,10 @@ function useTicker(active: boolean): number {
 
 export function NotesPage({ notes }: { notes: UseNotesResult }) {
 	const [openId, setOpenId] = useState<string | null>(null);
+	// The note being taken now is not chosen for deleting.
+	const recordingId = notes.recording?.noteId ?? null;
+	const selection = useSelection(notes.notes.map((note) => note.id).filter((id) => id !== recordingId));
+	const [deleteProblem, setDeleteProblem] = useState<string>("");
 	const now = useTicker(notes.recording !== null);
 
 	const startAndOpen = async () => {
@@ -101,6 +106,7 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 	return (
 		<div className="app-page">
 			<PageHeader title="Notes">
+				<IntroInfo storageKey="loudio:ui:intro:notes:v1" label="About notes" />
 				{notes.recording ?
 					<button type="button" className="btn btn-danger" onClick={() => void notes.stop()}>
 						<Square size={13} aria-hidden="true" /> Stop · {clock(now - notes.recording.startedMs)}
@@ -142,10 +148,46 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 				<EmptyState title="No notes yet">
 					Start taking notes before a call or meeting, and stop when it ends.
 				</EmptyState>
-			:	<ul className="list">
+			:	<>
+				<div className="list-tools">
+					<span className="list-count muted">
+						{notes.notes.length === 1 ? "1 note" : `${notes.notes.length} notes`}
+					</span>
+					<SelectionTools
+						selection={selection}
+						noun={["note", "notes"]}
+						onDelete={async (ids) => {
+							setDeleteProblem("");
+							let failed = 0;
+							for (const id of ids) await deleteNote(id).catch(() => (failed += 1));
+							if (failed > 0) {
+								setDeleteProblem(failed === 1 ? "One note could not be deleted." : `${failed} notes could not be deleted.`);
+							}
+							await notes.refresh();
+						}}
+					/>
+				</div>
+				{deleteProblem ?
+					<p className="app-status app-status-error" role="alert">
+						{deleteProblem}
+					</p>
+				:	null}
+				<ul className="list">
 					{notes.notes.map((note) => (
 						<li key={note.id} className="list-row notes-row">
-							<button type="button" className="notes-row-open" onClick={() => setOpenId(note.id)}>
+							{!selection.selecting ? null
+							: note.id === recordingId ?
+								<SelectSpace />
+							:	<SelectBox
+									checked={selection.selected.has(note.id)}
+									onChange={() => selection.toggle(note.id)}
+									thing="this note"
+								/>
+							}
+							<button
+								type="button"
+								className="notes-row-open"
+								onClick={() => (selection.selecting ? selection.toggle(note.id) : setOpenId(note.id))}>
 								<span className="history-entry-text">{note.title}</span>
 								<span className="history-entry-meta muted">
 									{when(note.createdAtMs)}
@@ -159,6 +201,7 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 						</li>
 					))}
 				</ul>
+				</>
 			}
 		</div>
 	);

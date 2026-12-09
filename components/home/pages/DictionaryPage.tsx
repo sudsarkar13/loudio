@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Search, Trash2, Pencil } from "lucide-react";
 
-import {
-	EmptyState,
-	IntroBanner,
-	PageHeader,
-} from "@/components/home/parts";
+import { EmptyState, IntroBanner, IntroInfo, PageHeader } from "@/components/home/parts";
 import { getLearnedTermStatuses, isTauriRuntime } from "@/lib/tauri";
 import type { AppSettings, LearnedTerm, LearnedTermStatus } from "@/lib/types";
 
@@ -174,7 +170,9 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 
 	return (
 		<div className="app-page">
-			<PageHeader title="Dictionary" />
+			<PageHeader title="Dictionary">
+				<IntroInfo storageKey="loudio:ui:intro:dictionary:v1" label="About the Dictionary" />
+			</PageHeader>
 
 			<IntroBanner
 				storageKey="loudio:ui:intro:dictionary:v1"

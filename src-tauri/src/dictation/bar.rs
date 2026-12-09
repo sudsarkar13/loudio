@@ -71,6 +71,33 @@ pub struct BarState {
     pub message: Option<String>,
 }
 
+/// What the Bar shows now, for its page to read when it loads: a state sent
+/// before the page was ready to hear it would otherwise be lost, leaving the
+/// Bar blank until the next one.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub state: Option<BarState>,
+    pub tip: Option<String>,
+    pub offer: Option<String>,
+    pub hovered: bool,
+}
+
+static NOW: Mutex<Snapshot> = Mutex::new(Snapshot { state: None, tip: None, offer: None, hovered: false });
+
+fn emit_state(app: &AppHandle, state: BarState) {
+    if let Ok(mut now) = NOW.lock() {
+        now.state = Some(state.clone());
+    }
+    let _ = app.emit(STATE_EVENT, state);
+}
+
+pub fn snapshot() -> Snapshot {
+    let mut now = NOW.lock().map(|now| now.clone()).unwrap_or_default();
+    now.hovered = HOVERED.load(Ordering::SeqCst);
+    now
+}
+
 fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let (x, y) = position(app);
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("bar/".into()))
@@ -334,8 +361,8 @@ pub fn show(app: &AppHandle, state: &'static str, locked: bool, message: Option<
         let _ = window.set_position(tauri::LogicalPosition::new(x, y));
         let _ = window.show();
     }
-    let _ = app.emit(
-        STATE_EVENT,
+    emit_state(
+        app,
         BarState {
             state,
             locked,
@@ -364,8 +391,8 @@ fn show_idle(app: &AppHandle) {
         let _ = window.set_position(tauri::LogicalPosition::new(x, y));
         let _ = window.show();
     }
-    let _ = app.emit(
-        STATE_EVENT,
+    emit_state(
+        app,
         BarState {
             state: "idle",
             locked: false,
@@ -521,6 +548,9 @@ pub fn show_tip(app: &AppHandle, text: String) {
     }
     let generation = TIP_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     TIP_VISIBLE.store(true, Ordering::SeqCst);
+    if let Ok(mut now) = NOW.lock() {
+        now.tip = Some(text.clone());
+    }
     let _ = app.emit(TIP_EVENT, Some(text));
     watch_hover(app);
     let app = app.clone();
@@ -540,6 +570,9 @@ pub fn show_offer(app: &AppHandle, text: Option<String>) -> bool {
     }
     let showing = text.is_some();
     OFFER_VISIBLE.store(showing, Ordering::SeqCst);
+    if let Ok(mut now) = NOW.lock() {
+        now.offer = text.clone();
+    }
     let _ = app.emit(OFFER_EVENT, text);
     if showing {
         watch_hover(app);
@@ -556,6 +589,9 @@ pub fn say(app: &AppHandle, text: String) {
 pub fn hide_tip(app: &AppHandle) {
     TIP_GENERATION.fetch_add(1, Ordering::SeqCst);
     TIP_VISIBLE.store(false, Ordering::SeqCst);
+    if let Ok(mut now) = NOW.lock() {
+        now.tip = None;
+    }
     let _ = app.emit(TIP_EVENT, Option::<String>::None);
 }
 

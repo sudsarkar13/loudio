@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ClipboardPaste, Mic, NotebookPen, Square, X } from "lucide-react";
@@ -32,6 +32,9 @@ export function BarOverlay() {
 	const [hovered, setHovered] = useState<boolean>(false);
 	const [tip, setTip] = useState<string | null>(null);
 	const [offer, setOffer] = useState<string | null>(null);
+	// Which of these an event has set already: the load-time snapshot must not
+	// bring back something an event has since changed or cleared.
+	const heard = useRef({ state: false, tip: false, offer: false, hovered: false });
 	const [takingNotes, setTakingNotes] = useState<boolean>(false);
 	const [heights, setHeights] = useState<number[]>(() =>
 		Array.from({ length: BAR_COUNT }, () => 0.12),
@@ -50,6 +53,7 @@ export function BarOverlay() {
 		};
 
 		void listen<BarPayload>("dictation://state", (event) => {
+			heard.current.state = true;
 			setPayload(event.payload);
 			if (event.payload.state !== "listening") {
 				setHeights(Array.from({ length: BAR_COUNT }, () => 0.12));
@@ -57,14 +61,17 @@ export function BarOverlay() {
 		}).then(keep);
 
 		void listen<boolean>("bar://hover", (event) => {
+			heard.current.hovered = true;
 			setHovered(event.payload);
 		}).then(keep);
 
 		void listen<string | null>("bar://tip", (event) => {
+			heard.current.tip = true;
 			setTip(event.payload);
 		}).then(keep);
 
 		void listen<string | null>("bar://offer", (event) => {
+			heard.current.offer = true;
 			setOffer(event.payload);
 		}).then(keep);
 
@@ -73,6 +80,23 @@ export function BarOverlay() {
 		}).then(keep);
 		void invoke<unknown>("notes_current")
 			.then((recording) => setTakingNotes(recording !== null))
+			.catch(() => undefined);
+
+		// What the Bar shows already: a state sent before this page was ready to
+		// hear it would otherwise leave the Bar blank until the next one.
+		void invoke<{
+			state: BarPayload | null;
+			tip: string | null;
+			offer: string | null;
+			hovered: boolean;
+		} | null>("bar_snapshot")
+			.then((now) => {
+				if (!now || disposed) return;
+				if (!heard.current.state && now.state) setPayload(now.state);
+				if (!heard.current.tip) setTip(now.tip);
+				if (!heard.current.offer) setOffer(now.offer);
+				if (!heard.current.hovered) setHovered(now.hovered);
+			})
 			.catch(() => undefined);
 
 		void listen<number>("dictation://level", (event) => {

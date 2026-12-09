@@ -36,6 +36,15 @@ pub fn dismiss_tip(app: &tauri::AppHandle) {
 #[cfg(not(target_os = "macos"))]
 pub fn dismiss_tip(_app: &tauri::AppHandle) {}
 
+/// What the Bar shows now, read by its page when it loads.
+#[tauri::command]
+pub fn bar_snapshot() -> serde_json::Value {
+    #[cfg(target_os = "macos")]
+    return serde_json::to_value(bar::snapshot()).unwrap_or_default();
+    #[cfg(not(target_os = "macos"))]
+    serde_json::Value::Null
+}
+
 /// Offers to take notes in a call, above the Bar; `None` takes it away.
 #[cfg(target_os = "macos")]
 pub fn offer_notes(app: &tauri::AppHandle, text: Option<String>) -> bool {

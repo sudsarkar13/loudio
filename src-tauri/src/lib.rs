@@ -209,6 +209,7 @@ pub fn run() {
             commands::preview_tones,
             commands::models_info,
             commands::models_install,
+            dictation::bar_snapshot,
             commands::models_delete,
             #[cfg(desktop)]
             notes::notes_start,

@@ -5,6 +5,7 @@ import { Copy, FileAudio, Mic, Trash2 } from "lucide-react";
 
 import { OlderRecordings } from "@/components/home/OlderRecordings";
 import { EmptyState, PageHeader } from "@/components/home/parts";
+import { SelectBox, SelectionTools, useSelection } from "@/components/home/Selection";
 import type { UseHistoryResult } from "@/components/home/useHistory";
 import type { SettingsSection } from "@/components/home/pages/SettingsPage";
 import type { AppSettings, HistoryEntry } from "@/lib/types";
@@ -24,15 +25,20 @@ export function HistoryEntryRow({
 	entry,
 	onCopy,
 	onDelete,
+	select,
 }: {
 	entry: HistoryEntry;
 	onCopy: () => void;
 	onDelete?: () => void;
+	/** While choosing rows to delete together. */
+	select?: { checked: boolean; onToggle: () => void };
 }) {
 	const Icon = entry.source === "file" ? FileAudio : Mic;
 	return (
 		<li className="list-row history-entry">
-			<Icon size={15} aria-hidden="true" className="muted history-entry-icon" />
+			{select ?
+				<SelectBox checked={select.checked} onChange={select.onToggle} thing="this entry" />
+			:	<Icon size={15} aria-hidden="true" className="muted history-entry-icon" />}
 			<span className="history-entry-body">
 				<span className="history-entry-text">{entry.text}</span>
 				<span className="history-entry-meta muted">
@@ -57,6 +63,7 @@ export function HistoryPage({ history, settings, isTauri, onOpenSettings }: Hist
 	const [confirmingClear, setConfirmingClear] = useState<boolean>(false);
 	const [recordingStatus, setRecordingStatus] = useState<string>("");
 	const message = history.message || recordingStatus;
+	const selection = useSelection(history.entries.map((entry) => entry.id));
 
 	return (
 		<div className="app-page">
@@ -98,7 +105,15 @@ export function HistoryPage({ history, settings, isTauri, onOpenSettings }: Hist
 						<span className="list-count muted">
 							{history.entries.length === 1 ? "1 entry" : `${history.entries.length} entries`}
 						</span>
-						{confirmingClear ?
+						{selection.selecting ?
+							<SelectionTools
+								selection={selection}
+								noun={["entry", "entries"]}
+								onDelete={async (ids) => {
+									for (const id of ids) await history.remove(id);
+								}}
+							/>
+						: confirmingClear ?
 							<span className="history-confirm">
 								<button
 									type="button"
@@ -116,12 +131,17 @@ export function HistoryPage({ history, settings, isTauri, onOpenSettings }: Hist
 									Keep
 								</button>
 							</span>
-						:	<button
-								type="button"
-								className="btn btn-ghost"
-								onClick={() => setConfirmingClear(true)}>
-								Clear all
-							</button>
+						:	<span className="history-confirm">
+								<button type="button" className="btn btn-ghost" onClick={selection.start}>
+									Select
+								</button>
+								<button
+									type="button"
+									className="btn btn-ghost"
+									onClick={() => setConfirmingClear(true)}>
+									Clear all
+								</button>
+							</span>
 						}
 					</div>
 					<ul className="list">
@@ -130,7 +150,12 @@ export function HistoryPage({ history, settings, isTauri, onOpenSettings }: Hist
 								key={entry.id}
 								entry={entry}
 								onCopy={() => void history.copy(entry)}
-								onDelete={() => void history.remove(entry.id)}
+								onDelete={selection.selecting ? undefined : () => void history.remove(entry.id)}
+								select={
+									selection.selecting ?
+										{ checked: selection.selected.has(entry.id), onToggle: () => selection.toggle(entry.id) }
+									:	undefined
+								}
 							/>
 						))}
 					</ul>

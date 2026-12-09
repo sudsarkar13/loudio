@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Info, X } from "lucide-react";
 
 export function PageHeader({
 	title,
@@ -16,7 +16,30 @@ export function PageHeader({
 	);
 }
 
-/** A short explanation at the top of a page that the reader can dismiss for good. */
+/** Hidden or shown, a page's intro hint, shared by the hint and its ⓘ button. */
+const INTRO_EVENT = "loudio:intro-change";
+
+function useIntroHidden(storageKey: string): [boolean, (hidden: boolean) => void] {
+	const read = () => typeof window !== "undefined" && window.localStorage.getItem(storageKey) === "true";
+	const [hidden, setHidden] = useState<boolean>(read);
+	useEffect(() => {
+		const sync = () => setHidden(read());
+		window.addEventListener(INTRO_EVENT, sync);
+		return () => window.removeEventListener(INTRO_EVENT, sync);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [storageKey]);
+	const change = (value: boolean) => {
+		window.localStorage.setItem(storageKey, value ? "true" : "false");
+		setHidden(value);
+		window.dispatchEvent(new Event(INTRO_EVENT));
+	};
+	return [hidden, change];
+}
+
+/**
+ * A short explanation at the top of a page. Closed, it stays out of the way;
+ * the page's ⓘ button (`IntroInfo`) brings it back.
+ */
 export function IntroBanner({
 	storageKey,
 	title,
@@ -28,11 +51,8 @@ export function IntroBanner({
 	children: ReactNode;
 	examples?: ReactNode;
 }) {
-	const [dismissed, setDismissed] = useState<boolean>(() => {
-		if (typeof window === "undefined") return false;
-		return window.localStorage.getItem(storageKey) === "true";
-	});
-	if (dismissed) return null;
+	const [hidden, setHidden] = useIntroHidden(storageKey);
+	if (hidden) return null;
 
 	return (
 		<section className="intro-banner">
@@ -40,10 +60,7 @@ export function IntroBanner({
 				type="button"
 				className="intro-banner-close"
 				aria-label="Dismiss"
-				onClick={() => {
-					setDismissed(true);
-					window.localStorage.setItem(storageKey, "true");
-				}}>
+				onClick={() => setHidden(true)}>
 				<X size={14} />
 			</button>
 			<h2>{title}</h2>
@@ -52,6 +69,22 @@ export function IntroBanner({
 				<div className="intro-banner-examples">{examples}</div>
 			:	null}
 		</section>
+	);
+}
+
+/** The ⓘ in a page's header that opens or closes its intro hint. */
+export function IntroInfo({ storageKey, label }: { storageKey: string; label: string }) {
+	const [hidden, setHidden] = useIntroHidden(storageKey);
+	return (
+		<button
+			type="button"
+			className="icon-btn"
+			aria-label={label}
+			aria-expanded={!hidden}
+			title={label}
+			onClick={() => setHidden(!hidden)}>
+			<Info size={15} />
+		</button>
 	);
 }
 
