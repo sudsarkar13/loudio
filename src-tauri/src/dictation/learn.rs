@@ -263,6 +263,23 @@ fn remember(app: &AppHandle, candidate: &crate::vocabulary::CorrectionCandidate)
     saved.ok().map(|()| terms)
 }
 
+/// Whether at least half of the dictation's words are still there: a fix
+/// changes a word or two, deleting the text is not a fix.
+fn mostly_kept(before: &str, now: &str) -> bool {
+    let words = |text: &str| -> Vec<String> {
+        text.split_whitespace()
+            .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
+            .filter(|word| !word.is_empty())
+            .collect()
+    };
+    let (before, now) = (words(before), words(now));
+    if before.is_empty() {
+        return false;
+    }
+    let kept = before.iter().filter(|word| now.contains(word)).count();
+    kept * 2 >= before.len()
+}
+
 /// Whether the same fix was made before, so this one confirms it.
 fn seen_before(app: &AppHandle, candidate: &crate::vocabulary::CorrectionCandidate) -> bool {
     crate::paths::settings_path(app)
@@ -344,11 +361,20 @@ pub fn watch(app: &AppHandle, typed: &str) {
                 stop_learning(&app, &mut learning);
                 return;
             };
+            // The field emptied: the text was sent (Enter in a chat) or
+            // cleared, not corrected. Nothing to learn.
+            if region.trim().is_empty() {
+                stop_learning(&app, &mut learning);
+                return;
+            }
             if region != last_seen {
                 last_seen = region.to_string();
                 unchanged = 0;
-                // Words of the dictation being changed, not more typed after it.
-                let fixing = region != learned_from && !region.starts_with(learned_from.trim_end());
+                // Words of the dictation being changed, not more typed after
+                // it, nor most of it deleted.
+                let fixing = region != learned_from
+                    && !region.starts_with(learned_from.trim_end())
+                    && mostly_kept(&learned_from, region);
                 if fixing && learning.is_none() {
                     learning = Some(bar::show(&app, "learning", false, Some("Learning your fix…".into())));
                 }
@@ -404,4 +430,16 @@ pub fn watch(app: &AppHandle, typed: &str) {
         }
         stop_learning(&app, &mut learning);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deleting_the_dictation_is_not_a_fix() {
+        assert!(mostly_kept("Ship the Towery build today.", "Ship the Tauri build today."));
+        assert!(!mostly_kept("Ship the Towery build today.", "Ship"));
+        assert!(!mostly_kept("Ship the Towery build today.", "Something else entirely"));
+    }
 }
