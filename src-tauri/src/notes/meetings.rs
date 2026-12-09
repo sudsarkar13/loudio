@@ -1,0 +1,249 @@
+//! Calls: when a call app starts using the microphone, the Bar offers to take
+//! notes; notes started from that offer stop when the call ends. Nothing is
+//! recorded without a click: notes record the others on the call too.
+//!
+//! macOS says which apps are using the microphone (CoreAudio's process
+//! objects). An app being open says nothing; Zoom open between calls is not a
+//! call. Loudio's own use of the microphone is left out.
+
+use std::{
+    ffi::c_void,
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
+};
+
+use tauri::AppHandle;
+
+/// How often the microphone is looked at.
+const POLL: Duration = Duration::from_secs(2);
+/// A call app off the microphone this long has ended its call; shorter is a
+/// pause or a device switch.
+const ENDED_AFTER: Duration = Duration::from_secs(15);
+
+/// Notes now running were started from the offer, so the call's end stops them.
+static FROM_OFFER: AtomicBool = AtomicBool::new(false);
+static WATCHING: AtomicBool = AtomicBool::new(false);
+
+/// The name to show for a call app, from the bundle id of a process using the
+/// microphone. Helpers count as their app ("com.google.Chrome.helper").
+pub fn call_app(bundle_id: &str) -> Option<&'static str> {
+    const APPS: [(&str, &str); 15] = [
+        ("us.zoom", "Zoom"),
+        ("com.microsoft.teams", "Microsoft Teams"),
+        ("com.cisco.webex", "Webex"),
+        ("Cisco-Systems.Spark", "Webex"),
+        ("com.apple.FaceTime", "FaceTime"),
+        ("com.tinyspeck.slackmacgap", "Slack"),
+        ("com.hnc.Discord", "Discord"),
+        ("com.skype", "Skype"),
+        // A call in a browser: Google Meet, Teams or Zoom on the web.
+        ("com.google.Chrome", "Chrome"),
+        ("com.apple.Safari", "Safari"),
+        ("company.thebrowser.Browser", "Arc"),
+        ("com.microsoft.edgemac", "Edge"),
+        ("com.brave.Browser", "Brave"),
+        ("org.mozilla.firefox", "Firefox"),
+        ("com.apple.WebKit.GPU", "Safari"),
+    ];
+    APPS.iter()
+        .find(|(prefix, _)| bundle_id.starts_with(prefix))
+        .map(|(_, name)| *name)
+}
+
+#[cfg(target_os = "macos")]
+mod mic {
+    use super::*;
+    use core_foundation::{base::TCFType, string::CFString};
+
+    #[repr(C)]
+    struct Address {
+        selector: u32,
+        scope: u32,
+        element: u32,
+    }
+
+    #[link(name = "CoreAudio", kind = "framework")]
+    extern "C" {
+        fn AudioObjectGetPropertyDataSize(
+            object: u32,
+            address: *const Address,
+            qualifier_size: u32,
+            qualifier: *const c_void,
+            size: *mut u32,
+        ) -> i32;
+        fn AudioObjectGetPropertyData(
+            object: u32,
+            address: *const Address,
+            qualifier_size: u32,
+            qualifier: *const c_void,
+            size: *mut u32,
+            data: *mut c_void,
+        ) -> i32;
+    }
+
+    const fn code(four: &[u8; 4]) -> u32 {
+        u32::from_be_bytes(*four)
+    }
+    const SYSTEM_OBJECT: u32 = 1;
+
+    fn address(selector: &[u8; 4]) -> Address {
+        Address { selector: code(selector), scope: code(b"glob"), element: 0 }
+    }
+
+    fn read<T: Copy + Default>(object: u32, selector: &[u8; 4]) -> Option<T> {
+        let mut value = T::default();
+        let mut size = std::mem::size_of::<T>() as u32;
+        // SAFETY: `value` is a plain value of the size passed in `size`.
+        let status = unsafe {
+            AudioObjectGetPropertyData(
+                object,
+                &address(selector),
+                0,
+                std::ptr::null(),
+                &mut size,
+                (&mut value as *mut T).cast(),
+            )
+        };
+        (status == 0).then_some(value)
+    }
+
+    /// Bundle ids of the other apps using the microphone now. Empty where
+    /// macOS cannot say (before Sonoma).
+    pub fn apps_using_microphone() -> Vec<String> {
+        let list = address(b"prs#");
+        let mut size = 0u32;
+        // SAFETY: a size query on the system object.
+        if unsafe { AudioObjectGetPropertyDataSize(SYSTEM_OBJECT, &list, 0, std::ptr::null(), &mut size) } != 0 {
+            return Vec::new();
+        }
+        let mut processes = vec![0u32; size as usize / std::mem::size_of::<u32>()];
+        // SAFETY: `processes` holds `size` bytes.
+        let status = unsafe {
+            AudioObjectGetPropertyData(
+                SYSTEM_OBJECT,
+                &list,
+                0,
+                std::ptr::null(),
+                &mut size,
+                processes.as_mut_ptr().cast(),
+            )
+        };
+        if status != 0 {
+            return Vec::new();
+        }
+        let own = std::process::id() as i32;
+        processes
+            .into_iter()
+            .filter(|&process| read::<u32>(process, b"piri") == Some(1))
+            .filter(|&process| read::<i32>(process, b"ppid") != Some(own))
+            .filter_map(|process| {
+                let reference: *const c_void = read::<usize>(process, b"pbid")? as *const c_void;
+                if reference.is_null() {
+                    return None;
+                }
+                // SAFETY: the property is a CFString the caller owns.
+                let bundle = unsafe { CFString::wrap_under_create_rule(reference.cast()) };
+                Some(bundle.to_string())
+            })
+            .collect()
+    }
+}
+
+/// The call app using the microphone now, if any.
+fn call_on_microphone() -> Option<&'static str> {
+    #[cfg(target_os = "macos")]
+    return mic::apps_using_microphone().iter().find_map(|bundle| call_app(bundle));
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
+fn offering_wanted(app: &AppHandle) -> bool {
+    crate::paths::settings_path(app)
+        .and_then(|path| crate::models::AppSettings::load_or_default(&path))
+        .is_ok_and(|settings| settings.offer_notes_for_calls)
+}
+
+/// Watches for calls for as long as Loudio runs.
+pub fn watch(app: &AppHandle) {
+    if WATCHING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        // The call being offered or noted, and when it was last on the mic.
+        let mut call: Option<(&'static str, Instant)> = None;
+        let mut offered = false;
+        let mut showing = false;
+        loop {
+            thread::sleep(POLL);
+            let now = call_on_microphone();
+            match (now, call) {
+                (Some(name), None) => {
+                    call = Some((name, Instant::now()));
+                    offered = false;
+                }
+                (Some(name), Some(_)) => call = Some((name, Instant::now())),
+                (None, Some((name, last_seen))) if last_seen.elapsed() >= ENDED_AFTER => {
+                    call = None;
+                    if showing {
+                        crate::dictation::offer_notes(&app, None);
+                        showing = false;
+                    }
+                    if FROM_OFFER.swap(false, Ordering::SeqCst) && super::current().is_some() {
+                        super::stop(&app);
+                        crate::dictation::say(&app, format!("{name} call ended. Notes saved."));
+                    }
+                }
+                _ => {}
+            }
+            if let Some((name, _)) = call {
+                if !offered && super::current().is_none() && offering_wanted(&app) {
+                    offered = crate::dictation::offer_notes(
+                        &app,
+                        Some(format!("Call started in {name}. Take notes?")),
+                    );
+                    showing = offered;
+                }
+            }
+            // Notes started another way: the offer has done its job.
+            if showing && super::current().is_some() {
+                crate::dictation::offer_notes(&app, None);
+                showing = false;
+            }
+        }
+    });
+}
+
+/// Starts notes from the Bar's offer; the call's end stops them.
+#[tauri::command]
+pub async fn notes_take_offered(app: AppHandle, window: tauri::Window) -> Result<(), String> {
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::dictation::give_back_focus(&window)).await;
+    crate::dictation::offer_notes(&app, None);
+    if super::current().is_some() {
+        return Ok(());
+    }
+    super::start(&app).await.map_err(|error| format!("{error:#}"))?;
+    FROM_OFFER.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+/// Notes stopped by hand are not stopped again when the call ends.
+pub fn forget_offer() {
+    FROM_OFFER.store(false, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn call_apps_and_their_helpers_are_named() {
+        assert_eq!(call_app("us.zoom.xos"), Some("Zoom"));
+        assert_eq!(call_app("com.microsoft.teams2"), Some("Microsoft Teams"));
+        assert_eq!(call_app("com.google.Chrome.helper"), Some("Chrome"));
+        assert_eq!(call_app("com.apple.FaceTime"), Some("FaceTime"));
+        assert_eq!(call_app("io.github.sudsarkar13.loudio"), None);
+        assert_eq!(call_app("com.apple.VoiceMemos"), None);
+    }
+}

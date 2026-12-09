@@ -88,6 +88,10 @@ pub struct AppSettings {
     /// English dictation for Korean or Malay.
     #[serde(default = "default_spoken_languages")]
     pub spoken_languages: Vec<String>,
+    /// When a call app starts using the microphone, the Bar offers to take
+    /// notes. Nothing is recorded without a click.
+    #[serde(default = "default_true")]
+    pub offer_notes_for_calls: bool,
     /// With text selected, a spoken instruction ("make this shorter") edits it.
     #[serde(default = "default_true")]
     pub edit_by_voice: bool,

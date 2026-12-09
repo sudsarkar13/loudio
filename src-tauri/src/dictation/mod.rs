@@ -29,10 +29,32 @@ pub use service::{
 #[cfg(target_os = "macos")]
 pub fn dismiss_tip(app: &tauri::AppHandle) {
     bar::hide_tip(app);
+    // The call offer's "Not now" too; it is not offered again in that call.
+    bar::show_offer(app, None);
 }
 
 #[cfg(not(target_os = "macos"))]
 pub fn dismiss_tip(_app: &tauri::AppHandle) {}
+
+/// Offers to take notes in a call, above the Bar; `None` takes it away.
+#[cfg(target_os = "macos")]
+pub fn offer_notes(app: &tauri::AppHandle, text: Option<String>) -> bool {
+    bar::show_offer(app, text)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn offer_notes(_app: &tauri::AppHandle, _text: Option<String>) -> bool {
+    false
+}
+
+/// A short message on the Bar.
+#[cfg(target_os = "macos")]
+pub fn say(app: &tauri::AppHandle, text: String) {
+    bar::say(app, text);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn say(_app: &tauri::AppHandle, _text: String) {}
 
 /// Clicking the Bar makes Loudio the active app; this makes the app that was
 /// in front active again. Called by each Bar button before it acts.

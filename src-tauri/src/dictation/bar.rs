@@ -37,6 +37,9 @@ pub const TIP_EVENT: &str = "bar://tip";
 
 /// A tip is showing above the Bar; it needs the mouse for its close button.
 static TIP_VISIBLE: AtomicBool = AtomicBool::new(false);
+/// The offer to take notes in a call is showing, and must be clickable.
+static OFFER_VISIBLE: AtomicBool = AtomicBool::new(false);
+pub const OFFER_EVENT: &str = "bar://offer";
 /// Each tip gets a number, so closing an old one never closes a newer one.
 static TIP_GENERATION: AtomicU64 = AtomicU64::new(0);
 /// How long a tip stays unless closed.
@@ -475,7 +478,10 @@ fn watch_hover(app: &AppHandle) {
         if let Some(window) = app.get_webview_window(LABEL) {
             let _ = window.set_ignore_cursor_events(true);
         }
-        while ALWAYS_ON.load(Ordering::SeqCst) || TIP_VISIBLE.load(Ordering::SeqCst) {
+        while ALWAYS_ON.load(Ordering::SeqCst)
+            || TIP_VISIBLE.load(Ordering::SeqCst)
+            || OFFER_VISIBLE.load(Ordering::SeqCst)
+        {
             thread::sleep(Duration::from_millis(80));
             let Some(pointer) = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
                 .ok()
@@ -486,7 +492,8 @@ fn watch_hover(app: &AppHandle) {
             };
             let (left, top) = position(&app);
             let (x, y) = (pointer.x - left, pointer.y - top);
-            let now = is_over_bar(x, y, hovered || TIP_VISIBLE.load(Ordering::SeqCst));
+            let raised = TIP_VISIBLE.load(Ordering::SeqCst) || OFFER_VISIBLE.load(Ordering::SeqCst);
+            let now = is_over_bar(x, y, hovered || raised);
             if now != hovered {
                 hovered = now;
                 if hovered {
@@ -523,6 +530,27 @@ pub fn show_tip(app: &AppHandle, text: String) {
             hide_tip(&app);
         }
     });
+}
+
+/// Offers, above the Bar, to take notes in a call; `None` takes it away.
+/// Shown only where the Bar stays on screen. Returns whether it is showing.
+pub fn show_offer(app: &AppHandle, text: Option<String>) -> bool {
+    if text.is_some() && !ALWAYS_ON.load(Ordering::SeqCst) {
+        return false;
+    }
+    let showing = text.is_some();
+    OFFER_VISIBLE.store(showing, Ordering::SeqCst);
+    let _ = app.emit(OFFER_EVENT, text);
+    if showing {
+        watch_hover(app);
+    }
+    showing
+}
+
+/// A short message on the Bar, such as "Notes saved".
+pub fn say(app: &AppHandle, text: String) {
+    let generation = show(app, "done", false, Some(text));
+    hide_after(app, generation, Duration::from_secs(4));
 }
 
 pub fn hide_tip(app: &AppHandle) {

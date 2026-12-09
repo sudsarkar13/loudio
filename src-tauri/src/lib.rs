@@ -152,6 +152,8 @@ pub fn run() {
             #[cfg(desktop)]
             notes::recover(app.handle());
             #[cfg(desktop)]
+            notes::meetings::watch(app.handle());
+            #[cfg(desktop)]
             tray::init(app.handle(), &saved)?;
             #[cfg(desktop)]
             tray::show_at_start(app.handle());
@@ -234,6 +236,8 @@ pub fn run() {
             notes::notes_rename_speaker,
             #[cfg(desktop)]
             tray::show_main_window,
+            #[cfg(desktop)]
+            notes::meetings::notes_take_offered,
             #[cfg(desktop)]
             tray::open_at_login_enabled,
             #[cfg(desktop)]

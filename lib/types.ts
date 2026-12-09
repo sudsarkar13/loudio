@@ -55,6 +55,8 @@ export interface AppSettings {
 	smartPunctuation: boolean;
 	/** Languages the person speaks, main one first. Auto Detect keeps to these. */
 	spokenLanguages: string[];
+	/** When a call app starts using the microphone, the Bar offers to take notes. */
+	offerNotesForCalls: boolean;
 	/** With text selected, a spoken instruction ("make this shorter") edits it. */
 	editByVoice: boolean;
 	/** Closing the window leaves Loudio running in the menu bar. */

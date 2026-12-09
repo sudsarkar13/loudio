@@ -12,6 +12,7 @@
 //! while recording, so the voices in it can be told apart when it ends; the
 //! file is deleted as soon as that is done.
 
+pub mod meetings;
 mod segmenter;
 pub mod speakers;
 pub mod store;
@@ -195,6 +196,7 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
 /// Stops recording. What is still being transcribed finishes, then the notes
 /// are written.
 pub fn stop(app: &AppHandle) -> Option<String> {
+    meetings::forget_offer();
     let session = SESSION.lock().ok()?.take()?;
     session.stop.store(true, Ordering::SeqCst);
     announce(app);

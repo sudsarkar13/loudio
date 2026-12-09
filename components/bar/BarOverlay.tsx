@@ -31,6 +31,7 @@ export function BarOverlay() {
 	const [payload, setPayload] = useState<BarPayload | null>(null);
 	const [hovered, setHovered] = useState<boolean>(false);
 	const [tip, setTip] = useState<string | null>(null);
+	const [offer, setOffer] = useState<string | null>(null);
 	const [takingNotes, setTakingNotes] = useState<boolean>(false);
 	const [heights, setHeights] = useState<number[]>(() =>
 		Array.from({ length: BAR_COUNT }, () => 0.12),
@@ -61,6 +62,10 @@ export function BarOverlay() {
 
 		void listen<string | null>("bar://tip", (event) => {
 			setTip(event.payload);
+		}).then(keep);
+
+		void listen<string | null>("bar://offer", (event) => {
+			setOffer(event.payload);
 		}).then(keep);
 
 		void listen<unknown>("notes://recording", (event) => {
@@ -96,7 +101,32 @@ export function BarOverlay() {
 	if (payload.state === "idle") {
 		const key = payload.message || "fn";
 		const tipCard =
-			tip ?
+			offer ?
+				<div className="bar-tip" role="status">
+					<span>{offer}</span>
+					<button
+						type="button"
+						className="bar-button bar-button-notes-on"
+						aria-label="Take notes"
+						title="Take notes"
+						onClick={() => {
+							setOffer(null);
+							void invoke("notes_take_offered").catch(() => undefined);
+						}}>
+						<NotebookPen size={14} />
+					</button>
+					<button
+						type="button"
+						className="bar-tip-close"
+						aria-label="Not now"
+						onClick={() => {
+							setOffer(null);
+							void invoke("dismiss_tip");
+						}}>
+						<X size={13} />
+					</button>
+				</div>
+			: tip ?
 				<div className="bar-tip" role="status">
 					<span>{tip}</span>
 					<button

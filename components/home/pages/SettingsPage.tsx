@@ -334,6 +334,15 @@ export function SettingsPage(props: SettingsPageProps) {
 										onChange={(autoCopy) => patch({ autoCopy })}
 									/>
 								</SettingRow>
+								<SettingRow
+									title="Offer to take notes in calls"
+									hint="When Zoom, Teams, Meet or another call app starts using the microphone, the Bar asks whether to take notes. Notes started that way stop when the call ends.">
+									<Switch
+										label="Offer to take notes in calls"
+										checked={settings.offerNotesForCalls ?? true}
+										onChange={(offerNotesForCalls) => patch({ offerNotesForCalls })}
+									/>
+								</SettingRow>
 							</Group>
 						</>
 					: section === "speech" ?
