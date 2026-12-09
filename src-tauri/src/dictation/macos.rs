@@ -417,7 +417,13 @@ pub fn paste_as_is(text: &str) -> Result<Typed> {
 
     let mut clipboard = arboard::Clipboard::new()?;
     let previous = clipboard.get_text().ok();
-    clipboard.set().exclude_from_history().text(text.to_string())?;
+    // Dictations show in clipboard history like anything copied, so they can
+    // be found again there; not into a password field, which stays private.
+    if super::learn::in_password_field() {
+        clipboard.set().exclude_from_history().text(text.to_string())?;
+    } else {
+        clipboard.set_text(text.to_string())?;
+    }
 
     // Without this the key events are dropped silently, which looks like success.
     // SAFETY: argument-free system query.
