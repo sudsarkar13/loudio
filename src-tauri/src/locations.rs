@@ -31,7 +31,11 @@ fn full_path(command: &str) -> Option<PathBuf> {
         .into_iter()
         .flat_map(|paths| std::env::split_paths(&paths).collect::<Vec<_>>())
         .chain(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from))
-        .map(|dir| dir.join(command))
+        .flat_map(|dir| {
+            // Windows programs are found by name with ".exe" added.
+            let exe = cfg!(windows).then(|| dir.join(format!("{command}.exe")));
+            std::iter::once(dir.join(command)).chain(exe)
+        })
         .find(|candidate| candidate.is_file())
 }
 
@@ -76,7 +80,9 @@ mod tests {
 
     #[test]
     fn a_command_on_the_path_is_found_by_its_full_path() {
-        let found = full_path("sh").expect("sh is on every system");
+        // A shell every system has: cmd.exe on Windows, sh elsewhere.
+        let shell = if cfg!(windows) { "cmd" } else { "sh" };
+        let found = full_path(shell).expect("a shell is on every system");
         assert!(found.is_absolute());
         assert!(full_path("no-such-command-loudio").is_none());
     }
