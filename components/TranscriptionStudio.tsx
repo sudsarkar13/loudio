@@ -122,6 +122,8 @@ export function TranscriptionStudio() {
 	});
 
 	const dictation = useDictationStatus(settings.dictationEnabled);
+	// Pages word themselves for a system Loudio cannot type into other apps on.
+	const hasDictation = dictation.status?.supported !== false;
 	const notes = useNotes();
 
 	// A word fixed right after dictating is saved to the dictionary by Loudio
@@ -303,6 +305,7 @@ export function TranscriptionStudio() {
 							history={history}
 							settings={settings}
 							isTauri={isTauri}
+							hasDictation={hasDictation}
 							onOpenSettings={openSettings}
 						/>
 					: page === "notes" ?
@@ -312,11 +315,16 @@ export function TranscriptionStudio() {
 					: page === "snippets" ?
 						<SnippetsPage settings={settings} setSettings={setSettings} />
 					: page === "tone" ?
-						<TonePage settings={settings} setSettings={setSettings} history={history} />
+						<TonePage
+							settings={settings}
+							setSettings={setSettings}
+							history={history}
+							hasDictation={hasDictation}
+						/>
 					: page === "models" ?
 						<ModelsPage />
 					: page === "help" ?
-						<HelpPage />
+						<HelpPage hasDictation={hasDictation} />
 					: page === "setup" ?
 						<SystemSetup wizard={readiness} onDone={() => setPage("home")} />
 					:	null}

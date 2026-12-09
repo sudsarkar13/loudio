@@ -13,6 +13,7 @@ interface TonePageProps {
 	settings: AppSettings;
 	setSettings: Dispatch<SetStateAction<AppSettings>>;
 	history: UseHistoryResult;
+	hasDictation: boolean;
 }
 
 interface Level {
@@ -75,7 +76,7 @@ function noteFor(attempt: ToneAttempt, isReady: boolean): string {
 	}
 }
 
-export function TonePage({ settings, setSettings, history }: TonePageProps) {
+export function TonePage({ settings, setSettings, history, hasDictation }: TonePageProps) {
 	const rewrite = useRewrite();
 	const [text, setText] = useState<string>(SAMPLE);
 	const [preview, setPreview] = useState<TonePreview | null>(null);
@@ -104,8 +105,10 @@ export function TonePage({ settings, setSettings, history }: TonePageProps) {
 		<div className="app-page">
 			<PageHeader title="Tone" />
 			<p className="page-lead">
-				How Loudio tidies what you say before typing it, everywhere you dictate. Every
-				example below is real output from this computer.
+				{hasDictation ?
+					"How Loudio tidies what you say before typing it, everywhere you dictate."
+				:	"How Loudio tidies the text of the files you transcribe."}{" "}
+				Every example below is real output from this computer.
 			</p>
 
 			<div className="level-grid" role="radiogroup" aria-label="Tone">
@@ -156,7 +159,7 @@ export function TonePage({ settings, setSettings, history }: TonePageProps) {
 					<div className="tone-compare-actions">
 						{latest ?
 							<button type="button" className="btn btn-ghost" onClick={() => setText(latest)}>
-								Use my last dictation
+								{hasDictation ? "Use my last dictation" : "Use my latest text"}
 							</button>
 						:	null}
 						<button
@@ -195,7 +198,7 @@ export function TonePage({ settings, setSettings, history }: TonePageProps) {
 				<p className="page-note">
 					Clearer and Shorter run a small language model on this computer. Nothing is
 					uploaded. Each rewrite is checked against what you said, and if it adds,
-					drops or changes too much, Light&apos;s text is typed instead.
+					drops or changes too much, Light&apos;s text is {hasDictation ? "typed" : "used"} instead.
 				</p>
 			</section>
 		</div>

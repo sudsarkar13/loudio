@@ -14,6 +14,7 @@ interface HistoryPageProps {
 	history: UseHistoryResult;
 	settings: AppSettings;
 	isTauri: boolean;
+	hasDictation: boolean;
 	onOpenSettings: (section: SettingsSection) => void;
 }
 
@@ -58,7 +59,13 @@ export function HistoryEntryRow({
 	);
 }
 
-export function HistoryPage({ history, settings, isTauri, onOpenSettings }: HistoryPageProps) {
+export function HistoryPage({
+	history,
+	settings,
+	isTauri,
+	hasDictation,
+	onOpenSettings,
+}: HistoryPageProps) {
 	// Clearing everything cannot be undone, so it takes a second press.
 	const [confirmingClear, setConfirmingClear] = useState<boolean>(false);
 	const [recordingStatus, setRecordingStatus] = useState<string>("");
@@ -85,7 +92,7 @@ export function HistoryPage({ history, settings, isTauri, onOpenSettings }: Hist
 				</p>
 			:	null}
 
-			{!settings.keepHistory ?
+			{hasDictation && !settings.keepHistory ?
 				<p className="page-note">
 					New dictations are not being kept.{" "}
 					<button type="button" className="link-btn" onClick={() => onOpenSettings("privacy")}>
@@ -98,7 +105,8 @@ export function HistoryPage({ history, settings, isTauri, onOpenSettings }: Hist
 				<EmptyState title="Loading…" />
 			: history.entries.length === 0 ?
 				<EmptyState title="Nothing here yet">
-					What you dictate shows up here, as text. Audio is never kept.
+					{hasDictation ? "What you dictate" : "Text from the files you transcribe"} shows up here
+					{hasDictation ? ", as text" : ""}. Audio is never kept.
 				</EmptyState>
 			:	<>
 					<div className="list-tools">

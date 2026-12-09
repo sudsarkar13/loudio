@@ -23,8 +23,17 @@ const HIGHLIGHTS: string[] = [
 	"Everything runs on this computer with two local models. No account, nothing uploaded.",
 ];
 
+/** The same, where Loudio cannot type into other apps. */
+const HIGHLIGHTS_WITHOUT_DICTATION: string[] = [
+	"Turn audio and video files into text.",
+	HIGHLIGHTS[1],
+	"Tones, snippets, and a Dictionary of names and words spelled your way.",
+	HIGHLIGHTS[3],
+];
+
 /** Settings → About: the app first, then a few words on who made it. */
-export function AboutLoudio({ version }: { version: string }) {
+export function AboutLoudio({ version, hasDictation }: { version: string; hasDictation: boolean }) {
+	const highlights = hasDictation ? HIGHLIGHTS : HIGHLIGHTS_WITHOUT_DICTATION;
 	return (
 		<div className="about">
 			<section className="setting-card about-app">
@@ -33,14 +42,17 @@ export function AboutLoudio({ version }: { version: string }) {
 				<div>
 					<h2>Loudio</h2>
 					<p className="muted">{version ? `Version ${version}` : "Version unknown"}</p>
-					<p>Free, private dictation and meeting notes that run on your own computer.</p>
+					<p>
+						Free, private {hasDictation ? "dictation" : "transcription"} and meeting notes that run on
+						your own computer.
+					</p>
 				</div>
 			</section>
 
 			<section className="setting-group">
 				<h3>What it does</h3>
 				<ul className="setting-card about-list">
-					{HIGHLIGHTS.map((line) => (
+					{highlights.map((line) => (
 						<li key={line}>{line}</li>
 					))}
 				</ul>

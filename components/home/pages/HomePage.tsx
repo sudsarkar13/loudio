@@ -98,7 +98,9 @@ export function HomePage({
 					<EmptyState title="Loading…" />
 				: recent.length === 0 ?
 					<EmptyState title="Nothing yet">
-						What you dictate shows up here, as text.
+						{dictation?.supported === false ?
+							"Text from the files you transcribe shows up here."
+						:	"What you dictate shows up here, as text."}
 					</EmptyState>
 				:	<ul className="list">
 						{recent.map((entry) => (

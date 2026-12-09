@@ -49,6 +49,14 @@ const STEPS: Array<{ title: string; detail: string }> = [
 	},
 ];
 
+/** The same for a transcribed file, where Loudio cannot type into other apps:
+ *  only the first and last steps differ. */
+const FILE_STEPS: typeof STEPS = [
+	{ title: "Read the file", detail: "Its sound is converted to 16 kHz, on this computer." },
+	...STEPS.slice(1, -1),
+	{ title: "Snippets, then History", detail: "Saved snippets are expanded, and the text is saved in History." },
+];
+
 /** What deleting a model means, said before it is deleted. */
 function deleteLabel(model: ModelInfo): string {
 	if (model.id.startsWith("whisper:") && model.inUse) return "Delete (downloads again when you dictate)";
@@ -152,12 +160,12 @@ function ModelActions({ model, onChanged }: { model: ModelInfo; onChanged: () =>
 }
 
 /** The steps every dictation goes through, as a numbered list. */
-export function DictationSteps() {
+export function DictationSteps({ hasDictation }: { hasDictation: boolean }) {
 	return (
 		<section className="setting-group">
-			<h3>How a dictation becomes text</h3>
+			<h3>How {hasDictation ? "a dictation" : "a file"} becomes text</h3>
 			<ol className="setting-card help-steps">
-				{STEPS.map((step) => (
+				{(hasDictation ? STEPS : FILE_STEPS).map((step) => (
 					<li key={step.title}>
 						<strong>{step.title}</strong>
 						<span className="muted">{step.detail}</span>

@@ -133,11 +133,14 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
     let started_ms = store::now_ms();
     let mut note = store::create(app, default_title(started_ms))?;
     if !others_ready {
-        note.problem = Some(
+        let problem = if cfg!(target_os = "macos") {
             "Only your microphone is being recorded. To include the other people on a call, \
              allow System Audio Recording for Loudio in System Settings > Privacy & Security."
-                .into(),
-        );
+        } else {
+            "Only your microphone is being recorded: this computer's sound, with the other \
+             people on a call, could not be captured."
+        };
+        note.problem = Some(problem.into());
         store::save(app, &note)?;
     }
 

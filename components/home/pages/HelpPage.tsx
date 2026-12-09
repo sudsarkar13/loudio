@@ -78,6 +78,16 @@ const ART: Record<string, ReactNode> = {
 			<rect x="126" y="36" width="2" height="8" className="help-art-accent" />
 		</Art>
 	),
+	file: (
+		<Art>
+			<rect x="20" y="20" width="40" height="56" rx="6" className="help-art-key" />
+			<path d="M32 48v-8m8 16V32m8 20v-12" className="help-art-arrow" />
+			<path d="M70 48h14m-5-5 5 5-5 5" className="help-art-arrow" />
+			<rect x="94" y="30" width="48" height="6" rx="3" className="help-art-line" />
+			<rect x="94" y="45" width="38" height="6" rx="3" className="help-art-line" />
+			<rect x="94" y="60" width="44" height="6" rx="3" className="help-art-accent" />
+		</Art>
+	),
 	tone: (
 		<Art>
 			<rect x="14" y="24" width="52" height="6" rx="3" className="help-art-line" />
@@ -133,7 +143,14 @@ const ART: Record<string, ReactNode> = {
 	),
 };
 
-const FEATURES: Array<{ id: keyof typeof ART; title: string; what: string; how: string[] }> = [
+interface Feature {
+	id: keyof typeof ART;
+	title: string;
+	what: string;
+	how: string[];
+}
+
+const FEATURES: Feature[] = [
 	{
 		id: "dictation",
 		title: "Dictation, in any app",
@@ -196,11 +213,49 @@ const FEATURES: Array<{ id: keyof typeof ART; title: string; what: string; how: 
 	},
 ];
 
+/** How a feature reads where Loudio cannot type into other apps. Features not
+ *  listed read the same everywhere. */
+const WITHOUT_DICTATION: Partial<Record<keyof typeof ART, Partial<Feature>>> = {
+	dictation: {
+		id: "file",
+		title: "Transcribe a file",
+		what: "Turn an audio or video file into text, on this computer.",
+		how: [
+			"Open History and press Transcribe a file.",
+			"Typing into other apps with a held key is not available on this system yet.",
+		],
+	},
+	tone: { how: ["Choose a tone on the Tone page, and compare the four there."] },
+	notes: {
+		how: [
+			"Press Take notes. Let the others know.",
+			"Select notes on the Notes page to delete several at once.",
+		],
+	},
+	snippets: {
+		how: [
+			"Add a trigger and its text on the Snippets page.",
+			"Where the trigger is said in a file you transcribe, the saved text takes its place.",
+		],
+	},
+	dictionary: {
+		what: "Names and words spelled your way.",
+		how: ["Add a word, or what it is often misheard as, on the Dictionary page."],
+	},
+	privacy: { how: ["Delete anything kept, in History or Notes."] },
+};
+
 /** What to say, and what Loudio does. Kept to what the code understands
  *  (`edit_instruction`, `SPOKEN_MARKS` and `apply_voice_commands`). */
-const COMMANDS: Array<{ title: string; intro: string; rows: Array<[string, string]> }> = [
+const COMMANDS: Array<{
+	title: string;
+	intro: string;
+	rows: Array<[string, string]>;
+	needsDictation?: boolean;
+}> = [
 	{
 		title: "Edit selected text",
+		needsDictation: true,
 		intro:
 			"Select text, hold the dictation key and say what to do. Start with a word like make, fix, shorten, summarize, translate, rephrase, simplify, expand, turn, format or proofread, and point at the text (“this”, “it”, “the grammar”). “Please…” and “Can you…” work too. Anything else is typed as dictation.",
 		rows: [
@@ -240,24 +295,42 @@ const COMMANDS: Array<{ title: string; intro: string; rows: Array<[string, strin
 	},
 ];
 
-/** Words Loudio uses, in a line each. */
-const TERMS: Array<[string, string]> = [
+/** Words Loudio uses, in a line each. The third part is the meaning where
+ *  Loudio cannot type into other apps; null leaves the word out there. */
+const TERMS: Array<[string, string, (string | null)?]> = [
 	["Snippet", "A short phrase you say, such as “my work email”, that types saved text. A word like “address” or “number” after it is part of it."],
-	["Tone", "How much your dictation is tidied: Exact (as said), Light (no “um” or repeats), Clearer (reworded to read well), Shorter (fewer words)."],
-	["Formal, casual", "Not tones: say them over selected text (“make it more formal”) to change just that text."],
-	["Dictionary", "Names and words spelled your way, and misheard words Loudio fixes. “Noted” means one more fix and it is learned."],
-	["The Bar", "The small line at the bottom of the screen: it listens, shows what Loudio is doing, and offers notes in calls."],
-	["Hands-free", "Press the dictation key twice quickly to keep listening without holding it; press once more to finish."],
+	[
+		"Tone",
+		"How much your dictation is tidied: Exact (as said), Light (no “um” or repeats), Clearer (reworded to read well), Shorter (fewer words).",
+		"How much your text is tidied: Exact (as said), Light (no “um” or repeats), Clearer (reworded to read well), Shorter (fewer words).",
+	],
+	["Formal, casual", "Not tones: say them over selected text (“make it more formal”) to change just that text.", null],
+	[
+		"Dictionary",
+		"Names and words spelled your way, and misheard words Loudio fixes. “Noted” means one more fix and it is learned.",
+		"Names and words spelled your way, and misheard words Loudio fixes.",
+	],
+	["The Bar", "The small line at the bottom of the screen: it listens, shows what Loudio is doing, and offers notes in calls.", null],
+	["Hands-free", "Press the dictation key twice quickly to keep listening without holding it; press once more to finish.", null],
 ];
 
 /** What Loudio does and how to use each part, with a drawing of each. */
-export function HelpPage() {
+export function HelpPage({ hasDictation }: { hasDictation: boolean }) {
+	const features =
+		hasDictation ? FEATURES : (
+			FEATURES.map((feature) => ({ ...feature, ...WITHOUT_DICTATION[feature.id] }))
+		);
+	const commands = COMMANDS.filter((group) => hasDictation || !group.needsDictation);
+	const terms = TERMS.flatMap(([term, meaning, without]) => {
+		const shown = hasDictation || without === undefined ? meaning : without;
+		return shown === null ? [] : [[term, shown]];
+	});
 	return (
 		<div className="app-page">
 			<PageHeader title="Help" />
 			<p className="page-lead">What Loudio does, and how to use each part.</p>
 			<div className="help-features">
-				{FEATURES.map((feature) => (
+				{features.map((feature) => (
 					<article key={feature.id} className="setting-card help-feature">
 						{ART[feature.id]}
 						<div>
@@ -276,7 +349,7 @@ export function HelpPage() {
 			</div>
 			<section className="setting-group">
 				<h3>Commands you can say</h3>
-				{COMMANDS.map((group) => (
+				{commands.map((group) => (
 					<div key={group.title} className="setting-card help-commands">
 						<h2>{group.title}</h2>
 						<p className="muted">{group.intro}</p>
@@ -303,7 +376,7 @@ export function HelpPage() {
 			<section className="setting-group">
 				<h3>Words Loudio uses</h3>
 				<dl className="setting-card help-terms">
-					{TERMS.map(([term, meaning]) => (
+					{terms.map(([term, meaning]) => (
 						<div key={term}>
 							<dt>{term}</dt>
 							<dd className="muted">{meaning}</dd>
@@ -311,7 +384,7 @@ export function HelpPage() {
 					))}
 				</dl>
 			</section>
-			<DictationSteps />
+			<DictationSteps hasDictation={hasDictation} />
 		</div>
 	);
 }

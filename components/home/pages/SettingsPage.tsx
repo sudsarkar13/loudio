@@ -214,7 +214,7 @@ function Access({ granted, label }: { granted: boolean; label: string }) {
 
 /** Read from and written to macOS's Login Items, not the settings file, so
  *  it stays right when changed in System Settings. */
-function OpenAtLoginSwitch({ trayName }: { trayName: string }) {
+function OpenAtLoginSwitch({ trayName, hasDictation }: { trayName: string; hasDictation: boolean }) {
 	const [enabled, setEnabled] = useState<boolean | null>(null);
 	const [problem, setProblem] = useState<string>("");
 
@@ -239,7 +239,7 @@ function OpenAtLoginSwitch({ trayName }: { trayName: string }) {
 			title="Open at login"
 			hint={
 				problem ||
-				`Loudio starts when you log in, out of sight in the ${trayName}, so dictation is ready without opening it.`
+				`Loudio starts when you log in, out of sight in the ${trayName}${hasDictation ? ", so dictation is ready without opening it" : ""}.`
 			}>
 			<Switch
 				label="Open at login"
@@ -282,6 +282,9 @@ export function SettingsPage(props: SettingsPageProps) {
 	const needsTranslationModel =
 		translateTarget !== "auto" && translateTarget !== "en" && translateTarget !== "";
 	const status = dictation.status;
+	// Where Loudio cannot type into other apps, nothing about dictation or the
+	// Bar is offered. Assumed possible until the system has answered.
+	const hasDictation = status?.supported !== false;
 	const missingAccess =
 		status !== null &&
 		status.supported &&
@@ -328,7 +331,11 @@ export function SettingsPage(props: SettingsPageProps) {
 							<Group>
 								<SettingRow
 									title="Microphone"
-									hint="Dictation records from the system's default input. On a Mac, choose it in System Settings > Sound > Input."
+									hint={
+										hasDictation ?
+											"Dictation records from the system's default input. On a Mac, choose it in System Settings > Sound > Input."
+										:	`Loudio records from the system's default microphone. Choose it in ${isLinux ? "Settings > Sound > Input" : "Settings > System > Sound"}.`
+									}
 								/>
 								<SettingRow
 									title={isTranslating ? "Spoken language" : "Language"}
@@ -364,15 +371,17 @@ export function SettingsPage(props: SettingsPageProps) {
 										onChange={(autoCopy) => patch({ autoCopy })}
 									/>
 								</SettingRow>
-								<SettingRow
-									title="Offer to take notes in calls"
-									hint="When Zoom, Teams, Meet or another call app starts using the microphone, the Bar asks whether to take notes. Notes started that way stop when the call ends.">
-									<Switch
-										label="Offer to take notes in calls"
-										checked={settings.offerNotesForCalls ?? true}
-										onChange={(offerNotesForCalls) => patch({ offerNotesForCalls })}
-									/>
-								</SettingRow>
+								{hasDictation ?
+									<SettingRow
+										title="Offer to take notes in calls"
+										hint="When Zoom, Teams, Meet or another call app starts using the microphone, the Bar asks whether to take notes. Notes started that way stop when the call ends.">
+										<Switch
+											label="Offer to take notes in calls"
+											checked={settings.offerNotesForCalls ?? true}
+											onChange={(offerNotesForCalls) => patch({ offerNotesForCalls })}
+										/>
+									</SettingRow>
+								:	null}
 								{status?.supported ?
 									<SettingRow
 										title="Edit selected text by voice"
@@ -397,7 +406,8 @@ export function SettingsPage(props: SettingsPageProps) {
 									</SettingRow>
 								:	null}
 							</Group>
-												<Group title="Dictation keys">
+							{hasDictation ?
+							<Group title="Dictation keys">
 								{status?.supported ?
 									<SettingRow
 										title="Key to hold"
@@ -435,7 +445,8 @@ export function SettingsPage(props: SettingsPageProps) {
 										</Select>
 									</SettingRow>
 								:	null}
-						</Group>
+							</Group>
+							:	null}
 							{status?.fnKeyConflict && settings.dictationEnabled ?
 								<Group>
 									<SettingRow
@@ -648,10 +659,10 @@ export function SettingsPage(props: SettingsPageProps) {
 							/>
 						</Group>
 						<Group title="Start and stay running">
-							<OpenAtLoginSwitch trayName={trayName} />
+							<OpenAtLoginSwitch trayName={trayName} hasDictation={hasDictation} />
 							<SettingRow
 								title="Keep running when the window is closed"
-								hint={`Loudio stays in the ${trayName}, so dictation and notes keep working. Quit from its icon there or with ${quitKeys}.`}>
+								hint={`Loudio stays in the ${trayName}, so ${hasDictation ? "dictation and notes" : "notes"} keep working. Quit from its icon there or with ${quitKeys}.`}>
 								<Switch
 									label="Keep running when the window is closed"
 									checked={settings.keepRunning}
@@ -700,26 +711,34 @@ export function SettingsPage(props: SettingsPageProps) {
 						<Group
 							title="Privacy"
 							info="Everything stays on this computer. Speech is turned into text here. There is no account, nothing is uploaded, and nothing about your use is collected. The only network use is downloading models and checking for updates.">
-							<SettingRow
-								title="Learn from my corrections"
-								hint="When you fix a misheard word right after dictating, Loudio reads that one text field for a short while and adds the fix to your Dictionary. Password fields are never read, and nothing but the word pair is kept.">
-								<Switch
-									label="Learn from my corrections"
-									checked={settings.learnFromCorrections}
-									onChange={(learnFromCorrections) => patch({ learnFromCorrections })}
+							{hasDictation ?
+								<>
+									<SettingRow
+										title="Learn from my corrections"
+										hint="When you fix a misheard word right after dictating, Loudio reads that one text field for a short while and adds the fix to your Dictionary. Password fields are never read, and nothing but the word pair is kept.">
+										<Switch
+											label="Learn from my corrections"
+											checked={settings.learnFromCorrections}
+											onChange={(learnFromCorrections) => patch({ learnFromCorrections })}
+										/>
+									</SettingRow>
+									<SettingRow
+										title="Keep dictation history"
+										hint="The text of each dictation is saved in History on this computer. Audio is never kept. Delete entries there at any time.">
+										<Switch
+											label="Keep dictation history"
+											checked={settings.keepHistory}
+											onChange={(keepHistory) => patch({ keepHistory })}
+										/>
+									</SettingRow>
+								</>
+							:	<SettingRow
+									title="What is kept"
+									hint="The text of your notes and of files you transcribe is saved on this computer. Delete it in Notes or History at any time."
 								/>
-							</SettingRow>
-							<SettingRow
-								title="Keep dictation history"
-								hint="The text of each dictation is saved in History on this computer. Audio is never kept. Delete entries there at any time.">
-								<Switch
-									label="Keep dictation history"
-									checked={settings.keepHistory}
-									onChange={(keepHistory) => patch({ keepHistory })}
-								/>
-							</SettingRow>
+							}
 						</Group>
-					:	<AboutLoudio version={version} />
+					:	<AboutLoudio version={version} hasDictation={hasDictation} />
 					}
 				</div>
 			</div>
