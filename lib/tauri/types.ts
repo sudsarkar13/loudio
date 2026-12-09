@@ -133,6 +133,8 @@ export interface TonePreview {
 
 /** A model Loudio uses, for the help page. */
 export interface ModelInfo {
+	/** What installModel and deleteModel take, e.g. "whisper:small". */
+	id: string;
 	name: string;
 	role: string;
 	detail: string;
@@ -140,6 +142,8 @@ export interface ModelInfo {
 	installed: boolean;
 	inUse: boolean;
 	location: string | null;
+	/** Loudio can download it from the Models page. */
+	canInstall: boolean;
 }
 
 /** One stretch of speech in a note. */

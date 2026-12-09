@@ -122,6 +122,26 @@ fn embedding_model(app: &AppHandle) -> Result<PathBuf> {
 }
 
 /// Whether the engine and both models are on this computer.
+/// Space the engine and its models take, when downloaded.
+pub fn installed_bytes(app: &AppHandle) -> Option<u64> {
+    fn size(path: &Path) -> u64 {
+        match std::fs::read_dir(path) {
+            Ok(entries) => entries.flatten().map(|entry| size(&entry.path())).sum(),
+            Err(_) => std::fs::symlink_metadata(path).map(|meta| meta.len()).unwrap_or(0),
+        }
+    }
+    dir(app).ok().map(|dir| size(&dir))
+}
+
+/// Deletes the engine and its models.
+pub fn remove(app: &AppHandle) -> Result<()> {
+    let dir = dir(app)?;
+    if dir.exists() {
+        std::fs::remove_dir_all(dir)?;
+    }
+    Ok(())
+}
+
 pub fn is_installed(app: &AppHandle) -> bool {
     [engine_binary(app), segmentation_model(app), embedding_model(app)]
         .into_iter()

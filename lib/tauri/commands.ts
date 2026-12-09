@@ -393,6 +393,16 @@ export async function getModelsInfo(): Promise<ModelInfo[]> {
 	return invokeCommand<ModelInfo[]>("models_info");
 }
 
+/** Downloads a model, the first time or again. */
+export async function installModel(id: string): Promise<void> {
+	await invokeCommand<void>("models_install", { id });
+}
+
+/** Deletes a model from this computer to free space. */
+export async function deleteModel(id: string): Promise<void> {
+	await invokeCommand<void>("models_delete", { id });
+}
+
 /** Whether speaker labels can run here, and whether they are downloaded. */
 export async function getSpeakersStatus(): Promise<SpeakersStatus> {
 	return invokeCommand<SpeakersStatus>("notes_speakers_status");

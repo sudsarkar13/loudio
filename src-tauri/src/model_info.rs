@@ -15,6 +15,9 @@ use crate::{
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelInfo {
+    /// What `install` and `delete` are given: "whisper:small", "rewrite",
+    /// "speakers" or "nllb:facebook/nllb-200-distilled-600M".
+    pub id: String,
     pub name: String,
     /// What it is for, in a few words.
     pub role: String,
@@ -26,6 +29,9 @@ pub struct ModelInfo {
     /// Used by the current settings.
     pub in_use: bool,
     pub location: Option<String>,
+    /// Loudio can download it from this page; translation models come with the
+    /// Python engine when first used.
+    pub can_install: bool,
 }
 
 fn whisper_detail(size: &str) -> &'static str {
@@ -107,6 +113,8 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
     if let Some(wanted) = &speech_in_use {
         if !found.iter().any(|(size, _)| size == wanted) {
             list.push(ModelInfo {
+                id: format!("whisper:{wanted}"),
+                can_install: true,
                 name: format!("Whisper {wanted}"),
                 role: "Speech to text".into(),
                 detail: format!(
@@ -122,6 +130,8 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
     }
     for (size, path) in found {
         list.push(ModelInfo {
+            id: format!("whisper:{size}"),
+            can_install: true,
             name: format!("Whisper {size}"),
             role: "Speech to text".into(),
             detail: whisper_detail(&size).into(),
@@ -138,6 +148,8 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
         .map(|dir| dir.join("rewrite").join("qwen2.5-1.5b-instruct-q4_k_m.gguf"));
     let rewrite_installed = rewrite.as_ref().is_some_and(|path| path.exists());
     list.push(ModelInfo {
+        id: "rewrite".into(),
+        can_install: true,
         name: "Qwen2.5 1.5B Instruct".into(),
         role: "Clearer and Shorter".into(),
         detail: "A small language model that rewrites what you said, run by llama.cpp. \
@@ -152,6 +164,25 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
             .map(|path| path.to_string_lossy().to_string()),
     });
 
+    // Speaker labels for notes: an engine and two small models, one download.
+    #[cfg(desktop)]
+    {
+        let installed = crate::notes::speakers::is_installed(app);
+        list.push(ModelInfo {
+            id: "speakers".into(),
+            can_install: crate::notes::speakers::is_supported(),
+            name: "Speaker labels".into(),
+            role: "Notes".into(),
+            detail: "pyannote and 3D-Speaker models, run by sherpa-onnx, tell the others on a \
+                     call apart after a note ends. Only notes use them."
+                .into(),
+            bytes: if installed { crate::notes::speakers::installed_bytes(app) } else { Some(55_000_000) },
+            installed,
+            in_use: installed,
+            location: None,
+        });
+    }
+
     // Translation models, when they have been downloaded.
     let translating = settings.task == "translate"
         && !matches!(settings.translate_target_language.as_str(), "auto" | "en" | "");
@@ -162,6 +193,8 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
             continue;
         }
         list.push(ModelInfo {
+            id: format!("nllb:{}", model.id),
+            can_install: false,
             name: model.id.trim_start_matches("facebook/").to_string(),
             role: "Translation".into(),
             detail: "Meta's NLLB-200: turns a transcript into another language, for languages \
@@ -175,4 +208,88 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
     }
 
     list
+}
+
+/// The Whisper size in a "whisper:<size>" id, if it is one Loudio knows. The id
+/// comes from the page, so it is checked before it names a file.
+fn whisper_size(id: &str) -> Option<&str> {
+    let size = id.strip_prefix("whisper:")?;
+    let known = size.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+        && !size.contains("..")
+        && whisper_download_bytes(size).is_some();
+    known.then_some(size)
+}
+
+/// Downloads a model again or for the first time.
+pub async fn install(app: &AppHandle, id: &str) -> anyhow::Result<()> {
+    if let Some(size) = whisper_size(id) {
+        crate::transcription::ensure_ggml_model(app, size, |_| {}).await?;
+        return Ok(());
+    }
+    match id {
+        "rewrite" => {
+            crate::rewrite::download_model(app).await?;
+            // Start it if a tone wants it.
+            let settings = settings_path(app)
+                .and_then(|path| AppSettings::load_or_default(&path))
+                .unwrap_or_else(|_| AppSettings::defaults());
+            crate::rewrite::apply_settings(app, &settings);
+            Ok(())
+        }
+        #[cfg(desktop)]
+        "speakers" => crate::notes::speakers::install(app).await,
+        _ => Err(anyhow::anyhow!("Loudio cannot download that model here.")),
+    }
+}
+
+/// Deletes a model from this computer to free space. Anything that needs it
+/// again downloads it (speech), or offers to (rewriting, speaker labels).
+pub async fn delete(app: &AppHandle, id: &str) -> anyhow::Result<()> {
+    let models = runtime_dir(app)?.join("models");
+    let remove = |path: &Path| -> anyhow::Result<()> {
+        match std::fs::metadata(path) {
+            Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(path)?,
+            Ok(_) => std::fs::remove_file(path)?,
+            Err(_) => {}
+        }
+        Ok(())
+    };
+    if let Some(size) = whisper_size(id) {
+        return remove(&models.join(format!("ggml-{size}.bin")));
+    }
+    if let Some(model_id) = id.strip_prefix("nllb:") {
+        let known = [crate::translation::NLLB_SMALL, crate::translation::NLLB_LARGE]
+            .into_iter()
+            .find(|model| model.id == model_id)
+            .ok_or_else(|| anyhow::anyhow!("Unknown translation model."))?;
+        if let Some(path) = hugging_face_cache(known.id) {
+            remove(&path)?;
+        }
+        return Ok(());
+    }
+    match id {
+        "rewrite" => {
+            // Not while it is loaded and reading the file.
+            crate::rewrite::stop_now();
+            remove(&models.join("rewrite").join("qwen2.5-1.5b-instruct-q4_k_m.gguf"))
+        }
+        #[cfg(desktop)]
+        "speakers" => crate::notes::speakers::remove(app),
+        _ => Err(anyhow::anyhow!("Unknown model.")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_known_whisper_models_name_a_file() {
+        assert_eq!(whisper_size("whisper:small"), Some("small"));
+        assert_eq!(whisper_size("whisper:large-v3"), Some("large-v3"));
+        assert_eq!(whisper_size("whisper:../../etc"), None);
+        assert_eq!(whisper_size("whisper:small/../x"), None);
+        assert_eq!(whisper_size("whisper:huge"), None);
+        assert_eq!(whisper_size("rewrite"), None);
+    }
 }

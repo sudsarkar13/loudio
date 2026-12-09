@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Trash2 } from "lucide-react";
 
-import { getModelsInfo } from "@/lib/tauri";
+import { deleteModel, getModelsInfo, installModel } from "@/lib/tauri";
 import type { ModelInfo } from "@/lib/tauri/types";
 
 function formatBytes(bytes: number | null): string {
@@ -39,15 +40,92 @@ const STEPS: Array<{ title: string; detail: string }> = [
 	},
 ];
 
+/** What deleting a model means, said before it is deleted. */
+function deleteLabel(model: ModelInfo): string {
+	if (model.id.startsWith("whisper:") && model.inUse) return "Delete (downloads again when you dictate)";
+	return "Delete from this computer";
+}
+
+/** Download, download again, or delete one model. */
+function ModelActions({ model, onChanged }: { model: ModelInfo; onChanged: () => void }) {
+	const [busy, setBusy] = useState<"installing" | "deleting" | null>(null);
+	const [confirming, setConfirming] = useState<boolean>(false);
+	const [problem, setProblem] = useState<string | null>(null);
+
+	const run = (kind: "installing" | "deleting", action: () => Promise<void>) => {
+		setBusy(kind);
+		setProblem(null);
+		void action()
+			.catch((failure) => setProblem(String(failure)))
+			.finally(() => {
+				setBusy(null);
+				setConfirming(false);
+				onChanged();
+			});
+	};
+
+	if (busy) {
+		return (
+			<p className="muted help-model-meta">
+				{busy === "installing" ? "Downloading…" : "Deleting…"}
+			</p>
+		);
+	}
+	return (
+		<>
+			<div className="btn-row">
+				{model.canInstall ?
+					<button
+						type="button"
+						className="btn btn-ghost"
+						onClick={() =>
+							run("installing", async () => {
+								// Again: delete first, so a damaged file is replaced.
+								if (model.installed) await deleteModel(model.id);
+								await installModel(model.id);
+							})
+						}>
+						{model.installed ? "Download again" : "Download"}
+					</button>
+				:	null}
+				{model.installed ?
+					confirming ?
+						<>
+							<button
+								type="button"
+								className="btn btn-danger"
+								onClick={() => run("deleting", () => deleteModel(model.id))}>
+								{deleteLabel(model)}
+							</button>
+							<button type="button" className="btn btn-ghost" onClick={() => setConfirming(false)}>
+								Keep
+							</button>
+						</>
+					:	<button type="button" className="btn btn-ghost" onClick={() => setConfirming(true)}>
+							<Trash2 size={14} aria-hidden="true" /> Delete
+						</button>
+
+				:	null}
+			</div>
+			{problem ?
+				<p className="muted help-model-meta" role="alert">
+					{problem}
+				</p>
+			:	null}
+		</>
+	);
+}
+
 /** What the models are, what they cost, and how a dictation uses them. */
 export function ModelsHelp() {
 	const [models, setModels] = useState<ModelInfo[] | null>(null);
 
-	useEffect(() => {
+	const refresh = useCallback(() => {
 		void getModelsInfo()
 			.then(setModels)
 			.catch(() => setModels([]));
 	}, []);
+	useEffect(refresh, [refresh]);
 
 	return (
 		<div className="help">
@@ -69,7 +147,7 @@ export function ModelsHelp() {
 					<p className="page-note">Looking…</p>
 				:	<div className="help-models">
 						{models.map((model) => (
-							<article key={model.name} className="help-model">
+							<article key={model.id} className="help-model">
 								<header>
 									<strong>{model.name}</strong>
 									<span className="chip chip-quiet">{model.role}</span>
@@ -86,6 +164,7 @@ export function ModelsHelp() {
 								{model.location ?
 									<code className="help-model-path">{model.location}</code>
 								:	null}
+								<ModelActions model={model} onChanged={refresh} />
 							</article>
 						))}
 					</div>
@@ -105,8 +184,9 @@ export function ModelsHelp() {
 						Speech; the new one downloads the first time it is used.
 					</p>
 					<p>
-						A model can be deleted from its folder to free space; Loudio downloads it
-						again when it is next needed.
+						Delete a model to free space when you are not using Loudio. The speech model
+						downloads again by itself the next time you dictate; the others can be
+						downloaded again here.
 					</p>
 				</div>
 			</section>

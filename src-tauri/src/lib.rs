@@ -206,6 +206,8 @@ pub fn run() {
             commands::rewrite_download_model,
             commands::preview_tones,
             commands::models_info,
+            commands::models_install,
+            commands::models_delete,
             #[cfg(desktop)]
             notes::notes_start,
             #[cfg(desktop)]

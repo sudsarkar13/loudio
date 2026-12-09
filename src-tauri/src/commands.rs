@@ -49,6 +49,18 @@ pub async fn models_info(app: tauri::AppHandle) -> Vec<crate::model_info::ModelI
     crate::model_info::list(&app).await
 }
 
+/// Downloads a model from the Models page.
+#[tauri::command]
+pub async fn models_install(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    crate::model_info::install(&app, &id).await.map_err(|e| format!("{e:#}"))
+}
+
+/// Deletes a model from the Models page, to free space.
+#[tauri::command]
+pub async fn models_delete(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    crate::model_info::delete(&app, &id).await.map_err(|e| format!("{e:#}"))
+}
+
 #[tauri::command]
 pub async fn rewrite_status(app: tauri::AppHandle) -> crate::rewrite::RewriteStatus {
     crate::rewrite::status(&app).await
