@@ -45,6 +45,8 @@ export interface AppSettings {
 	keepHistory: boolean;
 	/** The key held to dictate. */
 	dictationKey: DictationKey;
+	/** Another key that does the same, or "none". */
+	dictationKey2: DictationKey | "none";
 	/** Add words fixed right after dictating to the dictionary. */
 	learnFromCorrections: boolean;
 	/** Keep the Bar on screen while idle, as a dash that opens on hover. */

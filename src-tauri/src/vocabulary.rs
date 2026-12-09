@@ -994,6 +994,24 @@ fn drop_repeated_sentences(text: &str) -> String {
     joined.join(" ")
 }
 
+/// Words that come with quotation or exclamation marks: reported speech and
+/// exclamations. Without them a rewrite's own punctuation is enough, and the
+/// slower marks-only pass is skipped.
+const MARK_CUES: [&str; 18] = [
+    "said", "says", "say", "asked", "asks", "told", "tells", "replied", "shouted", "wrote", "quote",
+    "wow", "congratulations", "congrats", "amazing", "awesome", "hooray", "finally",
+];
+
+/// Whether a rewritten dictation may need quotation or exclamation marks.
+pub fn may_need_marks(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    lower.contains("well done")
+        || lower.contains("great job")
+        || lower
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| MARK_CUES.contains(&word))
+}
+
 /// Everything before snippets are expanded. A rewrite (Clearer, Shorter) runs
 /// between this and the snippets, so the user's saved text is never reworded.
 pub fn prepare_text(text: &str, settings: &crate::models::AppSettings) -> String {
@@ -1457,6 +1475,14 @@ fn normalize(word: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_marks_pass_runs_only_when_marks_may_be_needed() {
+        assert!(may_need_marks("She said we need the slides by Tuesday."));
+        assert!(may_need_marks("Great job everyone, we finally did it."));
+        assert!(!may_need_marks("Ship the Tauri build today and tell the team."));
+        assert!(!may_need_marks("Send the notes to the whole team before lunch."));
+    }
 
     #[test]
     fn a_fix_is_added_or_counted_again() {

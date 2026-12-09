@@ -52,11 +52,11 @@ export function SnippetsPage({ settings, setSettings }: SnippetsPageProps) {
 	return (
 		<div className="app-page">
 			<PageHeader title="Snippets">
-				<IntroInfo storageKey="loudio:ui:intro:snippets:v1" label="About snippets" />
+				<IntroInfo storageKey="loudio:ui:intro:snippets:v2" label="About snippets" />
 			</PageHeader>
 
 			<IntroBanner
-				storageKey="loudio:ui:intro:snippets:v1"
+				storageKey="loudio:ui:intro:snippets:v2"
 				title="Say it short, type it long"
 				examples={
 					<>

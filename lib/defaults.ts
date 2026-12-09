@@ -49,6 +49,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	dictationEnabled: false,
 	keepHistory: true,
 	dictationKey: "fn",
+	dictationKey2: "none",
 	learnFromCorrections: true,
 	showBarAlways: true,
 	showTips: true,

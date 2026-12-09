@@ -48,7 +48,7 @@ pub fn after_dictation(app: &AppHandle, wait: Duration) {
             return;
         }
         let index = NEXT.fetch_add(1, Ordering::SeqCst);
-        bar::show_tip(&app, tip_text(index, macos::hold_key().label()));
+        bar::show_tip(&app, tip_text(index, &macos::keys_label()));
     });
 }
 

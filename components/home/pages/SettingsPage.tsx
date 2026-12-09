@@ -544,6 +544,25 @@ export function SettingsPage(props: SettingsPageProps) {
 										</Select>
 									</SettingRow>
 								:	null}
+								{status?.supported ?
+									<SettingRow
+										title="Second key"
+										hint="Another key that does the same, for a keyboard where the first is out of reach or missing.">
+										<Select
+											label="Second key"
+											value={settings.dictationKey2 ?? "none"}
+											onChange={(value) =>
+												patch({ dictationKey2: value as DictationKey | "none" })
+											}>
+											<option value="none">None</option>
+											{DICTATION_KEYS.filter((key) => key.value !== settings.dictationKey).map((key) => (
+												<option key={key.value} value={key.value}>
+													{key.label}
+												</option>
+											))}
+										</Select>
+									</SettingRow>
+								:	null}
 							</Group>
 							{status?.fnKeyConflict && settings.dictationEnabled ?
 								<Group>

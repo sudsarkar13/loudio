@@ -171,11 +171,11 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 	return (
 		<div className="app-page">
 			<PageHeader title="Dictionary">
-				<IntroInfo storageKey="loudio:ui:intro:dictionary:v1" label="About the Dictionary" />
+				<IntroInfo storageKey="loudio:ui:intro:dictionary:v2" label="About the Dictionary" />
 			</PageHeader>
 
 			<IntroBanner
-				storageKey="loudio:ui:intro:dictionary:v1"
+				storageKey="loudio:ui:intro:dictionary:v2"
 				title="Spelled the way you spell it"
 				examples={
 					<>

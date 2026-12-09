@@ -106,7 +106,7 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 	return (
 		<div className="app-page">
 			<PageHeader title="Notes">
-				<IntroInfo storageKey="loudio:ui:intro:notes:v1" label="About notes" />
+				<IntroInfo storageKey="loudio:ui:intro:notes:v2" label="About notes" />
 				{notes.recording ?
 					<button type="button" className="btn btn-danger" onClick={() => void notes.stop()}>
 						<Square size={13} aria-hidden="true" /> Stop · {clock(now - notes.recording.startedMs)}
@@ -121,7 +121,7 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 				}
 			</PageHeader>
 
-			<IntroBanner storageKey="loudio:ui:intro:notes:v1" title="Notes from your calls and meetings">
+			<IntroBanner storageKey="loudio:ui:intro:notes:v2" title="Notes from your calls and meetings">
 				Loudio writes down what you say and what the others on a call say, as it
 				happens, and adds a title, summary, decisions and action items when you stop.
 				Everything stays on this computer; only the text is kept.

@@ -20,7 +20,8 @@ export function PageHeader({
 const INTRO_EVENT = "loudio:intro-change";
 
 function useIntroHidden(storageKey: string): [boolean, (hidden: boolean) => void] {
-	const read = () => typeof window !== "undefined" && window.localStorage.getItem(storageKey) === "true";
+	// Hidden until the ⓘ is pressed: a description always on screen gets in the way.
+	const read = () => typeof window === "undefined" || window.localStorage.getItem(storageKey) !== "false";
 	const [hidden, setHidden] = useState<boolean>(read);
 	useEffect(() => {
 		const sync = () => setHidden(read());
@@ -78,12 +79,12 @@ export function IntroInfo({ storageKey, label }: { storageKey: string; label: st
 	return (
 		<button
 			type="button"
-			className="icon-btn"
+			className="info-btn"
 			aria-label={label}
 			aria-expanded={!hidden}
 			title={label}
 			onClick={() => setHidden(!hidden)}>
-			<Info size={15} />
+			<Info size={17} />
 		</button>
 	);
 }

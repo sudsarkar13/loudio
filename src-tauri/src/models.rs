@@ -92,6 +92,9 @@ pub struct AppSettings {
     /// notes. Nothing is recorded without a click.
     #[serde(default = "default_true")]
     pub offer_notes_for_calls: bool,
+    /// A second key that does what `dictation_key` does, or "none".
+    #[serde(default = "default_second_key")]
+    pub dictation_key_2: String,
     /// With text selected, a spoken instruction ("make this shorter") edits it.
     #[serde(default = "default_true")]
     pub edit_by_voice: bool,
@@ -109,6 +112,10 @@ fn default_dictation_key() -> String {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_second_key() -> String {
+    "none".into()
 }
 
 fn default_spoken_languages() -> Vec<String> {

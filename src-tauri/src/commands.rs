@@ -172,17 +172,25 @@ async fn finish_response(
     // A dictation that says a snippet's trigger is not reworded: the model
     // could change the trigger ("my work email address" to "my work email")
     // and the snippet would never be typed. It is still punctuated.
+    let tone_started = std::time::Instant::now();
     let says_snippet = crate::vocabulary::has_snippet_trigger(&response.text, &settings.snippets);
     let rewritten = match crate::rewrite::Style::from_level(&settings.cleanup_level) {
         Some(style) if !says_snippet => crate::rewrite::rewrite(app, &response.text, style, context_before).await,
         _ => None,
     };
+    let rewrote = rewritten.is_some();
+    let mut marks_pass = false;
     match rewritten {
         // The rewrite punctuates, but leaves out quotation and exclamation
-        // marks; the same marks-only pass adds them, without touching words.
-        Some(text) if settings.smart_punctuation => {
+        // marks; the marks-only pass adds them, without touching words. It is
+        // a second model call, so only when the words suggest it.
+        Some(text) if settings.smart_punctuation && crate::vocabulary::may_need_marks(&text) => {
+            marks_pass = true;
             let punctuated = crate::rewrite::punctuate(&text).await.unwrap_or(text);
             response.text = crate::vocabulary::finish_sentences(&punctuated);
+        }
+        Some(text) if settings.smart_punctuation => {
+            response.text = crate::vocabulary::finish_sentences(&text);
         }
         Some(text) => response.text = text,
         None if settings.smart_punctuation => {
@@ -193,6 +201,22 @@ async fn finish_response(
         None => {}
     }
     response.text = crate::vocabulary::apply_snippets(&response.text, &settings.snippets);
+    // Where a dictation's time goes, to tell a slow model from a slow app.
+    crate::diagnostics::record(
+        app,
+        &crate::diagnostics::DiagnosticEvent {
+            level: "info".into(),
+            scope: "timing".into(),
+            message: "Transcribed".into(),
+            fields: serde_json::json!({
+                "speechMs": response.elapsed_ms as u64,
+                "toneMs": tone_started.elapsed().as_millis() as u64,
+                "rewrote": rewrote,
+                "marksPass": marks_pass,
+                "words": response.text.split_whitespace().count(),
+            }),
+        },
+    );
     response
 }
 

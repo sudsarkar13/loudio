@@ -92,18 +92,52 @@ extern "C" {
 
 /// The key being watched, changed live from Settings.
 static HOLD_KEY: AtomicU8 = AtomicU8::new(0);
+/// A second key that does the same, or `NO_KEY`: not every keyboard has fn
+/// where the person expects it.
+static SECOND_KEY: AtomicU8 = AtomicU8::new(NO_KEY);
+const NO_KEY: u8 = u8::MAX;
 
 pub fn set_hold_key(key: HoldKey) {
     HOLD_KEY.store(key as u8, Ordering::SeqCst);
 }
 
-pub fn hold_key() -> HoldKey {
-    match HOLD_KEY.load(Ordering::SeqCst) {
+/// The second key, if any; the same key as the first counts as none.
+pub fn set_second_key(key: Option<HoldKey>) {
+    let value = key.filter(|&key| key != hold_key()).map_or(NO_KEY, |key| key as u8);
+    SECOND_KEY.store(value, Ordering::SeqCst);
+}
+
+pub fn second_key() -> Option<HoldKey> {
+    match SECOND_KEY.load(Ordering::SeqCst) {
+        NO_KEY => None,
+        value => Some(key_from(value)),
+    }
+}
+
+fn key_from(value: u8) -> HoldKey {
+    match value {
         1 => HoldKey::RightOption,
         2 => HoldKey::RightCommand,
         3 => HoldKey::RightControl,
         _ => HoldKey::Fn,
     }
+}
+
+/// The keys as the Bar names them: "fn" or "fn or right ⌥ option".
+pub fn keys_label() -> String {
+    match second_key() {
+        Some(second) => format!("{} or {}", hold_key().label(), second.label()),
+        None => hold_key().label().to_string(),
+    }
+}
+
+/// The watched keys: the first, and the second if there is one.
+fn watched_keys() -> impl Iterator<Item = HoldKey> {
+    std::iter::once(hold_key()).chain(second_key())
+}
+
+pub fn hold_key() -> HoldKey {
+    key_from(HOLD_KEY.load(Ordering::SeqCst))
 }
 
 /// The key's virtual key code, as `FlagsChanged` reports it.
@@ -251,7 +285,7 @@ pub fn open_privacy_settings() {
 /// Used to notice a release that was never reported (a locked screen, sleep).
 pub fn key_is_down() -> bool {
     const HID_SYSTEM_STATE: i32 = 1;
-    let mask = either_side_mask(hold_key());
+    let mask = watched_keys().fold(0, |mask, key| mask | either_side_mask(key));
     // SAFETY: a plain state query with a constant argument.
     unsafe { CGEventSourceFlagsState(HID_SYSTEM_STATE) & mask != 0 }
 }
@@ -288,12 +322,12 @@ pub fn start_listener(on_input: impl Fn(Input, Instant) + Send + 'static) -> Res
                         }
                         on_input(Input::Reset, at);
                     }
-                    CGEventType::FlagsChanged
-                        if event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE)
-                            == keycode(hold_key()) =>
-                    {
-                        let down = event.get_flags().bits() & side_mask(hold_key()) != 0;
-                        on_input(if down { Input::KeyDown } else { Input::KeyUp }, at);
+                    CGEventType::FlagsChanged => {
+                        let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
+                        if let Some(key) = watched_keys().find(|&key| keycode(key) == code) {
+                            let down = event.get_flags().bits() & side_mask(key) != 0;
+                            on_input(if down { Input::KeyDown } else { Input::KeyUp }, at);
+                        }
                     }
                     CGEventType::KeyDown => {
                         let keycode =
@@ -352,9 +386,9 @@ pub enum Typed {
 
 /// Types `text` where the cursor is, by pasting.
 ///
-/// The text is marked so clipboard managers and Universal Clipboard skip it. The
-/// previous clipboard text is put back afterwards, but only if the clipboard
-/// still holds what Loudio put there. Only text is preserved: an image or file
+/// The text shows in clipboard history like anything copied, except into a
+/// password field. The previous clipboard text is put back once the dictation
+/// is seen in the field, and only if the clipboard still holds it. Only text is preserved: an image or file
 /// on the clipboard is replaced, and the dictation stays there.
 pub fn paste(text: &str, names: &[String]) -> Result<Typed> {
     // Continue the text already in the field: a space after a word, a small

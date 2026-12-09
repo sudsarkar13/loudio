@@ -125,6 +125,10 @@ pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
     let service = app.state::<Service>();
     // Read by the key listener on every event, so a new key works at once.
     macos::set_hold_key(super::HoldKey::from_setting(&settings.dictation_key));
+    macos::set_second_key(
+        (settings.dictation_key_2 != "none" && !settings.dictation_key_2.is_empty())
+            .then(|| super::HoldKey::from_setting(&settings.dictation_key_2)),
+    );
     service
         .enabled
         .store(settings.dictation_enabled, Ordering::SeqCst);
@@ -135,7 +139,7 @@ pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
         bar::set_always_on(
             app,
             running && settings.show_bar_always,
-            macos::hold_key().label(),
+            &macos::keys_label(),
         );
     } else {
         bar::set_always_on(app, false, "");
@@ -163,7 +167,7 @@ pub fn status(app: &AppHandle) -> Status {
             let wanted = crate::paths::settings_path(app)
                 .and_then(|path| AppSettings::load_or_default(&path))
                 .is_ok_and(|settings| settings.show_bar_always);
-            bar::set_always_on(app, wanted, macos::hold_key().label());
+            bar::set_always_on(app, wanted, &macos::keys_label());
         }
     }
     let started = service.sender.lock().is_ok_and(|sender| sender.is_some());
