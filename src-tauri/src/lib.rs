@@ -211,6 +211,7 @@ pub fn run() {
             commands::preview_tones,
             commands::models_info,
             commands::models_install,
+            commands::open_link,
             dictation::bar_snapshot,
             commands::models_delete,
             #[cfg(desktop)]

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Check, Info, X } from "lucide-react";
 
+import { AboutLoudio } from "@/components/home/AboutLoudio";
 import { KeyChip, SettingRow, Switch } from "@/components/home/parts";
 import { getOpenAtLogin, isTauriRuntime, setOpenAtLogin } from "@/lib/tauri";
 import type { DictationStatus } from "@/lib/tauri/types";
@@ -718,13 +719,7 @@ export function SettingsPage(props: SettingsPageProps) {
 								/>
 							</SettingRow>
 						</Group>
-					:	<Group>
-							<SettingRow title="Loudio" hint={version ? `Version ${version}` : undefined} />
-							<SettingRow
-								title="Licence"
-								hint="Open source under the MIT licence."
-							/>
-						</Group>
+					:	<AboutLoudio version={version} />
 					}
 				</div>
 			</div>

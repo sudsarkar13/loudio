@@ -49,6 +49,33 @@ pub async fn models_info(app: tauri::AppHandle) -> Vec<crate::model_info::ModelI
     crate::model_info::list(&app).await
 }
 
+/// The only pages the app opens in the browser: About's links. A fixed list,
+/// so the page can never make Loudio open anything else.
+const LINKS: [&str; 4] = [
+    "https://github.com/sudsarkar13/loudio",
+    "https://sudeeptasarkar.in",
+    "https://github.com/sudsarkar13",
+    "https://www.linkedin.com/in/sudeepta-sarkar",
+];
+
+/// Opens one of `LINKS` in the default browser.
+#[tauri::command]
+pub fn open_link(url: String) -> Result<(), String> {
+    if !LINKS.contains(&url.as_str()) {
+        return Err("That link is not one Loudio opens.".into());
+    }
+    #[cfg(target_os = "macos")]
+    let opened = std::process::Command::new("open").arg(&url).spawn();
+    #[cfg(target_os = "linux")]
+    let opened = std::process::Command::new("xdg-open").arg(&url).spawn();
+    #[cfg(target_os = "windows")]
+    let opened = std::process::Command::new("explorer").arg(&url).spawn();
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    let opened: std::io::Result<std::process::Child> =
+        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no browser"));
+    opened.map(|_| ()).map_err(|error| error.to_string())
+}
+
 /// Downloads a model from the Models page.
 #[tauri::command]
 pub async fn models_install(app: tauri::AppHandle, id: String) -> Result<(), String> {

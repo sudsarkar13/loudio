@@ -4712,3 +4712,59 @@ summary:focus-visible {
 	user-select: text;
 	font-size: 0.8rem;
 }
+
+/* Settings → About. */
+.about {
+	display: grid;
+	gap: 0.25rem;
+}
+
+.about-app {
+	display: flex;
+	align-items: center;
+	gap: 1.1rem;
+	padding: 1.1rem;
+	margin-bottom: 0.75rem;
+}
+
+.about-app img {
+	flex: none;
+	border-radius: 50%;
+}
+
+.about-app h2 {
+	margin: 0;
+	font-size: 1.25rem;
+}
+
+.about-app p {
+	margin: 0.15rem 0 0;
+}
+
+.about-list {
+	margin: 0;
+	padding: 0.8rem 1.1rem 0.8rem 2.2rem;
+	display: grid;
+	gap: 0.4rem;
+}
+
+.about-text {
+	padding: 0.9rem 1.1rem;
+}
+
+.about-text p {
+	margin: 0;
+}
+
+.about-text p + p {
+	margin-top: 0.5rem;
+}
+
+.about-links {
+	display: flex;
+	gap: 1rem;
+}
+
+.about-link {
+	color: var(--focus);
+}
