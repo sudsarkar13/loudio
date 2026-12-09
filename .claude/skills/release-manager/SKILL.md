@@ -210,11 +210,11 @@ The pipeline then runs:
    exclude every 22.04 user. After building it runs
    [verify-deb-metadata.sh](../../../.github/scripts/verify-deb-metadata.sh)
    against the artifact, so store metadata cannot silently vanish.
-3. **build-macos** — `.dmg` on `macos-14` (aarch64) only. Intel is deliberately
+3. **build-macos** — `.dmg` on `macos-15` (aarch64) only. Intel is deliberately
    not built: Apple is ending Intel Mac support and macOS warns on launch that
    the architecture is going away, so an x86_64 slice ships a deprecation
    notice rather than a usable build. The matrix is kept so a second arch can
-   be re-added as one entry. **Do not use `macos-13`** — GitHub retired it, and
+   be re-added as one entry. **Do not use `macos-13` or `macos-14`** — GitHub retired both (`macos-14` cancels the job before it starts: "configuration … is not supported"), and
    `actionlint` will reject it. Signing and notarization are gated on secrets
    and skip cleanly when unset.
 4. **publish** — downloads every artifact, generates `SHA256SUMS`, composes the

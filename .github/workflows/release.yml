@@ -253,7 +253,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-14
+          - runner: macos-15
             arch: aarch64
           # Intel (x86_64) is deliberately not built. Apple is ending Intel Mac
           # support, and macOS warns on launch that the architecture is going
