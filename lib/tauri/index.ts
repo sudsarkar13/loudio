@@ -26,6 +26,7 @@ export {
 	getModelsInfo,
 	getStorageLocations,
 	installModel,
+	useModel,
 	deleteModel,
 	deleteNote,
 	getNote,

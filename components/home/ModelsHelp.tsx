@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 
-import { deleteModel, getModelsInfo, installModel } from "@/lib/tauri";
+import { deleteModel, getModelsInfo, installModel, useModel } from "@/lib/tauri";
 import type { ModelInfo } from "@/lib/tauri/types";
 
 function formatBytes(bytes: number | null): string {
@@ -46,13 +46,22 @@ function deleteLabel(model: ModelInfo): string {
 	return "Delete from this computer";
 }
 
-/** Download, download again, or delete one model. */
+/** How a model suits this computer, in words. */
+const FIT: Record<ModelInfo["fit"], string | null> = {
+	good: "Runs well here",
+	slow: "May be slow here",
+	"too-big": "Too big for this computer",
+	"no-space": "Not enough disk space",
+	unknown: null,
+};
+
+/** Use this, download, download again, or delete one model. */
 function ModelActions({ model, onChanged }: { model: ModelInfo; onChanged: () => void }) {
-	const [busy, setBusy] = useState<"installing" | "deleting" | null>(null);
+	const [busy, setBusy] = useState<"installing" | "deleting" | "switching" | null>(null);
 	const [confirming, setConfirming] = useState<boolean>(false);
 	const [problem, setProblem] = useState<string | null>(null);
 
-	const run = (kind: "installing" | "deleting", action: () => Promise<void>) => {
+	const run = (kind: "installing" | "deleting" | "switching", action: () => Promise<void>) => {
 		setBusy(kind);
 		setProblem(null);
 		void action()
@@ -67,14 +76,31 @@ function ModelActions({ model, onChanged }: { model: ModelInfo; onChanged: () =>
 	if (busy) {
 		return (
 			<p className="muted help-model-meta">
-				{busy === "installing" ? "Downloading…" : "Deleting…"}
+				{busy === "installing" ? "Downloading…"
+				: busy === "switching" ? "Downloading and switching…"
+				: "Deleting…"}
 			</p>
 		);
 	}
 	return (
 		<>
 			<div className="btn-row">
-				{model.canInstall ?
+				{model.canUse && !model.inUse ?
+					<button
+						type="button"
+						className="btn btn-primary"
+						disabled={!model.installed && (model.fit === "no-space" || !model.canInstall)}
+						onClick={() =>
+							run("switching", async () => {
+								// Downloaded first, so the switch never leaves Loudio without a model.
+								if (!model.installed) await installModel(model.id);
+								await useModel(model.id);
+							})
+						}>
+						Use this
+					</button>
+				:	null}
+				{model.canInstall && !(model.canUse && !model.installed) ?
 					<button
 						type="button"
 						className="btn btn-ghost"
@@ -133,7 +159,50 @@ export function DictationSteps() {
 	);
 }
 
-/** The models on this computer, with Download, Download again and Delete. */
+/** One model's card. */
+function ModelCard({ model, onChanged }: { model: ModelInfo; onChanged: () => void }) {
+	const fit = FIT[model.fit];
+	return (
+		<article className="help-model">
+			<header>
+				<strong>{model.name}</strong>
+				{model.inUse ?
+					<span className="chip">In use</span>
+				:	null}
+				{fit && model.canUse ?
+					<span className={`chip chip-quiet model-fit model-fit-${model.fit}`}>{fit}</span>
+				:	null}
+			</header>
+			<p>{model.detail}</p>
+			<p className="muted help-model-meta">
+				{model.installed ?
+					`On this computer · ${formatBytes(model.bytes)}`
+				:	`Not downloaded${model.bytes ? ` · ${formatBytes(model.bytes)} to download` : ""}`}
+			</p>
+			{model.location ?
+				<code className="help-model-path">{model.location}</code>
+			:	null}
+			<ModelActions model={model} onChanged={onChanged} />
+		</article>
+	);
+}
+
+const GROUPS: Array<{ kind: ModelInfo["kind"][]; title: string; note: string }> = [
+	{
+		kind: ["speech"],
+		title: "Speech to text",
+		note: "One is used at a time. Bigger is more accurate and slower; “.en” models are for English only.",
+	},
+	{
+		kind: ["rewrite"],
+		title: "Rewriting",
+		note: "One is used at a time, for Clearer, Shorter, punctuation, editing by voice and summaries.",
+	},
+	{ kind: ["speakers", "translation"], title: "Other models", note: "Used only by the features named." },
+];
+
+/** Every model on offer: how each suits this computer, and Use this,
+ *  Download, Download again and Delete. */
 export function ModelsHelp() {
 	const [models, setModels] = useState<ModelInfo[] | null>(null);
 
@@ -146,35 +215,24 @@ export function ModelsHelp() {
 
 	return (
 		<div className="help">
-			<section className="setting-group">
-				<h3>Models on this computer</h3>
-				{models === null ?
-					<p className="page-note">Looking…</p>
-				:	<div className="help-models">
-						{models.map((model) => (
-							<article key={model.id} className="help-model">
-								<header>
-									<strong>{model.name}</strong>
-									<span className="chip chip-quiet">{model.role}</span>
-									{model.inUse ?
-										<span className="chip">In use</span>
-									:	null}
-								</header>
-								<p>{model.detail}</p>
-								<p className="muted help-model-meta">
-									{model.installed ?
-										`Installed · ${formatBytes(model.bytes)}`
-									:	`Not downloaded${model.bytes ? ` · ${formatBytes(model.bytes)} to download` : ""}`}
-								</p>
-								{model.location ?
-									<code className="help-model-path">{model.location}</code>
-								:	null}
-								<ModelActions model={model} onChanged={refresh} />
-							</article>
-						))}
-					</div>
-				}
-			</section>
+			{models === null ?
+				<p className="page-note">Looking…</p>
+			:	GROUPS.map((group) => {
+					const shown = models.filter((model) => group.kind.includes(model.kind));
+					if (shown.length === 0) return null;
+					return (
+						<section key={group.title} className="setting-group">
+							<h3>{group.title}</h3>
+							<p className="page-note">{group.note}</p>
+							<div className="help-models">
+								{shown.map((model) => (
+									<ModelCard key={model.id} model={model} onChanged={refresh} />
+								))}
+							</div>
+						</section>
+					);
+				})
+			}
 
 			<section className="setting-group">
 				<h3>Good to know</h3>
@@ -185,8 +243,8 @@ export function ModelsHelp() {
 						for updates.
 					</p>
 					<p>
-						Bigger speech models are more accurate and slower. Change the model in
-						Speech; the new one downloads the first time it is used.
+						“Runs well”, “May be slow” and “Too big” compare each model with this
+						computer’s memory; a model in use takes about its size again in memory.
 					</p>
 					<p>
 						Delete a model to free space when you are not using Loudio. The speech model

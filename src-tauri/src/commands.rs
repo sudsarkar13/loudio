@@ -82,6 +82,12 @@ pub async fn models_install(app: tauri::AppHandle, id: String) -> Result<(), Str
     crate::model_info::install(&app, &id).await.map_err(|e| format!("{e:#}"))
 }
 
+/// Makes a model the one used for its kind, from the Models page.
+#[tauri::command]
+pub fn models_use(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    crate::model_info::choose(&app, &id).map_err(|e| format!("{e:#}"))
+}
+
 /// Deletes a model from the Models page, to free space.
 #[tauri::command]
 pub async fn models_delete(app: tauri::AppHandle, id: String) -> Result<(), String> {

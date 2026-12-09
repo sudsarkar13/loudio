@@ -405,6 +405,11 @@ export async function installModel(id: string): Promise<void> {
 	await invokeCommand<void>("models_install", { id });
 }
 
+/** Makes a model the one used for its kind (speech or rewriting). */
+export async function useModel(id: string): Promise<void> {
+	await invokeCommand<void>("models_use", { id });
+}
+
 /** Deletes a model from this computer to free space. */
 export async function deleteModel(id: string): Promise<void> {
 	await invokeCommand<void>("models_delete", { id });

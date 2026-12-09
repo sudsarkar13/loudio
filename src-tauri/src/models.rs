@@ -95,6 +95,9 @@ pub struct AppSettings {
     /// A second key that does what `dictation_key` does, or "none".
     #[serde(default = "default_second_key")]
     pub dictation_key_2: String,
+    /// The rewriting model, by its id in `rewrite::REWRITE_MODELS`.
+    #[serde(default = "default_rewrite_model")]
+    pub rewrite_model: String,
     /// With text selected, a spoken instruction ("make this shorter") edits it.
     #[serde(default = "default_true")]
     pub edit_by_voice: bool,
@@ -112,6 +115,10 @@ fn default_dictation_key() -> String {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_rewrite_model() -> String {
+    "qwen2.5-1.5b".into()
 }
 
 fn default_second_key() -> String {

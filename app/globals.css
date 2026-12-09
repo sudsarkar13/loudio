@@ -4768,3 +4768,17 @@ summary:focus-visible {
 .about-link {
 	color: var(--focus);
 }
+
+/* How a model suits this computer. */
+.model-fit-good {
+	color: var(--success);
+}
+
+.model-fit-slow {
+	color: #d29922;
+}
+
+.model-fit-too-big,
+.model-fit-no-space {
+	color: var(--danger);
+}

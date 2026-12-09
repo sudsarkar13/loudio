@@ -32,29 +32,75 @@ pub struct ModelInfo {
     /// Loudio can download it from this page; translation models come with the
     /// Python engine when first used.
     pub can_install: bool,
+    /// "speech", "rewrite", "speakers" or "translation".
+    pub kind: String,
+    /// Can be chosen as the one model of its kind.
+    pub can_use: bool,
+    /// How it suits this computer: "good", "slow", "too-big", "no-space" or
+    /// "unknown".
+    pub fit: String,
+}
+
+/// The Whisper models on offer: name, exact download size, and what it is
+/// like. Sizes checked against the files on Hugging Face (2026-12-09).
+const SPEECH_MODELS: [(&str, u64, &str); 10] = [
+    ("tiny", 77_691_713, "The smallest and fastest; makes more mistakes."),
+    ("base", 147_951_465, "Small and quick, with fair accuracy."),
+    ("base.en", 147_964_211, "Base, for English only: a little more accurate in English."),
+    ("small", 487_601_967, "The default: a good balance of speed and accuracy, in many languages."),
+    ("small.en", 487_614_201, "Small, for English only: a little more accurate in English."),
+    ("large-v3-turbo-q5_0", 574_041_195, "Near the largest model's accuracy at the size of small: compressed large-v3-turbo."),
+    ("medium", 1_533_763_059, "More accurate with accents and names, about three times the work of small."),
+    ("medium.en", 1_533_774_781, "Medium, for English only."),
+    ("large-v3-turbo", 1_624_555_275, "Large-v3's accuracy, much faster than large-v3."),
+    ("large-v3", 3_095_033_483, "The most accurate, and the slowest; for a fast computer with memory to spare."),
+];
+
+fn whisper_download_bytes(size: &str) -> Option<u64> {
+    SPEECH_MODELS.iter().find(|(name, _, _)| *name == size).map(|(_, bytes, _)| *bytes)
 }
 
 fn whisper_detail(size: &str) -> &'static str {
-    match size {
-        "tiny" => "The smallest and fastest; makes more mistakes. Good for older or slower computers.",
-        "base" => "Small and quick, with fair accuracy. The default on phones.",
-        "small" => "The default on computers: a good balance of speed and accuracy, and it handles many languages.",
-        "medium" => "More accurate, especially with accents and names, at about three times the work of small.",
-        _ if size.starts_with("large") => "The most accurate, and the slowest; best on a fast computer.",
-        _ => "A Whisper speech model.",
-    }
+    SPEECH_MODELS.iter().find(|(name, _, _)| *name == size).map_or("A Whisper speech model.", |(_, _, detail)| detail)
 }
 
-/// Approximate download sizes of the ggml Whisper models.
-fn whisper_download_bytes(size: &str) -> Option<u64> {
-    Some(match size {
-        "tiny" => 77_700_000,
-        "base" => 147_950_000,
-        "small" => 487_600_000,
-        "medium" => 1_533_800_000,
-        _ if size.starts_with("large") => 3_095_000_000,
-        _ => return None,
-    })
+/// This computer's memory, in bytes.
+fn memory_bytes() -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("sysctl").args(["-n", "hw.memsize"]).output().ok()?;
+        return String::from_utf8_lossy(&output.stdout).trim().parse().ok();
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+        let kb: u64 = info.lines().find(|line| line.starts_with("MemTotal:"))?.split_whitespace().nth(1)?.parse().ok()?;
+        return Some(kb * 1024);
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+/// How a model of `bytes` suits a computer with `memory` and `free_disk`: a
+/// loaded model takes about its size again in memory, a rewriting model a
+/// little more for its working space. A quarter of memory or less runs well
+/// beside everything else; up to two fifths, slowly; more is too much.
+pub fn fit(bytes: u64, installed: bool, memory: Option<u64>, free_disk: Option<u64>) -> &'static str {
+    if !installed && free_disk.is_some_and(|free| free < bytes + 500_000_000) {
+        return "no-space";
+    }
+    let Some(memory) = memory.filter(|&memory| memory > 0) else {
+        return "unknown";
+    };
+    let needs = bytes as f64 * 1.2 + 300_000_000.0;
+    let share = needs / memory as f64;
+    if share <= 0.25 {
+        "good"
+    } else if share <= 0.4 {
+        "slow"
+    } else {
+        "too-big"
+    }
 }
 
 fn dir_size(path: &Path) -> u64 {
@@ -93,76 +139,75 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
         .filter(|profile| matches!(profile.engine, Engine::WhisperCpp))
         .map(|profile| crate::transcription::model_name(&settings, profile));
 
-    let mut list = Vec::new();
+    let memory = memory_bytes();
     let models_dir = runtime_dir(app).ok().map(|dir| dir.join("models"));
-
-    // Speech models on disk, and the one in use even if not yet downloaded.
-    let mut found: Vec<(String, PathBuf)> = models_dir
+    let free_disk = models_dir
         .as_ref()
-        .and_then(|dir| std::fs::read_dir(dir).ok())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
+        .and_then(|dir| crate::disk::available_bytes(dir.parent().unwrap_or(dir)).ok());
+    let mut list = Vec::new();
+
+    // Every speech model on offer, and any other already on disk.
+    let mut sizes: Vec<String> = SPEECH_MODELS.iter().map(|(name, _, _)| name.to_string()).collect();
+    if let Some(dir) = &models_dir {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
-            let size = name.strip_prefix("ggml-")?.strip_suffix(".bin")?.to_string();
-            Some((size, entry.path()))
-        })
-        .collect();
-    found.sort();
-    if let Some(wanted) = &speech_in_use {
-        if !found.iter().any(|(size, _)| size == wanted) {
-            list.push(ModelInfo {
-                id: format!("whisper:{wanted}"),
-                can_install: true,
-                name: format!("Whisper {wanted}"),
-                role: "Speech to text".into(),
-                detail: format!(
-                    "{} Downloaded the first time it is needed.",
-                    whisper_detail(wanted)
-                ),
-                bytes: whisper_download_bytes(wanted),
-                installed: false,
-                in_use: true,
-                location: None,
-            });
+            if let Some(size) = name.strip_prefix("ggml-").and_then(|rest| rest.strip_suffix(".bin")) {
+                if !sizes.iter().any(|known| known == size) {
+                    sizes.push(size.to_string());
+                }
+            }
         }
     }
-    for (size, path) in found {
+    for size in sizes {
+        let path = models_dir.as_ref().map(|dir| dir.join(format!("ggml-{size}.bin")));
+        let installed = path.as_ref().is_some_and(|path| path.exists());
+        let bytes = if installed {
+            path.as_ref().and_then(|path| std::fs::metadata(path).ok()).map(|meta| meta.len())
+        } else {
+            whisper_download_bytes(&size)
+        };
         list.push(ModelInfo {
             id: format!("whisper:{size}"),
-            can_install: true,
+            kind: "speech".into(),
+            can_install: whisper_download_bytes(&size).is_some(),
+            can_use: true,
+            fit: fit(bytes.unwrap_or(0), installed, memory, free_disk).into(),
             name: format!("Whisper {size}"),
             role: "Speech to text".into(),
             detail: whisper_detail(&size).into(),
-            bytes: std::fs::metadata(&path).map(|meta| meta.len()).ok(),
-            installed: true,
+            bytes,
+            installed,
             in_use: speech_in_use.as_deref() == Some(size.as_str()),
-            location: Some(path.to_string_lossy().to_string()),
+            location: path.filter(|_| installed).map(|path| path.to_string_lossy().to_string()),
         });
     }
 
-    // The rewrite model.
-    let rewrite = models_dir
-        .as_ref()
-        .map(|dir| dir.join("rewrite").join("qwen2.5-1.5b-instruct-q4_k_m.gguf"));
-    let rewrite_installed = rewrite.as_ref().is_some_and(|path| path.exists());
-    list.push(ModelInfo {
-        id: "rewrite".into(),
-        can_install: true,
-        name: "Qwen2.5 1.5B Instruct".into(),
-        role: "Clearer and Shorter".into(),
-        detail: "A small language model that rewrites what you said, run by llama.cpp. \
-                 Every rewrite is checked against your words before it is used. Uses about \
-                 1.2 GB of memory while a rewriting tone is chosen."
-            .into(),
-        bytes: Some(crate::rewrite::MODEL_BYTES),
-        installed: rewrite_installed,
-        in_use: crate::rewrite::Style::from_level(&settings.cleanup_level).is_some(),
-        location: rewrite
-            .filter(|_| rewrite_installed)
-            .map(|path| path.to_string_lossy().to_string()),
-    });
+    // Every rewriting model on offer; one is chosen.
+    let chosen = crate::rewrite::chosen_model(app);
+    let rewrite_dir = crate::rewrite::models_dir(app).ok();
+    for model in crate::rewrite::REWRITE_MODELS.iter() {
+        let installed = crate::rewrite::is_downloaded(app, model);
+        list.push(ModelInfo {
+            id: format!("rewrite:{}", model.id),
+            kind: "rewrite".into(),
+            can_install: true,
+            can_use: true,
+            fit: fit(model.bytes, installed, memory, free_disk).into(),
+            name: model.name.into(),
+            role: "Rewriting".into(),
+            detail: format!(
+                "{} Used by Clearer, Shorter, punctuation, editing by voice and note summaries.",
+                model.detail
+            ),
+            bytes: Some(model.bytes),
+            installed,
+            in_use: std::ptr::eq(model, chosen),
+            location: rewrite_dir
+                .as_ref()
+                .filter(|_| installed)
+                .map(|dir| dir.join(model.file).to_string_lossy().to_string()),
+        });
+    }
 
     // Speaker labels for notes: an engine and two small models, one download.
     #[cfg(desktop)]
@@ -170,7 +215,10 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
         let installed = crate::notes::speakers::is_installed(app);
         list.push(ModelInfo {
             id: "speakers".into(),
+            kind: "speakers".into(),
             can_install: crate::notes::speakers::is_supported(),
+            can_use: false,
+            fit: "good".into(),
             name: "Speaker labels".into(),
             role: "Notes".into(),
             detail: "pyannote and 3D-Speaker models, run by sherpa-onnx, tell the others on a \
@@ -186,15 +234,18 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
     // Translation models, when they have been downloaded.
     let translating = settings.task == "translate"
         && !matches!(settings.translate_target_language.as_str(), "auto" | "en" | "");
-    let chosen = crate::translation::resolve_model(&settings.translation_model_size);
+    let chosen_translation = crate::translation::resolve_model(&settings.translation_model_size);
     for model in [crate::translation::NLLB_SMALL, crate::translation::NLLB_LARGE] {
         let cached = hugging_face_cache(model.id);
-        if cached.is_none() && !(translating && model.id == chosen.id) {
+        if cached.is_none() && !(translating && model.id == chosen_translation.id) {
             continue;
         }
         list.push(ModelInfo {
             id: format!("nllb:{}", model.id),
+            kind: "translation".into(),
             can_install: false,
+            can_use: false,
+            fit: "unknown".into(),
             name: model.id.trim_start_matches("facebook/").to_string(),
             role: "Translation".into(),
             detail: "Meta's NLLB-200: turns a transcript into another language, for languages \
@@ -202,12 +253,33 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
                 .into(),
             bytes: cached.as_ref().map(|path| dir_size(path)).or(Some(model.download_bytes)),
             installed: cached.is_some(),
-            in_use: translating && model.id == chosen.id,
+            in_use: translating && model.id == chosen_translation.id,
             location: cached.map(|path| path.to_string_lossy().to_string()),
         });
     }
 
     list
+}
+
+/// Makes a model the one used for its kind. A speech model not yet on this
+/// computer downloads when next needed; a rewriting model starts once it is.
+pub fn choose(app: &AppHandle, id: &str) -> anyhow::Result<()> {
+    let path = settings_path(app)?;
+    let mut settings = AppSettings::load_or_default(&path)?;
+    if let Some(size) = whisper_size(id) {
+        settings.custom_model = Some(size.to_string());
+    } else if let Some(model_id) = id.strip_prefix("rewrite:") {
+        let model = crate::rewrite::REWRITE_MODELS
+            .iter()
+            .find(|model| model.id == model_id)
+            .ok_or_else(|| anyhow::anyhow!("Unknown rewriting model."))?;
+        settings.rewrite_model = model.id.to_string();
+        // The running model is the old one.
+        crate::rewrite::stop_now();
+    } else {
+        return Err(anyhow::anyhow!("Only a speech or rewriting model can be chosen."));
+    }
+    crate::commands::save_settings(app.clone(), settings).map_err(|error| anyhow::anyhow!(error))
 }
 
 /// The Whisper size in a "whisper:<size>" id, if it is one Loudio knows. The id
@@ -224,6 +296,18 @@ fn whisper_size(id: &str) -> Option<&str> {
 pub async fn install(app: &AppHandle, id: &str) -> anyhow::Result<()> {
     if let Some(size) = whisper_size(id) {
         crate::transcription::ensure_ggml_model(app, size, |_| {}).await?;
+        return Ok(());
+    }
+    if let Some(model_id) = id.strip_prefix("rewrite:") {
+        let model = crate::rewrite::REWRITE_MODELS
+            .iter()
+            .find(|model| model.id == model_id)
+            .ok_or_else(|| anyhow::anyhow!("Unknown rewriting model."))?;
+        crate::rewrite::download_model_named(app, model).await?;
+        let settings = settings_path(app)
+            .and_then(|path| AppSettings::load_or_default(&path))
+            .unwrap_or_else(|_| AppSettings::defaults());
+        crate::rewrite::apply_settings(app, &settings);
         return Ok(());
     }
     match id {
@@ -267,11 +351,21 @@ pub async fn delete(app: &AppHandle, id: &str) -> anyhow::Result<()> {
         }
         return Ok(());
     }
+    if let Some(model_id) = id.strip_prefix("rewrite:") {
+        let model = crate::rewrite::REWRITE_MODELS
+            .iter()
+            .find(|model| model.id == model_id)
+            .ok_or_else(|| anyhow::anyhow!("Unknown rewriting model."))?;
+        // Not while it is loaded and reading the file.
+        if std::ptr::eq(model, crate::rewrite::chosen_model(app)) {
+            crate::rewrite::stop_now();
+        }
+        return remove(&crate::rewrite::models_dir(app)?.join(model.file));
+    }
     match id {
         "rewrite" => {
-            // Not while it is loaded and reading the file.
             crate::rewrite::stop_now();
-            remove(&models.join("rewrite").join("qwen2.5-1.5b-instruct-q4_k_m.gguf"))
+            remove(&crate::rewrite::models_dir(app)?.join(crate::rewrite::chosen_model(app).file))
         }
         #[cfg(desktop)]
         "speakers" => crate::notes::speakers::remove(app),
@@ -282,6 +376,18 @@ pub async fn delete(app: &AppHandle, id: &str) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn models_are_sized_up_for_this_computer() {
+        let eight_gb = Some(8 * 1024 * 1024 * 1024);
+        let plenty = Some(50_000_000_000);
+        assert_eq!(fit(574_041_195, false, eight_gb, plenty), "good");
+        assert_eq!(fit(1_117_320_736, true, eight_gb, plenty), "good");
+        assert_eq!(fit(2_104_932_768, false, eight_gb, plenty), "slow");
+        assert_eq!(fit(3_095_033_483, false, eight_gb, plenty), "too-big");
+        assert_eq!(fit(2_104_932_768, false, eight_gb, Some(1_000_000_000)), "no-space");
+        assert_eq!(fit(2_104_932_768, true, eight_gb, Some(1_000_000_000)), "slow");
+    }
 
     #[test]
     fn only_known_whisper_models_name_a_file() {

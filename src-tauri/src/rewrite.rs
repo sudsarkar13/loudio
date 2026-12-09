@@ -26,11 +26,77 @@ use tokio::{
 
 use crate::{models::AppSettings, paths::runtime_dir};
 
-const MODEL_FILE: &str = "qwen2.5-1.5b-instruct-q4_k_m.gguf";
-const MODEL_URL: &str =
-    "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf";
-/// Shown before the download starts, and used to check free space.
-pub const MODEL_BYTES: u64 = 1_117_320_736;
+/// A rewriting model Loudio can run. One is used at a time.
+pub struct RewriteModel {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub file: &'static str,
+    pub url: &'static str,
+    /// Exact size: shown before downloading, used to check free space and to
+    /// tell a finished download from a cut one.
+    pub bytes: u64,
+    pub detail: &'static str,
+}
+
+/// The rewriting models on offer, the default first. Sizes checked against
+/// the files on Hugging Face (2026-12-09). The tone prompts were tuned on the
+/// first; with the others the checks on every rewrite still apply.
+pub const REWRITE_MODELS: [RewriteModel; 4] = [
+    RewriteModel {
+        id: "qwen2.5-1.5b",
+        name: "Qwen2.5 1.5B Instruct",
+        file: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        url: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        bytes: 1_117_320_736,
+        detail: "The default: quick, and what the tones were tuned on.",
+    },
+    RewriteModel {
+        id: "qwen2.5-3b",
+        name: "Qwen2.5 3B Instruct",
+        file: "qwen2.5-3b-instruct-q4_k_m.gguf",
+        url: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
+        bytes: 2_104_932_768,
+        detail: "Twice the size: better at Clearer, Shorter and editing by voice, and slower.",
+    },
+    RewriteModel {
+        id: "llama3.2-3b",
+        name: "Llama 3.2 3B Instruct",
+        file: "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+        url: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+        bytes: 2_019_377_696,
+        detail: "Meta's small model: good English, similar in size to Qwen 3B.",
+    },
+    RewriteModel {
+        id: "phi3.5-mini",
+        name: "Phi-3.5 mini Instruct",
+        file: "Phi-3.5-mini-instruct-Q4_K_M.gguf",
+        url: "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF/resolve/main/Phi-3.5-mini-instruct-Q4_K_M.gguf",
+        bytes: 2_393_232_672,
+        detail: "Microsoft's model (MIT licence): strongest at structuring text, the largest here.",
+    },
+];
+
+/// The model chosen in Settings, or the default.
+pub fn chosen_model(app: &AppHandle) -> &'static RewriteModel {
+    let wanted = crate::paths::settings_path(app)
+        .and_then(|path| AppSettings::load_or_default(&path))
+        .map(|settings| settings.rewrite_model)
+        .unwrap_or_default();
+    REWRITE_MODELS.iter().find(|model| model.id == wanted).unwrap_or(&REWRITE_MODELS[0])
+}
+
+/// The folder rewriting models are kept in.
+pub fn models_dir(app: &AppHandle) -> Result<PathBuf> {
+    Ok(runtime_dir(app)?.join("models").join("rewrite"))
+}
+
+/// Whether this rewriting model is downloaded in full.
+pub fn is_downloaded(app: &AppHandle, model: &RewriteModel) -> bool {
+    models_dir(app)
+        .map(|dir| dir.join(model.file))
+        .and_then(|path| Ok(std::fs::metadata(path)?.len()))
+        .is_ok_and(|len| len == model.bytes)
+}
 
 /// Longest a dictation waits for a rewrite before the rules-only text goes out.
 const REWRITE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -100,13 +166,13 @@ pub struct RewriteStatus {
 fn model_path(app: &AppHandle) -> Result<PathBuf> {
     let dir = runtime_dir(app)?.join("models").join("rewrite");
     std::fs::create_dir_all(&dir)?;
-    Ok(dir.join(MODEL_FILE))
+    Ok(dir.join(chosen_model(app).file))
 }
 
 fn model_ready(app: &AppHandle) -> bool {
     model_path(app)
         .and_then(|path| Ok(std::fs::metadata(path)?.len()))
-        .is_ok_and(|len| len == MODEL_BYTES)
+        .is_ok_and(|len| len == chosen_model(app).bytes)
 }
 
 fn engine_candidates() -> Vec<PathBuf> {
@@ -161,7 +227,7 @@ pub async fn status(app: &AppHandle) -> RewriteStatus {
         engine_ready: engine.is_some(),
         engine_broken: engine.is_none() && broken,
         model_ready: model_ready(app),
-        model_bytes: MODEL_BYTES,
+        model_bytes: chosen_model(app).bytes,
         loaded: SERVER.lock().await.as_ref().is_some_and(|server| server.ready),
         can_install_engine,
         manual_command: manual.to_string(),
@@ -233,18 +299,25 @@ pub async fn install_engine(app: &AppHandle) -> Result<()> {
 
 /// Downloads the model, resuming after any interruption.
 pub async fn download_model(app: &AppHandle) -> Result<()> {
-    let path = model_path(app)?;
-    if model_ready(app) {
+    download_model_named(app, chosen_model(app)).await
+}
+
+/// Downloads one rewriting model, chosen or not (from the Models page).
+pub async fn download_model_named(app: &AppHandle, model: &'static RewriteModel) -> Result<()> {
+    let dir = models_dir(app)?;
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join(model.file);
+    if is_downloaded(app, model) {
         return Ok(());
     }
-    crate::disk::ensure_room_for(&path, MODEL_BYTES, "the rewrite model")?;
+    crate::disk::ensure_room_for(&path, model.bytes, "the rewrite model")?;
     let part = path.with_extension("gguf.part");
 
     let mut reported: Option<u64> = None;
-    let result = crate::download::download_resumable(MODEL_URL, &part, Some(MODEL_BYTES), |event| {
+    let result = crate::download::download_resumable(model.url, &part, Some(model.bytes), |event| {
         match event {
             crate::download::DownloadEvent::Progress { received, total } => {
-                let total = total.unwrap_or(MODEL_BYTES).max(1);
+                let total = total.unwrap_or(model.bytes).max(1);
                 let percent = (received * 100 / total).min(99);
                 if reported != Some(percent) {
                     reported = Some(percent);
