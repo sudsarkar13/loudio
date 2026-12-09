@@ -2862,10 +2862,18 @@ summary:focus-visible {
 }
 
 .app-brand {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
 	padding: 0.2rem 0.7rem;
 	font-size: 1.05rem;
 	font-weight: 700;
 	letter-spacing: 0.01em;
+}
+
+.app-brand-logo {
+	flex: none;
+	border-radius: 50%;
 }
 
 .app-nav,
@@ -4515,4 +4523,91 @@ summary:focus-visible {
 
 .term-status-ignored {
 	opacity: 0.7;
+}
+
+/* Help page: one card per feature, a drawing beside its words. */
+.help-features {
+	display: grid;
+	gap: 0.75rem;
+}
+
+.help-feature {
+	display: grid;
+	grid-template-columns: 160px 1fr;
+	gap: 1.25rem;
+	align-items: start;
+	padding: 1rem 1.1rem;
+}
+
+.help-feature h2 {
+	margin: 0 0 0.3rem;
+	font-size: 1rem;
+}
+
+.help-feature p {
+	margin: 0 0 0.4rem;
+}
+
+.help-feature ul {
+	margin: 0;
+	padding-left: 1.1rem;
+	font-size: 0.86rem;
+}
+
+.help-art {
+	width: 160px;
+	height: 96px;
+}
+
+.help-art-frame {
+	fill: rgba(255, 255, 255, 0.03);
+	stroke: var(--border);
+}
+
+.help-art-line {
+	fill: rgba(255, 255, 255, 0.16);
+}
+
+.help-art-key {
+	fill: #1a2230;
+	stroke: var(--border);
+}
+
+.help-art-accent {
+	fill: var(--focus);
+}
+
+.help-art-arrow {
+	fill: none;
+	stroke: var(--text-muted);
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.help-art-label {
+	fill: #d8e2ef;
+	font-size: 10px;
+	font-family: inherit;
+}
+
+.help-art-label-dark {
+	fill: #fff;
+}
+
+.help-art-strong {
+	font-weight: 600;
+	font-size: 12px;
+}
+
+.help-art-strike {
+	text-decoration: line-through;
+	fill: var(--text-muted);
+	font-size: 12px;
+}
+
+@media (max-width: 640px) {
+	.help-feature {
+		grid-template-columns: 1fr;
+	}
 }

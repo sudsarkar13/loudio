@@ -380,11 +380,55 @@ pub fn show_main_window(app: AppHandle) {
     show_main(&app);
 }
 
+/// Linux desktops (GNOME on Ubuntu, KDE and others) start what has an entry
+/// in ~/.config/autostart when the person logs in.
+#[cfg(target_os = "linux")]
+mod linux_login {
+    use std::path::PathBuf;
+
+    fn entry() -> Option<PathBuf> {
+        Some(dirs::config_dir()?.join("autostart").join("loudio.desktop"))
+    }
+
+    pub fn enabled() -> bool {
+        entry().is_some_and(|path| path.exists())
+    }
+
+    pub fn set(enabled: bool) -> Result<(), String> {
+        let path = entry().ok_or("Could not find your settings folder.")?;
+        if !enabled {
+            return match std::fs::remove_file(&path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
+                _ => Ok(()),
+            };
+        }
+        // A Snap starts at login through its own settings.
+        if std::env::var_os("SNAP").is_some() {
+            return Err("For the Snap version, add Loudio in Startup Applications.".into());
+        }
+        // An AppImage is run from where the person keeps it.
+        let program = std::env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .or_else(|| std::env::current_exe().ok())
+            .ok_or("Could not tell where Loudio is installed.")?;
+        let contents = format!(
+            "[Desktop Entry]\nType=Application\nName=Loudio\nComment=Dictation and notes\nExec=\"{}\"\nIcon=loudio\nX-GNOME-Autostart-enabled=true\n",
+            program.display()
+        );
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+        }
+        std::fs::write(&path, contents).map_err(|error| error.to_string())
+    }
+}
+
 #[tauri::command]
 pub fn open_at_login_enabled() -> bool {
     #[cfg(target_os = "macos")]
     return login::enabled();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    return linux_login::enabled();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     false
 }
 
@@ -392,7 +436,9 @@ pub fn open_at_login_enabled() -> bool {
 pub fn set_open_at_login(enabled: bool) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     return login::set(enabled);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    return linux_login::set(enabled);
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = enabled;
         Err("Opening at login is not available on this system yet.".into())

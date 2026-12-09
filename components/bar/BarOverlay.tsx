@@ -32,6 +32,9 @@ export function BarOverlay() {
 	const [hovered, setHovered] = useState<boolean>(false);
 	const [tip, setTip] = useState<string | null>(null);
 	const [offer, setOffer] = useState<string | null>(null);
+	// A tip just closed with the pointer still on it: stay a dash until the
+	// pointer leaves, so the buttons do not jump up under it.
+	const [justClosed, setJustClosed] = useState<boolean>(false);
 	// Which of these an event has set already: the load-time snapshot must not
 	// bring back something an event has since changed or cleared.
 	const heard = useRef({ state: false, tip: false, offer: false, hovered: false });
@@ -63,6 +66,7 @@ export function BarOverlay() {
 		void listen<boolean>("bar://hover", (event) => {
 			heard.current.hovered = true;
 			setHovered(event.payload);
+			if (!event.payload) setJustClosed(false);
 		}).then(keep);
 
 		void listen<string | null>("bar://tip", (event) => {
@@ -135,6 +139,7 @@ export function BarOverlay() {
 						title="Take notes"
 						onClick={() => {
 							setOffer(null);
+							setJustClosed(true);
 							void invoke("notes_take_offered").catch(() => undefined);
 						}}>
 						<NotebookPen size={14} />
@@ -145,6 +150,7 @@ export function BarOverlay() {
 						aria-label="Not now"
 						onClick={() => {
 							setOffer(null);
+							setJustClosed(true);
 							void invoke("dismiss_tip");
 						}}>
 						<X size={13} />
@@ -159,6 +165,7 @@ export function BarOverlay() {
 						aria-label="Close tip"
 						onClick={() => {
 							setTip(null);
+							setJustClosed(true);
 							void invoke("dismiss_tip");
 						}}>
 						<X size={13} />
@@ -167,7 +174,7 @@ export function BarOverlay() {
 			:	null;
 		// A tip stays where it is when pointed at, and fades on its own; the
 		// buttons open on hover only when no tip is showing.
-		const open = hovered && !tipCard;
+		const open = hovered && !tipCard && !justClosed;
 		return (
 			<div className={open ? "bar-stage bar-stage-open" : "bar-stage"}>
 				{open ?

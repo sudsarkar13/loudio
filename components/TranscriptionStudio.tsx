@@ -23,6 +23,8 @@ import { SettingsPage, type SettingsSection } from "@/components/home/pages/Sett
 import { SettingsDialog } from "@/components/home/SettingsDialog";
 import { SnippetsPage } from "@/components/home/pages/SnippetsPage";
 import { TonePage } from "@/components/home/pages/TonePage";
+import { ModelsPage } from "@/components/home/pages/ModelsPage";
+import { HelpPage } from "@/components/home/pages/HelpPage";
 import { useDictationStatus } from "@/components/home/useDictationStatus";
 import { useHistory } from "@/components/home/useHistory";
 import { UpdateReadyBanner } from "@/components/transcription-studio/components/UpdateReadyBanner";
@@ -311,6 +313,10 @@ export function TranscriptionStudio() {
 						<SnippetsPage settings={settings} setSettings={setSettings} />
 					: page === "tone" ?
 						<TonePage settings={settings} setSettings={setSettings} history={history} />
+					: page === "models" ?
+						<ModelsPage />
+					: page === "help" ?
+						<HelpPage />
 					: page === "setup" ?
 						<SystemSetup wizard={readiness} onDone={() => setPage("home")} />
 					:	null}

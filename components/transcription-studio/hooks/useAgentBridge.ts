@@ -45,6 +45,8 @@ const PAGES: readonly PageId[] = [
 	"dictionary",
 	"snippets",
 	"tone",
+	"models",
+	"help",
 	"settings",
 	"setup",
 ];

@@ -2,6 +2,10 @@
   <img src="public/loudio-logo.png" alt="Loudio logo" width="120" />
 </p>
 
+<!-- The logo in colour, and in one colour for plain backgrounds:
+     public/loudio-logo-mono-light.png (white) and -mono-dark.png (black),
+     drawn by scripts/logo-mono.py. -->
+
 # Loudio
 
 **Offline Transcription Studio for macOS + Ubuntu**  
@@ -300,3 +304,11 @@ This project is licensed under the terms in the [LICENSE](./LICENSE) file.
 ## Author
 
 Created by **Sudeepta Sarkar**.
+
+## Logo
+
+| Colour | One colour |
+| :---: | :---: |
+| <img src="public/loudio-logo.png" alt="Loudio logo in colour" width="140" /> | <picture><source media="(prefers-color-scheme: dark)" srcset="public/loudio-logo-mono-light.png" /><img src="public/loudio-logo-mono-dark.png" alt="Loudio logo in one colour" width="140" /></picture> |
+
+The one-colour logo is drawn from the colour one by `scripts/logo-mono.py`: white for dark backgrounds, black for light ones.

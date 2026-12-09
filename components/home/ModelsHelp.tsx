@@ -116,7 +116,24 @@ function ModelActions({ model, onChanged }: { model: ModelInfo; onChanged: () =>
 	);
 }
 
-/** What the models are, what they cost, and how a dictation uses them. */
+/** The steps every dictation goes through, as a numbered list. */
+export function DictationSteps() {
+	return (
+		<section className="setting-group">
+			<h3>How a dictation becomes text</h3>
+			<ol className="setting-card help-steps">
+				{STEPS.map((step) => (
+					<li key={step.title}>
+						<strong>{step.title}</strong>
+						<span className="muted">{step.detail}</span>
+					</li>
+				))}
+			</ol>
+		</section>
+	);
+}
+
+/** The models on this computer, with Download, Download again and Delete. */
 export function ModelsHelp() {
 	const [models, setModels] = useState<ModelInfo[] | null>(null);
 
@@ -129,18 +146,6 @@ export function ModelsHelp() {
 
 	return (
 		<div className="help">
-			<section className="setting-group">
-				<h3>How a dictation becomes text</h3>
-				<ol className="setting-card help-steps">
-					{STEPS.map((step) => (
-						<li key={step.title}>
-							<strong>{step.title}</strong>
-							<span className="muted">{step.detail}</span>
-						</li>
-					))}
-				</ol>
-			</section>
-
 			<section className="setting-group">
 				<h3>Models on this computer</h3>
 				{models === null ?

@@ -75,7 +75,11 @@ export function AppShell({
 	return (
 		<div className="app-root">
 			<nav className="app-sidebar" aria-label="Loudio">
-				<div className="app-brand">Loudio</div>
+				<div className="app-brand">
+					{/* eslint-disable-next-line @next/next/no-img-element */}
+					<img src="/loudio-logo.png" alt="" width={28} height={28} className="app-brand-logo" />
+					Loudio
+				</div>
 				<div className="app-nav">
 					{NAV_GROUPS.map((group) => (
 						<div key={group.title} className="app-nav-group" role="group" aria-label={group.title}>

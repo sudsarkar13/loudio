@@ -8,7 +8,6 @@ import {
 } from "react";
 import { Check, X } from "lucide-react";
 
-import { ModelsHelp } from "@/components/home/ModelsHelp";
 import { KeyChip, SettingRow, Switch } from "@/components/home/parts";
 import { getOpenAtLogin, isTauriRuntime, setOpenAtLogin } from "@/lib/tauri";
 import type { DictationStatus } from "@/lib/tauri/types";
@@ -27,7 +26,6 @@ export type SettingsSection =
 	| "dictation"
 	| "system"
 	| "privacy"
-	| "help"
 	| "about";
 
 type Section = SettingsSection;
@@ -50,9 +48,8 @@ const SECTION_GROUPS: Array<{ title: string; items: Array<{ id: Section; label: 
 		],
 	},
 	{
-		title: "Help",
+		title: "About",
 		items: [
-			{ id: "help", label: "Models and help" },
 			{ id: "about", label: "About" },
 		],
 	},
@@ -195,7 +192,7 @@ function Access({ granted, label }: { granted: boolean; label: string }) {
 
 /** Read from and written to macOS's Login Items, not the settings file, so
  *  it stays right when changed in System Settings. */
-function OpenAtLoginSwitch() {
+function OpenAtLoginSwitch({ trayName }: { trayName: string }) {
 	const [enabled, setEnabled] = useState<boolean | null>(null);
 	const [problem, setProblem] = useState<string>("");
 
@@ -218,7 +215,10 @@ function OpenAtLoginSwitch() {
 	return (
 		<SettingRow
 			title="Open at login"
-			hint={problem || "Loudio starts when you log in, so dictation is ready without opening it."}>
+			hint={
+				problem ||
+				`Loudio starts when you log in, out of sight in the ${trayName}, so dictation is ready without opening it.`
+			}>
 			<Switch
 				label="Open at login"
 				checked={enabled ?? false}
@@ -235,7 +235,15 @@ export function SettingsPage(props: SettingsPageProps) {
 	const [version, setVersion] = useState<string>("");
 	// Known only once running in the window, like the ⌘, chip.
 	const [isMac, setIsMac] = useState<boolean>(false);
-	useEffect(() => setIsMac(/mac/i.test(navigator.userAgent)), []);
+	const [isLinux, setIsLinux] = useState<boolean>(false);
+	useEffect(() => {
+		setIsMac(/mac/i.test(navigator.userAgent));
+		setIsLinux(/linux/i.test(navigator.userAgent) && !/android/i.test(navigator.userAgent));
+	}, []);
+	// The same setting is worded for the system it runs on.
+	const systemName = isMac ? "macOS" : isLinux ? "Ubuntu / Linux" : "Windows";
+	const trayName = isMac ? "menu bar" : isLinux ? "top bar" : "system tray";
+	const quitKeys = isMac ? "⌘Q" : "Ctrl+Q";
 
 	useEffect(() => {
 		if (!isTauriRuntime()) return;
@@ -343,6 +351,29 @@ export function SettingsPage(props: SettingsPageProps) {
 										onChange={(offerNotesForCalls) => patch({ offerNotesForCalls })}
 									/>
 								</SettingRow>
+								{status?.supported ?
+									<SettingRow
+										title="Edit selected text by voice"
+										hint="Select text, hold the key and say what to do: “make this shorter”, “fix the grammar”, “translate to Spanish”, or start with “Loudio,” for anything else. Uses the rewrite model from Tone.">
+										<Switch
+											label="Edit selected text by voice"
+											checked={settings.editByVoice}
+											onChange={(editByVoice) => patch({ editByVoice })}
+										/>
+									</SettingRow>
+								:	null}
+								{status?.supported ?
+									<SettingRow
+										title="Show tips after dictating"
+										hint="A short tip above the Bar about a feature you may not have tried. Close it, or it goes by itself after a few seconds. Needs the Bar shown at all times.">
+										<Switch
+											label="Show tips after dictating"
+											checked={settings.showTips}
+											disabled={!settings.showBarAlways}
+											onChange={(showTips) => patch({ showTips })}
+										/>
+									</SettingRow>
+								:	null}
 							</Group>
 						</>
 					: section === "speech" ?
@@ -505,29 +536,6 @@ export function SettingsPage(props: SettingsPageProps) {
 								:	null}
 								{status?.supported ?
 									<SettingRow
-										title="Edit selected text by voice"
-										hint="Select text, hold the key and say what to do: “make this shorter”, “fix the grammar”, “translate to Spanish”, or start with “Loudio,” for anything else. Uses the rewrite model from Tone.">
-										<Switch
-											label="Edit selected text by voice"
-											checked={settings.editByVoice}
-											onChange={(editByVoice) => patch({ editByVoice })}
-										/>
-									</SettingRow>
-								:	null}
-								{status?.supported ?
-									<SettingRow
-										title="Show tips after dictating"
-										hint="A short tip above the Bar about a feature you may not have tried. Close it, or it goes by itself after a few seconds. Needs the Bar shown at all times.">
-										<Switch
-											label="Show tips after dictating"
-											checked={settings.showTips}
-											disabled={!settings.showBarAlways}
-											onChange={(showTips) => patch({ showTips })}
-										/>
-									</SettingRow>
-								:	null}
-								{status?.supported ?
-									<SettingRow
 										title="Key to hold"
 										hint="Most keyboards not made by Apple have no fn key; choose a right-hand key instead. Pressing another key while holding it cancels, so shortcuts still work.">
 										<Select
@@ -609,11 +617,17 @@ export function SettingsPage(props: SettingsPageProps) {
 						</>
 					: section === "system" ?
 						<>
-						<Group title="Running in the background">
-							<OpenAtLoginSwitch />
+						<Group>
+							<SettingRow
+								title={isMac ? "This Mac" : "This computer"}
+								hint={`${systemName}${version ? ` · Loudio ${version}` : ""}. The settings below are the ones that apply to ${systemName}.`}
+							/>
+						</Group>
+						<Group title="Start and stay running">
+							<OpenAtLoginSwitch trayName={trayName} />
 							<SettingRow
 								title="Keep running when the window is closed"
-								hint="Loudio stays in the menu bar, so dictation and notes keep working. Quit from the menu-bar icon or with ⌘Q.">
+								hint={`Loudio stays in the ${trayName}, so dictation and notes keep working. Quit from its icon there or with ${quitKeys}.`}>
 								<Switch
 									label="Keep running when the window is closed"
 									checked={settings.keepRunning}
@@ -623,7 +637,7 @@ export function SettingsPage(props: SettingsPageProps) {
 							{isMac ?
 								<SettingRow
 									title="Show Loudio in the Dock"
-									hint="Off: Loudio lives only in the menu bar. Open the window from the menu-bar icon.">
+									hint="Off: Loudio lives only in the menu bar. Open the window from its icon there.">
 									<Switch
 										label="Show Loudio in the Dock"
 										checked={settings.showInDock}
@@ -632,7 +646,7 @@ export function SettingsPage(props: SettingsPageProps) {
 								</SettingRow>
 							:	null}
 						</Group>
-						<Group title="Updates and tools">
+						<Group title="Updates">
 							<SettingRow
 								title="Automatic updates"
 								hint={
@@ -647,6 +661,8 @@ export function SettingsPage(props: SettingsPageProps) {
 									onChange={updates.setEnabled}
 								/>
 							</SettingRow>
+						</Group>
+						<Group title="Tools">
 							<SettingRow
 								title="System readiness"
 								hint="Check the tools Loudio needs, and install what is missing.">
@@ -681,8 +697,6 @@ export function SettingsPage(props: SettingsPageProps) {
 								/>
 							</SettingRow>
 						</Group>
-					: section === "help" ?
-						<ModelsHelp />
 					:	<Group>
 							<SettingRow title="Loudio" hint={version ? `Version ${version}` : undefined} />
 							<SettingRow

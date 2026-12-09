@@ -1,5 +1,7 @@
 import {
 	BookText,
+	Boxes,
+	CircleHelp,
 	History,
 	House,
 	NotebookPen,
@@ -16,6 +18,8 @@ export type PageId =
 	| "tone"
 	| "history"
 	| "notes"
+	| "models"
+	| "help"
 	| "settings"
 	/** System setup: reached from "Action needed", Settings and the menu. */
 	| "setup";
@@ -43,6 +47,13 @@ export const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
 			{ id: "dictionary", label: "Dictionary", icon: BookText },
 			{ id: "snippets", label: "Snippets", icon: Scissors },
 			{ id: "tone", label: "Tone", icon: Type },
+		],
+	},
+	{
+		title: "Help",
+		items: [
+			{ id: "models", label: "Models", icon: Boxes },
+			{ id: "help", label: "Help", icon: CircleHelp },
 		],
 	},
 ];
