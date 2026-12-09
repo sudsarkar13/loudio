@@ -4611,3 +4611,69 @@ summary:focus-visible {
 		grid-template-columns: 1fr;
 	}
 }
+
+/* Help page: what to say, and the words Loudio uses. */
+.help-commands {
+	padding: 1rem 1.1rem;
+	margin-bottom: 0.75rem;
+}
+
+.help-commands h2 {
+	margin: 0 0 0.3rem;
+	font-size: 1rem;
+}
+
+.help-commands p {
+	margin: 0 0 0.6rem;
+	font-size: 0.86rem;
+}
+
+.help-commands table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.86rem;
+}
+
+.help-commands th {
+	text-align: left;
+	font-weight: 500;
+	color: var(--text-muted);
+	padding: 0.3rem 0.5rem 0.3rem 0;
+	border-bottom: 1px solid var(--border-soft);
+}
+
+.help-commands td {
+	padding: 0.45rem 0.5rem 0.45rem 0;
+	border-bottom: 1px solid var(--border-soft);
+	vertical-align: top;
+}
+
+.help-commands tr:last-child td {
+	border-bottom: 0;
+}
+
+.help-terms {
+	margin: 0;
+	padding: 0.4rem 1.1rem;
+}
+
+.help-terms div {
+	display: grid;
+	grid-template-columns: 9rem 1fr;
+	gap: 1rem;
+	padding: 0.55rem 0;
+	border-top: 1px solid var(--border-soft);
+}
+
+.help-terms div:first-child {
+	border-top: 0;
+}
+
+.help-terms dt {
+	font-weight: 600;
+}
+
+.help-terms dd {
+	margin: 0;
+	font-size: 0.86rem;
+}

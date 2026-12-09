@@ -143,6 +143,55 @@ const FEATURES: Array<{ id: keyof typeof ART; title: string; what: string; how: 
 	},
 ];
 
+/** What to say, and what Loudio does. Kept to what the code understands
+ *  (`edit_instruction`, `SPOKEN_MARKS` and `apply_voice_commands`). */
+const COMMANDS: Array<{ title: string; intro: string; rows: Array<[string, string]> }> = [
+	{
+		title: "Edit selected text",
+		intro:
+			"Select text, hold the dictation key and say what to do. Start with a word like make, fix, shorten, summarize, translate, rephrase, simplify, expand, turn, format or proofread, and point at the text (“this”, “it”, “the grammar”). “Please…” and “Can you…” work too. Anything else is typed as dictation.",
+		rows: [
+			["“Make this shorter”, “shorten it”, “summarize this”", "Shorter, keeping the meaning"],
+			["“Make it more formal”, “make this friendlier”, “make it casual”", "The same words in another tone of voice"],
+			["“Fix the grammar”, “fix the spelling”, “proofread this”", "Mistakes corrected, nothing else changed"],
+			["“Rephrase this”, “simplify it”, “expand this”", "Reworded, plainer or longer"],
+			["“Turn this into bullets”, “format this as an email”", "The same content, laid out differently"],
+			["“Translate this to Hindi”", "Translated into that language"],
+			["“Loudio, …” and anything", "Any other change: “Loudio, add a greeting”"],
+		],
+	},
+	{
+		title: "Punctuation by voice",
+		intro: "Say the mark where it goes, as a word on its own. Every tone also punctuates by itself.",
+		rows: [
+			["“comma”, “full stop”", ", ."],
+			["“period”, “colon”: at the end, or before a new sentence (so “the trial period” stays words)", ". :"],
+			["“question mark”, “exclamation mark”", "? !"],
+			["“semicolon”", ";"],
+			["“open quote” … “close quote”", "“ … ”"],
+			["“open bracket” … “close bracket”", "( … )"],
+		],
+	},
+	{
+		title: "Layout",
+		intro: "Said on their own, after a pause, not inside a sentence (“a new line of products” is left alone).",
+		rows: [
+			["“new line”", "A line break"],
+			["“new paragraph”", "An empty line, then a new paragraph"],
+		],
+	},
+];
+
+/** Words Loudio uses, in a line each. */
+const TERMS: Array<[string, string]> = [
+	["Snippet", "A short phrase you say, such as “my work email”, that types saved text. A word like “address” or “number” after it is part of it."],
+	["Tone", "How much your dictation is tidied: Exact (as said), Light (no “um” or repeats), Clearer (reworded to read well), Shorter (fewer words)."],
+	["Formal, casual", "Not tones: say them over selected text (“make it more formal”) to change just that text."],
+	["Dictionary", "Names and words spelled your way, and misheard words Loudio fixes. “Noted” means one more fix and it is learned."],
+	["The Bar", "The small line at the bottom of the screen: it listens, shows what Loudio is doing, and offers notes in calls."],
+	["Hands-free", "Press the dictation key twice quickly to keep listening without holding it; press once more to finish."],
+];
+
 /** What Loudio does and how to use each part, with a drawing of each. */
 export function HelpPage() {
 	return (
@@ -167,6 +216,42 @@ export function HelpPage() {
 					</article>
 				))}
 			</div>
+			<section className="setting-group">
+				<h3>Commands you can say</h3>
+				{COMMANDS.map((group) => (
+					<div key={group.title} className="setting-card help-commands">
+						<h2>{group.title}</h2>
+						<p className="muted">{group.intro}</p>
+						<table>
+							<thead>
+								<tr>
+									<th scope="col">You say</th>
+									<th scope="col">Loudio</th>
+								</tr>
+							</thead>
+							<tbody>
+								{group.rows.map(([say, does]) => (
+									<tr key={say}>
+										<td>{say}</td>
+										<td className="muted">{does}</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+				))}
+			</section>
+			<section className="setting-group">
+				<h3>Words Loudio uses</h3>
+				<dl className="setting-card help-terms">
+					{TERMS.map(([term, meaning]) => (
+						<div key={term}>
+							<dt>{term}</dt>
+							<dd className="muted">{meaning}</dd>
+						</div>
+					))}
+				</dl>
+			</section>
 			<DictationSteps />
 		</div>
 	);
