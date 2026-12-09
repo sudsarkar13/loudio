@@ -111,15 +111,16 @@ export function BarOverlay() {
 					</button>
 				</div>
 			:	null;
+		// A tip stays where it is when pointed at, and fades on its own; the
+		// buttons open on hover only when no tip is showing.
+		const open = hovered && !tipCard;
 		return (
-			<div className={hovered ? "bar-stage bar-stage-open" : "bar-stage"}>
-				{hovered ?
+			<div className={open ? "bar-stage bar-stage-open" : "bar-stage"}>
+				{open ?
 					<div className="bar-open">
-						{tipCard ?? (
-							<div className="bar-hint">
-								Click or hold <kbd>{key}</kbd> to dictate
-							</div>
-						)}
+						<div className="bar-hint">
+							Click or hold <kbd>{key}</kbd> to dictate
+						</div>
 						<div className="bar-actions">
 							<button
 								type="button"

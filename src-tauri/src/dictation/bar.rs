@@ -372,16 +372,20 @@ fn show_idle(app: &AppHandle) {
     let _ = app.emit(HOVER_EVENT, HOVERED.load(Ordering::SeqCst));
 }
 
-/// Keeps the Bar on screen while idle, or not.
+/// Keeps the Bar on screen while idle, or not. Settings are applied on every
+/// save, including the Dictionary saving a learned word: only an actual
+/// change touches the Bar, or it would wipe what it is showing ("Learned: …").
 pub fn set_always_on(app: &AppHandle, on: bool, key_label: &str) {
-    if let Ok(mut label) = KEY_LABEL.lock() {
+    let label_changed = KEY_LABEL.lock().is_ok_and(|mut label| {
+        let changed = *label != key_label;
         *label = key_label.to_string();
-    }
+        changed
+    });
     let was_on = ALWAYS_ON.swap(on, Ordering::SeqCst);
-    if on {
+    if on && (!was_on || label_changed) {
         show_idle(app);
         watch_hover(app);
-    } else if was_on {
+    } else if !on && was_on {
         hide(app);
     }
 }
@@ -534,13 +538,13 @@ fn is_over_bar(x: f64, y: f64, opened: bool) -> bool {
     (WIDTH / 2.0 - half_width..=WIDTH / 2.0 + half_width).contains(&x) && (top..=HEIGHT).contains(&y)
 }
 
-/// Hides the Bar after a pause, unless something newer has appeared.
 /// Whether the Bar still shows what `show` returned `generation` for, and not
 /// something newer such as a dictation.
 pub fn is_current(generation: u64) -> bool {
     GENERATION.load(Ordering::SeqCst) == generation
 }
 
+/// Hides the Bar after a pause, unless something newer has appeared.
 pub fn hide_after(app: &AppHandle, generation: u64, pause: Duration) {
     let app = app.clone();
     thread::spawn(move || {

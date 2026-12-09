@@ -667,8 +667,12 @@ fn bare_word(word: &str) -> String {
     word.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
+/// Words that only name what a snippet already is: "my work email address"
+/// says the same as a trigger "my work email", so one snippet covers both.
+const TRIGGER_TAILS: [&str; 6] = ["address", "id", "handle", "number", "link", "url"];
+
 /// Where `trigger` is said in `text`: ranges of word indexes, in order, not
-/// overlapping.
+/// overlapping. A `TRIGGER_TAILS` word right after the trigger belongs to it.
 fn trigger_runs(words: &[String], trigger: &str) -> Vec<std::ops::Range<usize>> {
     let wanted: Vec<String> = trigger.split_whitespace().map(bare_word).filter(|w| !w.is_empty()).collect();
     let mut runs = Vec::new();
@@ -678,8 +682,13 @@ fn trigger_runs(words: &[String], trigger: &str) -> Vec<std::ops::Range<usize>> 
     let mut index = 0;
     while index + wanted.len() <= words.len() {
         if words[index..index + wanted.len()] == wanted[..] {
-            runs.push(index..index + wanted.len());
-            index += wanted.len();
+            let mut end = index + wanted.len();
+            let ends_in_tail = wanted.last().is_some_and(|last| TRIGGER_TAILS.contains(&last.as_str()));
+            if !ends_in_tail && words.get(end).is_some_and(|next| TRIGGER_TAILS.contains(&next.as_str())) {
+                end += 1;
+            }
+            runs.push(index..end);
+            index = end;
         } else {
             index += 1;
         }
@@ -1854,6 +1863,16 @@ mod tests {
         assert_eq!(apply_snippets("I will check my work email later.", &snippets), "I will check my work email later.");
         assert!(has_snippet_trigger("send it to my work email address", &snippets));
         assert!(!has_snippet_trigger("check my work email", &snippets));
+    }
+
+    #[test]
+    fn one_snippet_covers_the_same_words_with_address_after() {
+        let snippets = vec![crate::models::Snippet { trigger: "my work email".into(), expansion: "me@work.ai".into() }];
+        assert_eq!(apply_snippets("Send it to my work email address.", &snippets), "Send it to me@work.ai");
+        assert_eq!(apply_snippets("Send it to my work email, please.", &snippets), "Send it to me@work.ai, please.");
+        assert_eq!(apply_snippets("My work email address", &snippets), "me@work.ai");
+        // Only that one word: the next ones stay.
+        assert_eq!(apply_snippets("my work email address book", &snippets), "me@work.ai book");
     }
 
     #[test]

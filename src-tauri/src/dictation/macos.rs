@@ -429,16 +429,55 @@ pub fn paste_as_is(text: &str) -> Result<Typed> {
 
     thread::sleep(Duration::from_millis(40));
     send_command_key(V_KEYCODE)?;
-    // Slow apps read the clipboard late; restoring too soon pastes the old text.
-    thread::sleep(Duration::from_millis(700));
 
-    // Typing worked whether or not the restore does.
+    // The app reads the clipboard when it gets to the paste, which a busy app
+    // does late. Putting the old clipboard back before then makes it paste
+    // the old text instead of the dictation. So it goes back only once the
+    // dictation can be seen in the field; if that cannot be told, the
+    // dictation stays on the clipboard rather than risk a wrong paste.
+    // Waited for off this thread, so the Bar can say "done" at once.
     if let Some(previous) = previous {
-        if clipboard.get_text().is_ok_and(|current| current == text) {
-            let _ = clipboard.set_text(previous);
-        }
+        let text = text.to_string();
+        thread::spawn(move || {
+            if pasted_into_field(&text) {
+                if let Ok(mut clipboard) = arboard::Clipboard::new() {
+                    // Not if something newer is on the clipboard now.
+                    if clipboard.get_text().is_ok_and(|current| current == text) {
+                        let _ = clipboard.set_text(previous);
+                    }
+                }
+            }
+        });
     }
     Ok(Typed::Pasted)
+}
+
+/// Waits up to three seconds to see `text` end the text before the cursor.
+fn pasted_into_field(text: &str) -> bool {
+    const STEP: Duration = Duration::from_millis(100);
+    const WAIT: Duration = Duration::from_secs(3);
+    let started = std::time::Instant::now();
+    thread::sleep(Duration::from_millis(150));
+    while started.elapsed() < WAIT {
+        if super::learn::text_around_cursor().is_some_and(|around| ends_with_text(&around.before, text)) {
+            return true;
+        }
+        thread::sleep(STEP);
+    }
+    false
+}
+
+/// Whether `before` ends with `text`, comparing letters and digits only (the
+/// app may change spacing or line endings), over the last 120 of them: the
+/// field is read only so far back.
+fn ends_with_text(before: &str, text: &str) -> bool {
+    let letters = |s: &str| -> Vec<char> { s.chars().filter(|c| c.is_alphanumeric()).collect() };
+    let (before, text) = (letters(before), letters(text));
+    if text.is_empty() {
+        return false;
+    }
+    let tail = &text[text.len().saturating_sub(120)..];
+    before.ends_with(tail)
 }
 
 fn send_command_key(keycode: u16) -> Result<()> {
@@ -451,4 +490,17 @@ fn send_command_key(keycode: u16) -> Result<()> {
         event.post(CGEventTapLocation::HID);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_paste_is_seen_in_the_field() {
+        assert!(ends_with_text("Hello there. Send it to me@work.ai", "Send it to me@work.ai"));
+        assert!(ends_with_text("Line one\r\nShip the  Tauri build today.", " Ship the Tauri\nbuild today."));
+        assert!(!ends_with_text("Hello there. Old clipboard text", "Send it to me@work.ai"));
+        assert!(!ends_with_text("anything", "  "));
+    }
 }
