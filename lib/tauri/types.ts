@@ -33,6 +33,16 @@ export type ReadinessActionKind = "install" | "reinstall" | "update" | "none";
 
 export type ReadinessSeverity = "required" | "recommended" | "optional";
 
+/** Where Loudio keeps something on this computer. */
+export interface StorageLocation {
+	/** Matches a readiness check's id where there is one. */
+	id: string;
+	label: string;
+	what: string;
+	/** null when the tool is not installed. */
+	path: string | null;
+}
+
 export interface ReadinessCheck {
 	id: string;
 	name: string;

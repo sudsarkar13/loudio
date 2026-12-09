@@ -15,7 +15,7 @@ import {
 	sortChecks,
 	summarize,
 } from "@/components/readiness/summary";
-import { isTauriRuntime } from "@/lib/tauri";
+import { getStorageLocations, isTauriRuntime } from "@/lib/tauri";
 import type { ReadinessCheck } from "@/lib/tauri/types";
 
 function osLabel(os: string): string {
@@ -65,6 +65,13 @@ interface SystemSetupProps {
  * sidebar's "Action needed" clears the moment an install succeeds.
  */
 export function SystemSetup({ wizard, onDone }: SystemSetupProps) {
+	// Where each item is installed, so the person can see it on disk.
+	const [locations, setLocations] = useState<Record<string, string | null>>({});
+	useEffect(() => {
+		void getStorageLocations()
+			.then((list) => setLocations(Object.fromEntries(list.map((item) => [item.id, item.path]))))
+			.catch(() => undefined);
+	}, []);
 	const {
 		report,
 		stage,
@@ -225,6 +232,7 @@ export function SystemSetup({ wizard, onDone }: SystemSetupProps) {
 										key={item.id}
 										check={item}
 										index={index}
+										location={locations[item.id] ?? null}
 										progress={progressById[item.id]}
 										isInstalling={installingId === item.id}
 										onInstall={(id) => {

@@ -17,6 +17,7 @@ mod dictation;
 mod dictation_jni;
 mod install_flavor;
 mod legacy_migration;
+mod locations;
 mod model_info;
 mod models;
 #[cfg(desktop)]
@@ -250,6 +251,7 @@ pub fn run() {
             commands::transcribe_file_to_history,
             bootstrap::bootstrap_runtime,
             system_readiness::check_system_readiness,
+            locations::storage_locations,
             system_readiness::install_readiness_item,
             system_readiness::update_readiness_item,
             system_readiness::skip_readiness_item,

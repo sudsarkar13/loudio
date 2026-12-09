@@ -16,18 +16,19 @@ import type {
 } from "@/lib/types";
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
 import type {
-	MicrophoneTranscriptionPayload,
 	DictationStatus,
 	InstallInfo,
+	MicrophoneTranscriptionPayload,
 	ModelInfo,
 	Note,
 	NoteListing,
 	NoteRecording,
-	RewriteStatus,
-	SpeakersStatus,
-	TonePreview,
 	ReadinessCheck,
 	ReadinessReport,
+	RewriteStatus,
+	SpeakersStatus,
+	StorageLocation,
+	TonePreview,
 } from "@/lib/tauri/types";
 
 export async function getRuntimeProfiles(): Promise<RuntimeProfile[]> {
@@ -391,6 +392,12 @@ export async function previewTones(text: string): Promise<TonePreview | null> {
 export async function getModelsInfo(): Promise<ModelInfo[]> {
 	if (!isTauriRuntime()) return [];
 	return invokeCommand<ModelInfo[]>("models_info");
+}
+
+/** Where Loudio keeps its files and finds its tools. */
+export async function getStorageLocations(): Promise<StorageLocation[]> {
+	if (!isTauriRuntime()) return [];
+	return invokeCommand<StorageLocation[]>("storage_locations");
 }
 
 /** Downloads a model, the first time or again. */

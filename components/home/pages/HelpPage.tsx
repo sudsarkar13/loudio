@@ -1,9 +1,58 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { DictationSteps } from "@/components/home/ModelsHelp";
 import { PageHeader } from "@/components/home/parts";
+import { getStorageLocations } from "@/lib/tauri";
+import type { StorageLocation } from "@/lib/tauri/types";
+
+/** Every place Loudio keeps files or finds tools, read from this computer. */
+function WhereThingsAre() {
+	const [locations, setLocations] = useState<StorageLocation[] | null>(null);
+	useEffect(() => {
+		void getStorageLocations()
+			.then(setLocations)
+			.catch(() => setLocations([]));
+	}, []);
+	return (
+		<section className="setting-group">
+			<h3>Where Loudio keeps things</h3>
+			<div className="setting-card help-commands">
+				<p className="muted">
+					Everything stays on this computer, in these places. Nothing is kept anywhere else, and
+					audio is deleted as soon as it is turned into text.
+				</p>
+				{locations === null ?
+					<p className="muted">Looking…</p>
+				:	<table>
+						<thead>
+							<tr>
+								<th scope="col">What</th>
+								<th scope="col">Where</th>
+							</tr>
+						</thead>
+						<tbody>
+							{locations.map((item) => (
+								<tr key={item.id}>
+									<td>
+										<strong>{item.label}</strong>
+										<div className="muted">{item.what}</div>
+									</td>
+									<td>
+										{item.path ?
+											<code className="help-path">{item.path}</code>
+										:	<span className="muted">Not installed</span>}
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				}
+			</div>
+		</section>
+	);
+}
 
 /**
  * Small drawings of each feature. Drawn, not screenshots: a screenshot would
@@ -241,6 +290,7 @@ export function HelpPage() {
 					</div>
 				))}
 			</section>
+			<WhereThingsAre />
 			<section className="setting-group">
 				<h3>Words Loudio uses</h3>
 				<dl className="setting-card help-terms">

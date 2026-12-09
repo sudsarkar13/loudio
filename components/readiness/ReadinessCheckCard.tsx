@@ -25,6 +25,8 @@ interface ReadinessCheckCardProps {
 	onUpdate: (id: string) => void;
 	onSkip: (id: string) => void;
 	index?: number;
+	/** Where it is on this computer, shown so the person can find it. */
+	location?: string | null;
 }
 
 const stateLabel: Record<ReadinessCheck["state"], string> = {
@@ -125,6 +127,7 @@ export function ReadinessCheckCard({
 	onUpdate,
 	onSkip,
 	index = 0,
+	location,
 }: ReadinessCheckCardProps) {
 	const [showCommand, setShowCommand] = useState<boolean>(false);
 	const [copied, setCopied] = useState<boolean>(false);
@@ -186,19 +189,24 @@ export function ReadinessCheckCard({
 						    their neighbours stayed on one. */}
 					</div>
 					<div className="readiness-card-meta">
-						<span className="readiness-required">
-							Required: {check.required}
+						{/* In words, not ">=4.0": "Version 9.1 · needs 4.0 or later".
+						    A folder's path is long and only matters when it fails,
+						    so it is kept for the tooltip. */}
+						{check.current && !check.current.startsWith("/") ?
+							<span className="readiness-current" title={`Current: ${check.current}`}>
+								Version {check.current}
+							</span>
+						:	null}
+						<span
+							className="readiness-required"
+							title={check.current?.startsWith("/") ? check.current : undefined}>
+							{check.required.startsWith(">=") ?
+								`needs ${check.required.slice(2).trim()} or later`
+							:	`must be ${check.required}`}
 						</span>
 						{check.available ?
 							<span className="readiness-update">
-								Stable update: {check.available}
-							</span>
-						:	null}
-						{check.current ?
-							<span
-								className="readiness-current"
-								title={`Current: ${check.current}`}>
-								Current: {check.current}
+								Update available: {check.available}
 							</span>
 						:	null}
 					</div>
@@ -207,6 +215,12 @@ export function ReadinessCheckCard({
 				<p className="readiness-card-desc" title={check.description}>
 					{check.description}
 				</p>
+				{location ?
+					<p className="readiness-card-location">
+						<span className="muted">Location</span>
+						<code title={location}>{location}</code>
+					</p>
+				:	null}
 
 				{check.detail ?
 					<p className="readiness-card-detail">{check.detail}</p>
@@ -252,6 +266,8 @@ export function ReadinessCheckCard({
 			    window a left-aligned button row left most of the card empty and
 			    made every item look unfinished; actions now sit where the eye
 			    lands after reading, and the card uses its width. */}
+			{/* Nothing to do for an installed item without an update: no row. */}
+			{showAction || check.available || check.state !== "installed" ?
 			<div className="readiness-card-actions">
 						{showAction ?
 							<button
@@ -307,17 +323,21 @@ export function ReadinessCheckCard({
 							</button>
 						:	null}
 
-						<button
-							type="button"
-							className={`btn btn-ghost readiness-cmd-toggle${showCommand ? " readiness-cmd-toggle-open" : ""}`}
-							disabled={!manualCommand}
-							onClick={() => setShowCommand((value) => !value)}
-							aria-expanded={showCommand}>
-							<Terminal size={14} />
-							<span>Manual command</span>
-							<ChevronDown size={14} className="readiness-chevron" />
-						</button>
+						{/* Install steps only matter for something not installed. */}
+						{check.state !== "installed" ?
+							<button
+								type="button"
+								className={`btn btn-ghost readiness-cmd-toggle${showCommand ? " readiness-cmd-toggle-open" : ""}`}
+								disabled={!manualCommand}
+								onClick={() => setShowCommand((value) => !value)}
+								aria-expanded={showCommand}>
+								<Terminal size={14} />
+								<span>Manual command</span>
+								<ChevronDown size={14} className="readiness-chevron" />
+							</button>
+						:	null}
 			</div>
+			:	null}
 
 				<div
 					className={`readiness-cmd-collapse${showCommand && manualCommand ? " readiness-cmd-collapse-open" : ""}`}

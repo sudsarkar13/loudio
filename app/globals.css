@@ -4677,3 +4677,38 @@ summary:focus-visible {
 	margin: 0;
 	font-size: 0.86rem;
 }
+
+/* A settings group's title with its ⓘ, and the note it opens. */
+.setting-group-title {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.setting-group-info {
+	margin: 0 0 0.5rem;
+	padding: 0;
+	color: var(--text-muted);
+}
+
+/* Where a readiness item is installed. */
+.readiness-card-location {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	margin: 0.35rem 0 0;
+	font-size: 0.8rem;
+	min-width: 0;
+}
+
+.readiness-card-location code {
+	overflow-wrap: anywhere;
+	user-select: text;
+	color: #d8e2ef;
+}
+
+.help-path {
+	overflow-wrap: anywhere;
+	user-select: text;
+	font-size: 0.8rem;
+}

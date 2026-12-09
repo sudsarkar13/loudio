@@ -6,7 +6,7 @@ import {
 	type ReactNode,
 	type SetStateAction,
 } from "react";
-import { Check, X } from "lucide-react";
+import { Check, Info, X } from "lucide-react";
 
 import { KeyChip, SettingRow, Switch } from "@/components/home/parts";
 import { getOpenAtLogin, isTauriRuntime, setOpenAtLogin } from "@/lib/tauri";
@@ -85,10 +85,31 @@ interface SettingsPageProps {
 	onClose: () => void;
 }
 
-function Group({ title, children }: { title?: string; children: ReactNode }) {
+/** A titled card of settings. `info` is an explanation, not a setting: it
+ *  stays behind an ⓘ beside the title until asked for. */
+function Group({ title, info, children }: { title?: string; info?: ReactNode; children: ReactNode }) {
+	const [showInfo, setShowInfo] = useState<boolean>(false);
 	return (
 		<section className="setting-group">
-			{title ? <h3>{title}</h3> : null}
+			{title ?
+				<h3 className="setting-group-title">
+					{title}
+					{info ?
+						<button
+							type="button"
+							className="info-btn"
+							aria-label={`About ${title}`}
+							aria-expanded={showInfo}
+							title={`About ${title}`}
+							onClick={() => setShowInfo(!showInfo)}>
+							<Info size={14} />
+						</button>
+					:	null}
+				</h3>
+			:	null}
+			{info && showInfo ?
+				<p className="setting-note setting-group-info">{info}</p>
+			:	null}
 			<div className="setting-card">{children}</div>
 		</section>
 	);
@@ -375,6 +396,87 @@ export function SettingsPage(props: SettingsPageProps) {
 									</SettingRow>
 								:	null}
 							</Group>
+												<Group title="Dictation keys">
+								{status?.supported ?
+									<SettingRow
+										title="Key to hold"
+										hint="Most keyboards not made by Apple have no fn key; choose a right-hand key instead. Pressing another key while holding it cancels, so shortcuts still work.">
+										<Select
+											label="Key to hold"
+											value={settings.dictationKey}
+											onChange={(value) =>
+												patch({ dictationKey: value as DictationKey })
+											}>
+											{DICTATION_KEYS.map((key) => (
+												<option key={key.value} value={key.value}>
+													{key.label}
+												</option>
+											))}
+										</Select>
+									</SettingRow>
+								:	null}
+								{status?.supported ?
+									<SettingRow
+										title="Second key"
+										hint="Another key that does the same, for a keyboard where the first is out of reach or missing.">
+										<Select
+											label="Second key"
+											value={settings.dictationKey2 ?? "none"}
+											onChange={(value) =>
+												patch({ dictationKey2: value as DictationKey | "none" })
+											}>
+											<option value="none">None</option>
+											{DICTATION_KEYS.filter((key) => key.value !== settings.dictationKey).map((key) => (
+												<option key={key.value} value={key.value}>
+													{key.label}
+												</option>
+											))}
+										</Select>
+									</SettingRow>
+								:	null}
+						</Group>
+							{status?.fnKeyConflict && settings.dictationEnabled ?
+								<Group>
+									<SettingRow
+										title="macOS also uses fn"
+										hint="Each press may open the emoji picker or Apple's dictation as well. In Keyboard settings, set “Press 🌐 key to” to “Do Nothing”, or choose another key above.">
+										<button
+											type="button"
+											className="btn btn-ghost"
+											onClick={dictation.openKeyboardSettings}>
+											Open Keyboard settings
+										</button>
+									</SettingRow>
+								</Group>
+							:	null}
+							{status?.supported ?
+								<Group title="Access this needs">
+									<ul className="access-list">
+										<Access granted={status.microphone} label="Microphone: hears you" />
+										<Access granted={status.inputMonitoring} label="Input Monitoring: sees the key" />
+										<Access granted={status.accessibility} label="Accessibility: types the text" />
+									</ul>
+									<div className="setting-actions">
+										{missingAccess ?
+											<>
+												<button type="button" className="btn btn-primary" onClick={dictation.requestAccess}>
+													Allow access
+												</button>
+												<button type="button" className="btn btn-ghost" onClick={dictation.openPrivacySettings}>
+													Open Privacy settings
+												</button>
+											</>
+										:	null}
+									</div>
+									<p className="setting-note">
+										Dictation starts by itself once access is allowed. If another dictation
+										app uses the same key, quit it or choose another key.
+									</p>
+									{status.problem ?
+										<p className="setting-problem">{status.problem}</p>
+									:	null}
+								</Group>
+							:	null}
 						</>
 					: section === "speech" ?
 						<>
@@ -534,86 +636,7 @@ export function SettingsPage(props: SettingsPageProps) {
 										/>
 									</SettingRow>
 								:	null}
-								{status?.supported ?
-									<SettingRow
-										title="Key to hold"
-										hint="Most keyboards not made by Apple have no fn key; choose a right-hand key instead. Pressing another key while holding it cancels, so shortcuts still work.">
-										<Select
-											label="Key to hold"
-											value={settings.dictationKey}
-											onChange={(value) =>
-												patch({ dictationKey: value as DictationKey })
-											}>
-											{DICTATION_KEYS.map((key) => (
-												<option key={key.value} value={key.value}>
-													{key.label}
-												</option>
-											))}
-										</Select>
-									</SettingRow>
-								:	null}
-								{status?.supported ?
-									<SettingRow
-										title="Second key"
-										hint="Another key that does the same, for a keyboard where the first is out of reach or missing.">
-										<Select
-											label="Second key"
-											value={settings.dictationKey2 ?? "none"}
-											onChange={(value) =>
-												patch({ dictationKey2: value as DictationKey | "none" })
-											}>
-											<option value="none">None</option>
-											{DICTATION_KEYS.filter((key) => key.value !== settings.dictationKey).map((key) => (
-												<option key={key.value} value={key.value}>
-													{key.label}
-												</option>
-											))}
-										</Select>
-									</SettingRow>
-								:	null}
 							</Group>
-							{status?.fnKeyConflict && settings.dictationEnabled ?
-								<Group>
-									<SettingRow
-										title="macOS also uses fn"
-										hint="Each press may open the emoji picker or Apple's dictation as well. In Keyboard settings, set “Press 🌐 key to” to “Do Nothing”, or choose another key above.">
-										<button
-											type="button"
-											className="btn btn-ghost"
-											onClick={dictation.openKeyboardSettings}>
-											Open Keyboard settings
-										</button>
-									</SettingRow>
-								</Group>
-							:	null}
-							{status?.supported ?
-								<Group title="Access this needs">
-									<ul className="access-list">
-										<Access granted={status.microphone} label="Microphone: hears you" />
-										<Access granted={status.inputMonitoring} label="Input Monitoring: sees the key" />
-										<Access granted={status.accessibility} label="Accessibility: types the text" />
-									</ul>
-									<div className="setting-actions">
-										{missingAccess ?
-											<>
-												<button type="button" className="btn btn-primary" onClick={dictation.requestAccess}>
-													Allow access
-												</button>
-												<button type="button" className="btn btn-ghost" onClick={dictation.openPrivacySettings}>
-													Open Privacy settings
-												</button>
-											</>
-										:	null}
-									</div>
-									<p className="setting-note">
-										Dictation starts by itself once access is allowed. If another dictation
-										app uses the same key, quit it or choose another key.
-									</p>
-									{status.problem ?
-										<p className="setting-problem">{status.problem}</p>
-									:	null}
-								</Group>
-							:	null}
 						</>
 					: section === "system" ?
 						<>
@@ -673,11 +696,9 @@ export function SettingsPage(props: SettingsPageProps) {
 						</Group>
 						</>
 					: section === "privacy" ?
-						<Group>
-							<SettingRow
-								title="Everything stays on this computer"
-								hint="Speech is turned into text here. There is no account, nothing is uploaded, and nothing about your use is collected. The only network use is downloading speech models and checking for updates."
-							/>
+						<Group
+							title="Privacy"
+							info="Everything stays on this computer. Speech is turned into text here. There is no account, nothing is uploaded, and nothing about your use is collected. The only network use is downloading models and checking for updates.">
 							<SettingRow
 								title="Learn from my corrections"
 								hint="When you fix a misheard word right after dictating, Loudio reads that one text field for a short while and adds the fix to your Dictionary. Password fields are never read, and nothing but the word pair is kept.">

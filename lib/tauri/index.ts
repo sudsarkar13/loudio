@@ -24,6 +24,7 @@ export {
 	downloadRewriteModel,
 	getRewriteStatus,
 	getModelsInfo,
+	getStorageLocations,
 	installModel,
 	deleteModel,
 	deleteNote,
