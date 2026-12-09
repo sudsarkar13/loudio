@@ -321,6 +321,12 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
         let Some((source, piece)) = next else {
             break;
         };
+        // A stretch with no voice in it: Whisper would write "Thank you." or
+        // a word from the Dictionary over it.
+        let voiced = crate::speech::voiced_seconds(&piece.samples);
+        if voiced < crate::speech::MIN_VOICE_SECONDS {
+            continue;
+        }
         // Word timings let a line be split where another voice cuts in.
         let timed = source == Source::Others && speakers::is_installed(app);
         let (text, mut words) = match transcribe_piece(app, &piece, timed).await {
@@ -330,7 +336,7 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
                 continue;
             }
         };
-        if text.trim().is_empty() {
+        if text.trim().is_empty() || crate::speech::made_up(&text, voiced, &note_terms(app)) {
             continue;
         }
         let Ok(mut note) = store::load(app, note_id) else {
@@ -502,6 +508,12 @@ pub async fn resummarize(app: &AppHandle, note_id: &str) -> Result<Note> {
     note.status = "done".into();
     store::save(app, &note)?;
     Ok(note)
+}
+
+/// The Dictionary's words, which Whisper echoes over silence.
+fn note_terms(app: &AppHandle) -> Vec<String> {
+    let settings = note_settings(app);
+    crate::vocabulary::vocabulary_terms(&settings.custom_vocabulary, &settings.learned_terms)
 }
 
 /// The person's settings as notes use them: notes are read, not typed, so

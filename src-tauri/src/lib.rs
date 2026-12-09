@@ -26,6 +26,7 @@ mod phrases;
 mod process;
 mod recordings;
 mod rewrite;
+mod speech;
 mod system_readiness;
 mod transcription;
 #[cfg(desktop)]

@@ -464,6 +464,12 @@ fn transcribe(app: &AppHandle, clip: &Clip) -> Result<String, String> {
     if clip.samples.len() < MIN_SAMPLES {
         return Err("That was too short to hear.".into());
     }
+    // A pause or a hum: Whisper would write "Thank you." or a word from the
+    // Dictionary over it, so it is not asked.
+    let voiced = crate::speech::voiced_seconds(&clip.samples);
+    if voiced < crate::speech::MIN_VOICE_SECONDS {
+        return Err("Nothing was heard.".into());
+    }
 
     let path = work_dir(app)
         .map_err(|error| format!("{error}"))?
@@ -489,6 +495,8 @@ fn transcribe(app: &AppHandle, clip: &Clip) -> Result<String, String> {
     let text = result?.text;
     if text.trim().is_empty() {
         Err("Nothing was recognised.".into())
+    } else if crate::speech::made_up(&text, voiced, &known_names(app)) {
+        Err("Nothing was heard.".into())
     } else {
         Ok(text)
     }
