@@ -39,29 +39,115 @@ pub struct ModelInfo {
     /// How it suits this computer: "good", "slow", "too-big", "no-space" or
     /// "unknown".
     pub fit: String,
+    /// About how much memory it takes while in use.
+    pub memory_needed: Option<u64>,
+    /// The one of its kind suggested for this computer.
+    pub recommended: bool,
+    pub facts: Facts,
 }
 
-/// The Whisper models on offer: name, exact download size, and what it is
-/// like. Sizes checked against the files on Hugging Face (2026-12-09).
-const SPEECH_MODELS: [(&str, u64, &str); 10] = [
-    ("tiny", 77_691_713, "The smallest and fastest; makes more mistakes."),
-    ("base", 147_951_465, "Small and quick, with fair accuracy."),
-    ("base.en", 147_964_211, "Base, for English only: a little more accurate in English."),
-    ("small", 487_601_967, "The default: a good balance of speed and accuracy, in many languages."),
-    ("small.en", 487_614_201, "Small, for English only: a little more accurate in English."),
-    ("large-v3-turbo-q5_0", 574_041_195, "Near the largest model's accuracy at the size of small: compressed large-v3-turbo."),
-    ("medium", 1_533_763_059, "More accurate with accents and names, about three times the work of small."),
-    ("medium.en", 1_533_774_781, "Medium, for English only."),
-    ("large-v3-turbo", 1_624_555_275, "Large-v3's accuracy, much faster than large-v3."),
-    ("large-v3", 3_095_033_483, "The most accurate, and the slowest; for a fast computer with memory to spare."),
+/// What a model is, for its details on the Models page.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Facts {
+    /// How many parameters, such as "244 M".
+    pub parameters: Option<String>,
+    /// How its numbers are stored, such as "16-bit" or "4-bit (Q4_K_M)".
+    pub quantization: Option<String>,
+    pub languages: Option<String>,
+    pub licence: Option<String>,
+    /// Its page on Hugging Face.
+    pub source: Option<String>,
+}
+
+/// This computer's memory and free disk, for the Models page.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Device {
+    pub memory: Option<u64>,
+    pub free_disk: Option<u64>,
+}
+
+/// A Whisper model Loudio can download.
+struct SpeechModel {
+    name: &'static str,
+    /// Exact download size, checked against the files on Hugging Face
+    /// (2026-12-09).
+    bytes: u64,
+    parameters: &'static str,
+    english_only: bool,
+    quantization: &'static str,
+    detail: &'static str,
+}
+
+const WHISPER_PAGE: &str = "https://huggingface.co/ggerganov/whisper.cpp";
+const SPEAKERS_PAGE: &str = "https://github.com/k2-fsa/sherpa-onnx";
+
+const SPEECH_MODELS: [SpeechModel; 10] = [
+    SpeechModel { name: "tiny", bytes: 77_691_713, parameters: "39 M", english_only: false, quantization: "16-bit", detail: "The smallest and fastest; makes more mistakes." },
+    SpeechModel { name: "base", bytes: 147_951_465, parameters: "74 M", english_only: false, quantization: "16-bit", detail: "Small and quick, with fair accuracy." },
+    SpeechModel { name: "base.en", bytes: 147_964_211, parameters: "74 M", english_only: true, quantization: "16-bit", detail: "Base, for English only: a little more accurate in English." },
+    SpeechModel { name: "small", bytes: 487_601_967, parameters: "244 M", english_only: false, quantization: "16-bit", detail: "The default: a good balance of speed and accuracy, in many languages." },
+    SpeechModel { name: "small.en", bytes: 487_614_201, parameters: "244 M", english_only: true, quantization: "16-bit", detail: "Small, for English only: a little more accurate in English." },
+    SpeechModel { name: "large-v3-turbo-q5_0", bytes: 574_041_195, parameters: "809 M", english_only: false, quantization: "5-bit", detail: "Near the largest model's accuracy at the size of small: large-v3-turbo, compressed. Slower than small on a short dictation." },
+    SpeechModel { name: "medium", bytes: 1_533_763_059, parameters: "769 M", english_only: false, quantization: "16-bit", detail: "More accurate with accents and names, about three times the work of small." },
+    SpeechModel { name: "medium.en", bytes: 1_533_774_781, parameters: "769 M", english_only: true, quantization: "16-bit", detail: "Medium, for English only." },
+    SpeechModel { name: "large-v3-turbo", bytes: 1_624_555_275, parameters: "809 M", english_only: false, quantization: "16-bit", detail: "Large-v3's accuracy, much faster than large-v3." },
+    SpeechModel { name: "large-v3", bytes: 3_095_033_483, parameters: "1.55 B", english_only: false, quantization: "16-bit", detail: "The most accurate, and the slowest; for a fast computer with memory to spare." },
 ];
 
-fn whisper_download_bytes(size: &str) -> Option<u64> {
-    SPEECH_MODELS.iter().find(|(name, _, _)| *name == size).map(|(_, bytes, _)| *bytes)
+fn speech_model(size: &str) -> Option<&'static SpeechModel> {
+    SPEECH_MODELS.iter().find(|model| model.name == size)
 }
 
-fn whisper_detail(size: &str) -> &'static str {
-    SPEECH_MODELS.iter().find(|(name, _, _)| *name == size).map_or("A Whisper speech model.", |(_, _, detail)| detail)
+fn whisper_download_bytes(size: &str) -> Option<u64> {
+    speech_model(size).map(|model| model.bytes)
+}
+
+const GIB: u64 = 1 << 30;
+
+/// The speech model suggested for a computer with `memory`: base below 6 GB,
+/// small (the default) up to 16 GB, compressed large-v3-turbo from 16 GB.
+pub fn recommended_speech(memory: Option<u64>) -> &'static str {
+    match memory {
+        Some(memory) if memory < 6 * GIB => "base",
+        Some(memory) if memory >= 16 * GIB => "large-v3-turbo-q5_0",
+        _ => "small",
+    }
+}
+
+/// The rewriting model suggested: Qwen2.5 1.5B (what the tones were tuned
+/// on) below 16 GB; from 16 GB, Llama 3.2 3B, the larger model whose licence
+/// allows work use (Qwen2.5 3B's does not).
+pub fn recommended_rewrite(memory: Option<u64>) -> &'static str {
+    match memory {
+        Some(memory) if memory >= 16 * GIB => "llama3.2-3b",
+        _ => "qwen2.5-1.5b",
+    }
+}
+
+/// About how much memory a model of `bytes` takes while loaded: its size
+/// again, a little more for working space.
+fn memory_needed(bytes: u64) -> u64 {
+    bytes + bytes / 5 + 300_000_000
+}
+
+/// Whether `url` is the page of a model on the Models page, which may be
+/// opened from there.
+pub fn is_model_page(url: &str) -> bool {
+    url == WHISPER_PAGE
+        || url == SPEAKERS_PAGE
+        || crate::rewrite::REWRITE_MODELS.iter().any(|model| model.page == url)
+        || [crate::translation::NLLB_SMALL, crate::translation::NLLB_LARGE]
+            .iter()
+            .any(|model| url == format!("https://huggingface.co/{}", model.id))
+}
+
+pub fn device(app: &AppHandle) -> Device {
+    Device {
+        memory: memory_bytes(),
+        free_disk: runtime_dir(app).ok().and_then(|dir| crate::disk::available_bytes(&dir).ok()),
+    }
 }
 
 /// This computer's memory, in bytes.
@@ -92,8 +178,7 @@ pub fn fit(bytes: u64, installed: bool, memory: Option<u64>, free_disk: Option<u
     let Some(memory) = memory.filter(|&memory| memory > 0) else {
         return "unknown";
     };
-    let needs = bytes as f64 * 1.2 + 300_000_000.0;
-    let share = needs / memory as f64;
+    let share = memory_needed(bytes) as f64 / memory as f64;
     if share <= 0.25 {
         "good"
     } else if share <= 0.4 {
@@ -147,7 +232,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
     let mut list = Vec::new();
 
     // Every speech model on offer, and any other already on disk.
-    let mut sizes: Vec<String> = SPEECH_MODELS.iter().map(|(name, _, _)| name.to_string()).collect();
+    let mut sizes: Vec<String> = SPEECH_MODELS.iter().map(|model| model.name.to_string()).collect();
     if let Some(dir) = &models_dir {
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
@@ -166,15 +251,27 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
         } else {
             whisper_download_bytes(&size)
         };
+        let known = speech_model(&size);
         list.push(ModelInfo {
             id: format!("whisper:{size}"),
             kind: "speech".into(),
-            can_install: whisper_download_bytes(&size).is_some(),
+            can_install: known.is_some(),
             can_use: true,
             fit: fit(bytes.unwrap_or(0), installed, memory, free_disk).into(),
+            memory_needed: bytes.map(memory_needed),
+            recommended: size == recommended_speech(memory),
+            facts: Facts {
+                parameters: known.map(|model| model.parameters.into()),
+                quantization: known.map(|model| model.quantization.into()),
+                languages: known.map(|model| {
+                    if model.english_only { "English only" } else { "99 languages" }.into()
+                }),
+                licence: Some("MIT".into()),
+                source: Some(WHISPER_PAGE.into()),
+            },
             name: format!("Whisper {size}"),
             role: "Speech to text".into(),
-            detail: whisper_detail(&size).into(),
+            detail: known.map_or("A Whisper speech model added by hand.", |model| model.detail).into(),
             bytes,
             installed,
             in_use: speech_in_use.as_deref() == Some(size.as_str()),
@@ -193,6 +290,15 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
             can_install: true,
             can_use: true,
             fit: fit(model.bytes, installed, memory, free_disk).into(),
+            memory_needed: Some(memory_needed(model.bytes)),
+            recommended: model.id == recommended_rewrite(memory),
+            facts: Facts {
+                parameters: Some(model.parameters.into()),
+                quantization: Some("4-bit (Q4_K_M)".into()),
+                languages: Some(model.languages.into()),
+                licence: Some(model.licence.into()),
+                source: Some(model.page.into()),
+            },
             name: model.name.into(),
             role: "Rewriting".into(),
             detail: format!(
@@ -201,7 +307,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
             ),
             bytes: Some(model.bytes),
             installed,
-            in_use: std::ptr::eq(model, chosen),
+            in_use: model.id == chosen.id,
             location: rewrite_dir
                 .as_ref()
                 .filter(|_| installed)
@@ -219,6 +325,13 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
             can_install: crate::notes::speakers::is_supported(),
             can_use: false,
             fit: "good".into(),
+            memory_needed: None,
+            recommended: false,
+            facts: Facts {
+                licence: Some("MIT and Apache 2.0".into()),
+                source: Some(SPEAKERS_PAGE.into()),
+                ..Facts::default()
+            },
             name: "Speaker labels".into(),
             role: "Notes".into(),
             detail: "pyannote and 3D-Speaker models, run by sherpa-onnx, tell the others on a \
@@ -246,6 +359,14 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
             can_install: false,
             can_use: false,
             fit: "unknown".into(),
+            memory_needed: None,
+            recommended: false,
+            facts: Facts {
+                languages: Some("200 languages".into()),
+                licence: Some("CC BY-NC 4.0 (not for commercial use)".into()),
+                source: Some(format!("https://huggingface.co/{}", model.id)),
+                ..Facts::default()
+            },
             name: model.id.trim_start_matches("facebook/").to_string(),
             role: "Translation".into(),
             detail: "Meta's NLLB-200: turns a transcript into another language, for languages \
@@ -357,7 +478,7 @@ pub async fn delete(app: &AppHandle, id: &str) -> anyhow::Result<()> {
             .find(|model| model.id == model_id)
             .ok_or_else(|| anyhow::anyhow!("Unknown rewriting model."))?;
         // Not while it is loaded and reading the file.
-        if std::ptr::eq(model, crate::rewrite::chosen_model(app)) {
+        if model.id == crate::rewrite::chosen_model(app).id {
             crate::rewrite::stop_now();
         }
         return remove(&crate::rewrite::models_dir(app)?.join(model.file));
@@ -376,6 +497,22 @@ pub async fn delete(app: &AppHandle, id: &str) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suggestions_follow_memory() {
+        let gb = |n: u64| Some(n * GIB);
+        assert_eq!(recommended_speech(gb(4)), "base");
+        assert_eq!(recommended_speech(gb(8)), "small");
+        assert_eq!(recommended_speech(None), "small");
+        assert_eq!(recommended_speech(gb(16)), "large-v3-turbo-q5_0");
+        assert_eq!(recommended_rewrite(gb(8)), "qwen2.5-1.5b");
+        assert_eq!(recommended_rewrite(gb(32)), "llama3.2-3b");
+        // Every suggestion is a model on offer.
+        for memory in [gb(4), gb(8), gb(16)] {
+            assert!(speech_model(recommended_speech(memory)).is_some());
+            assert!(crate::rewrite::REWRITE_MODELS.iter().any(|model| model.id == recommended_rewrite(memory)));
+        }
+    }
 
     #[test]
     fn models_are_sized_up_for_this_computer() {

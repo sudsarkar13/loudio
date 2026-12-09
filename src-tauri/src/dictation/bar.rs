@@ -25,9 +25,11 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const LABEL: &str = "bar";
-const WIDTH: f64 = 280.0;
-/// Tall enough for the opened Bar: the hint above, the buttons below.
-const HEIGHT: f64 = 132.0;
+const WIDTH: f64 = 380.0;
+/// Tall enough for the largest card above the Bar: a learned fix with its text.
+const HEIGHT: f64 = 280.0;
+/// The Bar's page sits this far above the window's bottom edge.
+const LIFT: f64 = 12.0;
 /// Space kept between the Bar and the bottom of the usable screen (above the
 /// Dock when it shows).
 const MARGIN: f64 = 0.0;
@@ -44,6 +46,31 @@ pub const OFFER_EVENT: &str = "bar://offer";
 static TIP_GENERATION: AtomicU64 = AtomicU64::new(0);
 /// How long a tip stays unless closed.
 const TIP_FOR: Duration = Duration::from_secs(8);
+
+/// A fix just learned is showing above the Bar, with its buttons.
+static LEARNED_VISIBLE: AtomicBool = AtomicBool::new(false);
+static LEARNED_GENERATION: AtomicU64 = AtomicU64::new(0);
+pub const LEARNED_EVENT: &str = "bar://learned";
+/// How long the learned card stays unless closed; longer while pointed at.
+const LEARNED_FOR: Duration = Duration::from_secs(15);
+
+/// The size of what the Bar shows above the dash, as its page measured it, so
+/// only that takes the mouse; (0, 0) until measured.
+static BOX: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
+
+/// A fix just learned, for the card above the Bar.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LearnedCard {
+    pub heard: String,
+    pub intended: String,
+    /// Fixed once more before it is used ("Noted"), or learned.
+    pub noted: bool,
+    /// The dictation as it reads now, after the fix.
+    pub text: String,
+    /// The same mistake, or a close spelling, still in that text.
+    pub leftovers: Vec<crate::spelling::Fix>,
+}
 
 /// Kept on screen while idle.
 static ALWAYS_ON: AtomicBool = AtomicBool::new(false);
@@ -80,10 +107,12 @@ pub struct Snapshot {
     pub state: Option<BarState>,
     pub tip: Option<String>,
     pub offer: Option<String>,
+    pub learned: Option<LearnedCard>,
     pub hovered: bool,
 }
 
-static NOW: Mutex<Snapshot> = Mutex::new(Snapshot { state: None, tip: None, offer: None, hovered: false });
+static NOW: Mutex<Snapshot> =
+    Mutex::new(Snapshot { state: None, tip: None, offer: None, learned: None, hovered: false });
 
 fn emit_state(app: &AppHandle, state: BarState) {
     if let Ok(mut now) = NOW.lock() {
@@ -354,6 +383,10 @@ pub fn prepare(app: &AppHandle) {
 
 /// Shows the Bar in `state`. Returns the number of this change.
 pub fn show(app: &AppHandle, state: &'static str, locked: bool, message: Option<String>) -> u64 {
+    // A new dictation: the last fix's card has had its moment.
+    if state == "listening" && LEARNED_VISIBLE.load(Ordering::SeqCst) {
+        hide_learned(app);
+    }
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     refresh_position(app);
     if let Some(window) = window(app) {
@@ -505,10 +538,7 @@ fn watch_hover(app: &AppHandle) {
         if let Some(window) = app.get_webview_window(LABEL) {
             let _ = window.set_ignore_cursor_events(true);
         }
-        while ALWAYS_ON.load(Ordering::SeqCst)
-            || TIP_VISIBLE.load(Ordering::SeqCst)
-            || OFFER_VISIBLE.load(Ordering::SeqCst)
-        {
+        while ALWAYS_ON.load(Ordering::SeqCst) || raised() {
             thread::sleep(Duration::from_millis(80));
             let Some(pointer) = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
                 .ok()
@@ -519,8 +549,8 @@ fn watch_hover(app: &AppHandle) {
             };
             let (left, top) = position(&app);
             let (x, y) = (pointer.x - left, pointer.y - top);
-            let raised = TIP_VISIBLE.load(Ordering::SeqCst) || OFFER_VISIBLE.load(Ordering::SeqCst);
-            let now = is_over_bar(x, y, hovered || raised);
+            let measured = BOX.lock().map(|size| *size).unwrap_or_default();
+            let now = is_over_bar(x, y, hovered || raised(), measured);
             if now != hovered {
                 hovered = now;
                 if hovered {
@@ -580,6 +610,63 @@ pub fn show_offer(app: &AppHandle, text: Option<String>) -> bool {
     showing
 }
 
+/// Whether a card is up above the Bar and needs the mouse.
+fn raised() -> bool {
+    TIP_VISIBLE.load(Ordering::SeqCst)
+        || OFFER_VISIBLE.load(Ordering::SeqCst)
+        || LEARNED_VISIBLE.load(Ordering::SeqCst)
+}
+
+/// The size of what the Bar shows above the dash, from its page.
+pub fn set_box(width: f64, height: f64) {
+    if let Ok(mut size) = BOX.lock() {
+        *size = (width.max(0.0), height.max(0.0));
+    }
+}
+
+/// Shows a fix just learned above the Bar, with the text it was made in, in
+/// place of "Learning your fix…". It closes itself after a while, though not
+/// while pointed at.
+pub fn show_learned(app: &AppHandle, card: LearnedCard) {
+    let generation = LEARNED_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    LEARNED_VISIBLE.store(true, Ordering::SeqCst);
+    if let Ok(mut now) = NOW.lock() {
+        now.learned = Some(card.clone());
+    }
+    // The pill's pending hide must not hide the card.
+    GENERATION.fetch_add(1, Ordering::SeqCst);
+    show_idle(app);
+    let _ = app.emit(LEARNED_EVENT, Some(card));
+    watch_hover(app);
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(LEARNED_FOR);
+        while HOVERED.load(Ordering::SeqCst) && LEARNED_GENERATION.load(Ordering::SeqCst) == generation {
+            thread::sleep(Duration::from_secs(1));
+        }
+        if LEARNED_GENERATION.load(Ordering::SeqCst) == generation {
+            hide_learned(&app);
+        }
+    });
+}
+
+/// Takes the learned card away. Where the Bar shows only while dictating, it
+/// goes too, unless a dictation has started meanwhile.
+pub fn hide_learned(app: &AppHandle) {
+    LEARNED_GENERATION.fetch_add(1, Ordering::SeqCst);
+    if !LEARNED_VISIBLE.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    let idle = NOW.lock().is_ok_and(|mut now| {
+        now.learned = None;
+        now.state.as_ref().is_none_or(|state| state.state == "idle")
+    });
+    let _ = app.emit(LEARNED_EVENT, Option::<LearnedCard>::None);
+    if idle && !ALWAYS_ON.load(Ordering::SeqCst) {
+        hide(app);
+    }
+}
+
 /// A short message on the Bar, such as "Notes saved".
 pub fn say(app: &AppHandle, text: String) {
     let generation = show(app, "done", false, Some(text));
@@ -596,9 +683,17 @@ pub fn hide_tip(app: &AppHandle) {
 }
 
 /// Whether a point in the Bar window's coordinates is over the Bar: the dash
-/// near the bottom, or once opened, the hint and buttons above it.
-fn is_over_bar(x: f64, y: f64, opened: bool) -> bool {
-    let (half_width, top) = if opened { (120.0, 0.0) } else { (70.0, HEIGHT - 34.0) };
+/// near the bottom, or once opened, what shows above it (`measured`, when its
+/// page has measured it; a fixed area until then).
+fn is_over_bar(x: f64, y: f64, opened: bool, measured: (f64, f64)) -> bool {
+    let (half_width, top) = match (opened, measured) {
+        (false, _) => (70.0, HEIGHT - 34.0),
+        (true, (width, height)) if width > 0.0 && height > 0.0 => {
+            // A little slack, so the edge of a card is not a dead zone.
+            ((width / 2.0 + 6.0).max(70.0), (HEIGHT - LIFT - height - 6.0).max(0.0))
+        }
+        (true, _) => (120.0, HEIGHT - 132.0),
+    };
     (WIDTH / 2.0 - half_width..=WIDTH / 2.0 + half_width).contains(&x) && (top..=HEIGHT).contains(&y)
 }
 
@@ -630,11 +725,24 @@ mod tests {
     #[test]
     fn only_the_dash_opens_the_bar_but_the_opened_bar_stays_open() {
         let centre = WIDTH / 2.0;
-        assert!(is_over_bar(centre, HEIGHT - 10.0, false));
+        let unmeasured = (0.0, 0.0);
+        assert!(is_over_bar(centre, HEIGHT - 10.0, false, unmeasured));
         // Above the dash is empty space until the Bar has opened.
-        assert!(!is_over_bar(centre, 20.0, false));
-        assert!(is_over_bar(centre, 20.0, true));
-        assert!(!is_over_bar(2.0, HEIGHT - 10.0, true));
-        assert!(!is_over_bar(centre, HEIGHT + 5.0, true));
+        assert!(!is_over_bar(centre, HEIGHT - 100.0, false, unmeasured));
+        assert!(is_over_bar(centre, HEIGHT - 100.0, true, unmeasured));
+        assert!(!is_over_bar(2.0, HEIGHT - 10.0, true, unmeasured));
+        assert!(!is_over_bar(centre, HEIGHT + 5.0, true, unmeasured));
+    }
+
+    #[test]
+    fn an_opened_bar_takes_the_mouse_only_where_it_shows() {
+        let centre = WIDTH / 2.0;
+        // A card 340 wide and 200 high above the dash.
+        let card = (340.0, 200.0);
+        assert!(is_over_bar(centre + 165.0, HEIGHT - 60.0, true, card));
+        assert!(is_over_bar(centre, HEIGHT - 12.0 - 195.0, true, card));
+        // Above the card, and beside it, the mouse reaches the app below.
+        assert!(!is_over_bar(centre, 20.0, true, card));
+        assert!(!is_over_bar(centre + 185.0, HEIGHT - 60.0, true, card));
     }
 }

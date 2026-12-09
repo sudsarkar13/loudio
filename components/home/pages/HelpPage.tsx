@@ -175,14 +175,18 @@ const FEATURES: Array<{ id: keyof typeof ART; title: string; what: string; how: 
 		what: "Names and words spelled your way. Fix a misheard word right after dictating and Loudio learns it.",
 		how: [
 			"Add a word, or what it is often misheard as, on the Dictionary page.",
-			"The Bar shows “Learning your fix…” and then what it learned.",
+			"The Bar shows “Learning your fix…”, then a card with what it learned, your text with the fix marked, and the same mistake or near-spellings still in it. Its Fix button fixes those.",
+			"Later, select any text and say “fix spelling”, or “fix” and the word.",
 		],
 	},
 	{
 		id: "models",
 		title: "Models",
 		what: "One speech model turns speech into text; one rewriting model handles tones, punctuation and summaries.",
-		how: ["See their size, and download or delete them, on the Models page."],
+		how: [
+			"The Models page lists every model Loudio can run, with its size and the memory it needs, and suggests one of each for this computer.",
+			"Click a model for its details, then Use this to switch, or download and delete it.",
+		],
 	},
 	{
 		id: "privacy",
@@ -202,7 +206,12 @@ const COMMANDS: Array<{ title: string; intro: string; rows: Array<[string, strin
 		rows: [
 			["“Make this shorter”, “shorten it”, “summarize this”", "Shorter, keeping the meaning"],
 			["“Make it more formal”, “make this friendlier”, “make it casual”", "The same words in another tone of voice"],
-			["“Fix the grammar”, “fix the spelling”, “proofread this”", "Mistakes corrected, nothing else changed"],
+			["“Fix the grammar”, “proofread this”", "Mistakes corrected, nothing else changed"],
+			[
+				"“Fix spelling”, “spell check”",
+				"Words Loudio has learned, fixed in the selection; if none, ordinary spelling mistakes",
+			],
+			["“Fix Mir” (any word in your Dictionary)", "Only that word, fixed everywhere in the selection"],
 			["“Rephrase this”, “simplify it”, “expand this”", "Reworded, plainer or longer"],
 			["“Turn this into bullets”, “format this as an email”", "The same content, laid out differently"],
 			["“Translate this to Hindi”", "Translated into that language"],

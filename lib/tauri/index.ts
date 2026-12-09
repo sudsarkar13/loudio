@@ -24,6 +24,7 @@ export {
 	downloadRewriteModel,
 	getRewriteStatus,
 	getModelsInfo,
+	getDeviceInfo,
 	getStorageLocations,
 	installModel,
 	useModel,

@@ -28,6 +28,7 @@ mod process;
 mod recordings;
 mod rewrite;
 mod speech;
+mod spelling;
 mod system_readiness;
 mod transcription;
 #[cfg(desktop)]
@@ -212,8 +213,12 @@ pub fn run() {
             commands::models_info,
             commands::models_install,
             commands::models_use,
+            commands::models_device,
             commands::open_link,
             dictation::bar_snapshot,
+            dictation::bar_fix_learned,
+            dictation::dismiss_learned,
+            dictation::bar_box,
             commands::models_delete,
             #[cfg(desktop)]
             notes::notes_start,

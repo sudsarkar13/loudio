@@ -4,12 +4,17 @@
 //!
 //! Only the text field the dictation was typed into is read, for a short while
 //! after it was typed, through the Accessibility access dictation already has.
-//! Password fields are never read. Nothing read is kept: only a learned word
-//! pair leaves this module, and only when it looks like a mishearing
-//! ([`crate::vocabulary::learnable`]), never a change of wording.
+//! Password fields are never read. Nothing read around the dictation is kept:
+//! only a learned word pair, and the dictation as fixed for the Bar's card,
+//! leave this module, and only when it looks like a mishearing
+//! ([`crate::vocabulary::learnable`]), never a change of wording. To fix the
+//! same word again in that text later, only the length and a fingerprint of
+//! the text around it are kept, for two minutes.
 
 use std::{
     ffi::c_void,
+    hash::{Hash, Hasher},
+    sync::Mutex,
     thread,
     time::{Duration, Instant},
 };
@@ -29,8 +34,8 @@ const WATCH_FOR: Duration = Duration::from_secs(90);
 const POLL: Duration = Duration::from_secs(1);
 /// An edit counts once it has stayed the same this many polls.
 const SETTLED_POLLS: u32 = 3;
-/// How long the Bar says what was learned: both words, so long enough to read.
-const BAR_PAUSE: Duration = Duration::from_millis(4000);
+/// How long after a fix its leftovers can still be fixed from the Bar.
+const FIX_FOR: Duration = Duration::from_secs(120);
 
 type AxElement = *const c_void;
 
@@ -145,6 +150,25 @@ struct CfRange {
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
     fn AXValueGetValue(value: CFTypeRef, the_type: u32, out: *mut c_void) -> bool;
+    fn AXValueCreate(the_type: u32, value: *const c_void) -> CFTypeRef;
+}
+
+/// Selects `length` UTF-16 units from `location` in a text field. Whether the
+/// app took it is for the caller to check.
+fn select_range(field: &Element, location: usize, length: usize) -> bool {
+    let range = CfRange { location: location as isize, length: length as isize };
+    // SAFETY: an AXValue made from a CFRange with a +1 count, handed to the
+    // field, and released.
+    unsafe {
+        let value = AXValueCreate(AX_RANGE, (&range as *const CfRange).cast());
+        if value.is_null() {
+            return false;
+        }
+        let attribute = CFString::new("AXSelectedTextRange");
+        let status = AXUIElementSetAttributeValue(field.0, attribute.as_concrete_TypeRef(), value);
+        CFRelease(value);
+        status == 0
+    }
 }
 
 /// `kAXValueCFRangeType`.
@@ -292,6 +316,96 @@ fn seen_before(app: &AppHandle, candidate: &crate::vocabulary::CorrectionCandida
         })
 }
 
+/// Where the last learned fix was made, to fix the same word again there
+/// from the Bar: the text around the dictation as a length and fingerprint,
+/// never the text itself.
+#[derive(Clone)]
+struct FixContext {
+    prefix_units: usize,
+    prefix_print: u64,
+    suffix_units: usize,
+    suffix_print: u64,
+    heard: String,
+    intended: String,
+    at: Instant,
+}
+
+static FIX_CONTEXT: Mutex<Option<FixContext>> = Mutex::new(None);
+/// Text this module typed into the field itself, which is not a fix to learn.
+static TYPED_BY_US: Mutex<Option<String>> = Mutex::new(None);
+
+fn fingerprint(units: &[u16]) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    units.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// The same mistake, and close spellings of the fixed word, in `text`.
+fn leftovers(text: &str, heard: &str, intended: &str) -> (String, Vec<crate::spelling::Fix>) {
+    let targets = if crate::spelling::can_match_close() { vec![intended.to_string()] } else { Vec::new() };
+    crate::spelling::fix(
+        text,
+        &[(heard.to_string(), intended.to_string())],
+        &targets,
+        &crate::spelling::is_english_word,
+    )
+}
+
+/// Fixes, in the field the last fix was made in, every other copy of that
+/// mistake in the dictation: selects the dictation and types it again fixed,
+/// so the app's Undo takes it back. Returns what the Bar says.
+pub fn fix_leftovers() -> Result<String, String> {
+    const SELECT: &str = "Select the text and say \u{201c}fix spelling\u{201d}.";
+    let context = FIX_CONTEXT
+        .lock()
+        .ok()
+        .and_then(|context| context.clone())
+        .filter(|context| context.at.elapsed() < FIX_FOR)
+        .ok_or_else(|| SELECT.to_string())?;
+    let field = focused_element().ok_or_else(|| SELECT.to_string())?;
+    let secret = [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
+        .iter()
+        .flatten()
+        .any(|role| role == "AXSecureTextField");
+    if secret {
+        return Err(SELECT.into());
+    }
+    let now = string_attribute(field.0, "AXValue").ok_or_else(|| SELECT.to_string())?;
+    let units: Vec<u16> = now.encode_utf16().collect();
+    let end = units
+        .len()
+        .checked_sub(context.suffix_units)
+        .filter(|&end| end >= context.prefix_units)
+        .ok_or_else(|| SELECT.to_string())?;
+    // Still the same field, with the same text around the dictation.
+    if fingerprint(&units[..context.prefix_units]) != context.prefix_print
+        || fingerprint(&units[end..]) != context.suffix_print
+    {
+        return Err(SELECT.into());
+    }
+    let region = String::from_utf16(&units[context.prefix_units..end]).map_err(|_| SELECT.to_string())?;
+    let (fixed, fixes) = leftovers(&region, &context.heard, &context.intended);
+    if fixes.is_empty() {
+        return Ok("Nothing left to fix".into());
+    }
+    if !select_range(&field, context.prefix_units, end - context.prefix_units) {
+        return Err(SELECT.into());
+    }
+    thread::sleep(Duration::from_millis(80));
+    // Typed only over exactly the dictation, never over anything else.
+    if string_attribute(field.0, "AXSelectedText").as_deref() != Some(region.as_str()) {
+        return Err(SELECT.into());
+    }
+    if let Ok(mut typed) = TYPED_BY_US.lock() {
+        *typed = Some(fixed.clone());
+    }
+    match super::macos::paste_as_is(&fixed) {
+        Ok(super::macos::Typed::Pasted) => Ok(super::service::describe_fixes(&fixes)),
+        Ok(super::macos::Typed::CopiedOnly(reason)) => Err(reason),
+        Err(error) => Err(format!("Could not type it: {error}")),
+    }
+}
+
 fn enabled(app: &AppHandle) -> bool {
     crate::paths::settings_path(app)
         .and_then(|path| crate::models::AppSettings::load_or_default(&path))
@@ -370,6 +484,14 @@ pub fn watch(app: &AppHandle, typed: &str) {
             if region != last_seen {
                 last_seen = region.to_string();
                 unchanged = 0;
+                // Fixed from the Bar: the new starting point, not a fix.
+                let ours = TYPED_BY_US
+                    .lock()
+                    .is_ok_and(|mut typed| typed.as_deref() == Some(region) && typed.take().is_some());
+                if ours {
+                    learned_from = region.to_string();
+                    continue;
+                }
                 // Words of the dictation being changed, not more typed after
                 // it, nor most of it deleted.
                 let fixing = region != learned_from
@@ -413,14 +535,30 @@ pub fn watch(app: &AppHandle, typed: &str) {
             let bar_free = learning.map_or(true, bar::is_current);
             match learned.first() {
                 Some(first) if bar_free => {
-                    let fix = format!("{} → {}", first.heard, first.intended);
-                    let message = if crate::vocabulary::needs_second_fix(first) && !confirms {
-                        format!("Noted: {fix}. Fix it once more to learn it.")
-                    } else {
-                        format!("Learned: {fix}")
-                    };
-                    let generation = bar::show(&app, "done", false, Some(message));
-                    bar::hide_after(&app, generation, BAR_PAUSE);
+                    let units: Vec<u16> = now.encode_utf16().collect();
+                    let prefix_units = prefix.encode_utf16().count();
+                    let suffix_units = suffix.encode_utf16().count();
+                    if let Ok(mut context) = FIX_CONTEXT.lock() {
+                        *context = Some(FixContext {
+                            prefix_units,
+                            prefix_print: fingerprint(&units[..prefix_units]),
+                            suffix_units,
+                            suffix_print: fingerprint(&units[units.len() - suffix_units..]),
+                            heard: first.heard.clone(),
+                            intended: first.intended.clone(),
+                            at: Instant::now(),
+                        });
+                    }
+                    bar::show_learned(
+                        &app,
+                        bar::LearnedCard {
+                            heard: first.heard.clone(),
+                            intended: first.intended.clone(),
+                            noted: crate::vocabulary::needs_second_fix(first) && !confirms,
+                            text: region.to_string(),
+                            leftovers: leftovers(region, &first.heard, &first.intended).1,
+                        },
+                    );
                     learning = None;
                 }
                 // A rewording, not a misheard word: nothing to say.

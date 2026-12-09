@@ -1,15 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { ChevronRight, Trash2 } from "lucide-react";
 
-import { deleteModel, getModelsInfo, installModel, useModel } from "@/lib/tauri";
-import type { ModelInfo } from "@/lib/tauri/types";
+import { openAllowedLink } from "@/components/home/AboutLoudio";
+import { deleteModel, getDeviceInfo, getModelsInfo, installModel, useModel } from "@/lib/tauri";
+import type { DeviceInfo, ModelInfo } from "@/lib/tauri/types";
 
 function formatBytes(bytes: number | null): string {
 	if (bytes === null || bytes <= 0) return "";
 	if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
 	return `${Math.round(bytes / 1e6)} MB`;
+}
+
+/** Memory as the computer's maker counts it: 8 GB is 8 × 1024³ bytes. */
+function formatMemory(bytes: number | null): string {
+	if (bytes === null || bytes <= 0) return "";
+	const gib = bytes / 1024 ** 3;
+	if (gib >= 1) return `${gib >= 10 ? Math.round(gib) : gib.toFixed(1).replace(/\.0$/, "")} GB`;
+	return `${Math.round(bytes / 1024 ** 2)} MB`;
 }
 
 /** The steps every dictation goes through, in order. */
@@ -134,7 +143,7 @@ function ModelActions({ model, onChanged }: { model: ModelInfo; onChanged: () =>
 				:	null}
 			</div>
 			{problem ?
-				<p className="muted help-model-meta" role="alert">
+				<p className="help-model-meta model-error" role="alert">
 					{problem}
 				</p>
 			:	null}
@@ -159,31 +168,149 @@ export function DictationSteps() {
 	);
 }
 
-/** One model's card. */
-function ModelCard({ model, onChanged }: { model: ModelInfo; onChanged: () => void }) {
+/** One fact in a model's details, when it is known. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+	if (children === null || children === "") return null;
+	return (
+		<div>
+			<dt>{label}</dt>
+			<dd>{children}</dd>
+		</div>
+	);
+}
+
+/** A model's row in the table, and its details below it when opened. */
+function ModelRow({
+	model,
+	open,
+	onToggle,
+	onChanged,
+}: {
+	model: ModelInfo;
+	open: boolean;
+	onToggle: () => void;
+	onChanged: () => void;
+}) {
 	const fit = FIT[model.fit];
 	return (
-		<article className="help-model">
-			<header>
-				<strong>{model.name}</strong>
-				{model.inUse ?
-					<span className="chip">In use</span>
-				:	null}
-				{fit && model.canUse ?
-					<span className={`chip chip-quiet model-fit model-fit-${model.fit}`}>{fit}</span>
-				:	null}
-			</header>
-			<p>{model.detail}</p>
-			<p className="muted help-model-meta">
-				{model.installed ?
-					`On this computer · ${formatBytes(model.bytes)}`
-				:	`Not downloaded${model.bytes ? ` · ${formatBytes(model.bytes)} to download` : ""}`}
-			</p>
-			{model.location ?
-				<code className="help-model-path">{model.location}</code>
+		<>
+			<tr className={open ? "model-row model-row-open" : "model-row"} onClick={onToggle}>
+				<td>
+					<button
+						type="button"
+						className="model-row-name"
+						aria-expanded={open}
+						onClick={(event) => {
+							event.stopPropagation();
+							onToggle();
+						}}>
+						<ChevronRight size={14} className="model-row-chevron" aria-hidden="true" />
+						<strong>{model.name}</strong>
+					</button>
+					<span className="model-row-chips">
+						{model.inUse ?
+							<span className="chip">In use</span>
+						:	null}
+						{model.recommended ?
+							<span className="chip chip-quiet model-fit-good">Suggested</span>
+						:	null}
+					</span>
+				</td>
+				<td>{formatBytes(model.bytes) || "—"}</td>
+				<td>{formatMemory(model.memoryNeeded) || "—"}</td>
+				<td>
+					{fit && model.canUse ?
+						<span className={`model-fit model-fit-${model.fit}`}>{fit}</span>
+					:	<span className="muted">—</span>}
+				</td>
+				<td className="muted">{model.installed ? "Downloaded" : "Not downloaded"}</td>
+			</tr>
+			{open ?
+				<tr className="model-details">
+					<td colSpan={5}>
+						<p>{model.detail}</p>
+						<dl className="help-terms model-facts">
+							<Fact label="Parameters">{model.facts.parameters}</Fact>
+							<Fact label="Stored as">{model.facts.quantization}</Fact>
+							<Fact label="Languages">{model.facts.languages}</Fact>
+							<Fact label="Download">{formatBytes(model.bytes)}</Fact>
+							<Fact label="Memory in use">
+								{model.memoryNeeded ? `About ${formatMemory(model.memoryNeeded)}` : null}
+							</Fact>
+							<Fact label="Licence">{model.facts.licence}</Fact>
+							<Fact label="Source">
+								{model.facts.source ?
+									<button
+										type="button"
+										className="link-btn"
+										onClick={() => openAllowedLink(model.facts.source as string)}>
+										{model.facts.source.replace("https://", "")}
+									</button>
+								:	null}
+							</Fact>
+							<Fact label="On this computer">
+								{model.location ?
+									<code className="help-model-path">{model.location}</code>
+								:	null}
+							</Fact>
+						</dl>
+						<ModelActions model={model} onChanged={onChanged} />
+					</td>
+				</tr>
 			:	null}
-			<ModelActions model={model} onChanged={onChanged} />
-		</article>
+		</>
+	);
+}
+
+/** One kind of model, as a table. */
+function ModelTable({ models, onChanged }: { models: ModelInfo[]; onChanged: () => void }) {
+	const [open, setOpen] = useState<string | null>(null);
+	return (
+		<div className="setting-card help-commands model-table">
+			<table>
+				<thead>
+					<tr>
+						<th scope="col">Model</th>
+						<th scope="col">Size</th>
+						<th scope="col">Memory</th>
+						<th scope="col">Fits this computer</th>
+						<th scope="col">Status</th>
+					</tr>
+				</thead>
+				<tbody>
+					{models.map((model) => (
+						<ModelRow
+							key={model.id}
+							model={model}
+							open={open === model.id}
+							onToggle={() => setOpen((current) => (current === model.id ? null : model.id))}
+							onChanged={onChanged}
+						/>
+					))}
+				</tbody>
+			</table>
+		</div>
+	);
+}
+
+/** This computer, and the models suggested for it. */
+function DeviceSummary({ device, models }: { device: DeviceInfo | null; models: ModelInfo[] }) {
+	const suggested = models.filter((model) => model.recommended).map((model) => model.name);
+	return (
+		<div className="setting-card help-notes">
+			<p>
+				<strong>This computer:</strong>{" "}
+				{device?.memory ? `${formatMemory(device.memory)} of memory` : "memory unknown"}
+				{device?.freeDisk ? ` · ${formatBytes(device.freeDisk)} free on disk` : ""}.
+				{suggested.length > 0 ? ` Suggested: ${suggested.join(" and ")}.` : ""}
+			</p>
+			<p className="muted">
+				Suggestions go by memory. Speech: base below 6 GB, small up to 16 GB, compressed
+				large-v3-turbo from 16 GB. Rewriting: Qwen2.5 1.5B below 16 GB, Llama 3.2 3B from 16
+				GB. A model in use takes about its size again in memory, compared here with this
+				computer’s memory and free disk. Click a model for its details, and to use it.
+			</p>
+		</div>
 	);
 }
 
@@ -205,11 +332,15 @@ const GROUPS: Array<{ kind: ModelInfo["kind"][]; title: string; note: string }> 
  *  Download, Download again and Delete. */
 export function ModelsHelp() {
 	const [models, setModels] = useState<ModelInfo[] | null>(null);
+	const [device, setDevice] = useState<DeviceInfo | null>(null);
 
 	const refresh = useCallback(() => {
 		void getModelsInfo()
 			.then(setModels)
 			.catch(() => setModels([]));
+		void getDeviceInfo()
+			.then(setDevice)
+			.catch(() => setDevice(null));
 	}, []);
 	useEffect(refresh, [refresh]);
 
@@ -217,6 +348,12 @@ export function ModelsHelp() {
 		<div className="help">
 			{models === null ?
 				<p className="page-note">Looking…</p>
+			:	<section className="setting-group">
+					<DeviceSummary device={device} models={models} />
+				</section>
+			}
+			{models === null ?
+				null
 			:	GROUPS.map((group) => {
 					const shown = models.filter((model) => group.kind.includes(model.kind));
 					if (shown.length === 0) return null;
@@ -224,11 +361,7 @@ export function ModelsHelp() {
 						<section key={group.title} className="setting-group">
 							<h3>{group.title}</h3>
 							<p className="page-note">{group.note}</p>
-							<div className="help-models">
-								{shown.map((model) => (
-									<ModelCard key={model.id} model={model} onChanged={refresh} />
-								))}
-							</div>
+							<ModelTable models={shown} onChanged={refresh} />
 						</section>
 					);
 				})
@@ -243,8 +376,11 @@ export function ModelsHelp() {
 						for updates.
 					</p>
 					<p>
-						“Runs well”, “May be slow” and “Too big” compare each model with this
-						computer’s memory; a model in use takes about its size again in memory.
+						Models come from Hugging Face over HTTPS, the speech models from the
+						whisper.cpp project’s page and the rewriting models from each maker’s page
+						(linked in a model’s details). Loudio first checks there is room, downloads
+						to a partial file that resumes if the connection drops, and uses it only once
+						its size matches exactly; then it is renamed into place.
 					</p>
 					<p>
 						Delete a model to free space when you are not using Loudio. The speech model

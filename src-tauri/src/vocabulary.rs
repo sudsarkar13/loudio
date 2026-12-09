@@ -97,9 +97,15 @@ pub fn build_initial_prompt(custom: &str, learned: &[LearnedTerm]) -> Option<Str
 /// Word-bounded on purpose: a naive substring replace would rewrite "supabase"
 /// inside "supabaseClient", and turn "base" into "Supabase" everywhere.
 fn replace_whole_words(haystack: &str, needle: &str, replacement: &str) -> String {
+    replace_whole_words_counted(haystack, needle, replacement).0
+}
+
+/// `replace_whole_words`, and how many it replaced.
+pub(crate) fn replace_whole_words_counted(haystack: &str, needle: &str, replacement: &str) -> (String, usize) {
     if needle.is_empty() {
-        return haystack.to_string();
+        return (haystack.to_string(), 0);
     }
+    let mut replaced = 0usize;
 
     // ASCII-only on purpose: full lowercasing can change a text's length (the
     // Turkish dotted İ grows), which would make the positions found here wrong
@@ -127,6 +133,7 @@ fn replace_whole_words(haystack: &str, needle: &str, replacement: &str) -> Strin
         result.push_str(&haystack[cursor..start]);
         if before_ok && after_ok {
             result.push_str(replacement);
+            replaced += 1;
         } else {
             result.push_str(&haystack[start..end]);
         }
@@ -134,7 +141,7 @@ fn replace_whole_words(haystack: &str, needle: &str, replacement: &str) -> Strin
     }
 
     result.push_str(&haystack[cursor..]);
-    result
+    (result, replaced)
 }
 
 /// Applies every learned correction to a finished transcript.
@@ -163,7 +170,7 @@ pub fn apply_learned_terms(text: &str, learned: &[LearnedTerm]) -> String {
 /// A word saved all in lower case ("loudio") still starts a sentence with a
 /// capital; a word saved with any capital ("iPhone", "Supabase") is left
 /// exactly as saved.
-fn with_sentence_case(text: &str, term: &str) -> String {
+pub(crate) fn with_sentence_case(text: &str, term: &str) -> String {
     // Any capital in it ("iPhone") makes the spelling deliberate.
     if term.is_empty() || term.chars().any(char::is_uppercase) {
         return text.to_string();
@@ -200,7 +207,7 @@ fn with_sentence_case(text: &str, term: &str) -> String {
 
 /// A misheard phrase also comes out joined up or hyphenated: a fix saved for
 /// "super base" has to catch "superbase" and "super-base" as well.
-fn spelling_variants(heard: &str) -> Vec<String> {
+pub(crate) fn spelling_variants(heard: &str) -> Vec<String> {
     let words: Vec<&str> = heard.split_whitespace().collect();
     if words.len() < 2 {
         return vec![heard.to_string()];
@@ -1401,7 +1408,7 @@ pub fn learnable(candidate: &CorrectionCandidate) -> bool {
     similar || (looks_like_a_term && intended.len() >= 2)
 }
 
-fn edit_distance(a: &[char], b: &[char]) -> usize {
+pub(crate) fn edit_distance(a: &[char], b: &[char]) -> usize {
     let mut previous: Vec<usize> = (0..=b.len()).collect();
     for (i, ca) in a.iter().enumerate() {
         let mut current = vec![i + 1];

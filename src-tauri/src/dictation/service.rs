@@ -382,12 +382,17 @@ fn deliver(
     // With text selected, a spoken instruction edits it instead.
     let outcome = match outcome {
         Ok(text) => match edit_selection(app, &text) {
-            Some(Ok(edited)) => {
+            Some(Ok(Edit::Unchanged(message))) => {
+                let generation = bar::show(app, "done", false, Some(message));
+                bar::hide_after(app, generation, RESULT_PAUSE);
+                return;
+            }
+            Some(Ok(Edit::Changed { text: edited, message })) => {
                 if let Ok(mut slot) = last_text.lock() {
                     *slot = Some(edited.clone());
                 }
                 let (state, message, pause) = match macos::paste_as_is(&edited) {
-                    Ok(Typed::Pasted) => ("done", Some("Edited".to_string()), RESULT_PAUSE),
+                    Ok(Typed::Pasted) => ("done", Some(message), RESULT_PAUSE),
                     Ok(Typed::CopiedOnly(reason)) => ("error", Some(reason), ERROR_PAUSE),
                     Err(error) => ("error", Some(format!("Could not type it: {error}")), ERROR_PAUSE),
                 };
@@ -429,23 +434,85 @@ fn deliver(
     bar::hide_after(app, generation, pause);
 }
 
+/// What an instruction over selected text came to.
+enum Edit {
+    /// The new text, and what the Bar says once it is typed.
+    Changed { text: String, message: String },
+    /// Nothing needed changing; the selection is left as it is.
+    Unchanged(String),
+}
+
+/// How the Bar sums up spelling fixes: "Fixed Meer → Mir (2), Loudeo → Loudio".
+pub(super) fn describe_fixes(fixes: &[crate::spelling::Fix]) -> String {
+    let listed: Vec<String> = fixes
+        .iter()
+        .take(3)
+        .map(|fix| {
+            let counted = if fix.count > 1 { format!(" ({})", fix.count) } else { String::new() };
+            format!("{} → {}{counted}", fix.from, fix.to)
+        })
+        .collect();
+    let more = fixes.len().saturating_sub(3);
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    format!("Fixed {}{more}", listed.join(", "))
+}
+
+/// "Fix spelling" or "fix Mir" over a selection: learned words fixed in it,
+/// without the rewriting model. `wanted` is what `spelling::command` read.
+fn fix_spelling(settings: &AppSettings, wanted: Option<String>, selected: &str) -> Edit {
+    let terms = crate::vocabulary::vocabulary_terms(&settings.custom_vocabulary, &settings.learned_terms);
+    let is_word = |word: &str| crate::spelling::is_english_word(word);
+    // Without a word list, a close spelling could be a real word: only the
+    // saved fixes are made.
+    let close: Vec<String> = if crate::spelling::can_match_close() { terms.clone() } else { Vec::new() };
+    let (fixed, fixes) = match &wanted {
+        Some(term) => crate::spelling::fix_term(selected, term, &settings.learned_terms, !close.is_empty(), &is_word),
+        None => crate::spelling::fix_all(selected, &settings.learned_terms, &close, &is_word),
+    };
+    if fixes.is_empty() {
+        Edit::Unchanged(match wanted {
+            Some(term) => format!("No misspelt {term} in the selection"),
+            None => "No learned words to fix in the selection".into(),
+        })
+    } else {
+        Edit::Changed { text: fixed, message: describe_fixes(&fixes) }
+    }
+}
+
 /// When `spoken` is an instruction and text is selected, the selection changed
 /// as it says. `None`: not an edit, so `spoken` is typed as usual.
-fn edit_selection(app: &AppHandle, spoken: &str) -> Option<Result<String, String>> {
-    let wanted = settings_path(app)
+fn edit_selection(app: &AppHandle, spoken: &str) -> Option<Result<Edit, String>> {
+    let settings = settings_path(app)
         .and_then(|path| AppSettings::load_or_default(&path))
-        .is_ok_and(|settings| settings.edit_by_voice);
-    if !wanted {
-        return None;
-    }
-    let instruction = crate::vocabulary::edit_instruction(spoken)?;
+        .ok()
+        .filter(|settings| settings.edit_by_voice)?;
+    let terms = crate::vocabulary::vocabulary_terms(&settings.custom_vocabulary, &settings.learned_terms);
+    let spelling = crate::spelling::command(spoken, &settings.learned_terms, &terms);
+    let instruction = match &spelling {
+        Some(_) => None,
+        None => Some(crate::vocabulary::edit_instruction(spoken)?),
+    };
     let selected = super::learn::selected_text().or_else(macos::copy_selection)?;
     if selected.chars().count() > crate::rewrite::MAX_EDIT_CHARS {
         return Some(Err("That is too much text to edit at once. Select less.".into()));
     }
+    let instruction = match (instruction, spelling) {
+        (Some(instruction), _) => instruction,
+        (None, Some(wanted)) => {
+            let generic = wanted.is_none();
+            match fix_spelling(&settings, wanted, &selected) {
+                // No learned word in it: "fix spelling" still fixes ordinary
+                // spelling mistakes, as it did before, with the rewriting model.
+                Edit::Unchanged(_) if generic => "Fix the spelling mistakes only".to_string(),
+                edit => return Some(Ok(edit)),
+            }
+        }
+        (None, None) => return None,
+    };
     bar::show(app, "working", false, Some("Editing…".into()));
     Some(
         tauri::async_runtime::block_on(crate::rewrite::edit(app, &instruction, &selected))
+            .map(|text| Edit::Changed { text, message: "Edited".into() })
             .map_err(|error| format!("{error}")),
     )
 }

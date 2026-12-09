@@ -3,14 +3,14 @@
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri";
 
 /** Opens one of the links the app allows (see `open_link`). */
-function open(url: string) {
+export function openAllowedLink(url: string) {
 	if (isTauriRuntime()) void invokeCommand<void>("open_link", { url }).catch(() => undefined);
 	else window.open(url, "_blank", "noopener");
 }
 
 function Link({ url, children }: { url: string; children: string }) {
 	return (
-		<button type="button" className="link-btn about-link" onClick={() => open(url)}>
+		<button type="button" className="link-btn about-link" onClick={() => openAllowedLink(url)}>
 			{children}
 		</button>
 	);

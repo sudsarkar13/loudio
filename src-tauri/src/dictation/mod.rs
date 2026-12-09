@@ -36,6 +36,53 @@ pub fn dismiss_tip(app: &tauri::AppHandle) {
 #[cfg(not(target_os = "macos"))]
 pub fn dismiss_tip(_app: &tauri::AppHandle) {}
 
+/// The Bar's "Fix them" on a learned fix: the same mistake fixed again
+/// wherever it is left in that dictation.
+#[tauri::command]
+pub async fn bar_fix_learned(app: tauri::AppHandle, window: tauri::Window) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            give_back_focus(&window);
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            bar::hide_learned(&app);
+            match learn::fix_leftovers() {
+                Ok(message) => bar::say(&app, message),
+                Err(message) => {
+                    let generation = bar::show(&app, "error", false, Some(message));
+                    bar::hide_after(&app, generation, std::time::Duration::from_secs(5));
+                }
+            }
+        })
+        .await
+        .map_err(|error| error.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, window);
+        Ok(())
+    }
+}
+
+/// Closes the learned card.
+#[tauri::command]
+pub fn dismiss_learned(app: tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    bar::hide_learned(&app);
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
+/// The size of what the Bar's page shows above the dash, so only that part
+/// of its window takes the mouse.
+#[tauri::command]
+pub fn bar_box(width: f64, height: f64) {
+    #[cfg(target_os = "macos")]
+    bar::set_box(width, height);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (width, height);
+}
+
 /// What the Bar shows now, read by its page when it loads.
 #[tauri::command]
 pub fn bar_snapshot() -> serde_json::Value {

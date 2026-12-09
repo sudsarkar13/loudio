@@ -19,6 +19,7 @@ import type {
 	DictationStatus,
 	InstallInfo,
 	MicrophoneTranscriptionPayload,
+	DeviceInfo,
 	ModelInfo,
 	Note,
 	NoteListing,
@@ -403,6 +404,12 @@ export async function getStorageLocations(): Promise<StorageLocation[]> {
 /** Downloads a model, the first time or again. */
 export async function installModel(id: string): Promise<void> {
 	await invokeCommand<void>("models_install", { id });
+}
+
+/** This computer's memory and free disk. */
+export async function getDeviceInfo(): Promise<DeviceInfo | null> {
+	if (!isTauriRuntime()) return null;
+	return invokeCommand<DeviceInfo>("models_device");
 }
 
 /** Makes a model the one used for its kind (speech or rewriting). */

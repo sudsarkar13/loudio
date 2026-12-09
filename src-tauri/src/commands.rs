@@ -58,10 +58,10 @@ const LINKS: [&str; 4] = [
     "https://www.linkedin.com/in/sudeepta-sarkar",
 ];
 
-/// Opens one of `LINKS` in the default browser.
+/// Opens one of `LINKS`, or a model's page, in the default browser.
 #[tauri::command]
 pub fn open_link(url: String) -> Result<(), String> {
-    if !LINKS.contains(&url.as_str()) {
+    if !LINKS.contains(&url.as_str()) && !crate::model_info::is_model_page(&url) {
         return Err("That link is not one Loudio opens.".into());
     }
     #[cfg(target_os = "macos")]
@@ -80,6 +80,12 @@ pub fn open_link(url: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn models_install(app: tauri::AppHandle, id: String) -> Result<(), String> {
     crate::model_info::install(&app, &id).await.map_err(|e| format!("{e:#}"))
+}
+
+/// This computer's memory and free disk, for the Models page.
+#[tauri::command]
+pub fn models_device(app: tauri::AppHandle) -> crate::model_info::Device {
+    crate::model_info::device(&app)
 }
 
 /// Makes a model the one used for its kind, from the Models page.

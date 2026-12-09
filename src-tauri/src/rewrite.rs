@@ -36,12 +36,17 @@ pub struct RewriteModel {
     /// tell a finished download from a cut one.
     pub bytes: u64,
     pub detail: &'static str,
+    pub parameters: &'static str,
+    pub languages: &'static str,
+    pub licence: &'static str,
+    /// Its page on Hugging Face.
+    pub page: &'static str,
 }
 
 /// The rewriting models on offer, the default first. Sizes checked against
 /// the files on Hugging Face (2026-12-09). The tone prompts were tuned on the
 /// first; with the others the checks on every rewrite still apply.
-pub const REWRITE_MODELS: [RewriteModel; 4] = [
+pub static REWRITE_MODELS: [RewriteModel; 4] = [
     RewriteModel {
         id: "qwen2.5-1.5b",
         name: "Qwen2.5 1.5B Instruct",
@@ -49,6 +54,10 @@ pub const REWRITE_MODELS: [RewriteModel; 4] = [
         url: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
         bytes: 1_117_320_736,
         detail: "The default: quick, and what the tones were tuned on.",
+        parameters: "1.5 B",
+        languages: "29+ languages",
+        licence: "Apache 2.0",
+        page: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
     },
     RewriteModel {
         id: "qwen2.5-3b",
@@ -56,7 +65,11 @@ pub const REWRITE_MODELS: [RewriteModel; 4] = [
         file: "qwen2.5-3b-instruct-q4_k_m.gguf",
         url: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
         bytes: 2_104_932_768,
-        detail: "Twice the size: better at Clearer, Shorter and editing by voice, and slower.",
+        detail: "Twice the size: better at Clearer, Shorter and editing by voice, and slower. Its licence does not allow commercial use.",
+        parameters: "3.1 B",
+        languages: "29+ languages",
+        licence: "Qwen Research License: personal and research use, not commercial",
+        page: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF",
     },
     RewriteModel {
         id: "llama3.2-3b",
@@ -65,6 +78,10 @@ pub const REWRITE_MODELS: [RewriteModel; 4] = [
         url: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf",
         bytes: 2_019_377_696,
         detail: "Meta's small model: good English, similar in size to Qwen 3B.",
+        parameters: "3.2 B",
+        languages: "8 languages, including Hindi",
+        licence: "Llama 3.2 Community License",
+        page: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
     },
     RewriteModel {
         id: "phi3.5-mini",
@@ -73,6 +90,10 @@ pub const REWRITE_MODELS: [RewriteModel; 4] = [
         url: "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF/resolve/main/Phi-3.5-mini-instruct-Q4_K_M.gguf",
         bytes: 2_393_232_672,
         detail: "Microsoft's model (MIT licence): strongest at structuring text, the largest here.",
+        parameters: "3.8 B",
+        languages: "Best in English; 20+ others",
+        licence: "MIT",
+        page: "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF",
     },
 ];
 

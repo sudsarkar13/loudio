@@ -6,6 +6,7 @@
 	--panel-3: #202938;
 	--text: #e6edf3;
 	--text-muted: #9da7b3;
+	--warning: #d29922;
 	--text-faint: #7d8792;
 	--border: #2c3542;
 	--border-soft: #242d38;
@@ -4216,34 +4217,6 @@ summary:focus-visible {
 	font-size: 0.88rem;
 }
 
-.help-models {
-	display: grid;
-	gap: 0.6rem;
-}
-
-.help-model {
-	display: flex;
-	flex-direction: column;
-	gap: 0.35rem;
-	padding: 0.85rem 1rem;
-	border: 1px solid var(--glass-border);
-	border-radius: 12px;
-	background: var(--glass-bg);
-}
-
-.help-model header {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.45rem;
-}
-
-.help-model p {
-	margin: 0;
-	font-size: 0.86rem;
-	line-height: 1.45;
-}
-
 .help-model-meta {
 	font-size: 0.8rem !important;
 }
@@ -4294,6 +4267,90 @@ summary:focus-visible {
 	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
 	pointer-events: auto;
 	animation: bar-open 200ms cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+
+/* A fix just learned: a tip card (with .bar-tip), wide enough for the text. */
+.bar-tip.bar-learned {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0.4rem;
+	width: 340px;
+	max-width: none;
+	box-sizing: border-box;
+	padding: 0.55rem 0.6rem 0.6rem 0.8rem;
+	line-height: 1.4;
+}
+
+.bar-learned-head {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.bar-learned-title {
+	color: var(--success);
+	font-weight: 600;
+}
+
+/* Not in use yet. */
+.bar-learned-title-noted {
+	color: var(--text-muted);
+}
+
+.bar-learned-fix {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.bar-learned-fix s {
+	color: var(--text-muted);
+}
+
+.bar-learned-text {
+	max-height: 6.2em;
+	margin: 0;
+	padding: 0.4rem 0.5rem;
+	overflow-y: auto;
+	border-radius: 8px;
+	background: rgba(255, 255, 255, 0.05);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.bar-learned-note {
+	margin: 0;
+	color: var(--text-muted);
+}
+
+.bar-learned-text mark,
+.bar-learned-note mark {
+	padding: 0 0.15em;
+	border-radius: 3px;
+	color: inherit;
+}
+
+mark.bar-learned-good {
+	background: rgba(46, 160, 67, 0.3);
+}
+
+mark.bar-learned-left {
+	background: rgba(210, 153, 34, 0.3);
+}
+
+.bar-learned-action {
+	align-self: flex-start;
+	padding: 0.3rem 0.75rem;
+	border: 1px solid rgba(88, 166, 255, 0.55);
+	border-radius: 999px;
+	background: rgba(47, 129, 247, 0.18);
+	color: var(--text);
+	font: inherit;
+	cursor: pointer;
+}
+
+.bar-learned-action:hover {
+	background: rgba(47, 129, 247, 0.32);
 }
 
 .bar-tip-close {
@@ -4775,10 +4832,84 @@ summary:focus-visible {
 }
 
 .model-fit-slow {
-	color: #d29922;
+	color: var(--warning);
 }
 
 .model-fit-too-big,
 .model-fit-no-space {
+	color: var(--danger);
+}
+
+/* Models page: one table per kind; a row opens to its details. */
+.model-table {
+	overflow-x: auto;
+}
+
+.model-row {
+	cursor: pointer;
+}
+
+.model-row:hover td,
+.model-row-open td {
+	background: rgba(255, 255, 255, 0.03);
+}
+
+.model-row-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	text-align: left;
+}
+
+.model-row-chevron {
+	flex: none;
+	color: var(--text-muted);
+	transition: transform 150ms ease;
+}
+
+.model-row-open .model-row-chevron {
+	transform: rotate(90deg);
+}
+
+.model-row-chips {
+	display: inline-flex;
+	gap: 0.3rem;
+	margin-left: 0.4rem;
+	vertical-align: middle;
+}
+
+.help-commands .model-details td {
+	padding: 0.4rem 0.75rem 0.9rem 1.3rem;
+	background: rgba(255, 255, 255, 0.03);
+}
+
+.model-details p {
+	margin: 0 0 0.4rem;
+}
+
+.model-facts {
+	padding: 0;
+	margin-bottom: 0.6rem;
+}
+
+.model-facts div {
+	padding: 0.35rem 0;
+}
+
+.model-facts dd {
+	margin: 0;
+}
+
+.model-row-chips .chip-quiet {
+	margin-left: 0;
+}
+
+.model-error {
 	color: var(--danger);
 }

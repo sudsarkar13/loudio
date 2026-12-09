@@ -159,6 +159,24 @@ export interface ModelInfo {
 	canUse: boolean;
 	/** How it suits this computer. */
 	fit: "good" | "slow" | "too-big" | "no-space" | "unknown";
+	/** About how much memory it takes while in use. */
+	memoryNeeded: number | null;
+	/** The one of its kind suggested for this computer. */
+	recommended: boolean;
+	facts: {
+		parameters: string | null;
+		quantization: string | null;
+		languages: string | null;
+		licence: string | null;
+		/** Its page on Hugging Face (or GitHub). */
+		source: string | null;
+	};
+}
+
+/** This computer's memory and free disk, for the Models page. */
+export interface DeviceInfo {
+	memory: number | null;
+	freeDisk: number | null;
 }
 
 /** One stretch of speech in a note. */
