@@ -150,7 +150,6 @@ pub fn ensure_room_for(path: &Path, needed: u64, label: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{available_bytes, format_bytes, has_room_for, RESERVE_BYTES};
-    use std::path::Path;
 
     #[test]
     fn a_download_must_fit_alongside_the_reserve() {

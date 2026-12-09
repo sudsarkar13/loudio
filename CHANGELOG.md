@@ -6,25 +6,50 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
-## [v1.1.0-beta.1] - 2026-12-02
+## [v1.1.0-alpha.1] - 2026-12-09
+
+The first 1.1 prerelease, for developers and testers. It replaces the
+v1.1.0-beta.1 that was prepared but never published: 1.1 now goes alpha, beta,
+release candidate, then stable. Full feature list: `docs/FEATURES.md`.
 
 ### 🚀 Highlights & Features
-- **Automatic updates.** Loudio checks on launch and daily, downloads in the
-  background, and installs only when asked. A switch in Settings turns this off.
-  It will not restart while recording or transcribing, and warns that restarting
-  clears the on-screen transcript. Snap and Flatpak installs keep updating
-  through their stores.
-- **Android (experimental, build from source).** The studio transcribes on the
-  phone with whisper.cpp built in, and an accessibility service types dictation
-  into the focused field from a floating button. Not part of the release
-  downloads.
+- **Dictate in any app (macOS).** Hold fn (or another key, or a second key),
+  speak, let go: the text is typed at the cursor. Press twice for hands-free.
+- **The Bar**, a thin line at the bottom of the screen that shows listening,
+  working and results, opens on hover to a microphone, Take notes and Paste
+  last dictation, and never takes the keyboard from the app in front.
+- **Tones:** Exact, Light, Clearer and Shorter, all punctuated; Clearer and
+  Shorter use a local model and are checked against what was said.
+- **Editing by voice:** select text and say "make this shorter", "fix the
+  grammar", "translate this to Hindi", "fix spelling" or "fix" and a word.
+- **Dictionary that learns from fixes**, with a card on the Bar showing what was
+  learned, the whole dictation, and the same mistake left elsewhere, fixed with
+  one click.
+- **Snippets**, spoken triggers typed exactly as saved.
+- **Notes for calls:** you and the others recorded, speakers labelled, a
+  summary with decisions and action items; offered when a call app starts.
+- **History** of dictations (text only) and **file transcription**.
+- **Models page:** 10 Whisper and 4 rewriting models as tables, with size,
+  memory, fit for this computer, licence and source, and a suggestion of each.
+- **Auto Detect** keeps each phrase in the language it was spoken in.
+- **Help page** with every feature and voice command; **About** page.
+- **Open at login** quietly in the menu bar (macOS and Linux).
+- **Automatic updates**, with test builds on their own feed.
+- **Android (experimental, build from source):** floating dictation through an
+  accessibility service. Not part of the release downloads.
 
 ### 🧹 Changed
-- A Windows build is compiled and tested in CI. Windows is not released yet.
-- Each version now sets an Android version code that orders alpha, beta, release
-  candidate and stable builds.
+- Studio and compact mode are replaced by Home, History, Notes, Dictionary,
+  Snippets, Tone, Models and Help, with Settings as a panel.
+- System Readiness shows inside the main window, with where every file is.
+- A Windows build is compiled in CI. Windows is not released yet.
 
 ### 🐛 Fixed Bugs & Issues
+- Nothing is typed or noted over silence; Whisper's invented "Thank you." is
+  caught. Word loops and repeated sentences are removed.
+- Auto Detect no longer writes a sentence twice or strays from your languages.
+- The old clipboard is never pasted; the clipboard is restored after typing.
+- Sending a message (Enter) is no longer taken for a correction to learn.
 - Two Unix-only calls stopped the app compiling on Windows.
 
 ## [v1.0.7] - 2026-09-04

@@ -60,17 +60,8 @@ const TARGETS = [
 		manualHint:
 			'add a <release version="{next}" date="YYYY-MM-DD"> block describing this version',
 	},
-	{
-		// The native Help -> About Loudio dialog. This is the only version
-		// string a user ever reads inside the app, and it silently drifted
-		// behind the manifests until it was added here.
-		file: "lib/desktop-menu.ts",
-		read: (raw) => raw.match(/\bshortVersion:\s*"([^"]+)"/)?.[1],
-		write: (raw, next) =>
-			raw
-				.replace(/(\bversion:\s*)"[^"]+"/, `$1"${next}"`)
-				.replace(/(\bshortVersion:\s*)"[^"]+"/, `$1"${next}"`),
-	},
+	// lib/desktop-menu.ts (Help -> About Loudio) is no longer listed: it reads
+	// the version from Tauri at run time (getVersion), so it cannot drift.
 ];
 
 // Semver with an optional dotted prerelease: 1.2.3, 1.2.3-beta.1, 1.2.3-rc.2

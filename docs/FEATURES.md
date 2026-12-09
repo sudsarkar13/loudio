@@ -1,0 +1,163 @@
+# Loudio features
+
+What Loudio does today (v1.1.0-alpha.1, December 2026). Everything runs on the
+computer it is installed on: no account, nothing uploaded, audio never kept.
+
+Platform status is at the end. In short: everything below is built and tested on
+macOS. On Linux and Windows the app window works but dictation into other apps is
+not built yet. Android is an early experiment (see
+[ANDROID_PLAN.md](ANDROID_PLAN.md)).
+
+## Dictation, in any app
+
+- **Hold to talk.** Hold `fn` (or a chosen key), speak, let go: the words are
+  typed where the cursor is, in any app.
+- **Hands-free.** Press the key twice quickly to keep listening; press once more
+  to finish.
+- **Two dictation keys.** A second key or key combination can do the same job.
+- **Typed the right way for the field.** A space before the text only when
+  needed, a capital only at the start of a sentence, names keep their capitals.
+- **The clipboard is put back.** Loudio pastes, then restores what was on the
+  clipboard. Dictations still show in clipboard history, except those typed
+  into password fields.
+- **Paste the last dictation again** from the Bar or the menu bar.
+- **Never types over silence.** A pause, a hum or a cough types nothing.
+  Whisper's habit of inventing "Thank you." over silence is caught.
+- **Repeats removed.** Word loops ("the the the the") and a sentence repeated
+  twice are cut; a short word like "very very" is kept.
+- **Languages.** Choose the languages you speak; with Auto Detect, each phrase
+  between pauses keeps its own language, and a phrase detected wrongly is
+  transcribed again in the right one.
+
+## The Bar
+
+- A thin line at the bottom of the screen that never takes the keyboard from
+  the app you are typing in.
+- Shows listening levels, "Working…", and the result.
+- Pointed at, it opens to a microphone button, Take notes, and Paste last
+  dictation.
+- Shows tips about features you have not used yet; tips can be switched off.
+- Offers to take notes when a call app (Zoom, Meet, Teams, FaceTime and others)
+  starts using the microphone.
+- Only the part of the Bar that is showing takes the mouse; everything around
+  it still reaches the app below.
+
+## Tone
+
+- **Exact** (as said), **Light** (no "um" or repeats), **Clearer** (reworded to
+  read well) and **Shorter** (fewer words). Every tone adds punctuation.
+- Compare all four on your own last dictation on the Tone page.
+- Every rewrite is checked against what you said: if the rewriting model drops
+  or invents meaning, your own words are typed instead.
+
+## Editing by voice
+
+Select text, hold the dictation key and say what to do with it:
+
+- "Make this shorter", "make it more formal", "fix the grammar",
+  "proofread this", "rephrase this", "turn this into bullets",
+  "translate this to Hindi", or "Loudio, …" with any instruction.
+- **"Fix spelling"** fixes, without the rewriting model, the mistakes Loudio
+  has learned and words one letter off a name in your Dictionary. It never
+  changes a real English word. When there is nothing learned to fix, the
+  rewriting model fixes ordinary spelling mistakes.
+- **"Fix Mir"** (any word in your Dictionary) fixes only that word.
+
+## Punctuation and layout by voice
+
+- "comma", "full stop", "period", "colon", "question mark",
+  "exclamation mark", "semicolon", "open quote" … "close quote",
+  "open bracket" … "close bracket".
+- "new line" and "new paragraph", when said on their own.
+
+## Dictionary and learning
+
+- Add names and words spelled your way, or what they are often misheard as.
+- **Learns from your fixes.** Correct a misheard word right after dictating:
+  the Bar shows "Learning your fix…", then a card with what was learned, the
+  whole dictation with the fix marked, and any copies or near-spellings of the
+  same mistake still in it. **Fix it** fixes those in place (one Undo takes it
+  back).
+- A plain word needs the same fix twice before it is used ("Noted"); a name or
+  term is learned at once. Rewordings are never learned.
+- Learned words are given to the speech model as hints, so they come out right
+  next time.
+
+## Snippets
+
+- Say a short phrase, get saved text: an email address, a signature, a link.
+- "My work email address" also works for the trigger "my work email".
+- A spoken snippet is typed exactly, never rewritten by a tone.
+
+## Notes for calls and meetings
+
+- Records you and the others on the call (system audio), then writes it down.
+- Labels the speakers after the note ends (pyannote and 3D-Speaker models, run
+  by sherpa-onnx).
+- Adds a summary, decisions and action items, checked against what was said.
+- Offered on the Bar when a call starts; stops with the call.
+- Select several notes to delete them at once.
+
+## History
+
+- Every dictation, as text only; audio is never kept.
+- Transcribe an audio or video file from the History page.
+- Copy, select several, delete.
+
+## Models
+
+- One speech model (Whisper, through whisper.cpp) and one rewriting model
+  (through llama.cpp) are used at a time.
+- The Models page lists every model Loudio can run, as tables: 10 Whisper
+  models (including English-only and compressed large-v3-turbo) and 4
+  rewriting models (Qwen2.5 1.5B and 3B, Llama 3.2 3B, Phi-3.5 mini).
+- For each: size, memory needed, whether it fits this computer, and, on click,
+  parameters, languages, licence, its Hugging Face page and where it is stored.
+- One of each kind is suggested from this computer's memory.
+- Use this, Download, Download again and Delete. Downloads resume after a lost
+  connection and are only used once their size matches exactly.
+
+## Settings
+
+- **General:** dictation keys, `fn` key behaviour, access Loudio needs, editing
+  by voice, tips, the call offer.
+- **Dictation and Speech:** languages, Auto Detect, speech model, translation
+  of the output, and advanced engine options.
+- **Privacy:** learning from corrections, and whether dictation history is
+  kept.
+- **System:** start at login (hidden in the menu bar), stay running, updates,
+  tools, per operating system.
+- **About:** the app and who made it.
+- **System setup:** checks the microphone, accessibility, ffmpeg, whisper.cpp
+  and llama.cpp, and shows where every file and tool is on disk.
+
+## Help
+
+- What each feature does, with a drawing of each.
+- Every voice command, the words Loudio uses, the steps a dictation goes
+  through, and where Loudio keeps things.
+
+## Updates and installing
+
+- Updates itself (signed with Loudio's updater key); stable and beta installs
+  have separate update feeds, so a test build never reaches stable users.
+- macOS: signed with Loudio's own certificate, so permissions survive updates.
+- Starts hidden in the menu bar when launched at login, on macOS and Linux.
+
+## Platform status
+
+Dictation in any app, the Bar, learning from fixes, editing by voice and the
+call offer are built for macOS only so far. On Linux and Windows the app's
+window works (History, file transcription, Dictionary, Snippets, Tone, Models,
+Help, Settings), but holding a key to dictate into other apps does nothing yet.
+
+| | macOS (Apple Silicon) | Linux (Ubuntu) | Windows | Android |
+| :-- | :-- | :-- | :-- | :-- |
+| Builds | Yes | Yes (.deb, snap) | CI build only | Debug APK only |
+| App window, History, file transcription | Tested | Not yet tested | Not yet tested | Older studio screen |
+| Dictation in any app, Bar, editing by voice, learning | Tested | **Not built** | **Not built** | Floating button, experimental |
+| Notes for calls | Tested (with system audio) | Not yet tested | Not yet tested | Not built |
+| Updates | Tested | Not yet tested | Not yet tested | Not built |
+
+The order is: macOS (done), then Linux (test the window, then build dictation
+for X11 and Wayland), then Windows, then back to Android.

@@ -6,10 +6,31 @@
      public/loudio-logo-mono-light.png (white) and -mono-dark.png (black),
      drawn by scripts/logo-mono.py. -->
 
-# Loudio
+<h1 align="center">Loudio</h1>
 
-**Offline Transcription Studio for macOS + Ubuntu**  
-Loudio is a desktop app built with **Tauri + Next.js** for fast, local transcription of both audio files and microphone recordings.
+<p align="center">
+  <strong>Free, private dictation for your desktop.</strong><br />
+  Speak in any app and your words are typed where the cursor is,
+  transcribed on your own computer. No account, nothing uploaded.
+</p>
+
+<p align="center">
+  <a href="https://github.com/sudsarkar13/loudio/releases"><img alt="Latest build, including alpha and beta" src="https://img.shields.io/github/v/release/sudsarkar13/loudio?include_prereleases&label=latest%20build&color=orange" /></a>
+  <a href="https://github.com/sudsarkar13/loudio/releases/latest"><img alt="Stable release" src="https://img.shields.io/github/v/release/sudsarkar13/loudio?label=stable" /></a>
+  <a href="https://github.com/sudsarkar13/loudio/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sudsarkar13/loudio/ci.yml?branch=main&label=CI" /></a>
+  <a href="https://github.com/sudsarkar13/loudio/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/sudsarkar13/loudio/total" /></a>
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/github/license/sudsarkar13/loudio" /></a>
+</p>
+<p align="center">
+  <img alt="macOS (Apple Silicon)" src="https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white" />
+  <img alt="Linux" src="https://img.shields.io/badge/Linux-.deb%20%7C%20snap-FCC624?logo=linux&logoColor=black" />
+  <img alt="Windows: in testing" src="https://img.shields.io/badge/Windows-in%20testing-lightgrey?logo=windows&logoColor=white" />
+  <img alt="Android: experimental" src="https://img.shields.io/badge/Android-experimental-lightgrey?logo=android&logoColor=white" />
+  <img alt="Built with Tauri" src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" />
+  <img alt="Next.js" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white" />
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-stable-000000?logo=rust&logoColor=white" />
+  <img alt="whisper.cpp" src="https://img.shields.io/badge/speech-whisper.cpp-6E40C9" />
+</p>
 
 <p align="center">
   <a href="https://snapcraft.io/loudio">
@@ -20,35 +41,79 @@ Loudio is a desktop app built with **Tauri + Next.js** for fast, local transcrip
   </a>
 </p>
 
+## Release status
+
+Loudio 1.1 moves through four channels, one after the other:
+
+| Channel | For | Status |
+| :-- | :-- | :-- |
+| **Alpha** (`v1.1.0-alpha.N`) | Developers and testers | **Now:** being tested on macOS, then Linux, then Windows |
+| **Beta** (`v1.1.0-beta.N`) | Early users | After alpha is confirmed on all three |
+| **Release candidate** (`v1.1.0-rc.N`) | Everyone, last checks | After beta |
+| **Stable** (`v1.1.0`) | Everyone | Final |
+
+Alpha, beta and release candidates are GitHub prereleases: they are never
+marked latest, and installs from them get their own update feed, so a stable
+install is never moved onto a test build. The current stable release is
+**v1.0.7**.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/01-help.png" alt="What Loudio does: dictation in any app, tones, notes and snippets" width="49%" />
+  <img src="docs/screenshots/04-models.png" alt="Speech and rewriting models, and how each fits this computer" width="49%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/02-voice-commands.png" alt="Voice commands for editing selected text" width="32%" />
+  <img src="docs/screenshots/03-settings.png" alt="Settings for dictation, editing by voice and notes in calls" width="32%" />
+  <img src="docs/screenshots/05-model-details.png" alt="A model's details: size, memory, licence and source" width="32%" />
+</p>
+
+Desktop screenshots, taken on macOS. Android screenshots follow once the Android
+app is developed ([plan](docs/ANDROID_PLAN.md)).
+
+## What it does
+
+- 🎙️ **Dictation in any app.** Hold `fn`, speak, let go: the text is typed at
+  your cursor. Press twice for hands-free.
+- 🪶 **The Bar.** A thin line at the bottom of the screen that shows what Loudio
+  is doing, without ever taking the keyboard from your app.
+- ✍️ **Tones.** Exact, Light, Clearer or Shorter, always punctuated, and checked
+  against what you said.
+- 🗣️ **Editing by voice.** Select text and say "make this shorter",
+  "fix the grammar", "translate this to Hindi" or "fix spelling".
+- 📖 **A Dictionary that learns.** Fix a misheard word once and Loudio learns it,
+  shows you where else the same mistake is, and fixes those too.
+- ✂️ **Snippets.** Say "my work email", get the address.
+- 📝 **Notes for calls.** Records you and the others, labels speakers, and writes
+  a summary with decisions and action items. Offered when a call starts.
+- 🧠 **Choose your models.** Every Whisper and rewriting model Loudio can run,
+  with how each fits your computer and a suggestion for it.
+- 🔒 **Private by design.** Everything runs locally; audio is never kept.
+- 🔄 **Updates itself**, signed, with separate feeds for stable and test builds.
+
+The complete list is in **[docs/FEATURES.md](docs/FEATURES.md)**.
+
+## Platforms
+
+| | macOS (Apple Silicon) | Linux (Ubuntu) | Windows | Android |
+| :-- | :-- | :-- | :-- | :-- |
+| Package | `.dmg` | `.deb`, snap | CI build | Debug APK |
+| App window, History, files | Tested | Testing next | After Linux | Older screen |
+| Dictation in any app, Bar | Tested | Not built yet | Not built yet | Experimental ([plan](docs/ANDROID_PLAN.md)) |
+
+Dictation into other apps is macOS-only so far. Linux comes next: first the app
+window is tested, then dictation is built for X11 and Wayland.
+
 ## Install
-
-### Ubuntu / Debian
-
-The snap is the easiest route — it carries `ffmpeg` and `whisper.cpp` inside the
-package, so there is nothing to install afterwards.
-
-```bash
-sudo snap install loudio --beta
-```
-
-It is on the **beta** channel while strict confinement gets real-world use; a
-stable release follows once that is proven.
-
-The `.deb` is the alternative for anyone who would rather not use snap. It uses
-the system's `ffmpeg` and `whisper-cli`, so those have to be present:
-
-```bash
-# from https://github.com/sudsarkar13/loudio/releases/latest
-sudo apt install ./Loudio_<version>_amd64.deb
-```
 
 ### macOS
 
 Download `Loudio_<version>_aarch64.dmg` from the
-[latest release](https://github.com/sudsarkar13/loudio/releases/latest), open it
-and drag Loudio into **Applications**. Open it from Applications, not from the
-disk image: a copy run from the disk image cannot update itself, and the access
-you give it does not last.
+[releases](https://github.com/sudsarkar13/loudio/releases) (the latest stable,
+or an alpha to help test), open it and drag Loudio into **Applications**. Open
+it from Applications, not from the disk image: a copy run from the disk image
+cannot update itself, and the access you give it does not last.
 
 Loudio is signed with its own certificate rather than notarized by Apple, so
 macOS blocks the first launch once:
@@ -59,178 +124,108 @@ macOS blocks the first launch once:
 
 Updates install without this step.
 
-To dictate into other apps, turn on **Dictate in any app** in **Settings →
-Dictation** and click **Allow access**. macOS asks once each for **Microphone**
-(to hear you), **Input Monitoring** (to see the key you hold) and
-**Accessibility** (to type at your cursor). Dictation starts as soon as access
-is given, and updates keep the permissions. If pressing fn also opens the emoji
+To dictate into other apps, turn on dictation in **Settings → Dictation** and
+click **Allow access**. macOS asks once each for **Microphone** (to hear you),
+**Input Monitoring** (to see the key you hold) and **Accessibility** (to type at
+your cursor). Updates keep the permissions. If pressing fn also opens the emoji
 picker, set **Press 🌐 key to** to **Do Nothing** in **System Settings →
 Keyboard**, or choose another key in Loudio.
 
 Releases up to and including **v1.0.4** shipped without a bundle signature, so
-macOS may instead refuse them with **"Loudio is damaged and can't be opened"** —
-which neither of the steps above can dismiss. Clear the quarantine flag instead:
+macOS may refuse them with **"Loudio is damaged and can't be opened"**. Clear the
+quarantine flag instead:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Loudio.app
 ```
 
+### Ubuntu / Debian
+
+The snap carries `ffmpeg` and `whisper.cpp` inside the package, so there is
+nothing to install afterwards:
+
+```bash
+sudo snap install loudio --beta
+```
+
+The `.deb` uses the system's `ffmpeg` and `whisper-cli`, so those have to be
+present:
+
+```bash
+# from https://github.com/sudsarkar13/loudio/releases
+sudo apt install ./Loudio_<version>_amd64.deb
+```
+
 A Flathub package is in preparation.
 
-## Why Loudio
+## How it works
 
-Loudio is designed for users who want:
-- Local/offline transcription workflows (privacy-friendly)
-- A desktop-native experience (menu actions, shortcuts, packaging)
-- Reliable microphone-to-text conversion with runtime checks and fallback behavior
+1. The microphone is recorded while you hold the key, on your computer.
+2. With Auto Detect, the recording is cut at your pauses so each phrase keeps its
+   own language.
+3. **whisper.cpp** turns speech into text, with your Dictionary as a hint.
+4. Learned fixes are applied; silence, invented phrases and repeats are removed.
+5. The chosen tone runs (Clearer and Shorter use a small local model through
+   **llama.cpp**), checked against your words.
+6. Snippets are expanded and the text is typed at your cursor.
 
-## Highlights
+Notes use **sherpa-onnx** speaker models to label who said what.
 
-- 🎙️ **Microphone recording + auto-transcribe on stop**
-- 📁 **Audio file transcription** (`mp3`, `wav`, `m4a`, `flac`, `aac`, `ogg`)
-- 🌐 **Transcribe in the spoken language, or translate into another** — whisper.cpp
-  handles speech-to-text, a local NLLB-200 model handles non-English targets
-- 🛡️ **System Readiness window** that checks, installs and updates the
-  components Loudio needs, in its own window rather than blocking the app
-- ⚙️ **Runtime bootstrap checks** for ffmpeg / whisper runtimes
-- 🧠 **Multiple runtime profiles** (whisper.cpp + Python Whisper compatibility)
-- ✨ **Live progress updates** during runtime setup and transcription
-- 📋 **Copy and Clear transcript controls**
-- 🕒 **Optional timestamp output**
-- 🩺 **On-disk diagnostic logs** for microphone and window events
-- 💾 **Disk-space guard** — large model downloads refuse to fill the drive
-- 🧩 **Native desktop menu integration** (File/Edit/View/Window/Help)
-- 🍎 **macOS packaging support** (`.app`, `.dmg`) with custom icons
-- 🐧 **Ubuntu packaging support** (`.deb`) for Debian-based Linux distributions
-- 📦 **Snap package** with `ffmpeg` and `whisper.cpp` bundled — no separate setup
+## Tech stack
 
-## Tech Stack
+- **App:** Tauri v2 (Rust) with a Next.js 16 + React 19 + TypeScript interface
+- **Speech to text:** whisper.cpp (`whisper-cli`)
+- **Rewriting, summaries:** llama.cpp (`llama-server`) with a GGUF model
+- **Speaker labels:** sherpa-onnx
+- **Audio conversion:** ffmpeg
+- **Translation (optional):** NLLB-200 in a local Python engine
 
-- **Frontend:** Next.js 16 + React 19 + TypeScript
-- **Desktop Runtime:** Tauri v2
-- **Backend Engine:** Rust
-- **Audio Conversion:** ffmpeg
-- **Transcription Engines:** whisper.cpp and Python OpenAI Whisper
-- **Translation:** NLLB-200 (local, for targets other than English)
-
-## Project Structure
+## Project structure
 
 ```text
 loudio/
-├── app/                 # Next.js App Router UI
-│   └── readiness/       # Route behind the System Readiness window
-├── components/          # React components
-│   └── readiness/       # System Readiness window UI
-├── lib/                 # Tauri bindings, diagnostics, shared helpers
-├── public/              # Static assets (including logo)
-├── src-tauri/           # Tauri + Rust backend and desktop config
-├── scripts/             # Utility scripts
-├── docs/                # Plans and platform notes
-└── memory-bank/         # Project documentation/state files
+├── app/                 # Next.js App Router: the main window and the Bar (/bar)
+├── components/          # React components (home pages, the Bar, setup)
+├── lib/                 # Tauri bindings, settings, shared helpers
+├── public/              # Static assets, including the logo
+├── src-tauri/           # Rust backend: dictation, models, notes, updates
+│   └── android/         # Kotlin for the experimental Android app
+├── scripts/             # Version, Android build and logo scripts
+└── docs/                # Features, plans and platform notes
 ```
 
-Loudio ships two windows. The main studio is served from `/`, and System
-Readiness from `/readiness/` — a second `WebviewWindow` created on demand, with
-its own [capability file](src-tauri/capabilities/readiness.json). The trailing
-slash pairs with `trailingSlash: true` in `next.config.mjs` so the route
-resolves identically in `tauri dev` and in a packaged build.
+## Documentation
 
-## Prerequisites
+- [Features](docs/FEATURES.md): everything Loudio does today
+- [Android plan and progress](docs/ANDROID_PLAN.md), and [Android build notes](docs/ANDROID.md)
+- [Own speech model plan](docs/LOUDIO_MODEL_PLAN.md)
+- [Self-signed code signing on macOS](docs/SELF_SIGNED_CODESIGNING.md)
+- [Store screenshots](docs/screenshots/README.md)
 
-- **Node.js** 20+
-- **Yarn** (project uses Yarn 4)
-- **Rust toolchain** (stable)
-- **Cargo**
-- **macOS** (for `.app` / `.dmg` builds)
-- **Ubuntu 22.04+** or Debian-based Linux (for `.deb` builds)
+## Development
 
-> Loudio can bootstrap some runtime dependencies automatically at runtime (for example via Homebrew on macOS), but having a working local environment is still recommended.
-
-## Getting Started
-
-### 1) Install dependencies
+Prerequisites: Node.js 20+, Yarn 4, the stable Rust toolchain; macOS for `.app`
+and `.dmg` builds, Ubuntu 22.04+ for `.deb` builds.
 
 ```bash
-yarn install
+yarn install         # dependencies
+yarn tauri:dev       # run the desktop app in development
+yarn tauri:build     # build packages for this system
+yarn tauri:build:deb # Ubuntu/Debian package only
 ```
 
-### 2) Run web UI only (Next.js)
+Other scripts:
+
+- `yarn dev`: the web interface alone, on port 3000
+- `yarn typecheck`: TypeScript checks
+- `yarn version:check`: assert every manifest declares the same version
+- `yarn version:set <version>`: set the version across every manifest
+
+Checks before a change:
 
 ```bash
-yarn dev
-```
-
-### 3) Run desktop app in development (Tauri)
-
-```bash
-yarn tauri:dev
-```
-
-## Build
-
-### Build web bundle
-
-```bash
-yarn build
-```
-
-### Build desktop app packages (default target set)
-
-```bash
-yarn tauri:build
-```
-
-### Build Ubuntu `.deb` package only
-
-```bash
-yarn tauri:build:deb
-```
-
-Outputs are generated under `src-tauri/target` (including macOS app/dmg artifacts when building on macOS and `.deb` artifacts when building on Linux).
-
-## Available Scripts
-
-From `package.json`:
-
-- `yarn dev` — start Next.js dev server on port 3000
-- `yarn build` — build Next.js app
-- `yarn start` — run Next.js production server on port 3000
-- `yarn lint` — run Next.js lint
-- `yarn tauri:dev` — run Tauri desktop app in development
-- `yarn tauri:build` — build Tauri desktop app packages for the current platform target set
-- `yarn tauri:build:deb` — build Ubuntu/Debian package (`.deb`) only
-- `yarn version:check` — assert `package.json`, `tauri.conf.json` and `Cargo.toml` all declare the same version
-- `yarn version:set <version>` — bump the version across all three manifests
-
-## Runtime Notes
-
-Loudio checks and/or prepares:
-
-- `ffmpeg` for audio normalization/conversion to WAV
-- `whisper-cli` (whisper.cpp)
-- Python whisper runtime in an app-local virtual environment (fallback compatibility path)
-- An NLLB-200 translation model, downloaded only if you translate into a
-  language other than English
-
-This improves reliability for real-world microphone transcription workflows.
-
-**Transcribe vs Translate.** Transcribe keeps whatever language was spoken.
-Translate produces English by default, or the target language you pick. Because
-whisper.cpp can only translate *to* English, any other target runs the
-transcript through the local NLLB-200 model afterwards.
-
-**Disk space.** Model downloads are large — an NLLB-200 model is roughly 3 GiB
-or 7 GiB depending on which size you choose. Loudio checks free space first and
-keeps a 2 GiB reserve rather than filling the drive.
-
-## Validation
-
-Recommended local checks:
-
-```bash
-npx tsc --noEmit
-yarn build
-cargo test --manifest-path src-tauri/Cargo.toml
+yarn typecheck
+cargo test --manifest-path src-tauri/Cargo.toml --lib
 cargo check --release --manifest-path src-tauri/Cargo.toml
 ```
 
@@ -240,31 +235,23 @@ pass `cargo check` and still fail to ship.
 
 ## Troubleshooting
 
-### Microphone conversion/transcription error
-If you see an error similar to:
+### Something is missing and Loudio will not transcribe
 
-> Failed to convert microphone audio to wav with ffmpeg
+Open **Help → System Readiness…**. It reports what is installed, what is missing
+and where each file and tool is, and can install most of it for you, or give you
+the exact command to run yourself.
 
-try:
-- Verifying `ffmpeg` is available in your PATH
-- Running **Help → Run Runtime Bootstrap** inside the app
-- Setting `LOUDIO_FFMPEG_PATH` if ffmpeg is installed in a non-standard location
+### Microphone audio could not be converted
+
+Check that `ffmpeg` is installed and on your PATH, or set `LOUDIO_FFMPEG_PATH` if
+it is somewhere else.
 
 ### Loudio keeps asking for microphone access
 
-Grant it once from the Settings panel. If the prompt returns on every launch,
-check that microphone access is still allowed for Loudio in your OS privacy
-settings — Loudio remembers the grant itself, and only forgets it when the
-system actually denies capture.
-
-Note that a locally built app and an installed one are separate identities to
-the OS, so each asks once in its own right.
-
-### Something is missing and Loudio will not transcribe
-
-Open **Help → System Readiness…**. It reports what is installed, what is
-missing and what has an update available, and can install most of it for you —
-or hand you the exact command to run yourself.
+Grant it once in Settings. If the prompt returns on every launch, check that
+microphone access is still allowed for Loudio in your system's privacy settings.
+A locally built app and an installed one are separate apps to the system, so
+each asks once.
 
 ## Releases
 
@@ -276,34 +263,24 @@ every artifact and publishes the GitHub Release:
 | :-- | :-- |
 | `Loudio_<version>_aarch64.dmg` | macOS, Apple Silicon (M1 and later) |
 | `Loudio_<version>_amd64.deb` | Ubuntu / Debian |
-| `loudio_<version>_amd64.snap` | Ubuntu / any snapd distribution |
-| `SHA256SUMS` | checksums for all of the above |
+| `SHA256SUMS` | Checksums for all of the above |
 
-Intel Macs are not built for. Apple is ending Intel support in macOS, and an
-x86_64 build warns on launch that its architecture is going away, so shipping
-one would hand users a deprecation notice rather than a working option.
+Intel Macs are not built for: Apple is ending Intel support in macOS, and an
+x86_64 build warns on launch that its architecture is going away.
 
-The channel comes from the tag — `v1.1.0` is Stable, while `v1.1.0-rc.1`,
+The channel comes from the tag: `v1.1.0` is Stable, while `v1.1.0-rc.1`,
 `v1.1.0-beta.1` and `v1.1.0-alpha.1` publish as prereleases and are never marked
-latest.
-
-```bash
-yarn version:set 1.1.0        # bump all three manifests
-# update CHANGELOG.md and RELEASE_NOTES.md — the pipeline requires both
-git commit -am "Release v1.1.0: ..." && git push origin main
-git tag -a v1.1.0 -m "v1.1.0 — Stable Release" && git push origin v1.1.0
-```
-
-The full procedure lives in
+latest. The full procedure lives in
 [`.claude/skills/release-manager/SKILL.md`](.claude/skills/release-manager/SKILL.md).
 
-## License
+## Licence
 
-This project is licensed under the terms in the [LICENSE](./LICENSE) file.
+MIT. See [LICENSE](LICENSE). Models downloaded from the Models page have their
+own licences, shown in each model's details.
 
 ## Author
 
-Created by **Sudeepta Sarkar**.
+Created by **[Sudeepta Sarkar](https://sudeeptasarkar.in)**.
 
 ## Logo
 
@@ -311,4 +288,5 @@ Created by **Sudeepta Sarkar**.
 | :---: | :---: |
 | <img src="public/loudio-logo.png" alt="Loudio logo in colour" width="140" /> | <picture><source media="(prefers-color-scheme: dark)" srcset="public/loudio-logo-mono-light.png" /><img src="public/loudio-logo-mono-dark.png" alt="Loudio logo in one colour" width="140" /></picture> |
 
-The one-colour logo is drawn from the colour one by `scripts/logo-mono.py`: white for dark backgrounds, black for light ones.
+The one-colour logo is drawn from the colour one by `scripts/logo-mono.py`: white
+for dark backgrounds, black for light ones.

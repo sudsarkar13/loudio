@@ -91,37 +91,41 @@
   -->
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/sudsarkar13/loudio/main/docs/screenshots/01-main-window.png</image>
-      <caption>Transcribing a microphone recording in the main window</caption>
+      <image>https://raw.githubusercontent.com/sudsarkar13/loudio/main/docs/screenshots/01-help.png</image>
+      <caption>What Loudio does: dictation in any app, tones, notes and snippets</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/sudsarkar13/loudio/main/docs/screenshots/02-recording.png</image>
-      <caption>Recording from a selected microphone</caption>
+      <image>https://raw.githubusercontent.com/sudsarkar13/loudio/main/docs/screenshots/02-voice-commands.png</image>
+      <caption>Voice commands for editing selected text</caption>
     </screenshot>
     <screenshot>
       <image>https://raw.githubusercontent.com/sudsarkar13/loudio/main/docs/screenshots/03-settings.png</image>
-      <caption>Choosing a local runtime profile, language and output options</caption>
+      <caption>Settings for dictation, editing by voice and notes in calls</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/sudsarkar13/loudio/main/docs/screenshots/04-history.png</image>
-      <caption>Reviewing and replaying earlier recordings</caption>
+      <image>https://raw.githubusercontent.com/sudsarkar13/loudio/main/docs/screenshots/04-models.png</image>
+      <caption>Speech and rewriting models, and how each fits this computer</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/sudsarkar13/loudio/main/docs/screenshots/05-readiness.png</image>
-      <caption>The system readiness wizard checking local dependencies</caption>
+      <image>https://raw.githubusercontent.com/sudsarkar13/loudio/main/docs/screenshots/05-model-details.png</image>
+      <caption>A model's details: size, memory, licence and source</caption>
     </screenshot>
   </screenshots>
 
   <releases>
-    <release version="1.1.0-beta.1" date="2026-12-02" type="development">
-      <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-beta.1</url>
+    <release version="1.1.0-alpha.1" date="2026-12-09" type="development">
+      <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.1</url>
       <description>
         <p>
-          A beta that checks for updates by itself and downloads them in the
-          background, installing only when you ask.
+          An alpha for developers and testers: a new layout built around
+          dictation, with local models you can choose. Dictation into other apps
+          is macOS-only for now; on Linux the app window is being tested.
         </p>
         <ul>
-          <li>Automatic updates, with a switch to turn them off</li>
+          <li>History, file transcription, Dictionary and Snippets</li>
+          <li>A Models page listing every model Loudio can run, with how each fits this computer</li>
+          <li>Notes for calls, with speaker labels and a summary</li>
+          <li>Automatic updates, with a separate feed for test builds</li>
         </ul>
       </description>
     </release>

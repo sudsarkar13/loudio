@@ -43,7 +43,7 @@ Release titles are generated as `Loudio <tag> — <Channel>`. Do not hand-write 
 
 ### 1. Bump the version everywhere (one command)
 
-Six files declare the version and all must agree, or the release fails at
+Five files declare the version and all must agree, or the release fails at
 `validate`. Use the tool rather than editing by hand:
 
 ```bash
@@ -59,8 +59,8 @@ the source of truth, see its `TARGETS`:
 - `src-tauri/Cargo.toml`
 - `src-tauri/Cargo.lock` (tracked; anchored to the `loudio` entry, since many
   dependencies also declare a bare `version = "…"`)
-- `lib/desktop-menu.ts` — the **Help → About Loudio** dialog, the only version
-  string a user reads inside the app. It was hardcoded and drifting until v1.0.2.
+- `lib/desktop-menu.ts` is no longer a target: the **Help → About Loudio**
+  dialog reads the version from Tauri at run time, so it cannot drift.
 
 **Checked but never rewritten**: `src-tauri/appstream/io.github.sudsarkar13.loudio.metainfo.xml`.
 `version:set` prints a reminder instead, because every version needs its own
@@ -139,7 +139,7 @@ Screenshots are **not** packaged — stores fetch them from
 pushed to `main` **before** publishing, or the store shows blank slots. Verify:
 
 ```bash
-for n in 01-main-window 02-recording 03-settings 04-history 05-readiness; do
+for n in 01-help 02-voice-commands 03-settings 04-models 05-model-details; do
   printf '%-18s %s\n' "$n" "$(curl -s -o /dev/null -w '%{http_code}' \
     "https://raw.githubusercontent.com/sudsarkar13/loudio/main/docs/screenshots/$n.png")"
 done

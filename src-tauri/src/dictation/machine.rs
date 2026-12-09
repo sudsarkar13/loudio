@@ -84,6 +84,7 @@ impl Machine {
         matches!(self.state, State::Holding { .. })
     }
 
+    #[cfg(test)]
     pub fn is_recording(&self) -> bool {
         matches!(self.state, State::Holding { .. } | State::Locked { .. })
     }

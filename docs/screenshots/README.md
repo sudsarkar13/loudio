@@ -14,20 +14,19 @@ already wired up in
 
 | Filename | Caption already set | What to capture |
 | :-- | :-- | :-- |
-| `01-main-window.png` | Transcribing a microphone recording in the main window | The default view with a finished transcript on screen |
-| `02-recording.png` | Recording from a selected microphone | Mid-recording, with the mic selector visible |
-| `03-settings.png` | Choosing a local runtime profile, language and output options | The settings panel open |
-| `04-history.png` | Reviewing and replaying earlier recordings | The recording history view with a few entries |
-| `05-readiness.png` | The system readiness wizard checking local dependencies | The **System Readiness window** (Help → System Readiness…) mid-check — it is a separate OS window, not an overlay |
+| `01-help.png` | What Loudio does: dictation in any app, tones, notes and snippets | The Help page, top |
+| `02-voice-commands.png` | Voice commands for editing selected text | Help, scrolled to "Commands you can say" |
+| `03-settings.png` | Settings for dictation, editing by voice and notes in calls | Settings → General |
+| `04-models.png` | Speech and rewriting models, and how each fits this computer | The Models page, top |
+| `05-model-details.png` | A model's details: size, memory, licence and source | Models, a rewriting model opened (one not downloaded, so no home folder path shows) |
 
-`01-main-window.png` is marked `type="default"` and is the one used as the
-primary thumbnail, so make it the most representative shot.
+`01-help.png` is marked `type="default"` and is the one used as the primary
+thumbnail, so make it the most representative shot.
 
-> **`05-readiness.png` is out of date.** It shows the old full-screen overlay.
-> Readiness now opens as its own window, so this shot must be retaken before the
-> next store submission. Keep the caption as-is — it still describes the shot,
-> and the captions live in `src-tauri/appstream/*.metainfo.xml`, which this
-> table only mirrors.
+Pages that show your own dictations, names or email addresses (Home, History,
+Dictionary, Snippets, Tone) are left out on purpose: these images are public.
+They were taken on macOS with the window at 1280×720 points, scaled to
+1600×900. Android screenshots follow once the Android app is developed.
 
 ## Requirements
 
@@ -54,7 +53,7 @@ Then confirm each URL resolves before cutting a release — a 404 shows as a bla
 slot in the store:
 
 ```bash
-for n in 01-main-window 02-recording 03-settings 04-history 05-readiness; do
+for n in 01-help 02-voice-commands 03-settings 04-models 05-model-details; do
   url="https://raw.githubusercontent.com/sudsarkar13/loudio/main/docs/screenshots/$n.png"
   printf '%-18s %s\n' "$n" "$(curl -s -o /dev/null -w '%{http_code}' "$url")"
 done
