@@ -1,6 +1,7 @@
 "use client";
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { exit } from "@tauri-apps/plugin-process";
 
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
 
@@ -33,7 +34,11 @@ export async function minimizeDesktopAppWindow(): Promise<void> {
 	await getCurrentWindow().minimize();
 }
 
+/**
+ * Quits Loudio. Closing the window is not enough: with "keep running" on, a
+ * close only hides it in the tray.
+ */
 export async function closeDesktopApp(): Promise<void> {
 	if (!isTauriRuntime()) return;
-	await getCurrentWindow().close();
+	await exit(0);
 }
