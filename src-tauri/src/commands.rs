@@ -79,7 +79,24 @@ pub fn open_link(url: String) -> Result<(), String> {
 /// Downloads a model from the Models page.
 #[tauri::command]
 pub async fn models_install(app: tauri::AppHandle, id: String) -> Result<(), String> {
-    crate::model_info::install(&app, &id).await.map_err(|e| format!("{e:#}"))
+    let install = crate::model_info::install(&app, &id);
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    let install = crate::download::pause::named(id.clone(), install);
+    install.await.map_err(|e| format!("{e:#}"))
+}
+
+/// Pauses a download started from the app. What arrived is kept.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[tauri::command]
+pub fn download_pause(id: String) {
+    crate::download::pause::pause(&id);
+}
+
+/// Model downloads running now, and ones stopped partway.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[tauri::command]
+pub fn download_status(app: tauri::AppHandle) -> Vec<crate::model_info::Download> {
+    crate::model_info::downloads(&app)
 }
 
 /// This computer's memory and free disk, for the Models page.
@@ -112,7 +129,13 @@ pub async fn rewrite_install_engine(app: tauri::AppHandle) -> Result<(), String>
 
 #[tauri::command]
 pub async fn rewrite_download_model(app: tauri::AppHandle) -> Result<(), String> {
-    crate::rewrite::download_model(&app).await.map_err(|e| format!("{e:#}"))?;
+    let download = crate::rewrite::download_model(&app);
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    let download = crate::download::pause::named(
+        format!("rewrite:{}", crate::rewrite::chosen_model(&app).id),
+        download,
+    );
+    download.await.map_err(|e| format!("{e:#}"))?;
     // A rewriting tone may already be chosen: load the model now.
     if let Ok(settings) = settings_path(&app).and_then(|path| AppSettings::load_or_default(&path)) {
         crate::rewrite::apply_settings(&app, &settings);

@@ -119,6 +119,15 @@ export interface RewriteStatus {
 	manualCommand: string;
 }
 
+/** A model download running, or stopped partway (Linux and Windows). */
+export interface ModelDownload {
+	id: string;
+	received: number;
+	/** 0 where only the model's finished size is known. */
+	total: number;
+	running: boolean;
+}
+
 /** Installing the engine or downloading the model. */
 export interface RewriteProgress {
 	part: "engine" | "model";

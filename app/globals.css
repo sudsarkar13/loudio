@@ -4057,6 +4057,17 @@ summary:focus-visible {
 	font-size: 0.86rem;
 }
 
+/* A model's running download, with Pause beside it. */
+.model-download {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.model-download > .readiness-progress {
+	flex: 1;
+}
+
 /* The rewrite engine, above the models it runs. */
 .models-engine {
 	margin: 0.9rem 0 1.1rem;

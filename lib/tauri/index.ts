@@ -27,6 +27,8 @@ export {
 	getDeviceInfo,
 	getStorageLocations,
 	installModel,
+	getModelDownloads,
+	pauseModelDownload,
 	useModel,
 	deleteModel,
 	deleteNote,

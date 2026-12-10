@@ -397,7 +397,8 @@ pub async fn download_model_named(app: &AppHandle, model: &'static RewriteModel)
 
     if let Err(error) = result {
         let message = format!("{error:#}");
-        emit(app, Progress { part: "model", message: message.clone(), percent: None, done: true, error: true });
+        let failed = !crate::download::was_paused(&error);
+        emit(app, Progress { part: "model", message: message.clone(), percent: None, done: true, error: failed });
         return Err(anyhow!(message));
     }
     std::fs::rename(&part, &path).context("Could not move the model into place")?;

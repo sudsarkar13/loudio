@@ -5,8 +5,9 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import { PageHeader } from "@/components/home/parts";
 import { ProgressLine, RewriteEngineRow } from "@/components/home/RewriteEngine";
 import type { UseHistoryResult } from "@/components/home/useHistory";
+import { useDownloads } from "@/components/home/useDownloads";
 import { useRewrite, type UseRewriteResult } from "@/components/home/useRewrite";
-import { previewTones } from "@/lib/tauri";
+import { pauseModelDownload, previewTones } from "@/lib/tauri";
 import type { ToneAttempt, TonePreview } from "@/lib/tauri/types";
 import type { AppSettings, CleanupLevel } from "@/lib/types";
 
@@ -207,9 +208,13 @@ export function TonePage({ settings, setSettings, history, hasDictation }: ToneP
 }
 
 function RewriteSetup({ rewrite }: { rewrite: UseRewriteResult }) {
+	const downloading = useDownloads().find(
+		(download) => download.running && download.id.startsWith("rewrite:"),
+	);
 	const status = rewrite.status;
 	if (!status) return null;
 	const sizeGb = (status.modelBytes / 1e9).toFixed(1);
+	const paused = rewrite.modelProgress?.message.startsWith("Paused");
 
 	return (
 		<section className="setting-card tone-setup">
@@ -224,15 +229,25 @@ function RewriteSetup({ rewrite }: { rewrite: UseRewriteResult }) {
 					</p>
 					<ProgressLine progress={rewrite.modelProgress} />
 				</div>
-				{status.modelReady ? null : (
+				{status.modelReady ? null
+				: downloading ?
 					<button
+						type="button"
+						className="btn btn-ghost"
+						onClick={() => void pauseModelDownload(downloading.id)}>
+						Pause
+					</button>
+				:	<button
 						type="button"
 						className="btn btn-primary"
 						disabled={rewrite.isDownloading}
 						onClick={() => void rewrite.downloadModel()}>
-						{rewrite.isDownloading ? "Downloading…" : `Download ${sizeGb} GB`}
+						{rewrite.isDownloading ? "Downloading…"
+						: paused ?
+							"Resume download"
+						:	`Download ${sizeGb} GB`}
 					</button>
-				)}
+				}
 			</div>
 		</section>
 	);

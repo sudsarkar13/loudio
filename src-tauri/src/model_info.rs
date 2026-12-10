@@ -413,6 +413,47 @@ fn whisper_size(id: &str) -> Option<&str> {
     known.then_some(size)
 }
 
+/// A model download running, or stopped partway and waiting to be resumed.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Download {
+    pub id: String,
+    pub received: u64,
+    /// 0 where only the finished size of the model is known.
+    pub total: u64,
+    pub running: bool,
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub fn downloads(app: &AppHandle) -> Vec<Download> {
+    let mut list: Vec<Download> = crate::download::pause::running()
+        .into_iter()
+        .map(|(id, received, total)| Download { id, received, total, running: true })
+        .collect();
+    let Ok(models) = runtime_dir(app).map(|dir| dir.join("models")) else {
+        return list;
+    };
+    let speech = SPEECH_MODELS.iter().map(|model| {
+        let part = models.join(format!("ggml-{}.bin.part", model.name));
+        (format!("whisper:{}", model.name), part)
+    });
+    let rewriting = crate::rewrite::REWRITE_MODELS.iter().map(|model| {
+        let part = models.join("rewrite").join(model.file).with_extension("gguf.part");
+        (format!("rewrite:{}", model.id), part)
+    });
+    for (id, part) in speech.chain(rewriting) {
+        if list.iter().any(|download| download.id == id) {
+            continue;
+        }
+        let received = crate::download::split::received(&part);
+        if received > 0 {
+            list.push(Download { id, received, total: 0, running: false });
+        }
+    }
+    list
+}
+
 /// Downloads a model again or for the first time.
 pub async fn install(app: &AppHandle, id: &str) -> anyhow::Result<()> {
     if let Some(size) = whisper_size(id) {

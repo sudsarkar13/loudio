@@ -221,6 +221,10 @@ pub fn run() {
             commands::preview_tones,
             commands::models_info,
             commands::models_install,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            commands::download_pause,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            commands::download_status,
             commands::models_use,
             commands::models_device,
             commands::open_link,

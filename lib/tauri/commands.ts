@@ -20,6 +20,7 @@ import type {
 	InstallInfo,
 	MicrophoneTranscriptionPayload,
 	DeviceInfo,
+	ModelDownload,
 	ModelInfo,
 	Note,
 	NoteListing,
@@ -399,6 +400,17 @@ export async function getModelsInfo(): Promise<ModelInfo[]> {
 export async function getStorageLocations(): Promise<StorageLocation[]> {
 	if (!isTauriRuntime()) return [];
 	return invokeCommand<StorageLocation[]>("storage_locations");
+}
+
+/** Model downloads running or stopped partway. Linux and Windows only. */
+export async function getModelDownloads(): Promise<ModelDownload[]> {
+	if (!isTauriRuntime()) return [];
+	return invokeCommand<ModelDownload[]>("download_status");
+}
+
+/** Pauses a running download; what arrived is kept. Linux and Windows only. */
+export async function pauseModelDownload(id: string): Promise<void> {
+	await invokeCommand<void>("download_pause", { id });
 }
 
 /** Downloads a model, the first time or again. */

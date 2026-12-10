@@ -3,7 +3,8 @@
 //!
 //! Bytes land in a `.part` file. Each attempt resumes from its end, so a
 //! failed attempt, a network change or quitting Loudio loses nothing already
-//! received.
+//! received. On Linux and Windows a large file also arrives over several
+//! connections at once ([`split`]), and can be paused ([`pause`]).
 
 use std::{
     path::Path,
@@ -14,6 +15,11 @@ use std::{
 
 use anyhow::{anyhow, Context, Result};
 use tokio::{io::AsyncReadExt, process::Command};
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod pause;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod split;
 
 /// Attempts in a row that receive nothing before giving up for now. Any
 /// progress resets the count, so a slow but working network never runs out.
@@ -35,6 +41,26 @@ pub enum DownloadEvent {
 /// running, one would keep writing the `.part` file that the next start
 /// resumes into.
 static RUNNING: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+/// A running download process, on the list until this is dropped.
+struct Tracked(Option<u32>);
+
+impl Tracked {
+    fn new(pid: Option<u32>) -> Self {
+        if let (Some(pid), Ok(mut running)) = (pid, RUNNING.lock()) {
+            running.push(pid);
+        }
+        Self(pid)
+    }
+}
+
+impl Drop for Tracked {
+    fn drop(&mut self) {
+        if let (Some(pid), Ok(mut running)) = (self.0, RUNNING.lock()) {
+            running.retain(|&other| other != pid);
+        }
+    }
+}
 
 pub fn stop_all() {
     let Ok(pids) = RUNNING.lock() else {
@@ -64,7 +90,63 @@ fn backoff_secs(failures: u32) -> u64 {
 
 /// Downloads `url` into `part_path`, resuming after any failure, until the
 /// file is complete or attempts stop making progress.
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub async fn download_resumable(
+    url: &str,
+    part_path: &Path,
+    expected_len: Option<u64>,
+    on_event: impl FnMut(DownloadEvent),
+) -> Result<()> {
+    one_connection(url, part_path, expected_len, on_event).await
+}
+
+/// Downloads `url` into `part_path`, resuming after any failure, until the
+/// file is complete, attempts stop making progress, or it is paused.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub async fn download_resumable(
+    url: &str,
+    part_path: &Path,
+    expected_len: Option<u64>,
+    mut on_event: impl FnMut(DownloadEvent),
+) -> Result<()> {
+    let transfer = pause::Transfer::start(split::received(part_path), expected_len)?;
+    let mut report = |event: DownloadEvent| {
+        if let DownloadEvent::Progress { received, .. } = &event {
+            transfer.received(*received);
+        }
+        on_event(event);
+    };
+    let download = async {
+        match expected_len {
+            Some(total) if split::possible(url, part_path, total).await => {
+                split::download(url, part_path, total, split::PIECE, &mut report).await
+            }
+            _ => one_connection(url, part_path, expected_len, &mut report).await,
+        }
+    };
+    tokio::select! {
+        result = download => {
+            if result.is_ok() {
+                split::remove_pieces(part_path);
+            }
+            result
+        }
+        _ = transfer.paused() => Err(pause::Paused.into()),
+    }
+}
+
+/// Whether a download ended because it was paused, rather than failing.
+pub fn was_paused(error: &anyhow::Error) -> bool {
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    return error.downcast_ref::<pause::Paused>().is_some();
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = error;
+        false
+    }
+}
+
+async fn one_connection(
     url: &str,
     part_path: &Path,
     expected_len: Option<u64>,
@@ -152,10 +234,7 @@ async fn attempt(
         .spawn()
         .context("Could not start curl")?;
 
-    let pid = child.id();
-    if let (Some(pid), Ok(mut running)) = (pid, RUNNING.lock()) {
-        running.push(pid);
-    }
+    let tracked = Tracked::new(child.id());
 
     let mut stderr = child.stderr.take();
     let mut ticker = tokio::time::interval(Duration::from_millis(400));
@@ -169,9 +248,7 @@ async fn attempt(
         }
     };
 
-    if let (Some(pid), Ok(mut running)) = (pid, RUNNING.lock()) {
-        running.retain(|&other| other != pid);
-    }
+    drop(tracked);
 
     let status = status.context("curl did not finish")?;
     on_event(DownloadEvent::Progress {

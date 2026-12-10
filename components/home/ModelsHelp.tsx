@@ -4,10 +4,18 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ChevronRight, Trash2 } from "lucide-react";
 
 import { openAllowedLink } from "@/components/home/AboutLoudio";
-import { RewriteEngineRow } from "@/components/home/RewriteEngine";
+import { ProgressLine, RewriteEngineRow } from "@/components/home/RewriteEngine";
+import { canPauseDownloads, useDownloads } from "@/components/home/useDownloads";
 import { useRewrite } from "@/components/home/useRewrite";
-import { deleteModel, getDeviceInfo, getModelsInfo, installModel, useModel } from "@/lib/tauri";
-import type { DeviceInfo, ModelInfo } from "@/lib/tauri/types";
+import {
+	deleteModel,
+	getDeviceInfo,
+	getModelsInfo,
+	installModel,
+	pauseModelDownload,
+	useModel,
+} from "@/lib/tauri";
+import type { DeviceInfo, ModelDownload, ModelInfo } from "@/lib/tauri/types";
 
 function formatBytes(bytes: number | null): string {
 	if (bytes === null || bytes <= 0) return "";
@@ -74,8 +82,45 @@ const FIT: Record<ModelInfo["fit"], string | null> = {
 	unknown: null,
 };
 
+function percentOf(download: ModelDownload, model: ModelInfo): number {
+	const total = download.total || model.bytes || 0;
+	return total ? Math.min(99, Math.floor((download.received * 100) / total)) : 0;
+}
+
+/** A running download: how far it has got, and Pause. */
+function Downloading({ download, model }: { download: ModelDownload; model: ModelInfo }) {
+	const total = download.total || model.bytes;
+	return (
+		<div className="model-download">
+			<ProgressLine
+				progress={{
+					part: "model",
+					message: `${formatBytes(download.received) || "0 MB"} of ${formatBytes(total)}`,
+					percent: percentOf(download, model),
+					done: false,
+					error: false,
+				}}
+			/>
+			<button
+				type="button"
+				className="btn btn-ghost"
+				onClick={() => void pauseModelDownload(download.id)}>
+				Pause
+			</button>
+		</div>
+	);
+}
+
 /** Use this, download, download again, or delete one model. */
-function ModelActions({ model, onChanged }: { model: ModelInfo; onChanged: () => void }) {
+function ModelActions({
+	model,
+	download,
+	onChanged,
+}: {
+	model: ModelInfo;
+	download: ModelDownload | undefined;
+	onChanged: () => void;
+}) {
 	const [busy, setBusy] = useState<"installing" | "deleting" | "switching" | null>(null);
 	const [confirming, setConfirming] = useState<boolean>(false);
 	const [problem, setProblem] = useState<string | null>(null);
@@ -84,13 +129,21 @@ function ModelActions({ model, onChanged }: { model: ModelInfo; onChanged: () =>
 		setBusy(kind);
 		setProblem(null);
 		void action()
-			.catch((failure) => setProblem(String(failure)))
+			.catch((failure) => {
+				// Pausing ends the download, but nothing went wrong.
+				if (!String(failure).includes("Paused.")) setProblem(String(failure));
+			})
 			.finally(() => {
 				setBusy(null);
 				setConfirming(false);
 				onChanged();
 			});
 	};
+
+	if (download?.running) return <Downloading download={download} model={model} />;
+	const paused = download !== undefined;
+	// The model in use, not yet here: "Use this" is not offered for it.
+	const missingInUse = model.inUse && !model.installed && canPauseDownloads();
 
 	if (busy) {
 		return (
@@ -104,7 +157,15 @@ function ModelActions({ model, onChanged }: { model: ModelInfo; onChanged: () =>
 	return (
 		<>
 			<div className="btn-row">
-				{model.canUse && !model.inUse ?
+				{paused ?
+					<button
+						type="button"
+						className="btn btn-primary"
+						onClick={() => run("installing", () => installModel(model.id))}>
+						Resume download
+					</button>
+				:	null}
+				{!paused && model.canUse && !model.inUse ?
 					<button
 						type="button"
 						className="btn btn-primary"
@@ -119,7 +180,7 @@ function ModelActions({ model, onChanged }: { model: ModelInfo; onChanged: () =>
 						Use this
 					</button>
 				:	null}
-				{model.canInstall && !(model.canUse && !model.installed) ?
+				{!paused && model.canInstall && (!(model.canUse && !model.installed) || missingInUse) ?
 					<button
 						type="button"
 						className="btn btn-ghost"
@@ -192,11 +253,13 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 /** A model's row in the table, and its details below it when opened. */
 function ModelRow({
 	model,
+	download,
 	open,
 	onToggle,
 	onChanged,
 }: {
 	model: ModelInfo;
+	download: ModelDownload | undefined;
 	open: boolean;
 	onToggle: () => void;
 	onChanged: () => void;
@@ -233,7 +296,13 @@ function ModelRow({
 						<span className={`model-fit model-fit-${model.fit}`}>{fit}</span>
 					:	<span className="muted">—</span>}
 				</td>
-				<td className="muted">{model.installed ? "Downloaded" : "Not downloaded"}</td>
+				<td className="muted">
+					{download ?
+						`${download.running ? "Downloading" : "Paused at"} ${percentOf(download, model)}%`
+					: model.installed ?
+						"Downloaded"
+					:	"Not downloaded"}
+				</td>
 			</tr>
 			{open ?
 				<tr className="model-details">
@@ -264,7 +333,7 @@ function ModelRow({
 								:	null}
 							</Fact>
 						</dl>
-						<ModelActions model={model} onChanged={onChanged} />
+						<ModelActions model={model} download={download} onChanged={onChanged} />
 					</td>
 				</tr>
 			:	null}
@@ -273,7 +342,15 @@ function ModelRow({
 }
 
 /** One kind of model, as a table. */
-function ModelTable({ models, onChanged }: { models: ModelInfo[]; onChanged: () => void }) {
+function ModelTable({
+	models,
+	downloads,
+	onChanged,
+}: {
+	models: ModelInfo[];
+	downloads: ModelDownload[];
+	onChanged: () => void;
+}) {
 	const [open, setOpen] = useState<string | null>(null);
 	return (
 		<div className="setting-card help-commands model-table">
@@ -292,6 +369,7 @@ function ModelTable({ models, onChanged }: { models: ModelInfo[]; onChanged: () 
 						<ModelRow
 							key={model.id}
 							model={model}
+							download={downloads.find((download) => download.id === model.id)}
 							open={open === model.id}
 							onToggle={() => setOpen((current) => (current === model.id ? null : model.id))}
 							onChanged={onChanged}
@@ -373,7 +451,11 @@ export function ModelsHelp() {
 			.then(setDevice)
 			.catch(() => setDevice(null));
 	}, []);
-	useEffect(refresh, [refresh]);
+	const downloads = useDownloads();
+	// Also when a download starts or ends, even one begun on another page.
+	const running = downloads.filter((download) => download.running).map((download) => download.id);
+	const runningKey = running.join();
+	useEffect(refresh, [refresh, runningKey]);
 
 	return (
 		<div className="help">
@@ -396,7 +478,7 @@ export function ModelsHelp() {
 							{group.kind.includes("rewrite") && !/mac/i.test(navigator.userAgent) ?
 								<MissingEngine />
 							:	null}
-							<ModelTable models={shown} onChanged={refresh} />
+							<ModelTable models={shown} downloads={downloads} onChanged={refresh} />
 						</section>
 					);
 				})
