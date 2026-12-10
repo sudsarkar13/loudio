@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ChevronRight, Trash2 } from "lucide-react";
 
 import { openAllowedLink } from "@/components/home/AboutLoudio";
+import { RewriteEngineRow } from "@/components/home/RewriteEngine";
+import { useRewrite } from "@/components/home/useRewrite";
 import { deleteModel, getDeviceInfo, getModelsInfo, installModel, useModel } from "@/lib/tauri";
 import type { DeviceInfo, ModelInfo } from "@/lib/tauri/types";
 
@@ -336,6 +338,27 @@ const GROUPS: Array<{ kind: ModelInfo["kind"][]; title: string; note: string }> 
 	{ kind: ["speakers", "translation"], title: "Other models", note: "Used only by the features named." },
 ];
 
+/** Above the rewriting models, while the engine that runs them is missing. */
+function MissingEngine() {
+	const rewrite = useRewrite();
+	const status = rewrite.status;
+	// Stays after installing, to say that it worked.
+	if (!status || (status.engineReady && !rewrite.engineProgress)) return null;
+	return (
+		<>
+			{status.engineReady ? null : (
+				<p className="page-note">
+					<strong>Needed first:</strong> the models below cannot run without the rewrite
+					engine.
+				</p>
+			)}
+			<div className="setting-card tone-setup models-engine">
+				<RewriteEngineRow rewrite={rewrite} />
+			</div>
+		</>
+	);
+}
+
 /** Every model on offer: how each suits this computer, and Use this,
  *  Download, Download again and Delete. */
 export function ModelsHelp() {
@@ -369,6 +392,10 @@ export function ModelsHelp() {
 						<section key={group.title} className="setting-group">
 							<h3>{group.title}</h3>
 							<p className="page-note">{group.note}</p>
+							{/* Not on a Mac, where the engine is installed from Tone. */}
+							{group.kind.includes("rewrite") && !/mac/i.test(navigator.userAgent) ?
+								<MissingEngine />
+							:	null}
 							<ModelTable models={shown} onChanged={refresh} />
 						</section>
 					);

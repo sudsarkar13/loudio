@@ -165,7 +165,7 @@ fn emit(app: &AppHandle, progress: Progress) {
     let _ = app.emit(PROGRESS_EVENT, progress);
 }
 
-fn sha256_of(path: &Path) -> Result<String> {
+pub fn sha256_of(path: &Path) -> Result<String> {
     use sha2::{Digest, Sha256};
     let mut file = std::fs::File::open(path)?;
     let mut hasher = Sha256::new();

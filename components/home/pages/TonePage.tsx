@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
 import { PageHeader } from "@/components/home/parts";
+import { ProgressLine, RewriteEngineRow } from "@/components/home/RewriteEngine";
 import type { UseHistoryResult } from "@/components/home/useHistory";
 import { useRewrite, type UseRewriteResult } from "@/components/home/useRewrite";
 import { previewTones } from "@/lib/tauri";
-import type { RewriteProgress, ToneAttempt, TonePreview } from "@/lib/tauri/types";
+import type { ToneAttempt, TonePreview } from "@/lib/tauri/types";
 import type { AppSettings, CleanupLevel } from "@/lib/types";
 
 interface TonePageProps {
@@ -205,37 +206,6 @@ export function TonePage({ settings, setSettings, history, hasDictation }: ToneP
 	);
 }
 
-function ProgressLine({ progress }: { progress: RewriteProgress | null }) {
-	if (!progress) return null;
-	return (
-		<div
-			className={
-				progress.percent === null || progress.done ?
-					"readiness-progress readiness-progress-ongoing"
-				:	"readiness-progress"
-			}
-			aria-live="polite">
-			{progress.done ? null : (
-				<div className="readiness-progress-track">
-					<div
-						className="readiness-progress-bar"
-						style={{ width: `${progress.percent ?? 0}%` }}
-					/>
-					<span className="readiness-progress-shimmer" aria-hidden="true" />
-				</div>
-			)}
-			<span className="readiness-progress-text">
-				{progress.percent !== null && !progress.done ?
-					<span className="readiness-progress-percent">{progress.percent}%</span>
-				:	null}
-				<span className={progress.error ? "readiness-progress-message setting-problem" : "readiness-progress-message"}>
-					{progress.message}
-				</span>
-			</span>
-		</div>
-	);
-}
-
 function RewriteSetup({ rewrite }: { rewrite: UseRewriteResult }) {
 	const status = rewrite.status;
 	if (!status) return null;
@@ -243,30 +213,7 @@ function RewriteSetup({ rewrite }: { rewrite: UseRewriteResult }) {
 
 	return (
 		<section className="setting-card tone-setup">
-			<div className="setting-row">
-				<div>
-					<strong>Rewrite engine (llama.cpp)</strong>
-					<p className="muted">
-						{status.engineReady ?
-							"Installed and working."
-						: status.engineBroken ?
-							"Installed, but it no longer starts. Reinstalling fixes this."
-						: status.canInstallEngine ?
-							"Runs the rewrite model. Installed with your package manager."
-						:	status.manualCommand}
-					</p>
-					<ProgressLine progress={rewrite.engineProgress} />
-				</div>
-				{!status.engineReady && status.canInstallEngine ?
-					<button
-						type="button"
-						className="btn btn-primary"
-						disabled={rewrite.isInstalling}
-						onClick={() => void rewrite.installEngine()}>
-						{rewrite.isInstalling ? "Installing…" : status.engineBroken ? "Repair" : "Install"}
-					</button>
-				:	null}
-			</div>
+			<RewriteEngineRow rewrite={rewrite} />
 			<div className="setting-row">
 				<div>
 					<strong>Rewrite model (Qwen2.5 1.5B)</strong>

@@ -114,6 +114,8 @@ export interface RewriteStatus {
 	/** Loaded and answering. */
 	loaded: boolean;
 	canInstallEngine: boolean;
+	/** Set where installing is a download of this size, not a package manager. */
+	engineDownloadBytes: number | null;
 	manualCommand: string;
 }
 

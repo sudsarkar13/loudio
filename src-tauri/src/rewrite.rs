@@ -26,6 +26,9 @@ use tokio::{
 
 use crate::{models::AppSettings, paths::runtime_dir};
 
+#[cfg(target_os = "linux")]
+mod linux_engine;
+
 /// A rewriting model Loudio can run. One is used at a time.
 pub struct RewriteModel {
     pub id: &'static str,
@@ -178,9 +181,11 @@ pub struct RewriteStatus {
     pub model_bytes: u64,
     /// Loaded and answering, so a rewrite adds only a second or two.
     pub loaded: bool,
-    /// Installs the engine where Loudio can (macOS and Windows); elsewhere the
-    /// person runs `manual_command`.
+    /// Installs the engine where Loudio can (macOS, Windows and Linux);
+    /// elsewhere the person runs `manual_command`.
     pub can_install_engine: bool,
+    /// Set where installing is a download of this size, not a package manager.
+    pub engine_download_bytes: Option<u64>,
     pub manual_command: String,
 }
 
@@ -196,7 +201,8 @@ fn model_ready(app: &AppHandle) -> bool {
         .is_ok_and(|len| len == chosen_model(app).bytes)
 }
 
-fn engine_candidates() -> Vec<PathBuf> {
+#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+fn engine_candidates(app: &AppHandle) -> Vec<PathBuf> {
     let mut candidates = vec![
         PathBuf::from("/opt/homebrew/bin/llama-server"),
         PathBuf::from("/usr/local/bin/llama-server"),
@@ -205,14 +211,19 @@ fn engine_candidates() -> Vec<PathBuf> {
     if let Some(found) = crate::binaries::resolve_binary_path("llama-server") {
         candidates.insert(0, found);
     }
+    // Loudio's own download, after any the person installed themselves.
+    #[cfg(target_os = "linux")]
+    if let Ok(downloaded) = linux_engine::binary(app) {
+        candidates.push(downloaded);
+    }
     candidates
 }
 
 /// The engine, if one is installed and actually starts. A Homebrew upgrade of
 /// the `ggml` library it links to can leave it unable to start.
-async fn find_engine() -> (Option<PathBuf>, bool) {
+async fn find_engine(app: &AppHandle) -> (Option<PathBuf>, bool) {
     let mut broken = false;
-    for candidate in engine_candidates() {
+    for candidate in engine_candidates(app) {
         if !candidate.exists() {
             continue;
         }
@@ -237,12 +248,22 @@ fn install_command() -> (bool, &'static str) {
     } else if cfg!(target_os = "windows") {
         (true, "winget install -e --id ggml.llamacpp")
     } else {
-        (false, "Install llama.cpp from https://github.com/ggml-org/llama.cpp/releases and put llama-server on your PATH")
+        (
+            engine_download_bytes().is_some(),
+            "Install llama.cpp from https://github.com/ggml-org/llama.cpp/releases and put llama-server on your PATH",
+        )
     }
 }
 
+fn engine_download_bytes() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    return linux_engine::download_bytes();
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
 pub async fn status(app: &AppHandle) -> RewriteStatus {
-    let (engine, broken) = find_engine().await;
+    let (engine, broken) = find_engine(app).await;
     let (can_install_engine, manual) = install_command();
     RewriteStatus {
         engine_ready: engine.is_some(),
@@ -251,6 +272,7 @@ pub async fn status(app: &AppHandle) -> RewriteStatus {
         model_bytes: chosen_model(app).bytes,
         loaded: SERVER.lock().await.as_ref().is_some_and(|server| server.ready),
         can_install_engine,
+        engine_download_bytes: engine_download_bytes(),
         manual_command: manual.to_string(),
     }
 }
@@ -273,40 +295,47 @@ fn emit(app: &AppHandle, progress: Progress) {
     let _ = app.emit(DOWNLOAD_EVENT, progress);
 }
 
-/// Installs or repairs llama.cpp, showing the package manager's output.
+/// Installs or repairs llama.cpp, showing the package manager's output, or on
+/// Linux the download's progress.
 pub async fn install_engine(app: &AppHandle) -> Result<()> {
     let (can_install, _) = install_command();
     if !can_install {
         return Err(anyhow!("Loudio cannot install llama.cpp on this system by itself."));
     }
-    let (bin, args): (String, Vec<String>) = if cfg!(target_os = "macos") {
-        let brew = crate::binaries::ensure_homebrew_available()
-            .await
-            .context("Homebrew is needed to install llama.cpp")?;
-        // Reinstall also repairs a copy whose ggml library went missing.
-        (brew, vec!["reinstall".into(), "llama.cpp".into()])
-    } else {
-        (
-            "winget".into(),
-            vec!["install".into(), "-e".into(), "--id".into(), "ggml.llamacpp".into()],
-        )
+    #[cfg(target_os = "linux")]
+    let result = linux_engine::install(app).await;
+
+    #[cfg(not(target_os = "linux"))]
+    let result = {
+        let (bin, args): (String, Vec<String>) = if cfg!(target_os = "macos") {
+            let brew = crate::binaries::ensure_homebrew_available()
+                .await
+                .context("Homebrew is needed to install llama.cpp")?;
+            // Reinstall also repairs a copy whose ggml library went missing.
+            (brew, vec!["reinstall".into(), "llama.cpp".into()])
+        } else {
+            (
+                "winget".into(),
+                vec!["install".into(), "-e".into(), "--id".into(), "ggml.llamacpp".into()],
+            )
+        };
+
+        let mut progress = crate::install_progress::InstallProgress::default();
+        crate::process::run_command_streaming(&bin, &args, |line| {
+            let percent = progress.observe(line);
+            emit(app, Progress {
+                part: "engine",
+                message: crate::install_progress::summarize_line(line),
+                percent,
+                done: false,
+                error: false,
+            });
+        })
+        .await
     };
 
-    let mut progress = crate::install_progress::InstallProgress::default();
-    let result = crate::process::run_command_streaming(&bin, &args, |line| {
-        let percent = progress.observe(line);
-        emit(app, Progress {
-            part: "engine",
-            message: crate::install_progress::summarize_line(line),
-            percent,
-            done: false,
-            error: false,
-        });
-    })
-    .await;
-
     let (message, error) = match &result {
-        Ok(_) if find_engine().await.0.is_some() => ("The rewrite engine is ready.".to_string(), false),
+        Ok(_) if find_engine(app).await.0.is_some() => ("The rewrite engine is ready.".to_string(), false),
         Ok(_) => ("Installed, but llama-server still does not start.".to_string(), true),
         Err(failure) => (format!("{failure:#}"), true),
     };
@@ -432,7 +461,7 @@ async fn ensure_started(app: &AppHandle) -> Result<u16> {
         *slot = None;
     }
 
-    let engine = find_engine()
+    let engine = find_engine(app)
         .await
         .0
         .ok_or_else(|| anyhow!("llama-server is not installed or does not start"))?;
@@ -882,7 +911,7 @@ fn strip_wrapping(reply: &str) -> String {
 
 /// Whether the engine and model are both present, without starting anything.
 pub fn is_installed(app: &AppHandle) -> bool {
-    model_ready(app) && engine_candidates().iter().any(|path| path.exists())
+    model_ready(app) && engine_candidates(app).iter().any(|path| path.exists())
 }
 
 /// One request to a running server. `Ok(None)`: answered, but refused by the

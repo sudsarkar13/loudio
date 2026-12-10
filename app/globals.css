@@ -4057,6 +4057,11 @@ summary:focus-visible {
 	font-size: 0.86rem;
 }
 
+/* The rewrite engine, above the models it runs. */
+.models-engine {
+	margin: 0.9rem 0 1.1rem;
+}
+
 @media (max-width: 760px) {
 	.tone-compare-grid {
 		grid-template-columns: minmax(0, 1fr);
