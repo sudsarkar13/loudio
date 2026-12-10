@@ -6,6 +6,26 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+## [v1.1.0-alpha.2] - 2026-12-10
+
+An alpha for developers and testers, mostly fixing what testing on Ubuntu
+turned up. Nothing changes in how Loudio works on macOS.
+
+### 🚀 Highlights & Features
+- **The rewrite engine installs from the app on Linux.** Clearer and Shorter
+  needed llama.cpp installed by hand; now one button downloads it (37 MB on
+  64-bit Intel and AMD), checked against its published digest.
+- On Linux and Windows the Models page offers the engine above the rewriting
+  models, where it is needed.
+
+### 🐛 Fixed Bugs & Issues
+- Opening Loudio a second time on Linux or Windows shows the copy already
+  running, instead of starting another that overwrites its settings and history.
+- On Linux and Windows the app no longer mentions fn, the Bar or macOS
+  settings, and hides the switches for features that are only on macOS.
+- The warning shown when a call's sound cannot be captured no longer sends
+  Linux and Windows users to macOS System Settings.
+
 ## [v1.1.0-alpha.1] - 2026-12-09
 
 The first 1.1 prerelease, for developers and testers. It replaces the

@@ -113,6 +113,20 @@
   </screenshots>
 
   <releases>
+    <release version="1.1.0-alpha.2" date="2026-12-10" type="development">
+      <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.2</url>
+      <description>
+        <p>
+          An alpha for developers and testers, mostly fixing what testing on
+          Linux turned up.
+        </p>
+        <ul>
+          <li>Download the rewrite engine from the Models page, with nothing to install by hand</li>
+          <li>Opening Loudio again shows the running copy instead of starting another</li>
+          <li>Screens no longer mention features that are only on macOS</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.0-alpha.1" date="2026-12-09" type="development">
       <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.1</url>
       <description>

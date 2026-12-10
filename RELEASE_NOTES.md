@@ -1,9 +1,7 @@
-# v1.1.0-alpha.1 — Alpha
+# v1.1.0-alpha.2 — Alpha
 
-**For developers and testers.** The first 1.1 prerelease: Loudio becomes a
-dictation app. Hold a key in any app, speak, let go, and your words are typed
-at the cursor, transcribed on your own computer. 1.1 now moves alpha → beta →
-release candidate → stable; expect rough edges, and please report them.
+**For developers and testers.** Mostly fixes for Linux, from testing
+v1.1.0-alpha.1 on Ubuntu. Nothing changes in how Loudio works on macOS.
 
 Stable installs (v1.0.7) are not offered this build. Alpha installs get the next
 alpha, beta and finally the stable 1.1 automatically.
@@ -12,30 +10,27 @@ alpha, beta and finally the stable 1.1 automatically.
 
 ### 🚀 Highlights & Features
 
-- **Dictate in any app (macOS).** Hold **fn** (or a chosen key; a second key
-  works too), speak, and let go. Press twice quickly for hands-free.
-- **The Bar** at the bottom of the screen shows what Loudio is doing, and opens
-  on hover to a microphone, Take notes and Paste last dictation.
-- **Tones:** Exact, Light, Clearer, Shorter, always punctuated and checked
-  against what you said.
-- **Editing by voice:** select text and say "make this shorter", "fix the
-  grammar", "translate this to Hindi", "fix spelling", or "fix" and a word.
-- **A Dictionary that learns.** Fix a misheard word right after dictating; the
-  Bar shows what it learned and fixes the same mistake elsewhere in one click.
-- **Snippets:** say "my work email", get the address.
-- **Notes for calls:** speakers labelled, summary, decisions and action items;
-  offered when Zoom, Teams, Meet or FaceTime starts.
-- **History** (text only, never audio) and **Transcribe a file**.
-- **Models page:** every Whisper and rewriting model Loudio can run, with its
-  size, memory, licence and how it fits your computer, plus a suggestion.
-- **Automatic updates** in the background, installed only when you ask.
+- **Get the rewrite engine from the app (Linux).** Open **Models**, and under
+  **Rewriting** click **Download 37 MB**. Clearer and Shorter then need only a
+  rewrite model, downloaded on the same page. No more installing llama.cpp by
+  hand.
+
+### 🐛 Fixed Bugs & Issues
+
+- **Only one Loudio runs (Linux, Windows).** Opening it again shows the window
+  you already have, so two copies can no longer overwrite each other's settings
+  and history.
+- **No more Mac-only text on Linux.** Settings, Help, Home, History, Tone and
+  About no longer mention **fn** or the Bar, and switches that did nothing are
+  gone.
 
 ### 🧪 Platforms in this alpha
 
-- **macOS (Apple Silicon):** everything above, tested.
-- **Linux (.deb):** the app window (History, file transcription, Dictionary,
-  Snippets, Models, Help, Settings) is being tested. Dictation into other apps
-  and the Bar are not built for Linux yet.
+- **macOS (Apple Silicon):** dictation in any app, the Bar, notes and file
+  transcription, tested.
+- **Linux (.deb):** file transcription, notes, History, Dictionary, Snippets,
+  Tone and Models. Dictation into other apps and the Bar are not built for Linux
+  yet.
 - **Windows and Android:** not part of these downloads.
 
 ### 🔐 First run on macOS
