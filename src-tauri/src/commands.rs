@@ -92,6 +92,29 @@ pub fn download_pause(id: String) {
     crate::download::pause::pause(&id);
 }
 
+/// Stops a download and removes what it had received, or removes what a paused
+/// one kept.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[tauri::command]
+pub async fn download_cancel(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    crate::download::pause::pause(&id);
+    // Nothing may still be writing when the files go.
+    let mut stopped = false;
+    for _ in 0..50 {
+        if !crate::download::pause::running().iter().any(|(running, ..)| *running == id) {
+            stopped = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    if !stopped {
+        return Err("The download did not stop. Try again.".into());
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    crate::model_info::discard_partial(&app, &id);
+    Ok(())
+}
+
 /// Model downloads running now, and ones stopped partway.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 #[tauri::command]

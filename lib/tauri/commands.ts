@@ -415,6 +415,11 @@ export async function pauseModelDownload(id: string): Promise<void> {
 	await invokeCommand<void>("download_pause", { id });
 }
 
+/** Stops a download, or one paused, and removes what had arrived. Linux and Windows only. */
+export async function cancelModelDownload(id: string): Promise<void> {
+	await invokeCommand<void>("download_cancel", { id });
+}
+
 /** Downloads a model, the first time or again. */
 export async function installModel(id: string): Promise<void> {
 	await invokeCommand<void>("models_install", { id });

@@ -5,9 +5,10 @@ import { ChevronRight, Trash2 } from "lucide-react";
 
 import { openAllowedLink } from "@/components/home/AboutLoudio";
 import { ProgressLine, RewriteEngineRow } from "@/components/home/RewriteEngine";
-import { canPauseDownloads, useDownloads } from "@/components/home/useDownloads";
+import { useDownloads } from "@/components/home/useDownloads";
 import { useRewrite } from "@/components/home/useRewrite";
 import {
+	cancelModelDownload,
 	deleteModel,
 	getDeviceInfo,
 	getModelsInfo,
@@ -87,7 +88,44 @@ function percentOf(download: ModelDownload, model: ModelInfo): number {
 	return total ? Math.min(99, Math.floor((download.received * 100) / total)) : 0;
 }
 
-/** A running download: how far it has got, and Pause. */
+/** Throws away what a download has received, after asking. */
+function DiscardDownload({ id, label }: { id: string; label: string }) {
+	const [confirming, setConfirming] = useState<boolean>(false);
+	const [problem, setProblem] = useState<string | null>(null);
+
+	if (!confirming) {
+		return (
+			<button type="button" className="btn btn-ghost" onClick={() => setConfirming(true)}>
+				{label}
+			</button>
+		);
+	}
+	return (
+		<>
+			<button
+				type="button"
+				className="btn btn-danger"
+				onClick={() => {
+					setProblem(null);
+					void cancelModelDownload(id)
+						.catch((failure) => setProblem(String(failure)))
+						.finally(() => setConfirming(false));
+				}}>
+				Discard
+			</button>
+			<button type="button" className="btn btn-ghost" onClick={() => setConfirming(false)}>
+				Keep
+			</button>
+			{problem ?
+				<p className="help-model-meta model-error" role="alert">
+					{problem}
+				</p>
+			:	null}
+		</>
+	);
+}
+
+/** A running download: how far it has got, Pause and Cancel. */
 function Downloading({ download, model }: { download: ModelDownload; model: ModelInfo }) {
 	const total = download.total || model.bytes;
 	return (
@@ -107,11 +145,13 @@ function Downloading({ download, model }: { download: ModelDownload; model: Mode
 				onClick={() => void pauseModelDownload(download.id)}>
 				Pause
 			</button>
+			<DiscardDownload id={download.id} label="Cancel" />
 		</div>
 	);
 }
 
-/** Use this, download, download again, or delete one model. */
+/** Download, Pause, Resume, Use this, Download again or Delete for one model. Use
+ *  this only picks a model that is already here. */
 function ModelActions({
 	model,
 	download,
@@ -142,14 +182,12 @@ function ModelActions({
 
 	if (download?.running) return <Downloading download={download} model={model} />;
 	const paused = download !== undefined;
-	// The model in use, not yet here: "Use this" is not offered for it.
-	const missingInUse = model.inUse && !model.installed && canPauseDownloads();
 
 	if (busy) {
 		return (
 			<p className="muted help-model-meta">
 				{busy === "installing" ? "Downloading…"
-				: busy === "switching" ? "Downloading and switching…"
+				: busy === "switching" ? "Switching…"
 				: "Deleting…"}
 			</p>
 		);
@@ -165,33 +203,36 @@ function ModelActions({
 						Resume download
 					</button>
 				:	null}
-				{!paused && model.canUse && !model.inUse ?
+				{paused ? <DiscardDownload id={download.id} label="Remove download" /> : null}
+				{!paused && model.canInstall && !model.installed ?
 					<button
 						type="button"
 						className="btn btn-primary"
-						disabled={!model.installed && (model.fit === "no-space" || !model.canInstall)}
-						onClick={() =>
-							run("switching", async () => {
-								// Downloaded first, so the switch never leaves Loudio without a model.
-								if (!model.installed) await installModel(model.id);
-								await useModel(model.id);
-							})
-						}>
+						disabled={model.fit === "no-space"}
+						onClick={() => run("installing", () => installModel(model.id))}>
+						Download
+					</button>
+				:	null}
+				{!paused && model.installed && model.canUse && !model.inUse ?
+					<button
+						type="button"
+						className="btn btn-primary"
+						onClick={() => run("switching", () => useModel(model.id))}>
 						Use this
 					</button>
 				:	null}
-				{!paused && model.canInstall && (!(model.canUse && !model.installed) || missingInUse) ?
+				{!paused && model.installed && model.canInstall ?
 					<button
 						type="button"
 						className="btn btn-ghost"
 						onClick={() =>
 							run("installing", async () => {
-								// Again: delete first, so a damaged file is replaced.
-								if (model.installed) await deleteModel(model.id);
+								// Delete first, so a damaged file is replaced.
+								await deleteModel(model.id);
 								await installModel(model.id);
 							})
 						}>
-						{model.installed ? "Download again" : "Download"}
+						Download again
 					</button>
 				:	null}
 				{model.installed ?

@@ -454,6 +454,26 @@ pub fn downloads(app: &AppHandle) -> Vec<Download> {
     list
 }
 
+/// Removes what a stopped download had already received.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub fn discard_partial(app: &AppHandle, id: &str) {
+    let Ok(models) = runtime_dir(app).map(|dir| dir.join("models")) else {
+        return;
+    };
+    let part = if let Some(size) = whisper_size(id) {
+        models.join(format!("ggml-{size}.bin.part"))
+    } else if let Some(model_id) = id.strip_prefix("rewrite:") {
+        let Some(model) = crate::rewrite::REWRITE_MODELS.iter().find(|model| model.id == model_id) else {
+            return;
+        };
+        models.join("rewrite").join(model.file).with_extension("gguf.part")
+    } else {
+        return;
+    };
+    crate::download::split::remove_pieces(&part);
+    let _ = std::fs::remove_file(&part);
+}
+
 /// Downloads a model again or for the first time.
 pub async fn install(app: &AppHandle, id: &str) -> anyhow::Result<()> {
     if let Some(size) = whisper_size(id) {

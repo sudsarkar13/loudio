@@ -246,6 +246,8 @@ pub fn run() {
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             commands::download_pause,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
+            commands::download_cancel,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             commands::download_status,
             commands::models_use,
             commands::models_device,

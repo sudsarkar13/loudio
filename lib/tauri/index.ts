@@ -29,6 +29,7 @@ export {
 	installModel,
 	getModelDownloads,
 	pauseModelDownload,
+	cancelModelDownload,
 	useModel,
 	deleteModel,
 	deleteNote,
