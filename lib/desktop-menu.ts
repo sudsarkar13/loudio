@@ -5,7 +5,6 @@ import { Image } from "@tauri-apps/api/image";
 import { CheckMenuItem, Menu, Submenu } from "@tauri-apps/api/menu";
 
 import {
-	closeDesktopApp,
 	isLinuxDesktop,
 	isTauriRuntime,
 	minimizeDesktopAppWindow,
@@ -110,20 +109,7 @@ async function buildMenu(aboutIcon: MenuIcon): Promise<BuiltMenu> {
 			{
 				item: "Separator",
 			},
-			// The predefined Quit item takes no accelerator — the type only
-			// accepts `text` and `item` — and muda gives it none on Linux, so
-			// Ctrl+Q did nothing there while Cmd+Q worked on macOS, where the
-			// system supplies it. A custom item is the only way to bind it.
-			isLinuxDesktop()
-				? {
-						id: "file_quit",
-						text: "Quit",
-						accelerator: "CmdOrCtrl+Q",
-						action: () => {
-							void closeDesktopApp();
-						},
-					}
-				: { item: "Quit" as const },
+			{ item: "Quit" },
 		],
 	});
 
@@ -251,6 +237,10 @@ export async function setupDesktopAppMenu(
 	actions: DesktopMenuActions,
 ): Promise<void> {
 	if (!isTauriRuntime()) return;
+
+	// Linux has no menu bar: its shortcuts are handled in the window, and the
+	// rest of the menu lives in the app's own pages.
+	if (isLinuxDesktop()) return;
 
 	// React re-runs this effect on every settings change; serialising keeps
 	// concurrent rebuilds from interleaving their native menu mutations.

@@ -1,5 +1,11 @@
 import { useEffect } from "react";
-import { isAndroidRuntime, runRuntimeBootstrap, setupDesktopAppMenu } from "@/lib/tauri";
+import {
+  closeDesktopApp,
+  isAndroidRuntime,
+  isLinuxDesktop,
+  runRuntimeBootstrap,
+  setupDesktopAppMenu,
+} from "@/lib/tauri";
 import type { AppSettings } from "@/lib/types";
 
 interface UseDesktopMenuBindingsOptions {
@@ -47,18 +53,24 @@ export function useDesktopMenuBindings({
     settings.autoCopy,
   ]);
 
-  // The same key in the window itself, for when the menu does not see it,
-  // such as a Linux desktop that hides the menu bar.
+  // The same keys in the window itself. Linux has no menu bar to carry them.
   useEffect(() => {
     const isMac = /mac/i.test(navigator.userAgent);
     const onKeyDown = (event: KeyboardEvent): void => {
       const modifier = isMac ? event.metaKey : event.ctrlKey;
-      if (modifier && !event.altKey && !event.shiftKey && event.key === ",") {
+      if (!modifier || event.altKey || event.shiftKey) return;
+      if (event.key === ",") {
         event.preventDefault();
         onOpenSettings();
+      } else if (isLinuxDesktop() && event.key === "o") {
+        event.preventDefault();
+        void onTranscribeFile();
+      } else if (isLinuxDesktop() && event.key === "q") {
+        event.preventDefault();
+        void closeDesktopApp();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onOpenSettings]);
+  }, [onOpenSettings, onTranscribeFile]);
 }

@@ -10,6 +10,7 @@ import { Check, Info, X } from "lucide-react";
 
 import { AboutLoudio } from "@/components/home/AboutLoudio";
 import { KeyChip, SettingRow, Switch } from "@/components/home/parts";
+import { revealDiagnosticsLogs } from "@/lib/diagnostics";
 import { getOpenAtLogin, isTauriRuntime, listMicrophones, setOpenAtLogin } from "@/lib/tauri";
 import type { DictationStatus, Microphone } from "@/lib/tauri/types";
 import type { AppSettings, DictationKey, RuntimeProfile } from "@/lib/types";
@@ -747,6 +748,16 @@ export function SettingsPage(props: SettingsPageProps) {
 								title="System readiness"
 								hint="Check the tools Loudio needs, and install what is missing.">
 								<button type="button" className="btn btn-ghost" onClick={props.onOpenReadiness}>
+									Open
+								</button>
+							</SettingRow>
+							<SettingRow
+								title="Diagnostic logs"
+								hint="Show the folder with Loudio's log files, for when something goes wrong.">
+								<button
+									type="button"
+									className="btn btn-ghost"
+									onClick={() => void revealDiagnosticsLogs()}>
 									Open
 								</button>
 							</SettingRow>

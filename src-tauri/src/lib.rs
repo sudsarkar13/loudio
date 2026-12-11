@@ -38,6 +38,27 @@ mod versions;
 mod vocabulary;
 mod wav;
 
+/// On Wayland the window library draws the title bar with a fixed button order
+/// on the right. Clearing it lets GTK use the desktop's own layout, so the
+/// buttons sit where the GNOME settings or theme put them, and move when those
+/// change.
+#[cfg(target_os = "linux")]
+fn follow_desktop_button_layout(webview_window: &tauri::WebviewWindow) {
+    use gtk::prelude::*;
+
+    let Ok(window) = webview_window.gtk_window() else {
+        return;
+    };
+    let header = window
+        .titlebar()
+        .and_then(|widget| widget.downcast::<gtk::EventBox>().ok())
+        .and_then(|event_box| event_box.child())
+        .and_then(|child| child.downcast::<gtk::HeaderBar>().ok());
+    if let Some(header) = header {
+        header.set_decoration_layout(None);
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn allow_linux_microphone_requests(webview_window: &tauri::WebviewWindow) -> tauri::Result<()> {
     webview_window.with_webview(|webview| {
@@ -173,6 +194,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             if let Some(webview_window) = app.get_webview_window("main") {
                 allow_linux_microphone_requests(&webview_window)?;
+                follow_desktop_button_layout(&webview_window);
             }
 
             // Development builds only — the module itself is compiled out of

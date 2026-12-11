@@ -2406,6 +2406,7 @@ dependencies = [
  "core-graphics",
  "cpal",
  "dirs 5.0.1",
+ "gtk",
  "hound",
  "jni",
  "libc",
