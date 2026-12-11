@@ -248,6 +248,21 @@ pub fn init(app: &AppHandle, settings: &AppSettings) -> tauri::Result<()> {
     let icon = builder.build(app)?;
     app.manage(Tray { icon, notes });
 
+    // GNOME's tray extension can read the menu before its labels are there and
+    // not ask again, which shows every row empty. Setting the menu again once
+    // the panel has the icon makes it read the rows over.
+    #[cfg(target_os = "linux")]
+    {
+        let handle = app.clone();
+        let menu = menu.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            if let Some(tray) = handle.try_state::<Tray>() {
+                let _ = tray.icon.set_menu(Some(menu));
+            }
+        });
+    }
+
     if let Some(window) = app.get_webview_window(MAIN) {
         let handle = app.clone();
         window.on_window_event(move |event| {
