@@ -115,9 +115,25 @@ pub(crate) fn replace_whole_words_counted(haystack: &str, needle: &str, replacem
     let mut result = String::with_capacity(haystack.len());
     let mut cursor = 0usize;
 
+    let lower_replacement = replacement.to_ascii_lowercase();
+
     while let Some(found) = lower_haystack[cursor..].find(&lower_needle) {
         let start = cursor + found;
         let end = start + lower_needle.len();
+
+        // Already written out in full: "acmecloud" inside
+        // "AcmeCloud.ai" must not gain a second ".ai". Only its capitals
+        // may need putting right.
+        if let Some(from) = written_at(&lower_haystack, start, &lower_needle, &lower_replacement)
+            .filter(|from| *from >= cursor)
+        {
+            let to = from + replacement.len();
+            result.push_str(&haystack[cursor..from]);
+            result.push_str(replacement);
+            replaced += usize::from(&haystack[from..to] != replacement);
+            cursor = to;
+            continue;
+        }
 
         let before_ok = start == 0
             || !lower_haystack[..start]
@@ -142,6 +158,24 @@ pub(crate) fn replace_whole_words_counted(haystack: &str, needle: &str, replacem
 
     result.push_str(&haystack[cursor..]);
     (result, replaced)
+}
+
+/// Where the whole of `replacement` already stands around the `needle` found at
+/// `start`, if it does.
+fn written_at(text: &str, start: usize, needle: &str, replacement: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    replacement.match_indices(needle).find_map(|(offset, _)| {
+        let from = start.checked_sub(offset)?;
+        let to = from + replacement.len();
+        if bytes.get(from..to)? != replacement.as_bytes() {
+            return None;
+        }
+        // Whole words only: "Mondays" is not "Monday" written out.
+        let part_of_word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+        let joined = part_of_word(text[..from].chars().next_back())
+            || part_of_word(text[to..].chars().next());
+        (!joined).then_some(from)
+    })
 }
 
 /// Applies every learned correction to a finished transcript.
@@ -1380,7 +1414,32 @@ pub fn term_status(term: &LearnedTerm) -> TermStatus {
     }
 }
 
+/// A file name or path ("./app_arm64.deb", "src/main.rs") is something
+/// typed once, not a word the person says. One learned from a pasted command
+/// was then written into meeting transcripts.
+fn is_file_or_path(text: &str) -> bool {
+    // Not "js": Node.js and Next.js are names people say.
+    const EXTENSIONS: &[&str] = &[
+        "deb", "dmg", "exe", "msi", "rpm", "snap", "zip", "gz", "tar", "json", "toml", "yml",
+        "yaml", "md", "txt", "log", "csv", "pdf", "doc", "docx", "xlsx", "pptx", "png", "jpg",
+        "jpeg", "gif", "svg", "mp3", "mp4", "wav", "rs", "ts", "tsx", "jsx", "py", "sh", "html",
+        "css", "gguf", "bin",
+    ];
+    text.split_whitespace().any(|word| {
+        let word = word.trim_end_matches(['.', ',', ';', ':', '!', '?', ')', '"', '\'']);
+        word.contains('\\')
+            || ["./", "../", "~/"].iter().any(|start| word.starts_with(start))
+            || (word.len() > 1 && word.starts_with('/'))
+            || word.rsplit_once('.').is_some_and(|(name, extension)| {
+                !name.is_empty() && EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
+            })
+    })
+}
+
 pub fn learnable(candidate: &CorrectionCandidate) -> bool {
+    if is_file_or_path(&candidate.intended) {
+        return false;
+    }
     let letters = |text: &str| -> Vec<char> {
         text.chars()
             .filter(|c| c.is_alphanumeric())
@@ -1489,6 +1548,49 @@ mod tests {
         assert!(may_need_marks("Great job everyone, we finally did it."));
         assert!(!may_need_marks("Ship the Tauri build today and tell the team."));
         assert!(!may_need_marks("Send the notes to the whole team before lunch."));
+    }
+
+    #[test]
+    fn a_word_already_written_in_full_is_not_added_to_again() {
+        let term = |heard: &str, intended: &str| LearnedTerm {
+            heard: heard.into(),
+            intended: intended.into(),
+            hits: 1,
+            manual: true,
+        };
+        let learned = [
+            term("acme cloud", "AcmeCloud.ai"),
+            term("statement of work", "Statement of Work (SoW)"),
+        ];
+        let fix = |text: &str| apply_learned_terms(text, &learned);
+        assert_eq!(fix("AcmeCloud.ai is live"), "AcmeCloud.ai is live");
+        assert_eq!(fix("acmecloud.ai is live"), "AcmeCloud.ai is live");
+        assert_eq!(fix("acme cloud is live"), "AcmeCloud.ai is live");
+        assert_eq!(fix("Sign the Statement of Work (SoW) today"), "Sign the Statement of Work (SoW) today");
+        assert_eq!(fix("Sign the statement of work today"), "Sign the Statement of Work (SoW) today");
+        // A word that only starts the same way is still replaced.
+        assert_eq!(
+            replace_whole_words_counted("go to the shop", "go", "go to"),
+            ("go to the shop".to_string(), 0)
+        );
+        assert_eq!(
+            replace_whole_words_counted("go together", "go", "go to"),
+            ("go to together".to_string(), 1)
+        );
+    }
+
+    #[test]
+    fn file_names_and_paths_are_never_learned() {
+        let learns = |heard: &str, intended: &str| {
+            learnable(&CorrectionCandidate { heard: heard.into(), intended: intended.into() })
+        };
+        assert!(!learns("./example", "./Example_2.0_arm64.deb"));
+        assert!(!learns("main dot rs", "src/main.rs"));
+        assert!(!learns("read me", "README.md"));
+        assert!(!learns("downloads", "~/Downloads"));
+        assert!(learns("CACD", "CI/CD"));
+        assert!(learns("node js", "Node.js"));
+        assert!(learns("AcmeClaud.ai", "AcmeCloud.ai"));
     }
 
     #[test]
