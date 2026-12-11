@@ -10,8 +10,8 @@ import { Check, Info, X } from "lucide-react";
 
 import { AboutLoudio } from "@/components/home/AboutLoudio";
 import { KeyChip, SettingRow, Switch } from "@/components/home/parts";
-import { getOpenAtLogin, isTauriRuntime, setOpenAtLogin } from "@/lib/tauri";
-import type { DictationStatus } from "@/lib/tauri/types";
+import { getOpenAtLogin, isTauriRuntime, listMicrophones, setOpenAtLogin } from "@/lib/tauri";
+import type { DictationStatus, Microphone } from "@/lib/tauri/types";
 import type { AppSettings, DictationKey, RuntimeProfile } from "@/lib/types";
 
 const DICTATION_KEYS: Array<{ value: DictationKey; label: string }> = [
@@ -202,6 +202,47 @@ function Select({
 	);
 }
 
+/** The microphone notes record you from. */
+function NotesMicrophone({
+	value,
+	onChange,
+}: {
+	value: string;
+	onChange: (value: string) => void;
+}) {
+	const [microphones, setMicrophones] = useState<Microphone[] | null>(null);
+
+	useEffect(() => {
+		if (!isTauriRuntime()) return;
+		void listMicrophones()
+			.then(setMicrophones)
+			.catch(() => setMicrophones([]));
+	}, []);
+
+	if (microphones === null) return null;
+	const builtIn = microphones.find((mic) => mic.builtIn);
+	const others = microphones.filter((mic) => !mic.builtIn);
+	const isMissing =
+		value !== "builtin" && value !== "system" && !others.some((mic) => mic.id === value);
+
+	return (
+		<SettingRow
+			title="Microphone for notes"
+			hint="Your voice is recorded from this one even when headphones connect, so only the call's sound moves to them. If it is not connected, the system's microphone is used.">
+			<Select label="Microphone for notes" value={value} onChange={onChange}>
+				<option value="builtin">{builtIn?.name ?? "This computer's microphone"}</option>
+				<option value="system">Same as the system</option>
+				{others.map((mic) => (
+					<option key={mic.id} value={mic.id}>
+						{mic.name}
+					</option>
+				))}
+				{isMissing ? <option value={value}>A microphone not connected now</option> : null}
+			</Select>
+		</SettingRow>
+	);
+}
+
 function Access({ granted, label }: { granted: boolean; label: string }) {
 	return (
 		<li className={granted ? "access access-ok" : "access"}>
@@ -336,6 +377,10 @@ export function SettingsPage(props: SettingsPageProps) {
 											"Dictation records from the system's default input. On a Mac, choose it in System Settings > Sound > Input."
 										:	`Loudio records from the system's default microphone. Choose it in ${isLinux ? "Settings > Sound > Input" : "Settings > System > Sound"}.`
 									}
+								/>
+								<NotesMicrophone
+									value={settings.notesMicrophone ?? "builtin"}
+									onChange={(notesMicrophone) => patch({ notesMicrophone })}
 								/>
 								<SettingRow
 									title={isTranslating ? "Spoken language" : "Language"}

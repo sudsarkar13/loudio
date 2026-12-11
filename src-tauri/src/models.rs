@@ -98,6 +98,11 @@ pub struct AppSettings {
     /// The rewriting model, by its id in `rewrite::REWRITE_MODELS`.
     #[serde(default = "default_rewrite_model")]
     pub rewrite_model: String,
+    /// The microphone notes record you from: "builtin" for this computer's
+    /// own, "system" for whatever the system uses, or a device's id. Built-in
+    /// by default, so connecting headphones moves only the call's sound.
+    #[serde(default = "default_notes_microphone")]
+    pub notes_microphone: String,
     /// With text selected, a spoken instruction ("make this shorter") edits it.
     #[serde(default = "default_true")]
     pub edit_by_voice: bool,
@@ -119,6 +124,10 @@ fn default_true() -> bool {
 
 fn default_rewrite_model() -> String {
     "qwen2.5-1.5b".into()
+}
+
+fn default_notes_microphone() -> String {
+    "builtin".into()
 }
 
 fn default_second_key() -> String {

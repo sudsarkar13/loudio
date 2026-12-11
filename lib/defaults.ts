@@ -56,6 +56,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	smartPunctuation: true,
 	spokenLanguages: ["en"],
 	offerNotesForCalls: true,
+	notesMicrophone: "builtin",
 	editByVoice: true,
 	keepRunning: true,
 	showInDock: true,

@@ -59,6 +59,8 @@ export interface AppSettings {
 	spokenLanguages: string[];
 	/** When a call app starts using the microphone, the Bar offers to take notes. */
 	offerNotesForCalls: boolean;
+	/** Notes record you from "builtin" (this computer's), "system", or a device id. */
+	notesMicrophone?: string;
 	/** With text selected, a spoken instruction ("make this shorter") edits it. */
 	editByVoice: boolean;
 	/** Closing the window leaves Loudio running in the menu bar. */

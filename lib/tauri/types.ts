@@ -216,6 +216,14 @@ export interface Note {
 	problem: string | null;
 }
 
+/** A microphone notes can record from. */
+export interface Microphone {
+	id: string;
+	name: string;
+	/** This computer's own microphone. */
+	builtIn: boolean;
+}
+
 export interface SpeakersStatus {
 	/** Speaker labels can run on this computer. */
 	supported: boolean;

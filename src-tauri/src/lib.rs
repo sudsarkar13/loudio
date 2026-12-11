@@ -241,6 +241,7 @@ pub fn run() {
             notes::notes_toggle,
             #[cfg(desktop)]
             notes::notes_current,
+            notes::notes_microphones,
             #[cfg(desktop)]
             notes::notes_list,
             #[cfg(desktop)]

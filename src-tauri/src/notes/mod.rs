@@ -29,8 +29,9 @@ use std::{
 
 use anyhow::{anyhow, Result};
 use capture_system_or_process_audio::{
-    check_permissions, request, request_permissions, ByteOrder, CaptureManager, CaptureTarget,
-    Channel, DefaultDeviceMode, DitherMode, Format, Layout, OutputConverterConfig, SampleType, Stop,
+    check_permissions, discover_query, request, request_permissions, ByteOrder, CaptureManager,
+    CaptureTarget, Channel, DefaultDeviceMode, DiscoveryQuery, DitherMode, Format, Layout,
+    OutputConverterConfig, SampleType, Stop,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -102,6 +103,58 @@ fn mono_16k() -> Result<Format> {
     .map_err(|error| anyhow!("{error:?}"))
 }
 
+/// A microphone Loudio can record from.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Microphone {
+    pub id: String,
+    pub name: String,
+    pub built_in: bool,
+}
+
+/// macOS names a Mac's own microphone this way, whatever the model.
+const BUILT_IN_MICROPHONE: &str = "BuiltInMicrophoneDevice";
+
+fn microphones() -> Vec<Microphone> {
+    let Ok(catalog) = discover_query(&DiscoveryQuery::default()) else {
+        return Vec::new();
+    };
+    catalog
+        .input_devices
+        .iter()
+        .filter_map(|device| {
+            let id = device.clean_device_id()?.to_string();
+            let name = device.name().map_or_else(|| id.clone(), |name| name.to_string());
+            Some(Microphone { built_in: id == BUILT_IN_MICROPHONE, id, name })
+        })
+        .collect()
+}
+
+/// Where your voice is recorded from: the microphone chosen in Settings while
+/// it is connected, otherwise whatever the system uses.
+fn microphone_target(choice: &str) -> CaptureTarget {
+    let follow = || CaptureTarget::microphone(DefaultDeviceMode::Follow);
+    let wanted = match choice {
+        "system" => return follow(),
+        "builtin" => BUILT_IN_MICROPHONE,
+        id => id,
+    };
+    microphones()
+        .iter()
+        .find(|mic| mic.id == wanted)
+        .and_then(|mic| CaptureTarget::input_device(mic.id.as_str()).ok())
+        .unwrap_or_else(follow)
+}
+
+/// What a source records from, worked out again each time it is opened, so a
+/// microphone unplugged mid-call falls back to the system's.
+fn target_for(source: Source, microphone: &str) -> CaptureTarget {
+    match source {
+        Source::You => microphone_target(microphone),
+        Source::Others => CaptureTarget::default_output(DefaultDeviceMode::Follow),
+    }
+}
+
 fn open(target: CaptureTarget) -> Result<CaptureManager> {
     let request = request(vec![target]).with_output_converter(Some(OutputConverterConfig::new(
         mono_16k()?,
@@ -147,13 +200,14 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
     let stop = Arc::new(AtomicBool::new(false));
     let (pieces_tx, pieces_rx) = mpsc::channel::<(Source, Piece)>();
 
-    let mut sources = vec![(Source::You, CaptureTarget::microphone(DefaultDeviceMode::Follow))];
+    let microphone = note_settings(app).notes_microphone;
+    let mut sources = vec![Source::You];
     if others_ready {
-        sources.push((Source::Others, CaptureTarget::default_output(DefaultDeviceMode::Follow)));
+        sources.push(Source::Others);
     }
     let mut opened = 0;
-    for (source, target) in sources {
-        match open(target) {
+    for source in sources {
+        match open(target_for(source, &microphone)) {
             Ok(manager) => {
                 opened += 1;
                 let tx = pieces_tx.clone();
@@ -164,7 +218,8 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
                     .then(|| others_audio_path(&app, &note.id).ok())
                     .flatten()
                     .and_then(|path| hound::WavWriter::create(path, wav_spec()).ok());
-                thread::spawn(move || record(&app, source, manager, stop, tx, keep));
+                let microphone = microphone.clone();
+                thread::spawn(move || record(&app, source, &microphone, manager, stop, tx, keep));
             }
             Err(error) => {
                 note.problem = Some(format!(
@@ -234,9 +289,20 @@ fn log(app: &AppHandle, level: &str, message: String, fields: serde_json::Value)
     );
 }
 
+/// How long a source may deliver no sound at all before it is opened again.
+/// Silence still arrives as samples; nothing arriving means the stream died,
+/// as macOS leaves it when the output moves to Bluetooth headphones.
+const STALLED_AFTER: Duration = Duration::from_secs(3);
+/// A source just opened can take a few seconds to start: the call's sound
+/// took over 3 in testing, and opening it again then only lost more.
+const FIRST_SOUND_WITHIN: Duration = Duration::from_secs(8);
+/// The longest wait between attempts to open a source again.
+const MAX_REOPEN_WAIT: Duration = Duration::from_secs(30);
+
 fn record(
     app: &AppHandle,
     source: Source,
+    microphone: &str,
     mut manager: CaptureManager,
     stop: Arc<AtomicBool>,
     pieces: mpsc::Sender<(Source, Piece)>,
@@ -250,8 +316,37 @@ fn record(
     // apart from one that never delivered.
     let (mut frames_seen, mut loudest, mut last_report) = (0usize, 0f32, std::time::Instant::now());
     log(app, "info", format!("Recording {} started", source.name()), serde_json::Value::Null);
+    // Samples are counted against the clock, so that what is heard after a
+    // dead stretch keeps its true time instead of moving earlier.
+    let started = std::time::Instant::now();
+    let mut delivered = 0usize;
+    let mut last_sound = std::time::Instant::now();
+    let mut reopen_wait = FIRST_SOUND_WITHIN;
 
     while !stop.load(Ordering::SeqCst) {
+        if last_sound.elapsed() >= reopen_wait {
+            match open(target_for(source, microphone)) {
+                Ok(fresh) => {
+                    let mut old = std::mem::replace(&mut manager, fresh);
+                    old.stop(Stop::Drain);
+                    old.wait_cleanup(Duration::from_secs(1));
+                    log(
+                        app,
+                        "warn",
+                        format!("Recording {} was opened again after it went silent", source.name()),
+                        serde_json::json!({ "silentSeconds": last_sound.elapsed().as_secs() }),
+                    );
+                }
+                Err(error) => log(
+                    app,
+                    "error",
+                    format!("Recording {} could not be opened again: {error:#}", source.name()),
+                    serde_json::Value::Null,
+                ),
+            }
+            reopen_wait = (reopen_wait * 2).min(MAX_REOPEN_WAIT);
+            last_sound = std::time::Instant::now();
+        }
         let read = match manager.read_into(&mut bytes, BLOCK, Duration::from_millis(250)) {
             Ok(read) => read,
             Err(error) => {
@@ -276,6 +371,29 @@ fn record(
         if read.frames == 0 {
             continue;
         }
+        last_sound = std::time::Instant::now();
+        reopen_wait = STALLED_AFTER;
+
+        // A dead stretch is filled with silence, in the transcript's timing
+        // and in the sound kept for telling speakers apart.
+        let behind = (started.elapsed().as_secs_f64() * RATE as f64) as usize;
+        let missing = behind.saturating_sub(delivered + read.frames);
+        if missing >= RATE {
+            let silence = vec![0f32; BLOCK];
+            let mut left = missing;
+            while left > 0 {
+                let chunk = &silence[..left.min(BLOCK)];
+                keep_samples(app, &mut keep, chunk);
+                for piece in segmenter.push(chunk) {
+                    if pieces.send((source, piece)).is_err() {
+                        return;
+                    }
+                }
+                left -= chunk.len();
+            }
+            delivered += missing;
+        }
+        delivered += read.frames;
         frames_seen += read.frames;
         samples.clear();
         samples.extend(
@@ -284,16 +402,7 @@ fn record(
                 .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
         );
         loudest = samples.iter().fold(loudest, |peak, s| peak.max(s.abs()));
-        if let Some(file) = keep.as_mut() {
-            let written = samples
-                .iter()
-                .try_for_each(|sample| file.write_sample((sample.clamp(-1.0, 1.0) * 32_767.0) as i16));
-            if let Err(error) = written {
-                // Speaker labels are lost, the transcript is not.
-                log(app, "warn", format!("Keeping the call's sound failed: {error}"), serde_json::Value::Null);
-                keep = None;
-            }
-        }
+        keep_samples(app, &mut keep, &samples);
         for piece in segmenter.push(&samples) {
             if pieces.send((source, piece)).is_err() {
                 return;
@@ -308,6 +417,21 @@ fn record(
     // Before the sender goes, so the file is whole when transcribing ends.
     if let Some(file) = keep {
         let _ = file.finalize();
+    }
+}
+
+/// Adds samples to the kept call sound, if it is being kept.
+fn keep_samples(app: &AppHandle, keep: &mut Option<AudioFile>, samples: &[f32]) {
+    let Some(file) = keep.as_mut() else {
+        return;
+    };
+    let written = samples
+        .iter()
+        .try_for_each(|sample| file.write_sample((sample.clamp(-1.0, 1.0) * 32_767.0) as i16));
+    if let Err(error) = written {
+        // Speaker labels are lost, the transcript is not.
+        log(app, "warn", format!("Keeping the call's sound failed: {error}"), serde_json::Value::Null);
+        *keep = None;
     }
 }
 
@@ -636,6 +760,12 @@ pub fn notes_rename_speaker(app: AppHandle, id: String, speaker: u32, name: Stri
     }
     note.speaker_names[index] = name;
     store::save(&app, &note).map_err(text_error)
+}
+
+/// The microphones notes can record from.
+#[tauri::command]
+pub async fn notes_microphones() -> Vec<Microphone> {
+    tauri::async_runtime::spawn_blocking(microphones).await.unwrap_or_default()
 }
 
 #[tauri::command]

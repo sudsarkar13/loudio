@@ -28,6 +28,7 @@ import type {
 	ReadinessCheck,
 	ReadinessReport,
 	RewriteStatus,
+	Microphone,
 	SpeakersStatus,
 	StorageLocation,
 	TonePreview,
@@ -432,6 +433,11 @@ export async function useModel(id: string): Promise<void> {
 /** Deletes a model from this computer to free space. */
 export async function deleteModel(id: string): Promise<void> {
 	await invokeCommand<void>("models_delete", { id });
+}
+
+/** The microphones notes can record from. */
+export async function listMicrophones(): Promise<Microphone[]> {
+	return invokeCommand<Microphone[]>("notes_microphones");
 }
 
 /** Whether speaker labels can run here, and whether they are downloaded. */

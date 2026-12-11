@@ -38,6 +38,7 @@ export {
 	renameNote,
 	resummarizeNote,
 	getSpeakersStatus,
+	listMicrophones,
 	installSpeakers,
 	renameSpeaker,
 	getOpenAtLogin,
