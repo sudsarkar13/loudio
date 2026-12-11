@@ -9,9 +9,16 @@ import {
 import { Check, Info, X } from "lucide-react";
 
 import { AboutLoudio } from "@/components/home/AboutLoudio";
+import { GlassSelect } from "@/components/home/GlassSelect";
 import { KeyChip, SettingRow, Switch } from "@/components/home/parts";
 import { revealDiagnosticsLogs } from "@/lib/diagnostics";
-import { getOpenAtLogin, isTauriRuntime, listMicrophones, setOpenAtLogin } from "@/lib/tauri";
+import {
+	getOpenAtLogin,
+	isLinuxDesktop,
+	isTauriRuntime,
+	listMicrophones,
+	setOpenAtLogin,
+} from "@/lib/tauri";
 import type { DictationStatus, Microphone } from "@/lib/tauri/types";
 import type { AppSettings, DictationKey, RuntimeProfile } from "@/lib/types";
 
@@ -190,6 +197,15 @@ function Select({
 	onChange: (value: string) => void;
 	children: ReactNode;
 }) {
+	// Linux cannot style the native list, so it gets the frosted one.
+	if (isLinuxDesktop()) {
+		return (
+			<GlassSelect label={label} value={value} onChange={onChange}>
+				{children}
+			</GlassSelect>
+		);
+	}
+
 	return (
 		<select
 			className="select"
