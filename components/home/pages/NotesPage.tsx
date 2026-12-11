@@ -10,12 +10,14 @@ import { useSpeakerLabels } from "@/components/home/useSpeakerLabels";
 import {
 	copyToClipboard,
 	deleteNote,
+	deleteNoteAudio,
 	getNote,
+	getNoteAudio,
 	renameNote,
 	renameSpeaker,
 	resummarizeNote,
 } from "@/lib/tauri";
-import type { Note, NoteSegment } from "@/lib/tauri/types";
+import type { Note, NoteAudio, NoteSegment } from "@/lib/tauri/types";
 
 function clock(ms: number): string {
 	const total = Math.max(0, Math.floor(ms / 1000));
@@ -321,6 +323,8 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 				</section>
 			:	null}
 
+			{note.status === "done" ? <NoteRecording id={id} note={note} /> : null}
+
 			<SpeakerNames note={note} onRenamed={() => void load()} />
 
 			<section className="setting-group">
@@ -382,6 +386,63 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 				}
 			</div>
 		</div>
+	);
+}
+
+/** The meeting's sound, kept until the person deletes it. */
+function NoteRecording({ id, note }: { id: string; note: Note }) {
+	const [audio, setAudio] = useState<NoteAudio | null>(null);
+	const [confirming, setConfirming] = useState<boolean>(false);
+	const [problem, setProblem] = useState<string>("");
+
+	// Looked up again whenever the note changes: the file is written a few
+	// seconds after the note is done.
+	useEffect(() => {
+		void getNoteAudio(id)
+			.then(setAudio)
+			.catch(() => setAudio(null));
+	}, [id, note]);
+
+	if (!audio) return null;
+
+	const remove = async () => {
+		try {
+			await deleteNoteAudio(id);
+			setAudio(null);
+		} catch (failure) {
+			setProblem(String(failure));
+		} finally {
+			setConfirming(false);
+		}
+	};
+
+	return (
+		<section className="setting-group">
+			<h3>Recording</h3>
+			<div className="setting-card notes-block">
+				<audio className="notes-audio" controls preload="metadata" src={audio.src} />
+				<p className="muted">
+					{audio.bytes < 1e6 ? "Under 1 MB" : `${Math.round(audio.bytes / 1e6)} MB`} · Your voice plays on the left, the
+					call on the right. The transcript stays if you delete it.
+				</p>
+				{problem ? <p className="app-status app-status-error">{problem}</p> : null}
+				<div className="notes-actions">
+					{confirming ?
+						<>
+							<button type="button" className="btn btn-danger" onClick={() => void remove()}>
+								Delete the recording
+							</button>
+							<button type="button" className="btn btn-ghost" onClick={() => setConfirming(false)}>
+								Keep
+							</button>
+						</>
+					:	<button type="button" className="btn btn-ghost" onClick={() => setConfirming(true)}>
+							<Trash2 size={14} aria-hidden="true" /> Delete recording
+						</button>
+					}
+				</div>
+			</div>
+		</section>
 	);
 }
 

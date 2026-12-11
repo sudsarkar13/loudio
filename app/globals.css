@@ -4557,6 +4557,12 @@ mark.bar-learned-left {
 	gap: 0.5rem;
 }
 
+.notes-audio {
+	display: block;
+	width: 100%;
+	margin-bottom: 0.5rem;
+}
+
 .bar-dash-notes {
 	width: 14px;
 	height: 14px;

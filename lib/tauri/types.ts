@@ -216,6 +216,13 @@ export interface Note {
 	problem: string | null;
 }
 
+/** A note's kept recording: your voice on the left, the call on the right. */
+export interface NoteAudio {
+	/** Playable in the webview. */
+	src: string;
+	bytes: number;
+}
+
 /** A microphone notes can record from. */
 export interface Microphone {
 	id: string;

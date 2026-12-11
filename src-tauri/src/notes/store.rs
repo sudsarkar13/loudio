@@ -84,6 +84,37 @@ fn note_path(app: &AppHandle, id: &str) -> Result<PathBuf> {
     Ok(notes_dir(app)?.join(format!("{id}.json")))
 }
 
+/// Where a note's recording is kept: beside the note, so deleting one finds
+/// the other.
+pub fn recording_path(app: &AppHandle, id: &str) -> Result<PathBuf> {
+    Ok(note_path(app, id)?.with_extension("m4a"))
+}
+
+/// A note's kept recording.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recording {
+    pub path: String,
+    pub bytes: u64,
+}
+
+pub fn recording(app: &AppHandle, id: &str) -> Result<Option<Recording>> {
+    let path = recording_path(app, id)?;
+    Ok(fs::metadata(&path)
+        .ok()
+        .map(|meta| Recording { path: path.to_string_lossy().to_string(), bytes: meta.len() }))
+}
+
+pub fn delete_recording(app: &AppHandle, id: &str) -> Result<()> {
+    match fs::remove_file(recording_path(app, id)?) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let _ = app.emit(CHANGED_EVENT, id);
+    Ok(())
+}
+
 /// What a line of the transcript is labelled with: "You", a speaker's name,
 /// "Speaker 2", or "Others" before speakers are told apart.
 pub fn speaker_label(note: &Note, segment: &Segment) -> String {
@@ -167,6 +198,7 @@ pub fn list(app: &AppHandle) -> Result<Vec<NoteListing>> {
 }
 
 pub fn delete(app: &AppHandle, id: &str) -> Result<()> {
+    delete_recording(app, id)?;
     let path = note_path(app, id)?;
     match fs::remove_file(&path) {
         Ok(()) => {}

@@ -29,6 +29,7 @@ import type {
 	ReadinessReport,
 	RewriteStatus,
 	Microphone,
+	NoteAudio,
 	SpeakersStatus,
 	StorageLocation,
 	TonePreview,
@@ -433,6 +434,17 @@ export async function useModel(id: string): Promise<void> {
 /** Deletes a model from this computer to free space. */
 export async function deleteModel(id: string): Promise<void> {
 	await invokeCommand<void>("models_delete", { id });
+}
+
+/** The note's kept recording, or null when it has none. */
+export async function getNoteAudio(id: string): Promise<NoteAudio | null> {
+	const found = await invokeCommand<{ path: string; bytes: number } | null>("notes_recording", { id });
+	return found ? { src: convertFileSrc(found.path), bytes: found.bytes } : null;
+}
+
+/** Deletes a note's recording; its text stays. */
+export async function deleteNoteAudio(id: string): Promise<void> {
+	await invokeCommand<void>("notes_delete_recording", { id });
 }
 
 /** The microphones notes can record from. */

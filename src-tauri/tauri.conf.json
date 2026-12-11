@@ -22,7 +22,10 @@
 					"$HOME/Library/Application Support/io.github.sudsarkar13.loudio/runtime/output/**",
 					"$HOME/.local/share/io.github.sudsarkar13.loudio/runtime/output/**",
 					"$HOME/Library/Application Support/com.loudio.desktop/runtime/output/**",
-					"$HOME/.local/share/com.loudio.desktop/runtime/output/**"
+					"$HOME/.local/share/com.loudio.desktop/runtime/output/**",
+					"$APPDATA/notes/*.m4a",
+					"$HOME/Library/Application Support/io.github.sudsarkar13.loudio/notes/*.m4a",
+					"$HOME/.local/share/io.github.sudsarkar13.loudio/notes/*.m4a"
 				]
 			}
 		},

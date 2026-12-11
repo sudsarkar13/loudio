@@ -6,11 +6,11 @@
 //! guessing. Each is cut at its pauses and every piece is transcribed while
 //! recording carries on, so a long meeting is written up minutes after it
 //! ends. When it stops, the local model adds a title, summary, decisions and
-//! action items. Only text is kept; the audio is deleted once transcribed.
+//! action items.
 //!
-//! With speaker labels downloaded, the call's sound is also kept in one file
-//! while recording, so the voices in it can be told apart when it ends; the
-//! file is deleted as soon as that is done.
+//! Both sounds are also written to disk while recording. When it ends they
+//! are used to tell the voices apart, then kept as one compressed file next
+//! to the note (your voice left, the call right) until the person deletes it.
 
 pub mod meetings;
 mod segmenter;
@@ -213,10 +213,9 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
                 let tx = pieces_tx.clone();
                 let stop = Arc::clone(&stop);
                 let app = app.clone();
-                // The call's sound, kept only to tell its voices apart.
-                let keep = (source == Source::Others && speakers::is_installed(&app))
-                    .then(|| others_audio_path(&app, &note.id).ok())
-                    .flatten()
+                // Kept for the recording, and to tell the call's voices apart.
+                let keep = audio_path(&app, &note.id, source)
+                    .ok()
                     .and_then(|path| hound::WavWriter::create(path, wav_spec()).ok());
                 let microphone = microphone.clone();
                 thread::spawn(move || record(&app, source, &microphone, manager, stop, tx, keep));
@@ -273,8 +272,13 @@ fn wav_spec() -> hound::WavSpec {
 }
 
 /// Where the call's sound is kept while notes are taken, for speaker labels.
+/// Where a source's sound is written while recording.
+fn audio_path(app: &AppHandle, note_id: &str, source: Source) -> Result<std::path::PathBuf> {
+    Ok(crate::paths::work_dir(app)?.join(format!("note-{note_id}-{}.wav", source.name())))
+}
+
 fn others_audio_path(app: &AppHandle, note_id: &str) -> Result<std::path::PathBuf> {
-    Ok(crate::paths::work_dir(app)?.join(format!("note-{note_id}-others.wav")))
+    audio_path(app, note_id, Source::Others)
 }
 
 fn log(app: &AppHandle, level: &str, message: String, fields: serde_json::Value) {
@@ -506,6 +510,7 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
     };
     note.ended_at_ms = Some(store::now_ms());
     label_speakers(app, &mut note).await;
+    save_recording(app, &note.id).await;
     for segment in &mut note.segments {
         segment.words.clear();
     }
@@ -547,7 +552,80 @@ async fn label_speakers(app: &AppHandle, note: &mut Note) {
             note.problem = Some(format!("Speakers could not be told apart: {error:#}"));
         }
     }
-    let _ = std::fs::remove_file(&path);
+}
+
+/// Seconds of sound in a WAV written while recording.
+fn wav_seconds(path: &std::path::Path) -> f64 {
+    hound::WavReader::open(path).map_or(0.0, |wav| wav.duration() as f64 / RATE as f64)
+}
+
+/// Joins the two sounds written while recording into one compressed file kept
+/// with the note: your voice on the left, the call on the right, so the two
+/// can still be told apart later. The WAVs are deleted once it is written; if
+/// compressing fails they stay, and are tried again when Loudio next starts.
+async fn save_recording(app: &AppHandle, note_id: &str) {
+    let (Ok(you), Ok(others), Ok(target)) = (
+        audio_path(app, note_id, Source::You),
+        audio_path(app, note_id, Source::Others),
+        store::recording_path(app, note_id),
+    ) else {
+        return;
+    };
+    let seconds = wav_seconds(&you).max(wav_seconds(&others));
+    if seconds < 0.5 {
+        let _ = std::fs::remove_file(&you);
+        let _ = std::fs::remove_file(&others);
+        return;
+    }
+    let Some(ffmpeg) = crate::binaries::detect_ffmpeg_bin().await else {
+        log(app, "warn", "The recording was not saved: ffmpeg is missing".into(), serde_json::Value::Null);
+        return;
+    };
+    let mut args: Vec<String> = vec!["-y".into(), "-nostdin".into(), "-loglevel".into(), "error".into()];
+    // A side that was not recorded is silence, so left and right always mean
+    // the same thing.
+    for side in [&you, &others] {
+        if side.exists() {
+            args.extend(["-i".into(), side.to_string_lossy().to_string()]);
+        } else {
+            args.extend([
+                "-f".into(),
+                "lavfi".into(),
+                "-i".into(),
+                format!("anullsrc=channel_layout=mono:sample_rate={RATE}"),
+            ]);
+        }
+    }
+    let part = target.with_extension("m4a.part");
+    args.extend([
+        "-filter_complex".into(),
+        "[0:a]apad[l];[1:a]apad[r];[l][r]amerge=inputs=2[out]".into(),
+        "-map".into(),
+        "[out]".into(),
+        "-t".into(),
+        format!("{seconds:.2}"),
+        "-c:a".into(),
+        "aac".into(),
+        "-b:a".into(),
+        "48k".into(),
+        "-movflags".into(),
+        "+faststart".into(),
+        "-f".into(),
+        "mp4".into(),
+        part.to_string_lossy().to_string(),
+    ]);
+    match crate::process::run_command(&ffmpeg, &args).await {
+        Ok(_) if std::fs::rename(&part, &target).is_ok() => {
+            let _ = std::fs::remove_file(&you);
+            let _ = std::fs::remove_file(&others);
+            let _ = app.emit(store::CHANGED_EVENT, note_id);
+        }
+        result => {
+            let _ = std::fs::remove_file(&part);
+            let error = result.err().map_or_else(|| "it could not be moved into place".into(), |e| format!("{e:#}"));
+            log(app, "warn", format!("The recording was not saved: {error}"), serde_json::Value::Null);
+        }
+    }
 }
 
 /// One line of the others' sound, labelled with its speaker, or split into one
@@ -595,14 +673,32 @@ fn split_by_speaker(
 /// Notes left unfinished because Loudio quit or crashed while taking them.
 /// What was heard is kept; the summary can be written from the note.
 pub fn recover(app: &AppHandle) {
-    // Sound kept for speaker labels by a session that never finished.
+    // Sound from a session that never finished, or whose recording could not
+    // be compressed: saved now if its note is still there, deleted if not.
+    let mut unsaved = std::collections::BTreeSet::new();
     if let Ok(entries) = crate::paths::work_dir(app).and_then(|dir| Ok(std::fs::read_dir(dir)?)) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with("note-") && name.ends_with("-others.wav") {
+            let Some(id) = name
+                .strip_prefix("note-")
+                .and_then(|rest| rest.strip_suffix("-you.wav").or_else(|| rest.strip_suffix("-others.wav")))
+            else {
+                continue;
+            };
+            if store::load(app, id).is_ok() {
+                unsaved.insert(id.to_string());
+            } else {
                 let _ = std::fs::remove_file(entry.path());
             }
         }
+    }
+    if !unsaved.is_empty() {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            for id in unsaved {
+                save_recording(&app, &id).await;
+            }
+        });
     }
     let Ok(listings) = store::list(app) else {
         return;
@@ -760,6 +856,18 @@ pub fn notes_rename_speaker(app: AppHandle, id: String, speaker: u32, name: Stri
     }
     note.speaker_names[index] = name;
     store::save(&app, &note).map_err(text_error)
+}
+
+/// The note's kept recording, if it has one.
+#[tauri::command]
+pub fn notes_recording(app: AppHandle, id: String) -> Result<Option<store::Recording>, String> {
+    store::recording(&app, &id).map_err(text_error)
+}
+
+/// Deletes a note's recording and keeps its text.
+#[tauri::command]
+pub fn notes_delete_recording(app: AppHandle, id: String) -> Result<(), String> {
+    store::delete_recording(&app, &id).map_err(text_error)
 }
 
 /// The microphones notes can record from.

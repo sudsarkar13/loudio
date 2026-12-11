@@ -242,6 +242,8 @@ pub fn run() {
             #[cfg(desktop)]
             notes::notes_current,
             notes::notes_microphones,
+            notes::notes_recording,
+            notes::notes_delete_recording,
             #[cfg(desktop)]
             notes::notes_list,
             #[cfg(desktop)]
