@@ -13,6 +13,13 @@ use super::store::Note;
 /// Words per part when a transcript is too long to read at once.
 const PART_WORDS: usize = 1_200;
 const PART_TIMEOUT: Duration = Duration::from_secs(120);
+/// Most tokens one part's notes may take.
+const PART_TOKENS: usize = 400;
+/// Tokens all the part notes may take together, so that they and the answer
+/// fit the model's 4,096.
+const NOTES_TOKENS: usize = 2_400;
+/// Room for an answer at the schema's limits.
+const ANSWER_TOKENS: usize = 1_200;
 
 const PART_PROMPT: &str = "You take meeting notes. Inside <part> tags is part of a meeting \
 transcript; \"You\" is the note-taker and every other name, \"Speaker 1\" or \"Others\" is \
@@ -34,12 +41,15 @@ new date or plan. An action is a task someone will do, with who and by when if s
 put the same item in both lists. Use empty lists when there are none.";
 
 fn answer_schema() -> serde_json::Value {
-    let list = serde_json::json!({ "type": "array", "items": { "type": "string" } });
+    // Without limits the model rambles until it runs out of room, and half an
+    // answer cannot be read.
+    let text = |length: usize| serde_json::json!({ "type": "string", "maxLength": length });
+    let list = serde_json::json!({ "type": "array", "maxItems": 8, "items": text(160) });
     serde_json::json!({
         "type": "object",
         "properties": {
-            "title": { "type": "string" },
-            "summary": { "type": "string" },
+            "title": text(80),
+            "summary": text(800),
             "decisions": list,
             "actions": list,
         },
@@ -108,12 +118,16 @@ fn is_placeholder(item: &str) -> bool {
 }
 
 fn clean(items: Vec<String>) -> Vec<String> {
-    items
-        .into_iter()
-        .map(|item| item.trim().trim_start_matches(['-', '*', '•']).trim().to_string())
-        .filter(|item| !item.is_empty() && !is_placeholder(item))
-        .take(20)
-        .collect()
+    let mut kept: Vec<String> = Vec::new();
+    for item in items {
+        let item = item.trim().trim_start_matches(['-', '*', '•']).trim();
+        // The model can get stuck writing one line again and again.
+        let repeated = kept.iter().any(|before| tokens(before).eq(tokens(item)));
+        if !item.is_empty() && !is_placeholder(item) && !repeated {
+            kept.push(item.to_string());
+        }
+    }
+    kept
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -189,6 +203,23 @@ fn grounded(claim: &str, heard: &std::collections::HashSet<String>) -> bool {
     found * 2 >= content.len()
 }
 
+/// A summary that ran into the length limit stops mid-sentence, so it is cut
+/// back to the last sentence it finished, or failing that the last clause.
+fn whole_sentences(summary: &str) -> String {
+    let summary = summary.trim();
+    if summary.is_empty() || summary.ends_with(['.', '!', '?']) {
+        return summary.to_string();
+    }
+    // The space keeps "AcmeCloud.ai" from counting as a sentence end.
+    if let Some(end) = [". ", "! ", "? "].iter().filter_map(|mark| summary.rfind(mark)).max() {
+        return summary[..=end].to_string();
+    }
+    match summary.rfind(", ") {
+        Some(end) => format!("{}.", &summary[..end]),
+        None => summary.to_string(),
+    }
+}
+
 /// The summary without sentences that add to what was heard or say the same
 /// thing twice.
 fn keep_heard(summary: &str, heard: &std::collections::HashSet<String>) -> Option<String> {
@@ -218,13 +249,14 @@ pub async fn summarize(app: &AppHandle, note: &mut Note) -> Result<()> {
     let material = if pieces.len() == 1 {
         text
     } else {
+        let part_tokens = (NOTES_TOKENS / pieces.len()).clamp(80, PART_TOKENS);
         let mut bullets = Vec::new();
         for piece in &pieces {
             let reply = crate::rewrite::complete(
                 app,
                 PART_PROMPT,
                 &format!("<part>{piece}</part>"),
-                400,
+                part_tokens,
                 PART_TIMEOUT,
                 None,
             )
@@ -241,7 +273,7 @@ pub async fn summarize(app: &AppHandle, note: &mut Note) -> Result<()> {
             app,
             FINAL_PROMPT,
             &format!("<notes>{material}</notes>"),
-            700,
+            ANSWER_TOKENS,
             PART_TIMEOUT,
             Some(answer_schema()),
         )
@@ -260,7 +292,9 @@ pub async fn summarize(app: &AppHandle, note: &mut Note) -> Result<()> {
             },
         );
     }
-    let answer = answer.ok_or_else(|| anyhow!("The model's notes could not be read."))?;
+    let answer = answer.ok_or_else(|| {
+        anyhow!("The model's answer came out incomplete. Use \"Write the summary again\" below.")
+    })?;
 
     // Checked against what was said, not the model's part notes.
     let heard: std::collections::HashSet<String> = tokens(&transcript(note)).collect();
@@ -270,7 +304,9 @@ pub async fn summarize(app: &AppHandle, note: &mut Note) -> Result<()> {
             note.title = title;
         }
     }
-    note.summary = answer.summary.and_then(|summary| keep_heard(summary.trim(), &heard));
+    note.summary = answer
+        .summary
+        .and_then(|summary| keep_heard(&whole_sentences(&summary), &heard));
     note.action_items = clean(answer.actions).into_iter().filter(|item| !made_up(item)).collect();
     note.decisions = clean(answer.decisions)
         .into_iter()
@@ -303,6 +339,19 @@ mod tests {
             "The public launch moved to the second week of March",
             "Ravi will fix the crashes by Friday"
         ));
+    }
+
+    #[test]
+    fn a_line_written_again_and_again_is_listed_once() {
+        let items = [
+            "Priya sends the plan by Friday",
+            "Ravi sends the plan by Friday",
+            "priya sends the plan by Friday.",
+        ];
+        assert_eq!(
+            clean(items.map(String::from).to_vec()),
+            vec![items[0].to_string(), items[1].to_string()]
+        );
     }
 
     #[test]
@@ -348,6 +397,19 @@ mod tests {
         assert!(grounded("The group agreed to move the launch to the second week of March.", &said));
         assert!(grounded("The launch moved to the second week of March", &said));
         assert!(!grounded("The launch moved to March 2nd", &said));
+    }
+
+    #[test]
+    fn a_summary_cut_off_at_the_limit_ends_on_a_whole_sentence() {
+        assert_eq!(
+            whole_sentences("AcmeCloud.ai stores files. The file with"),
+            "AcmeCloud.ai stores files."
+        );
+        assert_eq!(
+            whole_sentences("The fee is $20, free for those who sign up for"),
+            "The fee is $20."
+        );
+        assert_eq!(whole_sentences("All done."), "All done.");
     }
 
     #[test]

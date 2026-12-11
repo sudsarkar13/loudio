@@ -483,6 +483,10 @@ async fn ensure_started(app: &AppHandle) -> Result<u16> {
             // edited, with the answer: 2,048 tokens was too few for either.
             "-c",
             "4096",
+            // One request at a time: requests run together share those tokens,
+            // and two summaries at once ran out of them.
+            "--parallel",
+            "1",
             "-ngl",
             "99",
         ])
@@ -533,6 +537,20 @@ async fn wait_until_healthy(port: u16) -> Result<()> {
         tokio::time::sleep(Duration::from_millis(400)).await;
     }
     Err(anyhow!("The rewrite model took too long to load"))
+}
+
+/// Why the server refused a request, in its own words where it gave any.
+fn server_error(status: u16, body: &str) -> anyhow::Error {
+    let said = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|body| body["error"]["message"].as_str().map(str::to_string));
+    match said {
+        Some(said) if said.to_lowercase().contains("context") => {
+            anyhow!("This was too long for the local model. ({said})")
+        }
+        Some(said) => anyhow!("The local model failed: {said}"),
+        None => anyhow!("The local model answered with status {status}"),
+    }
 }
 
 /// A minimal HTTP/1.0 exchange with the local server: no proxy, no TLS, and no
@@ -835,7 +853,7 @@ async fn chat_request(
     let request = request.to_string();
     let (status, body) = http(port, "POST", "/v1/chat/completions", Some(&request), timeout).await?;
     if status != 200 {
-        return Err(anyhow!("The local model answered with status {status}"));
+        return Err(server_error(status, &body));
     }
     let answer: serde_json::Value = serde_json::from_str(&body)?;
     answer["choices"][0]["message"]["content"]
@@ -940,7 +958,7 @@ async fn run(port: u16, text: &str, style: Style, before: Option<&str>) -> Resul
     let (status, body) =
         http(port, "POST", "/v1/chat/completions", Some(&request), REWRITE_TIMEOUT).await?;
     if status != 200 {
-        return Err(anyhow!("The rewrite model answered with status {status}"));
+        return Err(server_error(status, &body));
     }
     let answer: serde_json::Value = serde_json::from_str(&body)?;
     let content = answer["choices"][0]["message"]["content"]
@@ -1036,6 +1054,16 @@ mod tests {
 
     const SAID: &str = "um so can you send me the the report by friday afternoon, \
         no wait, thursday morning at 10, and copy Priya on it thanks";
+
+    #[test]
+    fn a_refused_request_says_why() {
+        let body = r#"{"error":{"code":500,"message":"Context size has been exceeded."}}"#;
+        assert_eq!(
+            server_error(500, body).to_string(),
+            "This was too long for the local model. (Context size has been exceeded.)"
+        );
+        assert_eq!(server_error(503, "").to_string(), "The local model answered with status 503");
+    }
 
     #[test]
     fn punctuation_may_change_marks_and_capitals_but_never_words() {
