@@ -1,7 +1,7 @@
-# v1.1.0-alpha.2 — Alpha
+# v1.1.0-alpha.3 — Alpha
 
-**For developers and testers.** Mostly fixes for Linux, from testing
-v1.1.0-alpha.1 on Ubuntu. Nothing changes in how Loudio works on macOS.
+**For developers and testers.** Faster, resumable model downloads, a tidier
+Linux tray, and fixes to notes and the dictionary.
 
 Stable installs (v1.0.7) are not offered this build. Alpha installs get the next
 alpha, beta and finally the stable 1.1 automatically.
@@ -10,24 +10,29 @@ alpha, beta and finally the stable 1.1 automatically.
 
 ### 🚀 Highlights & Features
 
-- **Get the rewrite engine from the app (Linux).** Open **Models**, and under
-  **Rewriting** click **Download 37 MB**. Clearer and Shorter then need only a
-  rewrite model, downloaded on the same page. No more installing llama.cpp by
-  hand.
+- **Faster downloads you can pause (Linux, Windows).** Models download over
+  several connections at once. **Pause** keeps what has arrived, even if you quit
+  Loudio, and **Resume download** carries on from there.
+- **Meeting recordings are kept.** Notes save both sides of a call (about 22 MB
+  an hour) until you delete them, so a meeting can be transcribed again or its
+  speakers relabelled. The note shows a player and **Delete recording**.
 
 ### 🐛 Fixed Bugs & Issues
 
-- **Only one Loudio runs (Linux, Windows).** Opening it again shows the window
-  you already have, so two copies can no longer overwrite each other's settings
-  and history.
-- **No more Mac-only text on Linux.** Settings, Help, Home, History, Tone and
-  About no longer mention **fn** or the Bar, and switches that did nothing are
-  gone.
+- **Quit really quits (Linux).** File > Quit and Ctrl+Q no longer just hide
+  Loudio in the tray.
+- **One tray icon, with its menu (Linux).** The duplicate icon is gone and the
+  menu no longer comes up empty.
+- **Notes survive a device change.** Connecting Bluetooth headphones mid-call no
+  longer loses minutes of a meeting. Your voice is recorded from this computer's
+  microphone by default; change it in **Settings → General**.
+- **Summaries of long meetings** no longer fail.
+- **Dictionary:** no doubled word endings, and file names are not learned.
 
 ### 🧪 Platforms in this alpha
 
 - **macOS (Apple Silicon):** dictation in any app, the Bar, notes and file
-  transcription, tested.
+  transcription.
 - **Linux (.deb):** file transcription, notes, History, Dictionary, Snippets,
   Tone and Models. Dictation into other apps and the Bar are not built for Linux
   yet.

@@ -6,6 +6,32 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+## [v1.1.0-alpha.3] - 2026-12-12
+
+An alpha for developers and testers: faster, resumable model downloads, a tidier
+Linux tray, and fixes to notes and the dictionary.
+
+### 🚀 Highlights & Features
+- **Faster model downloads with Pause and Resume (Linux, Windows).** A model
+  downloads over several connections at once, and Pause keeps what has arrived,
+  also after Loudio quits, so Resume carries on from there.
+- **Meeting recordings are kept until you delete them.** Both sides are saved
+  beside the note (your voice left, the call right, about 22 MB an hour), so a
+  meeting can be transcribed again or its speakers relabelled. The note shows a
+  player and Delete recording.
+
+### 🐛 Fixed Bugs & Issues
+- File > Quit and Ctrl+Q now quit Loudio on Linux instead of hiding it in the
+  tray.
+- Linux shows one tray icon, not two, and its menu shows its rows instead of
+  coming up empty.
+- Notes keep recording the call when the audio device changes, such as
+  connecting Bluetooth headphones, and record your voice from this computer's
+  microphone by default. Settings > General > Microphone for notes can change it.
+- Summaries no longer fail on long meetings, or when two run at once.
+- The dictionary no longer doubles a word ending, and file names and paths are no
+  longer learned.
+
 ## [v1.1.0-alpha.2] - 2026-12-10
 
 An alpha for developers and testers, mostly fixing what testing on Ubuntu

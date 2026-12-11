@@ -113,6 +113,20 @@
   </screenshots>
 
   <releases>
+    <release version="1.1.0-alpha.3" date="2026-12-12" type="development">
+      <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.3</url>
+      <description>
+        <p>
+          An alpha for developers and testers: faster, resumable downloads and
+          fixes to the tray, notes and dictionary.
+        </p>
+        <ul>
+          <li>Model downloads are faster, and can be paused and resumed</li>
+          <li>Quit really quits, and the tray shows one icon with its menu</li>
+          <li>Meeting recordings are kept, and notes survive a change of audio device</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.0-alpha.2" date="2026-12-10" type="development">
       <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.2</url>
       <description>
