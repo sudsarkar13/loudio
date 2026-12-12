@@ -212,12 +212,16 @@ pub fn stage_file(source: &Path, dir: &Path, file_name: &str) -> Result<PathBuf>
     Ok(dest)
 }
 
+/// What Python is called on Windows: `python`, or the `py` launcher that comes
+/// with it. `python3` there is often only a link to the Microsoft Store.
+const WINDOWS_PYTHONS: &[&str] = &["python", "py", "python3"];
+
 pub async fn detect_python_with_whisper() -> Option<String> {
-    let python_candidates = [
-        "python3",
-        "/opt/homebrew/bin/python3",
-        "/usr/local/bin/python3",
-    ];
+    let python_candidates: &[&str] = if cfg!(target_os = "windows") {
+        WINDOWS_PYTHONS
+    } else {
+        &["python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3"]
+    };
 
     for candidate in python_candidates {
         if command_available(candidate, &["-m", "whisper", "--help"]).await {
@@ -229,7 +233,11 @@ pub async fn detect_python_with_whisper() -> Option<String> {
 }
 
 pub fn venv_python_path(venv_dir: &PathBuf) -> PathBuf {
-    venv_dir.join("bin").join("python3")
+    if cfg!(target_os = "windows") {
+        venv_dir.join("Scripts").join("python.exe")
+    } else {
+        venv_dir.join("bin").join("python3")
+    }
 }
 
 /// Oldest Python the fallback runtime supports. Matches the readiness check, so
@@ -273,17 +281,16 @@ fn python_is_suitable(major: u32, minor: u32, machine: &str, host_machine: &str)
 }
 
 fn host_machine() -> &'static str {
-    // `std::env::consts::ARCH` uses Rust's spelling; Python's `platform.machine()`
-    // uses the platform's. They agree on x86_64 but not on arm64/aarch64.
-    match std::env::consts::ARCH {
-        "aarch64" => {
-            if cfg!(target_os = "macos") {
-                "arm64"
-            } else {
-                "aarch64"
-            }
-        }
-        other => other,
+    python_machine(std::env::consts::ARCH, std::env::consts::OS)
+}
+
+/// What Python's `platform.machine()` says for Rust's name of an architecture.
+/// Each system spells it its own way.
+fn python_machine(arch: &'static str, os: &str) -> &'static str {
+    match (arch, os) {
+        ("aarch64", "macos" | "windows") => "arm64",
+        ("x86_64", "windows") => "AMD64",
+        _ => arch,
     }
 }
 
@@ -295,6 +302,9 @@ fn host_machine() -> &'static str {
 /// That is exactly how this project's reference machine ended up building its
 /// venv from a Python its own readiness check rejects as too old.
 fn venv_python_candidates() -> Vec<String> {
+    if cfg!(target_os = "windows") {
+        return WINDOWS_PYTHONS.iter().map(|name| name.to_string()).collect();
+    }
     let prefixes = ["/opt/homebrew/bin/", "/usr/local/bin/", "/usr/bin/", ""];
     let mut candidates = Vec::new();
 
@@ -492,7 +502,16 @@ pub async fn detect_whisper_cli(manual_engine_path: Option<&str>) -> Option<Stri
 
 #[cfg(test)]
 mod python_selection_tests {
-    use super::{parse_python_probe, python_is_suitable};
+    use super::{parse_python_probe, python_is_suitable, python_machine};
+
+    #[test]
+    fn pythons_name_for_the_processor_is_known_on_each_system() {
+        assert_eq!(python_machine("x86_64", "windows"), "AMD64");
+        assert_eq!(python_machine("aarch64", "windows"), "arm64");
+        assert_eq!(python_machine("aarch64", "macos"), "arm64");
+        assert_eq!(python_machine("aarch64", "linux"), "aarch64");
+        assert_eq!(python_machine("x86_64", "linux"), "x86_64");
+    }
 
     #[test]
     fn reads_version_and_machine_from_the_probe() {

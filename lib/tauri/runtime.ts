@@ -91,6 +91,12 @@ export async function listenNotesRecording(
 	);
 }
 
+/** Why notes could not start, when they were started from the tray menu. */
+export async function listenNotesProblem(callback: (message: string) => void): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<string>("notes://problem", (event) => callback(event.payload));
+}
+
 /** Progress of the speaker-labels download. */
 export async function listenSpeakersProgress(
 	callback: (progress: SpeakersProgress) => void,

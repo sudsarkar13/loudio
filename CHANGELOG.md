@@ -14,6 +14,14 @@ publish a tag with no matching section.
 - A dictation into a password field is no longer saved in History or as a
   training example, and the model no longer rewords it. On Linux it also stays
   out of clipboard history; press Update for the Bar's extension first.
+- The largest speech model can be chosen in Settings again: `large-v3` replaces
+  `large`, which could no longer be downloaded.
+- Opened at login on Linux, Loudio waits in the tray, as it does on macOS.
+- When notes cannot start from the Bar or the tray, Loudio says why.
+- A page opens at its top, not where the last one was scrolled to.
+- Help and messages name the right part of Settings for the dictation key.
+- Windows: the Python engine is looked for where Windows keeps it.
+- Android: the app compiles again.
 
 ## [v1.1.0-alpha.3] - 2026-12-12
 

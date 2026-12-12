@@ -151,7 +151,7 @@ Select text, hold the dictation key and say what to do with it:
 - **Speech:** runtime, speech model, translation, and advanced engine options.
 - **Privacy:** learning from corrections, whether dictation history is kept, and
   training examples.
-- **System:** start at login (hidden in the menu bar), stay running, updates,
+- **System:** start at login (hidden in the menu bar or tray), stay running, updates,
   tools, per operating system.
 - **About:** the app and who made it.
 - **System Readiness:** checks ffmpeg, whisper.cpp, the models folder and Python, installs
@@ -168,7 +168,7 @@ Select text, hold the dictation key and say what to do with it:
 - Updates itself (signed with Loudio's updater key); stable and beta installs
   have separate update feeds, so a test build never reaches stable users.
 - macOS: signed with Loudio's own certificate, so permissions survive updates.
-- Opens at login on macOS (hidden in the menu bar) and Linux (with its window, for now).
+- Opens at login on macOS (hidden in the menu bar) and Linux (hidden in the tray).
 - Model downloads resume after a lost connection; on Linux and Windows they can be
   paused.
 

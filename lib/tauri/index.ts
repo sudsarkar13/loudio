@@ -7,6 +7,7 @@ export {
 	listenExamplesChanged,
 	listenHistoryChanged,
 	listenNotesChanged,
+	listenNotesProblem,
 	listenNotesRecording,
 	listenAppNavigate,
 	listenSpeakersProgress,

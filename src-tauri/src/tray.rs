@@ -123,8 +123,8 @@ fn activate(app: &AppHandle) {
     let _ = app;
 }
 
-/// Shows the window when Loudio is opened, but not when macOS opens it at
-/// login: then it waits in the menu bar. The window starts hidden
+/// Shows the window when Loudio is opened, but not when it is opened
+/// at login: then it waits in the menu bar or tray. The window starts hidden
 /// (tauri.conf.json) so it never flashes up first.
 pub fn show_at_start(app: &AppHandle) {
     let at_login = launched_at_login(app);
@@ -133,7 +133,9 @@ pub fn show_at_start(app: &AppHandle) {
     }
 }
 
-/// Whether macOS opened Loudio as a login item. It says so on the "open
+/// Whether Loudio was opened by logging in.
+///
+/// Linux: its own autostart entry says so. macOS says so on the "open
 /// application" Apple event it sends at launch, which is still being handled
 /// while the app finishes launching.
 fn launched_at_login(app: &AppHandle) -> bool {
@@ -199,7 +201,23 @@ fn launched_at_login(app: &AppHandle) -> bool {
         );
         at_login
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        linux_login::add_flag_to_entry();
+        let at_login = linux_login::opened();
+        crate::diagnostics::record(
+            app,
+            &crate::diagnostics::DiagnosticEvent {
+                level: "info".into(),
+                scope: "window".into(),
+                message: if at_login { "Opened at login: staying in the tray" } else { "Opened: showing the window" }
+                    .into(),
+                fields: serde_json::Value::Null,
+            },
+        );
+        at_login
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = app;
         false
@@ -244,8 +262,9 @@ pub fn init(app: &AppHandle, settings: &AppSettings) -> tauri::Result<()> {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
                     // A failure shows on the Notes page, where it can be read.
-                    if crate::notes::toggle(app.clone()).await.is_err() {
+                    if let Err(message) = crate::notes::toggle(app.clone()).await {
                         open_page(&app, "notes");
+                        let _ = app.emit_to(MAIN, crate::notes::PROBLEM_EVENT, message);
                     }
                 });
             }
@@ -440,6 +459,37 @@ pub fn show_main_window(app: AppHandle) {
 mod linux_login {
     use std::path::PathBuf;
 
+    /// Says that logging in opened Loudio.
+    const FLAG: &str = "--at-login";
+
+    /// Whether logging in opened this copy. Loudio starts again with the same
+    /// arguments after an update, and the window is wanted then, so the flag
+    /// counts once for each login.
+    pub fn opened() -> bool {
+        if !std::env::args().any(|arg| arg == FLAG) {
+            return false;
+        }
+        let Some(seen) = dirs::runtime_dir().map(|dir| dir.join("loudio-opened-at-login")) else {
+            return true;
+        };
+        let login = std::env::var("XDG_SESSION_ID").unwrap_or_default();
+        if std::fs::read_to_string(&seen).is_ok_and(|last| last == login) {
+            return false;
+        }
+        let _ = std::fs::write(&seen, login);
+        true
+    }
+
+    /// An entry written by an older Loudio does not have the flag yet.
+    pub fn add_flag_to_entry() {
+        let Some(path) = entry() else {
+            return;
+        };
+        if let Some(contents) = std::fs::read_to_string(&path).ok().and_then(|text| super::with_login_flag(&text, FLAG)) {
+            let _ = std::fs::write(&path, contents);
+        }
+    }
+
     fn entry() -> Option<PathBuf> {
         Some(dirs::config_dir()?.join("autostart").join("loudio.desktop"))
     }
@@ -466,7 +516,7 @@ mod linux_login {
             .or_else(|| std::env::current_exe().ok())
             .ok_or("Could not tell where Loudio is installed.")?;
         let contents = format!(
-            "[Desktop Entry]\nType=Application\nName=Loudio\nComment=Dictation and notes\nExec=\"{}\"\nIcon=loudio\nX-GNOME-Autostart-enabled=true\n",
+            "[Desktop Entry]\nType=Application\nName=Loudio\nComment=Dictation and notes\nExec=\"{}\" {FLAG}\nIcon=loudio\nX-GNOME-Autostart-enabled=true\n",
             program.display()
         );
         if let Some(dir) = path.parent() {
@@ -474,6 +524,14 @@ mod linux_login {
         }
         std::fs::write(&path, contents).map_err(|error| error.to_string())
     }
+}
+
+/// An autostart entry with `flag` added to the program it runs, or `None` if
+/// there is nothing to add: it has one, or someone gave it other arguments.
+#[cfg(any(target_os = "linux", test))]
+fn with_login_flag(entry: &str, flag: &str) -> Option<String> {
+    let exec = entry.lines().find(|line| line.starts_with("Exec=\""))?;
+    exec.ends_with('"').then(|| entry.replacen(exec, &format!("{exec} {flag}"), 1))
 }
 
 #[tauri::command]
@@ -496,5 +554,21 @@ pub fn set_open_at_login(enabled: bool) -> Result<(), String> {
     {
         let _ = enabled;
         Err("Opening at login is not available on this system yet.".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_login_flag;
+
+    #[test]
+    fn an_older_login_entry_gets_the_flag_once() {
+        let old = "[Desktop Entry]\nName=Loudio\nExec=\"/opt/My Apps/loudio\"\nIcon=loudio\nX-GNOME-Autostart-enabled=false\n";
+        let new = with_login_flag(old, "--at-login").expect("added");
+        assert_eq!(new, old.replace("loudio\"\n", "loudio\" --at-login\n"));
+        assert_eq!(with_login_flag(&new, "--at-login"), None);
+        // Arguments someone added themselves are left alone.
+        assert_eq!(with_login_flag("Exec=\"/usr/bin/loudio\" --other\n", "--at-login"), None);
+        assert_eq!(with_login_flag("Name=Loudio\n", "--at-login"), None);
     }
 }

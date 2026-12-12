@@ -1,5 +1,5 @@
 //! A short tip above the Bar after each dictation, one feature at a time.
-//! Closed with its button or after a few seconds; Settings > Dictation turns
+//! Closed with its button or after a few seconds; Settings > General turns
 //! them off.
 
 use std::{

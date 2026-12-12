@@ -146,6 +146,7 @@ key held ──> Rust records the microphone ──> whisper-cli (speech to text
 | `dictation://key` | Linux: the shortcut went down or up |
 | `bar://hover`, `bar://tip`, `bar://offer`, `bar://learned` | The Bar: pointed at, a tip, a call offer, a learned card |
 | `notes://recording`, `notes://changed` | Notes started or stopped; a note changed |
+| `notes://problem` | Notes could not be started from the tray, and why. The Notes page shows it |
 | `notes://speakers-download`, `rewrite://download`, `readiness-progress`, `runtime-bootstrap-progress`, `transcription-progress` | Progress of a download, an install or a transcription |
 | `history://changed`, `examples://changed` | A list changed |
 | `app://navigate` | The tray menu asks the window for a page |
@@ -153,7 +154,7 @@ key held ──> Rust records the microphone ──> whisper-cli (speech to text
 **Order at start** (`src-tauri/src/lib.rs`): settings and the runtime folder are
 carried over from older versions, settings are read, dictation starts, the
 rewriting model starts if wanted, unfinished notes are recovered, the call watcher
-starts, the tray appears, and the window shows unless macOS opened Loudio at login.
+starts, the tray appears, and the window shows unless Loudio was opened at login.
 
 ---
 
@@ -1192,10 +1193,14 @@ A left or right click opens the menu. The order is the same on every system.
 | :-- | :-- | :-- |
 | Keep running when the window is closed | `keepRunning` = on | Closing only hides the window. Off: closing ends Loudio |
 | Show Loudio in the Dock (macOS) | `showInDock` = on | Off: only the menu bar icon is left |
-| Open at login | Kept by the system | macOS: Login Items; starts hidden. Linux: `~/.config/autostart/loudio.desktop` |
+| Open at login | Kept by the system | macOS: Login Items; starts hidden. Linux: `~/.config/autostart/loudio.desktop`; starts hidden |
 
 - macOS says when it opened an app at login; then no window shows. Opened any other way, the
-  window shows. On Linux the window shows at login too.
+  window shows.
+- On Linux the autostart entry runs Loudio with `--at-login`, and then no window shows. Loudio starts
+  again with the same arguments after an update, so the flag counts once for each login: the last one is
+  kept in `$XDG_RUNTIME_DIR/loudio-opened-at-login`. An entry made by an older Loudio gets the flag at the
+  next start, so the window still shows once. Not yet tried on a real Linux desktop.
 - The snap cannot set it: "For the Snap version, add Loudio in Startup Applications."
 - Windows: "Opening at login is not available on this system yet."
 - On Linux and Windows, starting Loudio again shows the copy already running.
@@ -1454,8 +1459,8 @@ change is saved at once and works at once.
 | :-: | :-: |
 | ![linux settings dictation](screenshots/guide/linux-settings-dictation.png) | ![linux settings shortcut](screenshots/guide/linux-settings-shortcut.png) |
 
-> **Known problem:** in Settings → Speech → Model, `large` does not download: the file it asks for is no
-> longer published. Choose `large-v3` on the Models page instead.
+Settings → Speech → Model lists `small`, `medium` and `large-v3`, and the one in use if it was chosen on the
+Models page. A saved `large`, which can no longer be downloaded, becomes `large-v3` when Loudio opens.
 
 **Adding a setting** means changing three places together, each with the same default: `AppSettings` in
 `src-tauri/src/models.rs` (with `#[serde(default)]`, or old settings files stop loading),
@@ -1998,19 +2003,22 @@ of the recording's length; six phrases took 5.6 s in one split run.
 
 ### Problems found while writing this guide
 
-Found on 12 December 2026 by reading and testing the code. Fixed since: numbers 1 to 3 (a chosen model
-changed back, `.m4a` files failed in History, password dictations were saved) and 6 (missing switches on Linux).
-"Confirmed" means it was made to happen.
+Found on 12 December 2026 by reading and testing the code. All 11 are fixed in the code. The last column says
+what is still to be tried.
 
-| # | Problem | Who | How sure | Where |
+| # | Problem | Who | Fixed in | Still to try |
 | :-- | :-- | :-- | :-- | :-- |
-| 4 | Settings → Speech → Model → `large` cannot download: the file is gone (404) | All | Confirmed | `MODEL_OPTIONS` in `constants.ts`: use `large-v3` |
-| 5 | Four notes commands are registered for Android too, where notes do not exist, so the Android build should fail | Android | Read in the code; not compiled | `lib.rs`: `notes_microphones`, `notes_import`, `notes_recording`, `notes_delete_recording` need `#[cfg(desktop)]` |
-| 7 | At login the window opens on Linux, though Settings says it stays out of sight | Linux | Read in the code | `launched_at_login` in `tray.rs` |
-| 8 | The Python engine is looked for in `bin/python3`, which Windows does not have | Windows | Read in the code | `venv_python_path` in `binaries.rs` |
-| 9 | Texts send you to Settings → Dictation for the key and the access, which are in General | macOS, Linux | Confirmed in the page | `HelpPage.tsx`, the hint in `SettingsPage.tsx`, `portal.rs` |
-| 10 | A page opens scrolled to where the last one was | All | Confirmed in the page | `.app-content` in `AppShell.tsx` |
-| 11 | If notes cannot start from the Bar, nothing says so; from the tray the Notes page opens without the reason | macOS; on Linux the tray only | Read in the code | `BarOverlay.tsx`, `tray.rs` |
+| 1 | A model chosen on the Models page changed back | All | `model_info.rs`, `TranscriptionStudio.tsx` | The real app |
+| 2 | Short `.m4a`, and `.m4a`, `.aac` and Opus with a fixed language, failed in History | All | `transcription.rs` | Tried with the real engine on macOS |
+| 3 | A dictation into a password field was saved | macOS, Linux | `service.rs`, `linux/mod.rs`, `bar.js` | The real app |
+| 4 | The `large` model could not be downloaded | All | `constants.ts`, `utils/settings.ts` | Nothing |
+| 5 | Android did not compile: four notes commands, and the entry point's attribute was on the wrong item | Android | `lib.rs` | A full build and a phone. Only type checked |
+| 6 | Switches missing on Linux | Linux | `SettingsPage.tsx` | |
+| 7 | The window opened at login | Linux | `tray.rs` | A real login, and an update after it |
+| 8 | Python was not found: the wrong path, the wrong names, and the processor's name `AMD64` was not known | Windows | `binaries.rs` | A real Windows computer |
+| 9 | Texts sent you to Settings → Dictation for things in General | macOS, Linux | `HelpPage.tsx`, `SettingsPage.tsx`, `portal.rs` | Nothing |
+| 10 | A page opened scrolled to where the last one was | All | `AppShell.tsx` | Nothing |
+| 11 | Notes that could not start from the Bar or tray gave no reason | macOS, Linux | `notes/mod.rs`, `meetings.rs`, `tray.rs`, `useNotes.ts` | A real failure, such as no microphone |
 
 ### What to build on each system
 
@@ -2022,7 +2030,6 @@ changed back, `.m4a` files failed in History, password dictations were saved) an
 | A pulsing notes dot | `bar.js` |
 | Desktops other than GNOME | KDE has the same portals; it needs its own Bar and its own way to read a field |
 | Terminals | They tell nothing about their text, and paste with Ctrl+Shift+V |
-| Starting out of sight at login | `launched_at_login` in `tray.rs` |
 
 **Windows**
 

@@ -614,11 +614,14 @@ export function SettingsPage(props: SettingsPageProps) {
 										<option value="">
 											Default ({props.activeProfileModel ?? "small"})
 										</option>
-										{props.modelOptions.map((model) => (
-											<option key={model} value={model}>
-												{model}
-											</option>
-										))}
+										{/* One chosen on the Models page may not be in the short list. */}
+										{[...new Set([...props.modelOptions, (settings.customModel ?? "").trim()])]
+											.filter(Boolean)
+											.map((model) => (
+												<option key={model} value={model}>
+													{model}
+												</option>
+											))}
 									</Select>
 								</SettingRow>
 							</Group>
@@ -719,7 +722,7 @@ export function SettingsPage(props: SettingsPageProps) {
 													Hold <KeyChip>{status.key}</KeyChip> in a text field, speak, and
 													let go.
 												</>
-											:	"Press Allow access below to choose the key to hold."
+											:	"Press Allow access in General to choose the key to hold."
 										:	"Not available on this system yet."
 									}>
 									<Switch

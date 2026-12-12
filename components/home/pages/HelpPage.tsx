@@ -157,7 +157,7 @@ const FEATURES: Feature[] = [
 		title: "Dictation, in any app",
 		what: "Speak instead of typing: your words are typed where the cursor is, in any app.",
 		how: [
-			"Hold fn (or the keys chosen in Settings → Dictation), speak, and let go.",
+			"Hold fn (or the keys chosen in Settings → General), speak, and let go.",
 			"Press it twice quickly to keep listening hands-free; press once more to finish.",
 			"Select text first and say what to do with it, “make this shorter”, to edit it by voice.",
 		],

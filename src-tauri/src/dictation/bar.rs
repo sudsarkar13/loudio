@@ -673,6 +673,12 @@ pub fn say(app: &AppHandle, text: String) {
     hide_after(app, generation, Duration::from_secs(4));
 }
 
+/// The same for something that went wrong.
+pub fn say_problem(app: &AppHandle, text: String) {
+    let generation = show(app, "error", false, Some(text));
+    hide_after(app, generation, Duration::from_secs(4));
+}
+
 pub fn hide_tip(app: &AppHandle) {
     TIP_GENERATION.fetch_add(1, Ordering::SeqCst);
     TIP_VISIBLE.store(false, Ordering::SeqCst);

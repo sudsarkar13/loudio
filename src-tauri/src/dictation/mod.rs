@@ -133,6 +133,15 @@ pub fn say(_app: &tauri::AppHandle, text: String) {
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn say(_app: &tauri::AppHandle, _text: String) {}
 
+/// Why a button on the Bar did nothing, on the Bar. Linux's Bar says so itself.
+#[cfg(target_os = "macos")]
+pub fn say_problem(app: &tauri::AppHandle, text: String) {
+    bar::say_problem(app, text);
+}
+
+#[cfg(all(desktop, not(target_os = "macos")))]
+pub fn say_problem(_app: &tauri::AppHandle, _text: String) {}
+
 /// What a dictation being worked on is doing, on the Bar.
 #[cfg(target_os = "linux")]
 pub fn working(text: String) {

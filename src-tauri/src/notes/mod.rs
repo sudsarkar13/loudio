@@ -47,6 +47,9 @@ use segmenter::{Piece, Segmenter, RATE};
 use store::{Note, Segment};
 
 pub const RECORDING_EVENT: &str = "notes://recording";
+/// Why notes could not start, for the Notes page, when they were started from
+/// somewhere else.
+pub const PROBLEM_EVENT: &str = "notes://problem";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
@@ -258,7 +261,7 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
         note.status = "done".into();
         note.ended_at_ms = Some(store::now_ms());
         store::save(app, &note)?;
-        return Err(anyhow!("Nothing could be recorded."));
+        return Err(anyhow!(note.problem.unwrap_or_else(|| "Nothing could be recorded.".into())));
     }
 
     if let Ok(mut slot) = SESSION.lock() {
@@ -871,7 +874,11 @@ pub fn notes_stop(app: AppHandle) -> Option<String> {
 #[tauri::command]
 pub async fn notes_toggle(app: AppHandle, window: tauri::Window) -> Result<(), String> {
     let _ = tauri::async_runtime::spawn_blocking(move || crate::dictation::give_back_focus(&window)).await;
-    toggle(app).await
+    let toggled = toggle(app.clone()).await;
+    if let Err(message) = &toggled {
+        crate::dictation::say_problem(&app, message.clone());
+    }
+    toggled
 }
 
 /// Starts or stops taking notes.

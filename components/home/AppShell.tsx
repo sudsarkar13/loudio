@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import {
 	NAV_GROUPS,
@@ -72,6 +72,11 @@ export function AppShell({
 	children,
 }: AppShellProps) {
 	const settingsShortcut = useSettingsShortcut();
+	// The scrolling area stays while the page in it changes.
+	const content = useRef<HTMLElement>(null);
+	useLayoutEffect(() => {
+		content.current?.scrollTo(0, 0);
+	}, [page]);
 	return (
 		<div className="app-root">
 			<nav className="app-sidebar" aria-label="Loudio">
@@ -107,7 +112,9 @@ export function AppShell({
 					/>
 				</div>
 			</nav>
-			<main className={fullBleed ? "app-content app-content-bleed" : "app-content"}>
+			<main
+				ref={content}
+				className={fullBleed ? "app-content app-content-bleed" : "app-content"}>
 				{notice}
 				{children}
 			</main>

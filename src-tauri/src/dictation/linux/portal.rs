@@ -200,7 +200,7 @@ impl Link {
             .lock()
             .ok()
             .and_then(|jobs| jobs.clone())
-            .ok_or_else(|| "Allow typing in Settings, Dictation, so Loudio can type for you.".to_string())?;
+            .ok_or_else(|| "Allow typing in Settings, General, so Loudio can type for you.".to_string())?;
         let (reply, done) = oneshot::channel();
         jobs.send(Paste { text, reply })
             .map_err(|_| "Typing stopped. Try again.".to_string())?;

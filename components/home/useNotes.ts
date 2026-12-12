@@ -8,6 +8,7 @@ import {
 	importNote,
 	listNotes,
 	listenNotesChanged,
+	listenNotesProblem,
 	listenNotesRecording,
 	startNotes,
 	stopNotes,
@@ -60,7 +61,12 @@ export function useNotes(): UseNotesResult {
 			setChangedId({ id, at: Date.now() });
 			void listNotes().then(setNotes).catch(() => undefined);
 		}).then(keep);
-		void listenNotesRecording(setRecording).then(keep);
+		void listenNotesRecording((now) => {
+			setRecording(now);
+			// Started after all, so an earlier failure is over.
+			if (now) setError("");
+		}).then(keep);
+		void listenNotesProblem(setError).then(keep);
 		return () => {
 			disposed = true;
 			stops.forEach((stop) => stop());

@@ -103,7 +103,6 @@ fn allow_linux_microphone_requests(webview_window: &tauri::WebviewWindow) -> tau
     })
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// Where beta, release-candidate and alpha installs look for updates.
 ///
 /// Every release, beta or stable, refreshes this file, so a beta install is
@@ -119,6 +118,7 @@ fn update_feed_override(version: &str) -> Option<&'static str> {
     version.contains('-').then_some(BETA_UPDATE_FEED)
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tracing_subscriber::fmt::init();
 
@@ -272,9 +272,13 @@ pub fn run() {
             notes::notes_toggle,
             #[cfg(desktop)]
             notes::notes_current,
+            #[cfg(desktop)]
             notes::notes_microphones,
+            #[cfg(desktop)]
             notes::notes_import,
+            #[cfg(desktop)]
             notes::notes_recording,
+            #[cfg(desktop)]
             notes::notes_delete_recording,
             #[cfg(desktop)]
             notes::notes_list,

@@ -226,7 +226,11 @@ pub fn watch(app: &AppHandle) {
 #[tauri::command]
 pub async fn notes_take_offered(app: AppHandle, window: tauri::Window) -> Result<(), String> {
     let _ = tauri::async_runtime::spawn_blocking(move || crate::dictation::give_back_focus(&window)).await;
-    take_offered(&app).await
+    let taken = take_offered(&app).await;
+    if let Err(message) = &taken {
+        crate::dictation::say_problem(&app, message.clone());
+    }
+    taken
 }
 
 pub async fn take_offered(app: &AppHandle) -> Result<(), String> {
