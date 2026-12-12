@@ -288,23 +288,15 @@ const CAPABILITIES: Array<{ id: ModelCapability; label: string; hint: string; Ic
 	{ id: "vision", label: "Vision", hint: "Reads images", Icon: Eye },
 ];
 
-/** Each capability, lit when the model has it and dimmed when it does not, so a missing one is plain. */
 function Capabilities({ supported }: { supported: ModelCapability[] }) {
 	return (
 		<span className="model-capabilities">
-			{CAPABILITIES.map(({ id, label, hint, Icon }) => {
-				const has = supported.includes(id);
-				return (
-					<span
-						key={id}
-						className={has ? "capability capability-on" : "capability capability-off"}
-						title={has ? hint : `Does not do this: ${hint.toLowerCase()}`}>
-						<Icon size={13} aria-hidden="true" />
-						{label}
-						<span className="sr-only">{has ? ": yes" : ": no"}</span>
-					</span>
-				);
-			})}
+			{CAPABILITIES.filter(({ id }) => supported.includes(id)).map(({ id, label, hint, Icon }) => (
+				<span key={id} className={`capability capability-${id}`} title={hint}>
+					<Icon size={13} aria-hidden="true" />
+					{label}
+				</span>
+			))}
 		</span>
 	);
 }
@@ -358,6 +350,9 @@ function ModelRow({
 						:	null}
 					</span>
 				</td>
+				<td>
+					<Capabilities supported={model.facts.capabilities} />
+				</td>
 				<td>{formatBytes(model.bytes) || "—"}</td>
 				<td>{formatMemory(model.memoryNeeded) || "—"}</td>
 				<td>
@@ -375,14 +370,9 @@ function ModelRow({
 			</tr>
 			{open ?
 				<tr className="model-details">
-					<td colSpan={5}>
+					<td colSpan={6}>
 						<p>{model.detail}</p>
 						<dl className="help-terms model-facts">
-							{model.facts.capabilities.length > 0 ?
-								<Fact label="Understands">
-									<Capabilities supported={model.facts.capabilities} />
-								</Fact>
-							:	null}
 							<Fact label="Parameters">{model.facts.parameters}</Fact>
 							<Fact label="Stored as">{model.facts.quantization}</Fact>
 							<Fact label="Languages">{model.facts.languages}</Fact>
@@ -432,6 +422,7 @@ function ModelTable({
 				<thead>
 					<tr>
 						<th scope="col">Model</th>
+						<th scope="col">Understands</th>
 						<th scope="col">Size</th>
 						<th scope="col">Memory</th>
 						<th scope="col">Fits this computer</th>
@@ -485,7 +476,7 @@ const GROUPS: Array<{ kind: ModelInfo["kind"][]; title: string; note: string }> 
 	{
 		kind: ["rewrite"],
 		title: "Rewriting",
-		note: "One is used at a time, for Clearer, Shorter, punctuation, editing by voice and summaries.",
+		note: "One is used at a time, for Clearer, Shorter, punctuation, editing by voice and summaries. Those with Vision can read pictures as well; nothing in Loudio uses that yet.",
 	},
 	{ kind: ["speakers", "translation"], title: "Other models", note: "Used only by the features named." },
 ];

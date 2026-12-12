@@ -8,7 +8,7 @@
 //! rules-only text goes out, so a rewrite can never lose what was said.
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
 };
@@ -44,14 +44,47 @@ pub struct RewriteModel {
     pub licence: &'static str,
     /// Its page on Hugging Face.
     pub page: &'static str,
-    /// What it can take in.
-    pub capabilities: &'static [Capability],
+    /// The second file of a model that reads pictures, which turns them into
+    /// what the model understands. Rewriting does not load it.
+    pub pictures: Option<PicturePart>,
+}
+
+pub struct PicturePart {
+    pub file: &'static str,
+    pub url: &'static str,
+    pub bytes: u64,
+}
+
+impl RewriteModel {
+    /// Each file to download: name, address and exact size. The small one is
+    /// first, so a download stopped partway is always missing the model itself.
+    fn files(&self) -> impl Iterator<Item = (&'static str, &'static str, u64)> {
+        self.pictures
+            .as_ref()
+            .map(|part| (part.file, part.url, part.bytes))
+            .into_iter()
+            .chain([(self.file, self.url, self.bytes)])
+    }
+
+    /// Every file together.
+    pub fn total_bytes(&self) -> u64 {
+        self.files().map(|(_, _, bytes)| bytes).sum()
+    }
+
+    pub fn capabilities(&self) -> Vec<Capability> {
+        if self.pictures.is_some() {
+            vec![Capability::Text, Capability::Vision]
+        } else {
+            vec![Capability::Text]
+        }
+    }
 }
 
 /// The rewriting models on offer, the default first. Sizes checked against
-/// the files on Hugging Face (2026-12-09). The tone prompts were tuned on the
-/// first; with the others the checks on every rewrite still apply.
-pub static REWRITE_MODELS: [RewriteModel; 4] = [
+/// the files on Hugging Face (2026-12-09; Qwen3-VL 2026-12-12). The tone
+/// prompts were tuned on the first; with the others the checks on every rewrite
+/// still apply.
+pub static REWRITE_MODELS: [RewriteModel; 6] = [
     RewriteModel {
         id: "qwen2.5-1.5b",
         name: "Qwen2.5 1.5B Instruct",
@@ -63,7 +96,7 @@ pub static REWRITE_MODELS: [RewriteModel; 4] = [
         languages: "29+ languages",
         licence: "Apache 2.0",
         page: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
-        capabilities: &[Capability::Text],
+        pictures: None,
     },
     RewriteModel {
         id: "qwen2.5-3b",
@@ -76,7 +109,7 @@ pub static REWRITE_MODELS: [RewriteModel; 4] = [
         languages: "29+ languages",
         licence: "Qwen Research License: personal and research use, not commercial",
         page: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF",
-        capabilities: &[Capability::Text],
+        pictures: None,
     },
     RewriteModel {
         id: "llama3.2-3b",
@@ -89,7 +122,7 @@ pub static REWRITE_MODELS: [RewriteModel; 4] = [
         languages: "8 languages, including Hindi",
         licence: "Llama 3.2 Community License",
         page: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
-        capabilities: &[Capability::Text],
+        pictures: None,
     },
     RewriteModel {
         id: "phi3.5-mini",
@@ -102,7 +135,41 @@ pub static REWRITE_MODELS: [RewriteModel; 4] = [
         languages: "Best in English; 20+ others",
         licence: "MIT",
         page: "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF",
-        capabilities: &[Capability::Text],
+        pictures: None,
+    },
+    RewriteModel {
+        id: "qwen3-vl-2b",
+        name: "Qwen3-VL 2B Instruct",
+        file: "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+        url: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+        bytes: 1_107_409_952,
+        detail: "Reads pictures as well as text, at about the speed of the default.",
+        parameters: "2.1 B",
+        languages: "100+ languages",
+        licence: "Apache 2.0",
+        page: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF",
+        pictures: Some(PicturePart {
+            file: "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+            url: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+            bytes: 445_053_216,
+        }),
+    },
+    RewriteModel {
+        id: "qwen3-vl-4b",
+        name: "Qwen3-VL 4B Instruct",
+        file: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        bytes: 2_497_281_664,
+        detail: "Reads pictures as well as text. Twice the size of the 2B: more accurate, and slower.",
+        parameters: "4.4 B",
+        languages: "100+ languages",
+        licence: "Apache 2.0",
+        page: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF",
+        pictures: Some(PicturePart {
+            file: "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
+            url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
+            bytes: 453_974_304,
+        }),
     },
 ];
 
@@ -122,10 +189,47 @@ pub fn models_dir(app: &AppHandle) -> Result<PathBuf> {
 
 /// Whether this rewriting model is downloaded in full.
 pub fn is_downloaded(app: &AppHandle, model: &RewriteModel) -> bool {
-    models_dir(app)
-        .map(|dir| dir.join(model.file))
-        .and_then(|path| Ok(std::fs::metadata(path)?.len()))
-        .is_ok_and(|len| len == model.bytes)
+    models_dir(app).is_ok_and(|dir| model.files().all(|(file, _, bytes)| is_whole(&dir.join(file), bytes)))
+}
+
+fn is_whole(path: &Path, bytes: u64) -> bool {
+    std::fs::metadata(path).is_ok_and(|meta| meta.len() == bytes)
+}
+
+/// How much of `model` is here: in files that are finished, and in any
+/// stopped partway.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub fn received(app: &AppHandle, model: &RewriteModel) -> (u64, u64) {
+    let (mut finished, mut partway) = (0, 0);
+    if let Ok(dir) = models_dir(app) {
+        for (file, _, bytes) in model.files() {
+            let path = dir.join(file);
+            if is_whole(&path, bytes) {
+                finished += bytes;
+            } else {
+                partway += crate::download::split::received(&path.with_extension("gguf.part"));
+            }
+        }
+    }
+    (finished, partway)
+}
+
+/// Removes every file of `model`, finished or not.
+pub fn remove_files(app: &AppHandle, model: &RewriteModel) -> Result<()> {
+    let dir = models_dir(app)?;
+    for (file, _, _) in model.files() {
+        let path = dir.join(file);
+        let part = path.with_extension("gguf.part");
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        crate::download::split::remove_pieces(&part);
+        for path in [path, part] {
+            match std::fs::remove_file(path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+                _ => {}
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Longest a dictation waits for a rewrite before the rules-only text goes out.
@@ -202,9 +306,7 @@ fn model_path(app: &AppHandle) -> Result<PathBuf> {
 }
 
 fn model_ready(app: &AppHandle) -> bool {
-    model_path(app)
-        .and_then(|path| Ok(std::fs::metadata(path)?.len()))
-        .is_ok_and(|len| len == chosen_model(app).bytes)
+    model_path(app).is_ok_and(|path| is_whole(&path, chosen_model(app).bytes))
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
@@ -275,7 +377,7 @@ pub async fn status(app: &AppHandle) -> RewriteStatus {
         engine_ready: engine.is_some(),
         engine_broken: engine.is_none() && broken,
         model_ready: model_ready(app),
-        model_bytes: chosen_model(app).bytes,
+        model_bytes: chosen_model(app).total_bytes(),
         loaded: SERVER.lock().await.as_ref().is_some_and(|server| server.ready),
         can_install_engine,
         engine_download_bytes: engine_download_bytes(),
@@ -362,18 +464,44 @@ pub async fn download_model(app: &AppHandle) -> Result<()> {
 pub async fn download_model_named(app: &AppHandle, model: &'static RewriteModel) -> Result<()> {
     let dir = models_dir(app)?;
     std::fs::create_dir_all(&dir)?;
-    let path = dir.join(model.file);
     if is_downloaded(app, model) {
         return Ok(());
     }
-    crate::disk::ensure_room_for(&path, model.bytes, "the rewrite model")?;
-    let part = path.with_extension("gguf.part");
+    let total = model.total_bytes();
+    // What the files before this one came to, for one figure over them all.
+    let mut before = 0;
+    for (file, url, bytes) in model.files() {
+        let path = dir.join(file);
+        if !is_whole(&path, bytes) {
+            crate::disk::ensure_room_for(&path, total - before, "the rewrite model")?;
+            download_file(app, url, &path, bytes, before, total).await?;
+        }
+        before += bytes;
+    }
+    emit(app, Progress {
+        part: "model",
+        message: "The rewrite model is ready.".into(),
+        percent: Some(100),
+        done: true,
+        error: false,
+    });
+    Ok(())
+}
 
+async fn download_file(
+    app: &AppHandle,
+    url: &str,
+    path: &Path,
+    bytes: u64,
+    before: u64,
+    total: u64,
+) -> Result<()> {
+    let part = path.with_extension("gguf.part");
     let mut reported: Option<u64> = None;
-    let result = crate::download::download_resumable(model.url, &part, Some(model.bytes), |event| {
+    let result = crate::download::download_resumable(url, &part, Some(bytes), |event| {
         match event {
-            crate::download::DownloadEvent::Progress { received, total } => {
-                let total = total.unwrap_or(model.bytes).max(1);
+            crate::download::DownloadEvent::Progress { received, .. } => {
+                let received = before + received;
                 let percent = (received * 100 / total).min(99);
                 if reported != Some(percent) {
                     reported = Some(percent);
@@ -407,15 +535,7 @@ pub async fn download_model_named(app: &AppHandle, model: &'static RewriteModel)
         emit(app, Progress { part: "model", message: message.clone(), percent: None, done: true, error: failed });
         return Err(anyhow!(message));
     }
-    std::fs::rename(&part, &path).context("Could not move the model into place")?;
-    emit(app, Progress {
-        part: "model",
-        message: "The rewrite model is ready.".into(),
-        percent: Some(100),
-        done: true,
-        error: false,
-    });
-    Ok(())
+    std::fs::rename(&part, path).context("Could not move the model into place")
 }
 
 // --- The server ----------------------------------------------------------------
@@ -476,6 +596,10 @@ async fn ensure_started(app: &AppHandle) -> Result<u16> {
     if !model_ready(app) {
         return Err(anyhow!("The rewrite model has not been downloaded"));
     }
+    #[cfg(target_os = "linux")]
+    if let Ok(runtime) = runtime_dir(app) {
+        stop_leftovers(&runtime, &engine);
+    }
     let port = free_port()?;
     let child = Command::new(engine)
         .args([
@@ -512,6 +636,28 @@ async fn ensure_started(app: &AppHandle) -> Result<u16> {
     Ok(port)
 }
 
+/// Stops servers an earlier Loudio left behind: logging out or a crash ends it
+/// without the goodbye that stops them, and each holds a model in memory. Only
+/// Loudio's own engine, and only one Loudio runs at a time.
+#[cfg(target_os = "linux")]
+fn stop_leftovers(runtime: &Path, engine: &Path) {
+    let (Ok(runtime), Ok(engine)) = (runtime.canonicalize(), engine.canonicalize()) else {
+        return;
+    };
+    if !engine.starts_with(runtime) {
+        return;
+    }
+    for process in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Some(pid) = process.file_name().to_str().and_then(|name| name.parse::<i32>().ok()) else {
+            continue;
+        };
+        if std::fs::read_link(process.path().join("exe")).is_ok_and(|exe| exe == engine) {
+            // SAFETY: a plain signal to a process of the same user.
+            unsafe { libc::kill(pid, libc::SIGTERM) };
+        }
+    }
+}
+
 pub async fn stop() {
     if let Some(mut server) = SERVER.lock().await.take() {
         let _ = server.child.kill().await;
@@ -521,7 +667,9 @@ pub async fn stop() {
 /// For the app's exit, where nothing async can run: signals the server to stop.
 pub fn stop_now() {
     if let Ok(mut slot) = SERVER.try_lock() {
-        if let Some(server) = slot.as_mut() {
+        // Taken out, not only signalled: while it is dying it still counts as
+        // running, and the model chosen next would not be started.
+        if let Some(mut server) = slot.take() {
             let _ = server.child.start_kill();
         }
     }

@@ -305,8 +305,9 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
             kind: "rewrite".into(),
             can_install: true,
             can_use: true,
-            fit: fit(model.bytes, installed, memory, free_disk).into(),
-            memory_needed: Some(memory_needed(model.bytes)),
+            // With its picture part, as it is when reading pictures.
+            fit: fit(model.total_bytes(), installed, memory, free_disk).into(),
+            memory_needed: Some(memory_needed(model.total_bytes())),
             recommended: model.id == recommended_rewrite(memory),
             facts: Facts {
                 parameters: Some(model.parameters.into()),
@@ -314,7 +315,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
                 languages: Some(model.languages.into()),
                 licence: Some(model.licence.into()),
                 source: Some(model.page.into()),
-                capabilities: model.capabilities.to_vec(),
+                capabilities: model.capabilities(),
             },
             name: model.name.into(),
             role: "Rewriting".into(),
@@ -322,7 +323,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
                 "{} Used by Clearer, Shorter, punctuation, editing by voice and note summaries.",
                 model.detail
             ),
-            bytes: Some(model.bytes),
+            bytes: Some(model.total_bytes()),
             installed,
             in_use: model.id == chosen.id,
             location: rewrite_dir
@@ -457,17 +458,25 @@ pub fn downloads(app: &AppHandle) -> Vec<Download> {
         let part = models.join(format!("ggml-{}.bin.part", model.name));
         (format!("whisper:{}", model.name), part)
     });
-    let rewriting = crate::rewrite::REWRITE_MODELS.iter().map(|model| {
-        let part = models.join("rewrite").join(model.file).with_extension("gguf.part");
-        (format!("rewrite:{}", model.id), part)
-    });
-    for (id, part) in speech.chain(rewriting) {
+    for (id, part) in speech {
         if list.iter().any(|download| download.id == id) {
             continue;
         }
         let received = crate::download::split::received(&part);
         if received > 0 {
             list.push(Download { id, received, total: 0, running: false });
+        }
+    }
+    // A rewriting model can be two files, followed as one.
+    for model in crate::rewrite::REWRITE_MODELS.iter() {
+        let id = format!("rewrite:{}", model.id);
+        let (finished, partway) = crate::rewrite::received(app, model);
+        let total = model.total_bytes();
+        if let Some(download) = list.iter_mut().find(|download| download.id == id) {
+            download.received += finished;
+            download.total = total;
+        } else if finished + partway > 0 && finished < total {
+            list.push(Download { id, received: finished + partway, total, running: false });
         }
     }
     list
@@ -479,16 +488,17 @@ pub fn discard_partial(app: &AppHandle, id: &str) {
     let Ok(models) = runtime_dir(app).map(|dir| dir.join("models")) else {
         return;
     };
-    let part = if let Some(size) = whisper_size(id) {
-        models.join(format!("ggml-{size}.bin.part"))
-    } else if let Some(model_id) = id.strip_prefix("rewrite:") {
-        let Some(model) = crate::rewrite::REWRITE_MODELS.iter().find(|model| model.id == model_id) else {
-            return;
-        };
-        models.join("rewrite").join(model.file).with_extension("gguf.part")
-    } else {
+    if let Some(model_id) = id.strip_prefix("rewrite:") {
+        let model = crate::rewrite::REWRITE_MODELS.iter().find(|model| model.id == model_id);
+        if let Some(model) = model.filter(|model| !crate::rewrite::is_downloaded(app, model)) {
+            let _ = crate::rewrite::remove_files(app, model);
+        }
+        return;
+    }
+    let Some(size) = whisper_size(id) else {
         return;
     };
+    let part = models.join(format!("ggml-{size}.bin.part"));
     crate::download::split::remove_pieces(&part);
     let _ = std::fs::remove_file(&part);
 }
@@ -561,12 +571,12 @@ pub async fn delete(app: &AppHandle, id: &str) -> anyhow::Result<()> {
         if model.id == crate::rewrite::chosen_model(app).id {
             crate::rewrite::stop_now();
         }
-        return remove(&crate::rewrite::models_dir(app)?.join(model.file));
+        return crate::rewrite::remove_files(app, model);
     }
     match id {
         "rewrite" => {
             crate::rewrite::stop_now();
-            remove(&crate::rewrite::models_dir(app)?.join(crate::rewrite::chosen_model(app).file))
+            crate::rewrite::remove_files(app, crate::rewrite::chosen_model(app))
         }
         #[cfg(desktop)]
         "speakers" => crate::notes::speakers::remove(app),
