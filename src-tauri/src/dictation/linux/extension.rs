@@ -9,7 +9,7 @@ use super::bar;
 
 const UUID: &str = "loudio-bar@sudsarkar13.github.io";
 
-const FILES: [(&str, &str); 3] = [
+const FILES: [(&str, &str); 4] = [
     (
         "metadata.json",
         include_str!("../../../../gnome-extension/loudio-bar@sudsarkar13.github.io/metadata.json"),
@@ -17,6 +17,10 @@ const FILES: [(&str, &str); 3] = [
     (
         "extension.js",
         include_str!("../../../../gnome-extension/loudio-bar@sudsarkar13.github.io/extension.js"),
+    ),
+    (
+        "bar.js",
+        include_str!("../../../../gnome-extension/loudio-bar@sudsarkar13.github.io/bar.js"),
     ),
     (
         "stylesheet.css",

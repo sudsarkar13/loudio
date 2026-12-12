@@ -35,7 +35,8 @@ struct Now {
 impl Now {
     fn fields(&self) -> (String, bool, String, String, bool, bool, bool) {
         (
-            self.state.clone(),
+            // Nothing has happened yet: at rest.
+            if self.state.is_empty() { "idle".to_string() } else { self.state.clone() },
             self.locked,
             self.message.clone(),
             self.key.clone(),
@@ -73,11 +74,7 @@ struct Service {
 #[interface(name = "io.github.sudsarkar13.Loudio.Bar")]
 impl Service {
     fn get_state(&self) -> (String, bool, String, String, bool, bool, bool) {
-        let mut now = NOW.lock().map(|now| now.clone()).unwrap_or_default();
-        if now.state.is_empty() {
-            now.state = "idle".into();
-        }
-        now.fields()
+        NOW.lock().map(|now| now.fields()).unwrap_or_default()
     }
 
     /// A click on the microphone, or on the Bar while it listens hands-free.

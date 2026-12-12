@@ -4,5 +4,5 @@
   "description": "Shows what Loudio dictation is doing as a small bar at the bottom of the screen, and opens on hover to dictate, take notes or paste the last dictation. Needs the Loudio app.",
   "shell-version": ["48", "49", "50"],
   "url": "https://github.com/sudsarkar13/loudio",
-  "version-name": "1"
+  "version-name": "2"
 }
