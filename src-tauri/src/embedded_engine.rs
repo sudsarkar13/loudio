@@ -60,6 +60,7 @@ fn run(
         language_detected,
         elapsed_ms: started.elapsed().as_millis(),
         model_used: format!("whisper.cpp:{model}"),
+        said: String::new(),
     })
 }
 

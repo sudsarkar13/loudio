@@ -260,6 +260,9 @@ async fn finish_response(
     let tone_started = std::time::Instant::now();
     response.text = crate::speech::without_sounds(&response.text);
     let says_snippet = crate::vocabulary::has_snippet_trigger(&response.text, &settings.snippets);
+    if !says_snippet {
+        response.said = response.text.clone();
+    }
     let rewritten = match crate::rewrite::Style::from_level(&settings.cleanup_level) {
         Some(style) if !says_snippet => crate::rewrite::rewrite(app, &response.text, style, context_before).await,
         _ => None,
@@ -435,6 +438,26 @@ pub fn delete_history_entry(app: tauri::AppHandle, id: String) -> Result<(), Str
 #[tauri::command]
 pub fn clear_history(app: tauri::AppHandle) -> Result<(), String> {
     crate::history::clear(&app).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+pub fn list_examples(app: tauri::AppHandle) -> Result<Vec<crate::examples::Example>, String> {
+    crate::examples::list(&app).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+pub fn approve_example(app: tauri::AppHandle, id: String, written: String) -> Result<(), String> {
+    crate::examples::approve(&app, &id, &written).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+pub fn delete_example(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    crate::examples::delete(&app, &id).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+pub fn clear_examples(app: tauri::AppHandle) -> Result<(), String> {
+    crate::examples::clear(&app).map_err(|e| format!("{e:#}"))
 }
 
 /// Transcribes an audio file with the saved settings and keeps the text in
@@ -670,6 +693,7 @@ async fn apply_neural_translation(
             TranscriptionResponse {
                 text: translated,
                 model_used: format!("{} + nllb-200:{source}->{target}", value.model_used),
+                said: String::new(),
                 ..value
             }
         }

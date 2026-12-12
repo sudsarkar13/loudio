@@ -453,6 +453,7 @@ async fn whisper_cpp(
         language_detected: language,
         elapsed_ms: elapsed,
         model_used: format!("whisper.cpp:{model}"),
+        said: String::new(),
     };
     Ok((response, words))
 }
@@ -871,6 +872,7 @@ pub async fn transcribe_with_python(
         },
         elapsed_ms: elapsed,
         model_used: format!("openai-whisper:{model}"),
+        said: String::new(),
     })
 }
 

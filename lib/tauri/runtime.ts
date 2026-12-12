@@ -148,6 +148,16 @@ export async function listenHistoryChanged(
 	});
 }
 
+/** Fires whenever the training examples change. */
+export async function listenExamplesChanged(
+	callback: () => void,
+): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen("examples://changed", () => {
+		callback();
+	});
+}
+
 export async function listenReadinessProgress(
 	callback: (payload: ReadinessProgressEvent) => void,
 ): Promise<() => void> {

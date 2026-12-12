@@ -91,6 +91,7 @@ interface SettingsPageProps {
 		setEnabled: (enabled: boolean) => void;
 	};
 	onOpenReadiness: () => void;
+	onOpenExamples: () => void;
 	/** Page to open on first show, for links from elsewhere in the app. */
 	initialSection?: Section;
 	/** Closes the panel Settings is shown in. */
@@ -864,6 +865,22 @@ export function SettingsPage(props: SettingsPageProps) {
 											checked={settings.keepHistory}
 											onChange={(keepHistory) => patch({ keepHistory })}
 										/>
+									</SettingRow>
+									<SettingRow
+										title="Keep examples for training"
+										hint="To teach a model how you want text written, what you dictate is kept beside what Loudio wrote. Text only, on this computer, never from notes or files. Nothing leaves unless you export it.">
+										<Switch
+											label="Keep examples for training"
+											checked={settings.keepExamples}
+											onChange={(keepExamples) => patch({ keepExamples })}
+										/>
+									</SettingRow>
+									<SettingRow
+										title="Training examples"
+										hint="Fix, approve, export or delete the examples kept so far. Switching them off does not delete them.">
+										<button type="button" className="btn btn-ghost" onClick={props.onOpenExamples}>
+											Review
+										</button>
 									</SettingRow>
 								</>
 							:	<SettingRow

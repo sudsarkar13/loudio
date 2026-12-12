@@ -10,6 +10,7 @@ mod download;
 #[cfg(target_os = "android")]
 mod embedded_engine;
 mod diagnostics;
+mod examples;
 mod history;
 mod install_progress;
 mod dictation;
@@ -302,6 +303,10 @@ pub fn run() {
             commands::list_history,
             commands::delete_history_entry,
             commands::clear_history,
+            commands::list_examples,
+            commands::approve_example,
+            commands::delete_example,
+            commands::clear_examples,
             commands::transcribe_file_to_history,
             bootstrap::bootstrap_runtime,
             system_readiness::check_system_readiness,

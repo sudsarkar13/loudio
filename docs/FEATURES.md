@@ -109,6 +109,15 @@ Select text, hold the dictation key and say what to do with it:
 - Transcribe an audio or video file from the History page.
 - Copy, select several, delete.
 
+## Training examples
+
+- Off by default (Settings, Privacy). While on, each dictation of 4 to 400
+  words is kept as text: what was heard beside what Loudio wrote, with the tone
+  and the model. Never audio, notes, transcribed files, snippets or the text
+  around the cursor.
+- A review page to fix, approve, delete and export them. Only approved ones are
+  exported, as JSON Lines, for `docs/TRAINING_GUIDE.md`.
+
 ## Models
 
 - One speech model (Whisper, through whisper.cpp) and one rewriting model

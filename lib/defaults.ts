@@ -48,6 +48,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	cleanupLevel: "exact",
 	dictationEnabled: false,
 	keepHistory: true,
+	keepExamples: false,
 	dictationKey: "fn",
 	dictationKey2: "none",
 	learnFromCorrections: true,

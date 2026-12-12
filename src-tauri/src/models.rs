@@ -65,6 +65,10 @@ pub struct AppSettings {
     /// Keep the text of each dictation in History. Audio is never kept.
     #[serde(default = "default_true")]
     pub keep_history: bool,
+    /// Keep what was said and how it was written, to train a model with. Off
+    /// until the person turns it on.
+    #[serde(default)]
+    pub keep_examples: bool,
     /// The key held to dictate: "fn", "rightOption", "rightCommand" or
     /// "rightControl".
     #[serde(default = "default_dictation_key")]
@@ -218,6 +222,10 @@ pub struct TranscriptionResponse {
     pub language_detected: Option<String>,
     pub elapsed_ms: u128,
     pub model_used: String,
+    /// The text before the tone and the snippets; empty when a snippet was
+    /// said, as what it expands to is nothing to learn from.
+    #[serde(skip)]
+    pub said: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

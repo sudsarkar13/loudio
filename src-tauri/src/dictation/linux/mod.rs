@@ -497,12 +497,14 @@ fn transcribe(app: &AppHandle, clip: &Clip) -> Result<String, String> {
     // read aloud.
     let _ = std::fs::remove_file(&path);
 
-    let text = result?.text;
+    let response = result?;
+    let text = response.text;
     if text.trim().is_empty() {
         Err("Nothing was recognised.".into())
     } else if crate::speech::made_up(&text, voiced, &known_names(app)) {
         Err("Nothing was heard.".into())
     } else {
+        crate::examples::record_dictation(app, &response.said, &text);
         Ok(text)
     }
 }

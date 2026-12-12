@@ -21,6 +21,8 @@ export type PageId =
 	| "models"
 	| "help"
 	| "settings"
+	/** Training examples: reached from Settings. */
+	| "examples"
 	/** System setup: reached from "Action needed", Settings and the menu. */
 	| "setup";
 

@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, RUNTIME_PROFILES } from "@/lib/defaults";
 import type {
 	CorrectionCandidate,
 	AppSettings,
+	Example,
 	LearnedTerm,
 	LearnedTermStatus,
 	HistoryEntry,
@@ -396,6 +397,24 @@ export async function deleteHistoryEntry(id: string): Promise<void> {
 
 export async function clearHistory(): Promise<void> {
 	await invokeCommand<void>("clear_history");
+}
+
+export async function listExamples(): Promise<Example[]> {
+	if (!isTauriRuntime()) return [];
+	return invokeCommand<Example[]>("list_examples");
+}
+
+/** Approves an example, with the text it should become. */
+export async function approveExample(id: string, written: string): Promise<void> {
+	await invokeCommand<void>("approve_example", { id, written });
+}
+
+export async function deleteExample(id: string): Promise<void> {
+	await invokeCommand<void>("delete_example", { id });
+}
+
+export async function clearExamples(): Promise<void> {
+	await invokeCommand<void>("clear_examples");
 }
 
 /** Transcribes a file with the saved settings and keeps the text in History. */

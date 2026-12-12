@@ -43,6 +43,8 @@ export interface AppSettings {
 	dictationEnabled: boolean;
 	/** Keep the text of each dictation in History. Audio is never kept. */
 	keepHistory: boolean;
+	/** Keep what was said and how it was written, to train a model with. */
+	keepExamples: boolean;
 	/** The key held to dictate. */
 	dictationKey: DictationKey;
 	/** Another key that does the same, or "none". */
@@ -112,6 +114,20 @@ export interface HistoryEntry {
 	text: string;
 	fileName?: string;
 	recordingStem?: string;
+}
+
+/** What was said and how it should be written, kept to train a model with. */
+export interface Example {
+	id: string;
+	createdAtMs: number;
+	said: string;
+	written: string;
+	tone: CleanupLevel;
+	/** The rewriting model that wrote it. */
+	model: string;
+	approved: boolean;
+	/** Changed by the person from what the model wrote. */
+	edited: boolean;
 }
 
 export interface RecordingHistoryItem {

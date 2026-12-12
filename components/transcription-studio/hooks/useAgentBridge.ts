@@ -48,6 +48,7 @@ const PAGES: readonly PageId[] = [
 	"models",
 	"help",
 	"settings",
+	"examples",
 	"setup",
 ];
 

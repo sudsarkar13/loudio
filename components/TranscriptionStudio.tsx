@@ -21,6 +21,7 @@ import { NotesPage } from "@/components/home/pages/NotesPage";
 import { useNotes } from "@/components/home/useNotes";
 import { SettingsPage, type SettingsSection } from "@/components/home/pages/SettingsPage";
 import { SettingsDialog } from "@/components/home/SettingsDialog";
+import { ExamplesPage } from "@/components/home/pages/ExamplesPage";
 import { SnippetsPage } from "@/components/home/pages/SnippetsPage";
 import { TonePage } from "@/components/home/pages/TonePage";
 import { ModelsPage } from "@/components/home/pages/ModelsPage";
@@ -329,6 +330,8 @@ export function TranscriptionStudio() {
 						<ModelsPage />
 					: page === "help" ?
 						<HelpPage hasDictation={hasDictation} />
+					: page === "examples" ?
+						<ExamplesPage settings={settings} onOpenSettings={openSettings} />
 					: page === "setup" ?
 						<SystemSetup wizard={readiness} onDone={() => setPage("home")} />
 					:	null}
@@ -359,6 +362,10 @@ export function TranscriptionStudio() {
 								onOpenReadiness={() => {
 									close();
 									openReadiness();
+								}}
+								onOpenExamples={() => {
+									close();
+									setPage("examples");
 								}}
 								initialSection={settingsSection}
 								onClose={close}

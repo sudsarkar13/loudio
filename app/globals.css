@@ -3247,6 +3247,33 @@ summary:focus-visible {
 	gap: 0.4rem;
 }
 
+/* A training example is read whole, so neither side is cut short. */
+.example-row {
+	align-items: flex-start;
+}
+
+.example-said,
+.example-written {
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+	user-select: text;
+}
+
+.example-said {
+	margin-bottom: 0.3rem;
+}
+
+.example-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.example-editor .textarea {
+	min-height: 0;
+	resize: vertical;
+}
+
 .older-recordings {
 	display: flex;
 	flex-direction: column;
