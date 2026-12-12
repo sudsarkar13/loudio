@@ -7,6 +7,7 @@
 //! transcription threads talk to it through a channel.
 
 mod bar;
+mod clipboard;
 mod extension;
 mod portal;
 mod recorder;

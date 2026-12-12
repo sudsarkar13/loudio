@@ -102,13 +102,14 @@ The complete list is in **[docs/FEATURES.md](docs/FEATURES.md)**.
 | Package | `.dmg` | `.deb`, snap | CI build | Debug APK |
 | App window, History, files | Tested | Testing next | After Linux | Older screen |
 | Dictation in any app | Tested | Tested on GNOME (Wayland) | Not built yet | Experimental ([plan](docs/ANDROID_PLAN.md)) |
-| Bar | Tested | Not built yet | Not built yet | None |
+| Bar | Tested | Tested on GNOME 50 | Not built yet | None |
 
 On Linux, dictation uses the desktop's portals for the held key and for typing,
 so it works on Wayland without extra permissions. It is tested on GNOME 50. It
-needs `pw-record` or `parec` installed. The text is pasted with Ctrl+V, so a
-terminal needs Ctrl+Shift+V instead. There is no Bar yet. On macOS dictation
-is complete.
+needs `pw-record` or `parec` installed. The text is pasted with Ctrl+V, which
+terminals do not accept, and the old clipboard is put back once the app has read
+it. The Bar is drawn by a small GNOME extension, installed from **Settings →
+Dictation**.
 
 ## Install
 

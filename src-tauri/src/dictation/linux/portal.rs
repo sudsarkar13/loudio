@@ -6,7 +6,6 @@
 //! the focus. The desktop asks the person once and remembers the answer.
 
 use std::{
-    io::Write,
     path::PathBuf,
     sync::{Arc, Mutex, OnceLock},
     time::Duration,
@@ -14,7 +13,7 @@ use std::{
 
 use ashpd::{
     desktop::{
-        clipboard::{Clipboard, SetSelectionOptions},
+        clipboard::Clipboard,
         global_shortcuts::{GlobalShortcuts, NewShortcut, Shortcut},
         notification::{Notification, NotificationProxy},
         remote_desktop::{DeviceType, KeyState, RemoteDesktop, SelectDevicesOptions},
@@ -26,11 +25,11 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use tokio::{
-    sync::{mpsc, oneshot, Notify, OnceCell},
+    sync::{mpsc, oneshot, watch, Notify, OnceCell},
     time::{sleep, timeout},
 };
 
-use super::super::machine::Input;
+use super::{super::machine::Input, clipboard::Loan};
 
 const APP_ID: &str = "io.github.sudsarkar13.loudio";
 /// A suggestion, written as the shortcuts specification has it; the desktop
@@ -38,7 +37,6 @@ const APP_ID: &str = "io.github.sudsarkar13.loudio";
 /// not.
 const PREFERRED_TRIGGER: &str = "Insert";
 const NOTICE_ID: &str = "loudio-dictation";
-const TEXT_TYPES: &[&str] = &["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"];
 
 /// Linux key codes for Ctrl and V.
 const KEY_LEFTCTRL: i32 = 29;
@@ -319,15 +317,17 @@ async fn watch_shortcut(link: &Arc<Link>, app: &AppHandle, on_key: OnKey) -> Res
 /// Starts the remote input and answers each paste until the session ends.
 async fn serve_typing(link: &Arc<Link>, app: &AppHandle) -> Result<(), String> {
     register(APP_ID).await;
-    let remote = Arc::new(RemoteDesktop::new().await.map_err(describe)?);
-    let clipboard = Arc::new(Clipboard::new().await.map_err(describe)?);
+    let remote = RemoteDesktop::new().await.map_err(describe)?;
     let session = Arc::new(remote.create_session(Default::default()).await.map_err(describe)?);
 
     // The clipboard has to be asked for before the session starts.
-    clipboard
+    Clipboard::new()
+        .await
+        .map_err(describe)?
         .request(&session, Default::default())
         .await
         .map_err(describe)?;
+    let loan = Loan::open(Arc::clone(&session)).await.map_err(describe)?;
     let saved = Saved::load(app);
     remote
         .select_devices(
@@ -361,80 +361,58 @@ async fn serve_typing(link: &Arc<Link>, app: &AppHandle) -> Result<(), String> {
         return Err("This desktop does not let Loudio paste for you.".into());
     }
 
-    // Whatever the focused app asks for while pasting is answered from here. The
-    // listening starts before anything is put on the clipboard, so no request
-    // is missed.
-    let text = Arc::new(Mutex::new(String::new()));
-    let (listening, ready) = oneshot::channel();
-    {
-        let (clipboard, session, text) = (clipboard.clone(), session.clone(), text.clone());
-        tauri::async_runtime::spawn(async move {
-            let transfers = match clipboard.receive_selection_transfer::<RemoteDesktop>().await {
-                Ok(transfers) => transfers,
-                Err(error) => {
-                    let _ = listening.send(Err(describe(error)));
-                    return;
-                }
-            };
-            let mut transfers = Box::pin(transfers);
-            let _ = listening.send(Ok(()));
-            while let Some((_, _, serial)) = transfers.next().await {
-                let bytes = text.lock().map(|text| text.clone().into_bytes()).unwrap_or_default();
-                let written = match clipboard.selection_write(&session, serial).await {
-                    Ok(fd) => write_all(fd.into(), bytes).await,
-                    Err(_) => false,
-                };
-                let _ = clipboard.selection_write_done(&session, serial, written).await;
-            }
-        });
-    }
-    ready.await.map_err(|_| "Typing could not start.".to_string())??;
-
     let (jobs, mut pasted) = mpsc::unbounded_channel::<Paste>();
     if let Ok(mut slot) = link.jobs.lock() {
         *slot = Some(jobs);
     }
     link.change(|state| state.typing = true);
 
-    while let Some(job) = pasted.recv().await {
-        let outcome = timeout(
-            Duration::from_secs(10),
-            type_paste(&remote, &clipboard, &session, &text, job.text),
-        )
-        .await
-        .unwrap_or_else(|_| Err("Typing took too long.".into()));
+    // What was on the clipboard before a paste, until it is given back.
+    let mut owed = None;
+    loop {
+        let job = match owed.take() {
+            None => pasted.recv().await,
+            Some((mut asked, old)) => tokio::select! {
+                job = pasted.recv() => {
+                    // Pasted over: the first dictation is not what to give back.
+                    owed = Some((asked, old));
+                    job
+                }
+                () = loan.give_back(&mut asked, &old) => continue,
+            },
+        };
+        let Some(job) = job else {
+            return Ok(());
+        };
+        let old = match owed.take() {
+            Some((_, old)) if loan.is_ours() => old,
+            _ => loan.contents().await,
+        };
+        let outcome = timeout(Duration::from_secs(10), type_paste(&remote, &loan, &session, job.text))
+            .await
+            .unwrap_or_else(|_| Err("Typing took too long.".into()));
         let failed = outcome.is_err();
-        let _ = job.reply.send(outcome);
+        let _ = job.reply.send(outcome.map(|asked| owed = Some((asked, old))));
         if failed {
             return Err("Typing stopped working. Press Allow access to set it up again.".into());
         }
     }
-    Ok(())
 }
 
-async fn write_all(fd: std::os::fd::OwnedFd, bytes: Vec<u8>) -> bool {
-    tauri::async_runtime::spawn_blocking(move || std::fs::File::from(fd).write_all(&bytes).is_ok())
-        .await
-        .unwrap_or(false)
-}
-
-/// Puts `text` on the clipboard and presses Ctrl+V.
+/// Puts `text` on the clipboard and presses Ctrl+V. Returns the count of
+/// requests for it from that moment on.
 async fn type_paste(
     remote: &RemoteDesktop,
-    clipboard: &Clipboard,
+    loan: &Loan,
     session: &Session<RemoteDesktop>,
-    held: &Mutex<String>,
     text: String,
-) -> Result<(), String> {
-    if let Ok(mut held) = held.lock() {
-        *held = text;
-    }
-    clipboard
-        .set_selection(session, SetSelectionOptions::default().set_mime_types(TEXT_TYPES))
-        .await
-        .map_err(|error| describe(error.into()))?;
+) -> Result<watch::Receiver<u64>, String> {
+    loan.put_text(text).await.map_err(describe)?;
+    // Clipboard managers read a new copy at once; they are done by the time the
+    // key is pressed, so what is asked for after it is the paste.
     sleep(Duration::from_millis(80)).await;
 
+    let asked = loan.mark();
     for (key, state) in [
         (KEY_LEFTCTRL, KeyState::Pressed),
         (KEY_V, KeyState::Pressed),
@@ -447,7 +425,7 @@ async fn type_paste(
             .map_err(describe)?;
         sleep(Duration::from_millis(15)).await;
     }
-    Ok(())
+    Ok(asked)
 }
 
 /// What the one dictation notice should say, or `None` to take it away. One
