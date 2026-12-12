@@ -114,6 +114,7 @@ fn read(mut stdout: ChildStdout, samples: &Mutex<Vec<f32>>, level: &AtomicU32) {
     let mut buffer = [0u8; 4096];
     // A float can be split between two reads.
     let mut carry: Vec<u8> = Vec::new();
+    let mut filter = HighPass::default();
     while let Ok(count) = stdout.read(&mut buffer) {
         if count == 0 {
             break;
@@ -127,7 +128,7 @@ fn read(mut stdout: ChildStdout, samples: &Mutex<Vec<f32>>, level: &AtomicU32) {
         samples.extend(
             carry[..whole]
                 .chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+                .map(|b| filter.next(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))),
         );
         let loudest = samples[start..].iter().fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
         // Non-negative floats order the same as their bits.
@@ -136,7 +137,53 @@ fn read(mut stdout: ChildStdout, samples: &Mutex<Vec<f32>>, level: &AtomicU32) {
     }
 }
 
+/// Takes out everything below a voice. A sound chip waking from sleep holds the
+/// signal at full scale and lets it sink back over most of a second, with the
+/// first words riding on it: 80 Hz and up is the words alone.
+#[derive(Default)]
+struct HighPass {
+    /// The last two samples in, and the last two out.
+    heard: Option<[f32; 2]>,
+    given: [f32; 2],
+}
+
+impl HighPass {
+    /// A second-order Butterworth filter at 80 Hz, for 16 kHz sound.
+    fn next(&mut self, sample: f32) -> f32 {
+        const B: f32 = 0.978_030_5;
+        const A: [f32; 2] = [-1.955_578_2, 0.956_543_7];
+        let heard = self.heard.get_or_insert([sample; 2]);
+        let out = B * (sample - 2.0 * heard[0] + heard[1]) - A[0] * self.given[0] - A[1] * self.given[1];
+        *heard = [sample, heard[0]];
+        self.given = [out, self.given[0]];
+        out
+    }
+}
+
 /// Writes the clip where the speech engine can read it.
 pub fn save(clip: &Clip, path: &Path) -> Result<()> {
     crate::wav::write_mono_16k(path, &clip.samples)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::HighPass;
+
+    fn tone(hz: f32, offset: f32) -> Vec<f32> {
+        (0..16_000).map(|i| offset + 0.2 * (std::f32::consts::TAU * hz * i as f32 / 16_000.0).sin()).collect()
+    }
+
+    fn peak_after(samples: Vec<f32>) -> f32 {
+        let mut filter = HighPass::default();
+        let out: Vec<f32> = samples.into_iter().map(|sample| filter.next(sample)).collect();
+        out[4_000..].iter().fold(0.0, |peak: f32, sample| peak.max(sample.abs()))
+    }
+
+    #[test]
+    fn a_stuck_signal_goes_and_the_voice_on_it_stays() {
+        let voice = peak_after(tone(300.0, -0.8));
+        assert!((0.19..0.21).contains(&voice), "{voice}");
+        assert!(peak_after(vec![-0.8; 16_000]) < 0.001);
+        assert!(peak_after(tone(10.0, 0.0)) < 0.01);
+    }
 }
