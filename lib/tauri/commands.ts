@@ -501,6 +501,11 @@ export async function importNote(path: string): Promise<Note> {
 	return invokeCommand<Note>("notes_import", { path });
 }
 
+/** Puts the Google Meet extension in a folder and shows it. Resolves to its path. */
+export async function showMeetExtension(): Promise<string> {
+	return invokeCommand<string>("notes_meet_extension");
+}
+
 /** The note's kept recording, or null when it has none. */
 export async function getNoteAudio(id: string): Promise<NoteAudio | null> {
 	const found = await invokeCommand<{ path: string; bytes: number } | null>("notes_recording", { id });

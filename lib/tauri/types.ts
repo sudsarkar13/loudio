@@ -230,6 +230,19 @@ export interface NoteSegment {
 	speaker?: number | null;
 }
 
+/** Someone on the call, named by the meeting page. */
+export interface Participant {
+	name: string;
+	/** The person taking the notes. */
+	you: boolean;
+	/** When they were first and last seen, since the note started. */
+	joinedMs: number;
+	lastSeenMs: number;
+	/** How much of the transcript is theirs; 0 when they said nothing, null when
+	 *  the meeting page did not show who was speaking. */
+	spokeMs: number | null;
+}
+
 export interface Note {
 	id: string;
 	title: string;
@@ -244,6 +257,8 @@ export interface Note {
 	actionItems: string[];
 	/** Names for the speakers; the first is Speaker 1's. Empty means unnamed. */
 	speakerNames?: string[];
+	/** Everyone who was on the call, when the meeting page could be read. */
+	participants?: Participant[];
 	problem: string | null;
 }
 

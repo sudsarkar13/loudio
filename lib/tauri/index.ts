@@ -50,6 +50,7 @@ export {
 	listMicrophones,
 	getNoteAudio,
 	importNote,
+	showMeetExtension,
 	chooseRecording,
 	deleteNoteAudio,
 	installSpeakers,

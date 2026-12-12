@@ -14,6 +14,7 @@
 
 mod import;
 pub mod meetings;
+mod people;
 mod segmenter;
 pub mod speakers;
 pub mod store;
@@ -225,6 +226,7 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
     }
 
     let stop = Arc::new(AtomicBool::new(false));
+    people::listen(app, &note.id, started_ms, Arc::clone(&stop));
     let (pieces_tx, pieces_rx) = mpsc::channel::<(Source, Piece)>();
 
     let microphone = note_settings(app).notes_microphone;
@@ -245,6 +247,9 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
                     .ok()
                     .and_then(|path| hound::WavWriter::create(path, wav_spec()).ok());
                 let microphone = microphone.clone();
+                if source == Source::Others {
+                    people::sound_started(&note.id, store::now_ms());
+                }
                 thread::spawn(move || record(&app, source, &microphone, manager, stop, tx, keep));
             }
             Err(error) => {
@@ -258,6 +263,7 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
     }
     drop(pieces_tx);
     if opened == 0 {
+        stop.store(true, Ordering::SeqCst);
         note.status = "done".into();
         note.ended_at_ms = Some(store::now_ms());
         store::save(app, &note)?;
@@ -566,8 +572,9 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
     let _ = store::save_if_kept(app, &note);
 }
 
-/// Deletes the sound written for a note that is gone.
+/// Deletes the sound and names written for a note that is gone.
 fn discard_sound(app: &AppHandle, note_id: &str) {
+    people::take(app, note_id);
     for source in [Source::You, Source::Others] {
         if let Ok(path) = audio_path(app, note_id, source) {
             let _ = std::fs::remove_file(path);
@@ -578,31 +585,37 @@ fn discard_sound(app: &AppHandle, note_id: &str) {
 /// Tells the others on the call apart in the kept sound and labels their
 /// lines, if speaker labels are downloaded.
 async fn label_speakers(app: &AppHandle, note: &mut Note) {
-    let Ok(path) = others_audio_path(app, &note.id) else {
-        return;
-    };
-    if !path.exists() || !speakers::is_installed(app) {
-        return;
-    }
-    note.status = "labelling".into();
-    let _ = store::save(app, note);
-    match speakers::diarize(app, &path).await {
-        Ok(turns) => {
-            let settings = note_settings(app);
-            for segment in std::mem::take(&mut note.segments) {
-                if segment.source == "others" {
-                    note.segments.extend(split_by_speaker(segment, &turns, &settings));
-                } else {
-                    note.segments.push(segment);
-                }
+    let roster = people::take(app, &note.id);
+    let mut turns = Vec::new();
+    let sound = others_audio_path(app, &note.id).ok().filter(|path| path.exists());
+    if let Some(path) = sound.filter(|_| speakers::is_installed(app)) {
+        note.status = "labelling".into();
+        let _ = store::save(app, note);
+        match speakers::diarize(app, &path).await {
+            Ok(found) => turns = found,
+            Err(error) => {
+                log(app, "warn", format!("Speakers were not told apart: {error:#}"), serde_json::Value::Null);
+                note.problem = Some(format!("Speakers could not be told apart: {error:#}"));
             }
-            // Split lines start later than the line they came from.
-            note.segments.sort_by_key(|segment| segment.start_ms);
         }
-        Err(error) => {
-            log(app, "warn", format!("Speakers were not told apart: {error:#}"), serde_json::Value::Null);
-            note.problem = Some(format!("Speakers could not be told apart: {error:#}"));
+    }
+    if let Some(roster) = &roster {
+        (turns, note.speaker_names) = people::name_turns(turns, roster);
+    }
+    if !turns.is_empty() {
+        let settings = note_settings(app);
+        for segment in std::mem::take(&mut note.segments) {
+            if segment.source == "others" {
+                note.segments.extend(split_by_speaker(segment, &turns, &settings));
+            } else {
+                note.segments.push(segment);
+            }
         }
+        // Split lines start later than the line they came from.
+        note.segments.sort_by_key(|segment| segment.start_ms);
+    }
+    if let Some(roster) = &roster {
+        people::add_participants(note, roster);
     }
 }
 
@@ -766,6 +779,9 @@ pub fn recover(app: &AppHandle) {
         let Ok(mut note) = store::load(app, &listing.id) else {
             continue;
         };
+        if let Some(roster) = people::take(app, &note.id) {
+            people::add_participants(&mut note, &roster);
+        }
         let last_heard = note.segments.last().map_or(0, |segment| segment.start_ms);
         note.ended_at_ms.get_or_insert(note.created_at_ms + last_heard);
         for segment in &mut note.segments {
@@ -921,7 +937,13 @@ pub fn notes_rename_speaker(app: AppHandle, id: String, speaker: u32, name: Stri
     if note.speaker_names.len() <= index {
         note.speaker_names.resize(index + 1, String::new());
     }
-    note.speaker_names[index] = name;
+    let before = std::mem::replace(&mut note.speaker_names[index], name.clone());
+    // The list of people keeps the same names.
+    if !before.is_empty() && !name.is_empty() {
+        if let Some(person) = note.participants.iter_mut().find(|person| person.name == before) {
+            person.name = name;
+        }
+    }
     store::save(&app, &note).map_err(text_error)
 }
 
@@ -929,6 +951,22 @@ pub fn notes_rename_speaker(app: AppHandle, id: String, speaker: u32, name: Stri
 #[tauri::command]
 pub async fn notes_import(app: AppHandle, path: String) -> Result<Note, String> {
     import::import(&app, std::path::Path::new(&path)).await.map_err(text_error)
+}
+
+/// Puts the browser extension in a folder and shows it, for Chrome to load.
+#[tauri::command]
+pub fn notes_meet_extension(app: AppHandle) -> Result<String, String> {
+    let dir = people::write_extension(&app).map_err(text_error)?;
+    let opener = match std::env::consts::OS {
+        "macos" => "open",
+        "windows" => "explorer",
+        _ => "xdg-open",
+    };
+    std::process::Command::new(opener)
+        .arg(&dir)
+        .spawn()
+        .map_err(|error| format!("The folder could not be opened: {error}"))?;
+    Ok(dir.to_string_lossy().to_string())
 }
 
 /// The note's kept recording, if it has one.
@@ -961,7 +999,9 @@ pub fn notes_list(app: AppHandle) -> Result<Vec<store::NoteListing>, String> {
 
 #[tauri::command]
 pub fn notes_get(app: AppHandle, id: String) -> Result<Note, String> {
-    store::load(&app, &id).map_err(text_error)
+    let mut note = store::load(&app, &id).map_err(text_error)?;
+    people::show_live(&mut note);
+    Ok(note)
 }
 
 #[tauri::command]

@@ -4,7 +4,7 @@ Everything Loudio does, how each part behaves, how it looks and moves, and which
 code does it. It is the reference for building the same feature the same way on
 macOS, Linux, Windows and Android.
 
-- **Describes:** the `main` branch on 12 December 2026 (commit `dab9f72`). The
+- **Describes:** the `main` branch on 12 December 2026 (after commit `9a3d2e0`). The
   newest release, v1.1.0-alpha.3, is older and lacks some of it (Import a
   recording, the voice detector in notes, all dictation on Linux, training examples).
 - **Short list:** [FEATURES.md](FEATURES.md) is the checklist. This is the detail.
@@ -96,6 +96,7 @@ or meeting.
 | Notes: microphone and call sound | Works | Built, untested | Built, untested | Not built |
 | Import a recording | Works | Built, untested | Built, untested | Not built |
 | Speaker labels | Works | Built, untested (64-bit Intel and AMD only) | Built, untested (64-bit Intel and AMD) | Not built |
+| Names from Google Meet | Built, untested on a live call | Built, untested | Built, untested | Not built |
 | Offer to take notes in a call | Works (macOS 14 or later) | Works, with the GNOME extension | Not built | Not built |
 | Summaries | Works | Built, untested | Built, untested | Not built |
 | Models page | Works (no Pause) | Works, with Pause | Built, untested; memory unknown | Not built |
@@ -528,6 +529,52 @@ over the whole recording at once, at about a twentieth of its length on an Apple
 Mac, and gives up after 30 minutes. Two stretches are one person when they sound alike
 enough (threshold 0.7; higher gives fewer speakers).
 
+### Names from Google Meet
+
+A Chrome extension (`browser-extension/`) tells Loudio who is on a Meet call and who is
+speaking, so lines have names and the note lists the people.
+
+**Setting it up.** Settings → General → **Names from Google Meet** → **Set up** writes the
+extension to a folder and opens it. In Chrome: `chrome://extensions`, Developer mode, Load
+unpacked, choose the folder, reload the Meet tab. Its icon shows **ON** while Loudio is
+taking notes with names. Loudio brings the folder up to date when a note starts; Chrome uses
+the new files the next time it starts.
+
+**What the extension reads.** The name on each `[data-participant-id]` tile, and which tile
+is yours (`data-self-name`). Meet's class names are scrambled and change, so they are not
+used: a part of a tile without words whose class or style changes 3 times within 0.9 s is
+the voice-level indicator, and that person is speaking until it has been still for 0.8 s.
+
+**How it reaches Loudio.** Once a second, or every 3 s while Loudio is not taking notes, it
+posts to `127.0.0.1:47823`. Loudio listens there only while a note is being taken, and only
+answers the extension: the Origin and Host headers must match, so a web page gets a 403.
+A note follows the first call it hears from; a second Meet tab is refused.
+
+**Matching names to voices.** Moments are unreliable, so a whole voice gets a name:
+
+- The name lit for at least a quarter of that voice's speech, and for at least half of all
+  the names lit during it. Two voices with one name become one person.
+- A turn of 1.5 s or more goes to somebody else when only they were lit for 80% of it and
+  the voice's own name for less than 20%: two people had been taken for one voice.
+- With one other person on the call, every voice is theirs. Nobody is named by guessing:
+  a voice no name fits stays "Speaker 2".
+- Without the speaker-labels download, the times people were lit are used directly.
+- "Asha Rao (Presenting)" is Asha Rao sharing a screen, not another person.
+
+Checked on the sound of a real 20-minute Meet call, with the speaker's border in its video
+as the truth: voice grouping alone found 8 speakers; with names the right 4 were found, the
+silent person stayed silent, and 97% of the speaking time had the right name.
+
+**In the note.** A **People** list: "5 joined · 4 spoke · 1 stayed silent", then each
+person, the longest speaker first, with "Spoke for 1:02" or "Did not speak", and "Joined at
+5:30" for anybody first seen after a minute. While recording it shows who is there. If the
+page did not show who was speaking, only the names are listed. Renaming a speaker renames
+the person. The summary and **Copy notes** use the names.
+
+**Limits.** Names only, as typed when joining; no email addresses. People Meet is not
+showing are not seen until Meet's People panel is opened. Two people at one computer are one
+name. Chrome and browsers built on it; not the Zoom or Teams apps.
+
 ### The offer in calls
 
 ![The Bar during a call, in order](screenshots/guide/flow-call.png)
@@ -582,7 +629,7 @@ recording, two plain sound files are in `runtime/work/`; they are deleted once t
 | Where Take notes is | Bar, page, tray | Bar (extension), page, tray | Page, tray | |
 
 **Source.** `src-tauri/src/notes/` (`mod.rs`, `segmenter.rs`, `voice.rs`, `speakers.rs`,
-`summarize.rs`, `store.rs`, `meetings.rs`, `linux_calls.rs`, `linux_capture.rs`), `NotesPage.tsx`,
+`people.rs`, `summarize.rs`, `store.rs`, `meetings.rs`, `linux_calls.rs`, `linux_capture.rs`), `NotesPage.tsx`,
 `useNotes.ts`, `useSpeakerLabels.ts`.
 
 **Check it.** Play a spoken video in a browser, press Take notes, talk over it with and
@@ -1419,6 +1466,7 @@ change is saved at once and works at once.
 | Page | Setting | Key | Default | Shown on |
 | :-- | :-- | :-- | :-- | :-- |
 | General | Microphone for notes | `notesMicrophone` | `builtin` | All |
+| General | Names from Google Meet: a button, not a setting | | | All |
 | General | Language | `language` | `auto` | All |
 | General | Main language, Other languages you speak | `spokenLanguages` | `["en"]` | All, with Auto Detect |
 | General | Copy results automatically | `autoCopy` | on | All |
@@ -1600,6 +1648,7 @@ The folder, called "data folder" here:
 | `history/<id>.json` | One dictation or file, text only | By you; the oldest past 2,000 |
 | `notes/<id>.json` | A note's text | By you |
 | `notes/<id>.m4a` | A note's recording | By you. **Never by Loudio** |
+| `Loudio for Google Meet/` | The Chrome extension, once set up | By you |
 | `examples.json` | Training examples, if switched on | By you; the oldest unapproved past 5,000 |
 | `runtime/models/` | Speech and rewriting models | By you |
 | `runtime/speakers/` | Speaker engine and models | By you |
@@ -1624,6 +1673,9 @@ everything copied. Chrome, GTK 4 apps and GNOME's own prompts say which field is
 "another key". Never which.
 
 **The local model server** listens on `127.0.0.1` only, on a port chosen at each start.
+
+**Names from Google Meet** come in on `127.0.0.1:47823`, open only while a note is being taken and only to
+Loudio's own extension. The extension may run on Meet pages and contact this computer, nothing else.
 
 **Development builds** have one more door, the agent bridge: a local port with a token, so a coding agent can
 see and drive the window. It is left out of release builds (`agent_bridge.rs`).
@@ -1821,6 +1873,8 @@ this guide.
 | You quit Loudio | The note ends. What was heard and the sound are kept, and the sound is saved at the next start |
 | You delete the note being taken | Recording stops and everything of it goes |
 | Speaker labels are not downloaded | Lines say "Others" |
+| The Meet extension is set up and you are on a Meet call | Lines have names, and the note lists who joined, spoke and stayed silent |
+| The Meet page changed and speakers cannot be read | The names are listed; voices are Speaker 1, Speaker 2 |
 | ffmpeg is missing | The text is written; the sound stays as plain files until ffmpeg is there |
 | The summary fails | The text stays, with **Write the summary again** |
 | An update is waiting | It waits until the note is done |
@@ -1919,6 +1973,8 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `notes/segmenter.rs` | Cuts sound at pauses as it arrives | Pure |
 | `notes/voice.rs` | The voice detector, Silero VAD, run in Rust | The model is in the app (`assets/silero-vad.bin`); nothing to download |
 | `notes/speakers.rs` | Downloads and runs sherpa-onnx; splits lines where the voice changes | Checked by SHA-256. Apple Silicon, Intel Mac, Linux and Windows on 64-bit Intel and AMD. Not Linux on ARM |
+| `notes/people.rs` | Hears from the Meet extension, gives voices names, lists the people | The same on every desktop. `MEET_CALL=<folder>` runs the matching on a real call |
+| `browser-extension/` | The Chrome extension: `meet.js` reads the page, `background.js` sends | Built into the app. `people.rs` checks that its id and port agree |
 | `notes/summarize.rs` | Title, summary, decisions, actions; drops what was not said | Asks again once if the answer cannot be read |
 | `notes/store.rs` | Notes on disk; echo removal | Only names Loudio made can be opened, so a name cannot point outside the folder |
 | `notes/import.rs` | A note from a file | Two pieces wait at a time, so a long file does not fill memory |

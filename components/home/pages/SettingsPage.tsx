@@ -20,6 +20,7 @@ import {
 	isTauriRuntime,
 	listMicrophones,
 	setOpenAtLogin,
+	showMeetExtension,
 } from "@/lib/tauri";
 import type { DictationStatus, Microphone } from "@/lib/tauri/types";
 import type { AppSettings, DictationKey, RuntimeProfile } from "@/lib/types";
@@ -223,6 +224,38 @@ function Select({
 	);
 }
 
+/** Sets up the Chrome extension that puts people's names in notes. */
+function MeetNames() {
+	const [isShown, setIsShown] = useState<boolean>(false);
+	const [problem, setProblem] = useState<string>("");
+
+	const show = () =>
+		void showMeetExtension()
+			.then(() => setIsShown(true))
+			.catch((failure) => setProblem(String(failure)));
+
+	return (
+		<SettingRow
+			title="Names from Google Meet"
+			hint={
+				problem ? problem
+				: isShown ?
+					<>
+						1. In Chrome, open <strong>chrome://extensions</strong> and turn on Developer mode.
+						<br />
+						2. Press Load unpacked and choose the folder that just opened.
+						<br />
+						3. Reload any Meet tab, then take notes in the call.
+					</>
+				:	"A Chrome extension that tells Loudio who is on a Meet call and who is speaking, so notes have names. They go only to Loudio on this computer, and only while it takes notes."
+			}>
+			<button type="button" className="btn btn-ghost" onClick={show}>
+				{isShown ? "Show folder" : "Set up"}
+			</button>
+		</SettingRow>
+	);
+}
+
 /** The microphone notes record you from. */
 function NotesMicrophone({
 	value,
@@ -414,6 +447,7 @@ export function SettingsPage(props: SettingsPageProps) {
 									value={settings.notesMicrophone ?? "builtin"}
 									onChange={(notesMicrophone) => patch({ notesMicrophone })}
 								/>
+								<MeetNames />
 								<SettingRow
 									title={isTranslating ? "Spoken language" : "Language"}
 									hint={

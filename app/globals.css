@@ -4627,6 +4627,19 @@ mark.bar-learned-left {
 	color: #79c0ff;
 }
 
+.notes-people {
+	margin: 0.4rem 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.notes-people li {
+	display: flex;
+	justify-content: space-between;
+	gap: 1rem;
+	padding: 0.2rem 0;
+}
+
 .notes-speaker-names {
 	display: flex;
 	flex-direction: column;

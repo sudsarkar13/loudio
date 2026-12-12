@@ -279,6 +279,8 @@ pub fn run() {
             #[cfg(desktop)]
             notes::notes_import,
             #[cfg(desktop)]
+            notes::notes_meet_extension,
+            #[cfg(desktop)]
             notes::notes_recording,
             #[cfg(desktop)]
             notes::notes_delete_recording,

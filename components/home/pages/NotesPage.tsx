@@ -66,12 +66,30 @@ function asMarkdown(note: Note): string {
 	if (note.summary) lines.push("## Summary", "", note.summary, "");
 	if (note.decisions.length) lines.push("## Decisions", "", ...note.decisions.map((d) => `- ${d}`), "");
 	if (note.actionItems.length) lines.push("## Action items", "", ...note.actionItems.map((a) => `- ${a}`), "");
+	if (note.participants?.length) {
+		lines.push(
+			"## People",
+			"",
+			...note.participants.map(
+				(person) =>
+					`- ${person.name}${person.you ? " (you)" : ""}${
+						person.spokeMs === null ? ""
+						: person.spokeMs > 0 ? `: spoke for ${clock(person.spokeMs)}`
+						: ": did not speak"
+					}`,
+			),
+			"",
+		);
+	}
 	lines.push("## Transcript", "");
 	for (const segment of note.segments) {
 		lines.push(`**${speakerLabel(note, segment)}** (${clock(segment.startMs)}): ${segment.text}`);
 	}
 	return lines.join("\n");
 }
+
+/** Someone first seen this long (ms) into the call joined late. */
+const LATE_AFTER = 60_000;
 
 /** How much of an imported recording is written down, from 0 to 100. */
 function importedPercent(note: Note): number {
@@ -353,6 +371,8 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 
 			{note.status === "done" ? <NoteRecording id={id} note={note} /> : null}
 
+			<People note={note} />
+
 			<SpeakerNames note={note} onRenamed={() => void load()} />
 
 			<section className="setting-group">
@@ -509,6 +529,44 @@ function SpeakerLabelsCard() {
 						:	"Download"}
 					</button>
 				</SettingRow>
+			</div>
+		</section>
+	);
+}
+
+/** Who was on the call: those who spoke, longest first, then the silent ones. */
+function People({ note }: { note: Note }) {
+	const people = [...(note.participants ?? [])].sort((a, b) => (b.spokeMs ?? 0) - (a.spokeMs ?? 0));
+	if (people.length === 0) return null;
+	// Who said what is worked out when the call ends.
+	const isOver = note.status === "summarizing" || note.status === "done";
+	const knowsWhoSpoke = isOver && people.every((person) => person.spokeMs !== null);
+	const spoke = people.filter((person) => (person.spokeMs ?? 0) > 0).length;
+	return (
+		<section className="setting-group">
+			<h3>People</h3>
+			<div className="setting-card notes-block">
+				<p className="muted">
+					{people.length} joined
+					{knowsWhoSpoke ? ` · ${spoke} spoke · ${people.length - spoke} stayed silent` : ""}
+				</p>
+				<ul className="notes-people">
+					{people.map((person) => (
+						<li key={person.name}>
+							<span>
+								{person.name}
+								{person.you ? " (you)" : ""}
+							</span>
+							<span className="muted">
+								{person.joinedMs > LATE_AFTER ? `Joined at ${clock(person.joinedMs)}` : null}
+								{person.joinedMs > LATE_AFTER && knowsWhoSpoke ? " · " : null}
+								{!knowsWhoSpoke ? null
+								: person.spokeMs ? `Spoke for ${clock(person.spokeMs)}`
+								: "Did not speak"}
+							</span>
+						</li>
+					))}
+				</ul>
 			</div>
 		</section>
 	);

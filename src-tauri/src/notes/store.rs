@@ -32,6 +32,21 @@ pub struct Segment {
     pub words: Vec<crate::transcription::TimedWord>,
 }
 
+/// Someone on the call, named by the meeting page.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Participant {
+    pub name: String,
+    /// The person taking the notes.
+    pub you: bool,
+    /// When they were first and last seen, since the note started.
+    pub joined_ms: u64,
+    pub last_seen_ms: u64,
+    /// How much of the transcript is theirs; 0 when they said nothing. `None`
+    /// when the page did not show who was speaking.
+    pub spoke_ms: Option<u64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Note {
@@ -58,6 +73,9 @@ pub struct Note {
     /// "Speaker 1" and so on.
     #[serde(default)]
     pub speaker_names: Vec<String>,
+    /// Everyone who was on the call, when the meeting page could be read.
+    #[serde(default)]
+    pub participants: Vec<Participant>,
     /// Something the reader should know, such as only the microphone being
     /// recorded.
     #[serde(default)]
@@ -157,6 +175,7 @@ fn new_note(title: String, status: &str) -> Note {
         decisions: Vec::new(),
         action_items: Vec::new(),
         speaker_names: Vec::new(),
+        participants: Vec::new(),
         problem: None,
     }
 }
