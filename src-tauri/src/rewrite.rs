@@ -1266,32 +1266,14 @@ async fn run(port: u16, text: &str, style: Style, before: Option<&str>) -> Resul
         ),
         None => (style.instructions().to_string(), format!("<text>{text}</text>")),
     };
-    let request = json!({
-        "messages": [
-            { "role": "system", "content": system },
-            { "role": "user", "content": user },
-        ],
-        "temperature": 0.2,
-        "max_tokens": (words * 3).clamp(64, 768),
-        "cache_prompt": true,
-    })
-    .to_string();
-
-    let (status, body) =
-        http(port, "POST", "/v1/chat/completions", Some(&request), REWRITE_TIMEOUT).await?;
-    if status != 200 {
-        return Err(server_error(status, &body));
-    }
-    let answer: serde_json::Value = serde_json::from_str(&body)?;
-    let content = answer["choices"][0]["message"]["content"]
-        .as_str()
-        .ok_or_else(|| anyhow!("The rewrite model sent no text"))?;
+    let max_tokens = (words * 3).clamp(64, 768);
+    let content = chat_on(port, &system, &[], &user, max_tokens, REWRITE_TIMEOUT).await?;
     let content = match context_tail(before) {
-        Some(tail) => match continuation(content, &tail) {
+        Some(tail) => match continuation(&content, &tail) {
             Some(new_words) => new_words,
             None => return Ok(None),
         },
-        None => content.to_string(),
+        None => content,
     };
     Ok(accept(text, &without_dashes(text, &content), style))
 }
