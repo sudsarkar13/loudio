@@ -744,14 +744,17 @@ export function SettingsPage(props: SettingsPageProps) {
 										title="Bar on GNOME"
 										hint={
 											barExtension.error ? barExtension.error
-											: barExtension.status?.attached ? "Showing at the bottom of the screen."
+											: barExtension.status?.attached ?
+												barExtension.status.current ?
+													"Showing at the bottom of the screen."
+												:	"Showing. A newer version is available: update it, then log out and back in once."
 											: barExtension.status?.installed ?
 												barExtension.status.current ?
 													"Installed. Log out and back in once, so GNOME loads it."
 												:	"An older version is installed. Update it, then log out and back in once."
 											:	"GNOME lets no app keep a window above the others, so a small GNOME Shell extension draws the Bar. Install it, then log out and back in once."
 										}>
-										{barExtension.status?.attached || barExtension.status?.current ? null : (
+										{barExtension.status?.current ? null : (
 											<button type="button" className="btn btn-primary" onClick={barExtension.install}>
 												{barExtension.status?.installed ? "Update" : "Install"}
 											</button>
