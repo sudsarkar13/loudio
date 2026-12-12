@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Loudio
+Exec=loudio
+Icon=loudio
+Terminal=false
+NoDisplay=true
+StartupWMClass=loudio
+Categories=AudioVideo;Audio;

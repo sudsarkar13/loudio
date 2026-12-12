@@ -2,8 +2,8 @@
 //! where the cursor is.
 //!
 //! The gesture rules are pure ([`machine`]) and shared by every platform. What
-//! reads the key, records, and types differs per system; macOS has it, and the
-//! other systems report that it is not available yet.
+//! reads the key, records, and types differs per system; macOS and Linux have
+//! it, and the other systems report that it is not available yet.
 
 use serde::Serialize;
 
@@ -26,6 +26,14 @@ pub use service::{
     apply_settings, init, open_keyboard_settings, open_privacy_settings, paste_last,
     request_access, status, toggle,
 };
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{
+    apply_settings, change_shortcut, init, open_keyboard_settings, open_privacy_settings, paste_last,
+    request_access, status, toggle,
+};
+
 #[cfg(target_os = "macos")]
 pub fn dismiss_tip(app: &tauri::AppHandle) {
     bar::hide_tip(app);
@@ -123,9 +131,9 @@ pub fn give_back_focus(window: &tauri::Window) {
     let _ = window;
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 mod unsupported;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub use unsupported::{
     apply_settings, init, open_keyboard_settings, open_privacy_settings, paste_last,
     request_access, status, toggle,

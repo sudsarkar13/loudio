@@ -332,6 +332,12 @@ export async function requestDictationAccess(): Promise<DictationStatus> {
 	return invokeCommand<DictationStatus>("dictation_request_access");
 }
 
+/** Linux: the desktop asks again which key to hold to dictate. */
+export async function changeDictationShortcut(): Promise<void> {
+	if (!isTauriRuntime()) return;
+	await invokeCommand<void>("dictation_change_shortcut");
+}
+
 /** Set when Loudio runs from its disk image rather than Applications. */
 export async function getInstallLocationWarning(): Promise<string | null> {
 	if (!isTauriRuntime()) return null;

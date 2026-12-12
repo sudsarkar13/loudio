@@ -345,6 +345,7 @@ export function TranscriptionStudio() {
 									requestAccess: dictation.requestAccess,
 									openPrivacySettings: dictation.openPrivacySettings,
 									openKeyboardSettings: dictation.openKeyboardSettings,
+									changeShortcut: dictation.changeShortcut,
 								}}
 								updates={{
 									supported: appUpdate.isSupported,

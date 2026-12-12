@@ -100,10 +100,14 @@ The complete list is in **[docs/FEATURES.md](docs/FEATURES.md)**.
 | :-- | :-- | :-- | :-- | :-- |
 | Package | `.dmg` | `.deb`, snap | CI build | Debug APK |
 | App window, History, files | Tested | Testing next | After Linux | Older screen |
-| Dictation in any app, Bar | Tested | Not built yet | Not built yet | Experimental ([plan](docs/ANDROID_PLAN.md)) |
+| Dictation in any app | Tested | Tested on GNOME (Wayland) | Not built yet | Experimental ([plan](docs/ANDROID_PLAN.md)) |
+| Bar | Tested | Not built yet | Not built yet | None |
 
-Dictation into other apps is macOS-only so far. Linux comes next: first the app
-window is tested, then dictation is built for X11 and Wayland.
+On Linux, dictation uses the desktop's portals for the held key and for typing,
+so it works on Wayland without extra permissions. It is tested on GNOME 50. It
+needs `pw-record` or `parec` installed. The text is pasted with Ctrl+V, so a
+terminal needs Ctrl+Shift+V instead. There is no Bar yet. On macOS dictation
+is complete.
 
 ## Install
 

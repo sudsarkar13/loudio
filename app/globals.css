@@ -3365,6 +3365,18 @@ summary:focus-visible {
 	font-size: 0.85em;
 }
 
+.key-chip-down {
+	border-color: var(--accent, #3b82f6);
+	background: rgba(59, 130, 246, 0.25);
+}
+
+.shortcut-control {
+	display: flex;
+	align-items: center;
+	gap: 0.7rem;
+	white-space: nowrap;
+}
+
 .level-grid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));

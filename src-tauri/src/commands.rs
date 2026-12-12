@@ -315,6 +315,13 @@ pub fn dictation_request_access(app: tauri::AppHandle) -> crate::dictation::Stat
     crate::dictation::request_access(&app)
 }
 
+/// Linux: the desktop asks again which key to hold.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub fn dictation_change_shortcut(app: tauri::AppHandle) {
+    crate::dictation::change_shortcut(&app);
+}
+
 #[tauri::command]
 pub fn open_privacy_settings() {
     crate::dictation::open_privacy_settings();

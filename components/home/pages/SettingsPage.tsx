@@ -15,6 +15,7 @@ import { revealDiagnosticsLogs } from "@/lib/diagnostics";
 import {
 	getOpenAtLogin,
 	isLinuxDesktop,
+	listenDictationKey,
 	isTauriRuntime,
 	listMicrophones,
 	setOpenAtLogin,
@@ -81,6 +82,7 @@ interface SettingsPageProps {
 		requestAccess: () => void;
 		openPrivacySettings: () => void;
 		openKeyboardSettings: () => void;
+		changeShortcut: () => void;
 	};
 	updates: {
 		supported: boolean;
@@ -340,6 +342,15 @@ export function SettingsPage(props: SettingsPageProps) {
 	const needsTranslationModel =
 		translateTarget !== "auto" && translateTarget !== "en" && translateTarget !== "";
 	const status = dictation.status;
+	// Whether the dictation shortcut is down right now, for checking the key.
+	const [keyDown, setKeyDown] = useState(false);
+	useEffect(() => {
+		let stop: (() => void) | undefined;
+		void listenDictationKey(setKeyDown).then((unlisten) => {
+			stop = unlisten;
+		});
+		return () => stop?.();
+	}, []);
 	// Where Loudio cannot type into other apps, nothing about dictation or the
 	// Bar is offered. Assumed possible until the system has answered.
 	const hasDictation = status?.supported !== false;
@@ -444,7 +455,7 @@ export function SettingsPage(props: SettingsPageProps) {
 										/>
 									</SettingRow>
 								:	null}
-								{status?.supported ?
+								{status?.supported && !isLinux ?
 									<SettingRow
 										title="Edit selected text by voice"
 										hint="Select text, hold the key and say what to do: “make this shorter”, “fix the grammar”, “translate to Spanish”, or start with “Loudio,” for anything else. Uses the rewrite model from Tone.">
@@ -455,7 +466,7 @@ export function SettingsPage(props: SettingsPageProps) {
 										/>
 									</SettingRow>
 								:	null}
-								{status?.supported ?
+								{status?.supported && !isLinux ?
 									<SettingRow
 										title="Show tips after dictating"
 										hint="A short tip above the Bar about a feature you may not have tried. Close it, or it goes by itself after a few seconds. Needs the Bar shown at all times.">
@@ -468,7 +479,23 @@ export function SettingsPage(props: SettingsPageProps) {
 									</SettingRow>
 								:	null}
 							</Group>
-							{hasDictation ?
+							{hasDictation && isLinux ?
+							<Group title="Dictation shortcut">
+								<SettingRow
+									title="Shortcut to hold"
+									hint={`Hold it in a text field, speak, and let go. Press it now to check that Loudio sees it${keyDown ? ": it does" : ""}. One key is easiest. Some keys, such as fn on most laptops, never reach the computer, and Ctrl+Alt combinations are often taken.`}>
+									<div className="shortcut-control">
+										{status?.key ?
+											<kbd className={keyDown ? "key-chip key-chip-down" : "key-chip"}>{status.key}</kbd>
+										:	<span className="muted">Not set yet</span>}
+										<button type="button" className="btn btn-ghost" onClick={dictation.changeShortcut}>
+											Change shortcut
+										</button>
+									</div>
+								</SettingRow>
+							</Group>
+							:	null}
+							{hasDictation && !isLinux ?
 							<Group title="Dictation keys">
 								{status?.supported ?
 									<SettingRow
@@ -527,8 +554,14 @@ export function SettingsPage(props: SettingsPageProps) {
 								<Group title="Access this needs">
 									<ul className="access-list">
 										<Access granted={status.microphone} label="Microphone: hears you" />
-										<Access granted={status.inputMonitoring} label="Input Monitoring: sees the key" />
-										<Access granted={status.accessibility} label="Accessibility: types the text" />
+										<Access
+											granted={status.inputMonitoring}
+											label={isLinux ? "Shortcut: sees the key" : "Input Monitoring: sees the key"}
+										/>
+										<Access
+											granted={status.accessibility}
+											label={isLinux ? "Typing: types the text" : "Accessibility: types the text"}
+										/>
 									</ul>
 									<div className="setting-actions">
 										{missingAccess ?
@@ -536,15 +569,18 @@ export function SettingsPage(props: SettingsPageProps) {
 												<button type="button" className="btn btn-primary" onClick={dictation.requestAccess}>
 													Allow access
 												</button>
-												<button type="button" className="btn btn-ghost" onClick={dictation.openPrivacySettings}>
-													Open Privacy settings
-												</button>
+												{isLinux ? null : (
+													<button type="button" className="btn btn-ghost" onClick={dictation.openPrivacySettings}>
+														Open Privacy settings
+													</button>
+												)}
 											</>
 										:	null}
 									</div>
 									<p className="setting-note">
-										Dictation starts by itself once access is allowed. If another dictation
-										app uses the same key, quit it or choose another key.
+										{isLinux ?
+											"Your desktop asks once, in its own dialogs, and remembers. Dictation starts by itself after that. The text is pasted with Ctrl+V, so a terminal needs Ctrl+Shift+V instead."
+										:	"Dictation starts by itself once access is allowed. If another dictation app uses the same key, quit it or choose another key."}
 									</p>
 									{status.problem ?
 										<p className="setting-problem">{status.problem}</p>
@@ -675,10 +711,12 @@ export function SettingsPage(props: SettingsPageProps) {
 									hint={
 										status === null ? "Checking…"
 										: status.supported ?
-											<>
-												Hold <KeyChip>{status.key}</KeyChip> in a text field, speak, and
-												let go.
-											</>
+											status.key ?
+												<>
+													Hold <KeyChip>{status.key}</KeyChip> in a text field, speak, and
+													let go.
+												</>
+											:	"Press Allow access below to choose the key to hold."
 										:	"Not available on this system yet."
 									}>
 									<Switch
@@ -688,7 +726,7 @@ export function SettingsPage(props: SettingsPageProps) {
 										onChange={(dictationEnabled) => patch({ dictationEnabled })}
 									/>
 								</SettingRow>
-								{status?.supported ?
+								{status?.supported && !isLinux ?
 									<SettingRow
 										title="Show the Bar at all times"
 										hint="A thin line at the bottom of the screen. Point at it to dictate with a click or paste your last dictation.">

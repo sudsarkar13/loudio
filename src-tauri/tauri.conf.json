@@ -93,6 +93,7 @@
 				],
 				"desktopTemplate": "appstream/loudio.desktop.hbs",
 				"files": {
+					"/usr/share/applications/io.github.sudsarkar13.loudio.desktop": "appstream/io.github.sudsarkar13.loudio.desktop",
 					"/usr/share/metainfo/io.github.sudsarkar13.loudio.metainfo.xml": "appstream/io.github.sudsarkar13.loudio.metainfo.xml",
 					"/usr/share/doc/loudio/copyright": "appstream/copyright"
 				}

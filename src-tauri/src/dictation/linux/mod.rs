@@ -1,0 +1,451 @@
+//! Dictating into other apps on Linux: hold the shortcut, speak, let go, and the
+//! words are pasted where the cursor is.
+//!
+//! The gesture rules are the shared [`machine`](super::machine). What reads the
+//! shortcut and types is [`portal`], which works the same on Wayland and X11.
+//! One worker thread owns the recorder and the machine; the shortcut and the
+//! transcription threads talk to it through a channel.
+
+mod portal;
+mod recorder;
+
+use std::{
+    panic::{catch_unwind, AssertUnwindSafe},
+    process::Command,
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
+        Arc, Mutex,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use tauri::{AppHandle, Emitter, Manager};
+use uuid::Uuid;
+
+use super::{
+    machine::{Action, Input, Machine},
+    Status,
+};
+use crate::{
+    models::{AppSettings, TranscriptionRequest},
+    paths::{settings_path, work_dir},
+};
+use portal::{Link, OnKey};
+use recorder::{Clip, Recorder};
+
+/// Sent to the window with `true` when the shortcut goes down and `false` when
+/// it comes up.
+const KEY_EVENT: &str = "dictation://key";
+/// Shorter than this is a slip of the key, not speech.
+const MIN_SAMPLES: usize = 16_000 / 4;
+/// How often the worker looks at the clock.
+const TICK: Duration = Duration::from_millis(60);
+/// A dictation that takes longer than this is given up on, so one stuck job can
+/// never block every later one.
+const PROCESSING_LIMIT_MS: u64 = 3 * 60 * 1000;
+
+/// Written to the diagnostic log, where Settings can open it.
+fn log(app: &AppHandle, level: &str, message: String) {
+    crate::diagnostics::record(
+        app,
+        &crate::diagnostics::DiagnosticEvent {
+            level: level.into(),
+            scope: "dictation".into(),
+            message,
+            fields: serde_json::Value::Null,
+        },
+    );
+}
+
+enum Msg {
+    /// A key event and the moment it happened.
+    Key(Input, Instant),
+    Disable,
+    /// The job with this number is finished, successfully or not.
+    Delivered(u64),
+}
+
+struct Service {
+    sender: Mutex<Option<Sender<Msg>>>,
+    enabled: Arc<AtomicBool>,
+    link: Arc<Link>,
+    last_text: Arc<Mutex<Option<String>>>,
+    /// Number of the job whose result may still be typed. Anything else is stale.
+    current_job: Arc<AtomicU64>,
+}
+
+impl Service {
+    fn new() -> Self {
+        Self {
+            sender: Mutex::new(None),
+            enabled: Arc::new(AtomicBool::new(false)),
+            link: Arc::new(Link::default()),
+            last_text: Arc::new(Mutex::new(None)),
+            current_job: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    fn start_if_needed(&self, app: &AppHandle) {
+        let Ok(mut sender) = self.sender.lock() else {
+            return;
+        };
+        if sender.is_some() {
+            return;
+        }
+        remove_leftover_audio(app);
+        let (tx, rx) = mpsc::channel();
+        let shared = Shared {
+            app: app.clone(),
+            tx: tx.clone(),
+            enabled: Arc::clone(&self.enabled),
+            last_text: Arc::clone(&self.last_text),
+            current_job: Arc::clone(&self.current_job),
+        };
+        thread::spawn(move || work(shared, rx));
+        *sender = Some(tx);
+    }
+
+    /// Asks the desktop for the shortcut and for typing. `ask` shows its
+    /// dialogs; without it only what was allowed before is set up again.
+    fn connect(&self, app: &AppHandle, ask: bool) {
+        if let Some(on_key) = self.on_key(app) {
+            self.link.connect(app, on_key, ask);
+        }
+    }
+
+    fn on_key(&self, app: &AppHandle) -> Option<OnKey> {
+        let sender = self.sender.lock().ok().and_then(|sender| sender.clone())?;
+        let window = app.clone();
+        Some(Arc::new(move |input| {
+            // Settings shows the key moving, so a key the desktop never
+            // reports can be told apart from one that dictation ignores.
+            let _ = window.emit(KEY_EVENT, input == Input::KeyDown);
+            let _ = sender.send(Msg::Key(input, Instant::now()));
+        }))
+    }
+}
+
+/// Registers the service. Called once, as the app starts.
+pub fn init(app: &AppHandle, settings: &AppSettings) {
+    app.manage(Service::new());
+    apply_settings(app, settings);
+}
+
+/// Starts or stops dictation to match the saved settings.
+pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
+    let service = app.state::<Service>();
+    service
+        .enabled
+        .store(settings.dictation_enabled, Ordering::SeqCst);
+
+    if settings.dictation_enabled {
+        service.start_if_needed(app);
+        service.connect(app, false);
+    } else if let Ok(sender) = service.sender.lock() {
+        if let Some(sender) = sender.as_ref() {
+            let _ = sender.send(Msg::Disable);
+        }
+    }
+}
+
+pub fn status(app: &AppHandle) -> Status {
+    let service = app.state::<Service>();
+    let link = service.link.snapshot();
+    let started = service.sender.lock().is_ok_and(|sender| sender.is_some());
+    let bound = link.shortcut.is_some();
+    Status {
+        supported: true,
+        running: started && bound && service.enabled.load(Ordering::SeqCst),
+        key: link.shortcut.unwrap_or_default(),
+        input_monitoring: bound,
+        accessibility: link.typing,
+        microphone: true,
+        problem: link.problem,
+        fn_key_conflict: false,
+    }
+}
+
+/// The person pressed Allow access: the desktop asks them for the shortcut and
+/// for typing. They answer in its dialogs, so this returns at once and the
+/// Settings page looks again.
+pub fn request_access(app: &AppHandle) -> Status {
+    let service = app.state::<Service>();
+    service.start_if_needed(app);
+    service.connect(app, true);
+    status(app)
+}
+
+/// The person wants another key: the desktop shows its dialog again.
+pub fn change_shortcut(app: &AppHandle) {
+    let service = app.state::<Service>();
+    service.start_if_needed(app);
+    if let Some(on_key) = service.on_key(app) {
+        service.link.change_shortcut(app, on_key);
+    }
+}
+
+fn open_settings(panel: &str) {
+    let _ = Command::new("gnome-control-center").arg(panel).spawn();
+}
+
+pub fn open_keyboard_settings() {
+    open_settings("keyboard");
+}
+
+pub fn open_privacy_settings() {
+    open_settings("privacy");
+}
+
+/// Starts hands-free dictation, or finishes it.
+pub fn toggle(app: &AppHandle) {
+    let service = app.state::<Service>();
+    if !service.enabled.load(Ordering::SeqCst) {
+        return;
+    }
+    if let Ok(sender) = service.sender.lock() {
+        if let Some(sender) = sender.as_ref() {
+            let _ = sender.send(Msg::Key(Input::Toggle, Instant::now()));
+        }
+    };
+}
+
+/// Types the last result again, for when it went to the wrong place.
+pub fn paste_last(app: &AppHandle) -> Result<(), String> {
+    let service = app.state::<Service>();
+    let text = service
+        .last_text
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
+        .ok_or_else(|| "There is nothing to paste yet.".to_string())?;
+    service.link.paste(text)
+}
+
+/// What the worker and the delivery threads share.
+struct Shared {
+    app: AppHandle,
+    tx: Sender<Msg>,
+    enabled: Arc<AtomicBool>,
+    last_text: Arc<Mutex<Option<String>>>,
+    current_job: Arc<AtomicU64>,
+}
+
+fn work(shared: Shared, rx: Receiver<Msg>) {
+    let app = &shared.app;
+    let started = Instant::now();
+    let millis = |at: Instant| at.saturating_duration_since(started).as_millis() as u64;
+
+    let mut machine = Machine::new();
+    let mut recorder: Option<Recorder> = None;
+    let mut next_tick = Instant::now() + TICK;
+    let mut processing_since: Option<u64> = None;
+
+    loop {
+        let mut actions: Vec<Action> = Vec::new();
+
+        match rx.recv_timeout(next_tick.saturating_duration_since(Instant::now())) {
+            Ok(Msg::Key(input, at)) => {
+                if shared.enabled.load(Ordering::SeqCst) {
+                    actions.extend(machine.handle(input, millis(at)));
+                }
+            }
+            Ok(Msg::Disable) => {
+                machine.reset();
+                recorder = None;
+                processing_since = None;
+                // A result still on its way is now stale and will be dropped.
+                shared.current_job.fetch_add(1, Ordering::SeqCst);
+                crate::tray::dictation_listening(app, false);
+            }
+            Ok(Msg::Delivered(job)) => {
+                if job == shared.current_job.load(Ordering::SeqCst) {
+                    machine.handle(Input::Finished, millis(Instant::now()));
+                    processing_since = None;
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+
+        // Timed work runs on the clock, not on silence.
+        let now = Instant::now();
+        if now >= next_tick {
+            next_tick = now + TICK;
+            actions.extend(machine.handle(Input::Tick, millis(now)));
+
+            if let Some(since) = processing_since {
+                if millis(now).saturating_sub(since) > PROCESSING_LIMIT_MS {
+                    shared.current_job.fetch_add(1, Ordering::SeqCst);
+                    machine.reset();
+                    processing_since = None;
+                    portal::notify("That took too long and was given up on.".into());
+                }
+            }
+        }
+
+        for action in actions {
+            match action {
+                Action::Start { .. } => match Recorder::start() {
+                    Ok(active) => {
+                        recorder = Some(active);
+                        crate::tray::dictation_listening(app, true);
+                        log(app, "info", "Listening".into());
+                    }
+                    Err(error) => {
+                        machine.reset();
+                        log(app, "error", format!("The microphone could not be opened: {error:#}"));
+                        portal::notify(format!("{error}"));
+                    }
+                },
+                Action::Cancel(_) => {
+                    recorder = None;
+                    crate::tray::dictation_listening(app, false);
+                }
+                Action::Stop => {
+                    let clip = recorder.take().map(Recorder::finish);
+                    crate::tray::dictation_listening(app, false);
+                    let job = shared.current_job.fetch_add(1, Ordering::SeqCst) + 1;
+                    processing_since = Some(millis(Instant::now()));
+
+                    let (app, tx) = (shared.app.clone(), shared.tx.clone());
+                    let (last_text, current_job) =
+                        (Arc::clone(&shared.last_text), Arc::clone(&shared.current_job));
+                    thread::spawn(move || {
+                        // Whatever happens in here, the worker must hear that
+                        // the job ended, or dictation would stay blocked.
+                        let outcome = catch_unwind(AssertUnwindSafe(|| {
+                            deliver(&app, clip, &last_text, job, &current_job);
+                        }));
+                        if outcome.is_err() {
+                            portal::notify("Something went wrong. Try again.".into());
+                        }
+                        let _ = tx.send(Msg::Delivered(job));
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// Turns a finished recording into typed text, and says what went wrong if it
+/// could not.
+fn deliver(
+    app: &AppHandle,
+    clip: Option<anyhow::Result<Clip>>,
+    last_text: &Arc<Mutex<Option<String>>>,
+    job: u64,
+    current_job: &Arc<AtomicU64>,
+) {
+    let outcome = match clip {
+        Some(Ok(clip)) => {
+            log(
+                app,
+                "info",
+                format!("Heard {:.1} s, loudest {:.3}", clip.samples.len() as f32 / 16_000.0, clip.peak),
+            );
+            transcribe(app, &clip)
+        }
+        Some(Err(error)) => Err(format!("{error}")),
+        None => Err("Nothing was recorded.".to_string()),
+    };
+
+    // Dictation was switched off, or this job was given up on, while it ran.
+    if current_job.load(Ordering::SeqCst) != job {
+        return;
+    }
+
+    match outcome {
+        Ok(text) => {
+            if let Ok(mut slot) = last_text.lock() {
+                *slot = Some(text.clone());
+            }
+            crate::history::record_dictation(app, &text);
+            let words = text.split_whitespace().count();
+            let pasted = app.state::<Service>().link.paste(text);
+            match &pasted {
+                Ok(()) => log(app, "info", format!("Typed {words} words")),
+                Err(message) => log(app, "error", format!("Could not type: {message}")),
+            }
+            if let Err(message) = pasted {
+                portal::notify(format!(
+                    "{message} Use Paste last dictation in Loudio's menu to try again."
+                ));
+            }
+        }
+        Err(message) => {
+            log(app, "warn", format!("Nothing typed: {message}"));
+            portal::notify(message);
+        }
+    }
+}
+
+/// Names and terms the person spelled with capitals, in the Dictionary or by
+/// correcting a dictation: these keep their capital mid-sentence.
+fn known_names(app: &AppHandle) -> Vec<String> {
+    settings_path(app)
+        .and_then(|path| AppSettings::load_or_default(&path))
+        .map(|settings| {
+            crate::vocabulary::vocabulary_terms(&settings.custom_vocabulary, &settings.learned_terms)
+        })
+        .unwrap_or_default()
+}
+
+fn transcribe(app: &AppHandle, clip: &Clip) -> Result<String, String> {
+    if clip.peak < recorder::SILENCE_PEAK {
+        return Err("No sound came from the microphone. Check that it is not muted.".into());
+    }
+    if clip.samples.len() < MIN_SAMPLES {
+        return Err("That was too short to hear.".into());
+    }
+    // A pause or a hum: Whisper would write "Thank you." or a word from the
+    // Dictionary over it, so it is not asked.
+    let voiced = crate::speech::voiced_seconds(&clip.samples);
+    if voiced < crate::speech::MIN_VOICE_SECONDS {
+        return Err("Nothing was heard.".into());
+    }
+
+    let path = work_dir(app)
+        .map_err(|error| format!("{error}"))?
+        .join(format!("dictation-{}.wav", Uuid::new_v4()));
+    recorder::save(clip, &path).map_err(|error| format!("{error}"))?;
+
+    let settings = settings_path(app)
+        .and_then(|path| AppSettings::load_or_default(&path))
+        .map_err(|error| format!("{error}"));
+    let result = settings.and_then(|settings| {
+        let request = TranscriptionRequest {
+            audio_path: path.to_string_lossy().to_string(),
+            settings,
+            // Another app's text field cannot be read from here.
+            context_before: None,
+        };
+        tauri::async_runtime::block_on(crate::commands::transcribe_audio(app.clone(), request))
+    });
+    // The audio is not kept: a dictation can be anything, including a password
+    // read aloud.
+    let _ = std::fs::remove_file(&path);
+
+    let text = result?.text;
+    if text.trim().is_empty() {
+        Err("Nothing was recognised.".into())
+    } else if crate::speech::made_up(&text, voiced, &known_names(app)) {
+        Err("Nothing was heard.".into())
+    } else {
+        Ok(text)
+    }
+}
+
+/// A crash between saving and deleting would leave dictated audio on disk;
+/// this clears any such file when dictation starts.
+fn remove_leftover_audio(app: &AppHandle) {
+    let Ok(entries) = work_dir(app).and_then(|dir| Ok(std::fs::read_dir(dir)?)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().starts_with("dictation-") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}

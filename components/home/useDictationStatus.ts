@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
+	changeDictationShortcut,
 	getDictationStatus,
 	openKeyboardSettings,
 	openPrivacySettings,
@@ -62,6 +63,12 @@ export function useDictationStatus(enabled: boolean) {
 		void openPrivacySettings().catch(() => undefined);
 	}, []);
 
+	const changeShortcut = useCallback((): void => {
+		void changeDictationShortcut()
+			.then(() => refresh())
+			.catch(() => undefined);
+	}, [refresh]);
+
 	const openKeyboard = useCallback((): void => {
 		void openKeyboardSettings().catch(() => undefined);
 	}, []);
@@ -72,5 +79,6 @@ export function useDictationStatus(enabled: boolean) {
 		requestAccess,
 		openPrivacySettings: openSettings,
 		openKeyboardSettings: openKeyboard,
+		changeShortcut,
 	};
 }

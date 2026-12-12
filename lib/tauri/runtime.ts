@@ -122,6 +122,12 @@ export async function listenLearnedCorrection(
 	});
 }
 
+/** The dictation shortcut going down (`true`) or coming up (`false`), where the system reports it. */
+export async function listenDictationKey(callback: (down: boolean) => void): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<boolean>("dictation://key", (event) => callback(event.payload));
+}
+
 /** Progress of installing the rewrite engine or downloading its model. */
 export async function listenRewriteProgress(
 	callback: (payload: RewriteProgress) => void,

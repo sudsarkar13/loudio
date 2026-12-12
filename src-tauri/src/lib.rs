@@ -230,6 +230,8 @@ pub fn run() {
             commands::save_settings,
             commands::dictation_status,
             commands::dictation_request_access,
+            #[cfg(target_os = "linux")]
+            commands::dictation_change_shortcut,
             commands::open_privacy_settings,
             commands::paste_last_dictation,
             commands::open_keyboard_settings,

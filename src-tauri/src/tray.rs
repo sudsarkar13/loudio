@@ -294,6 +294,24 @@ pub fn notes_changed(app: &AppHandle, recording: bool) {
         .set_tooltip(Some(if recording { "Loudio: taking notes" } else { "Loudio" }));
 }
 
+/// Linux has no Bar, so the icon fills in while dictation listens, as it does
+/// for notes.
+#[cfg(target_os = "linux")]
+pub fn dictation_listening(app: &AppHandle, listening: bool) {
+    let Some(tray) = app.try_state::<Tray>() else {
+        return;
+    };
+    let notes = crate::notes::current().is_some();
+    let _ = tray.icon.set_icon(icon(listening || notes));
+    let _ = tray.icon.set_tooltip(Some(if listening {
+        "Loudio: listening"
+    } else if notes {
+        "Loudio: taking notes"
+    } else {
+        "Loudio"
+    }));
+}
+
 pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
     KEEP_RUNNING.store(settings.keep_running, Ordering::SeqCst);
     #[cfg(target_os = "macos")]
