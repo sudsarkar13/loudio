@@ -18,6 +18,7 @@ mod segmenter;
 pub mod speakers;
 pub mod store;
 mod summarize;
+mod voice;
 
 use std::{
     sync::{
@@ -443,7 +444,7 @@ fn keep_samples(app: &AppHandle, keep: &mut Option<AudioFile>, samples: &[f32]) 
 /// Transcribes pieces as they come, then writes the notes when recording ends.
 async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(Source, Piece)>) {
     let pieces = Arc::new(Mutex::new(pieces));
-    loop {
+    'pieces: loop {
         // The receiver blocks, so it is read off the async runtime.
         let receiver = Arc::clone(&pieces);
         let next = tauri::async_runtime::spawn_blocking(move || receiver.lock().ok()?.recv().ok())
@@ -459,48 +460,57 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
         if voiced < crate::speech::MIN_VOICE_SECONDS {
             continue;
         }
-        // Word timings let a line be split where another voice cuts in.
-        let timed = source == Source::Others && speakers::is_installed(app);
-        let (text, mut words) = match transcribe_piece(app, &piece, timed).await {
-            Ok(heard) => heard,
-            Err(error) => {
-                log(app, "warn", format!("A note piece was not transcribed: {error:#}"), serde_json::Value::Null);
+        // Typing, breathing and the like are louder than the room but are not
+        // a voice either, and Whisper writes "Thanks for watching" over them.
+        let whole = piece.clone();
+        let parts = tauri::async_runtime::spawn_blocking(move || voice::spoken_parts(piece))
+            .await
+            .unwrap_or_else(|_| vec![whole]);
+        for piece in parts {
+            // Word timings let a line be split where another voice cuts in.
+            let timed = source == Source::Others && speakers::is_installed(app);
+            let (text, mut words) = match transcribe_piece(app, &piece, timed).await {
+                Ok(heard) => heard,
+                Err(error) => {
+                    log(app, "warn", format!("A note piece was not transcribed: {error:#}"), serde_json::Value::Null);
+                    continue;
+                }
+            };
+            let text = crate::vocabulary::drop_sign_offs(&text);
+            if text.trim().is_empty() || crate::speech::made_up(&text, voiced, &note_terms(app)) {
                 continue;
             }
-        };
-        if text.trim().is_empty() || crate::speech::made_up(&text, voiced, &note_terms(app)) {
-            continue;
-        }
-        let Ok(mut note) = store::load(app, note_id) else {
-            // Deleted while recording or importing: nothing more to write.
-            if current().is_some_and(|recording| recording.note_id == note_id) {
-                stop(app);
+            let Ok(mut note) = store::load(app, note_id) else {
+                // Deleted while recording or importing: nothing more to write.
+                if current().is_some_and(|recording| recording.note_id == note_id) {
+                    stop(app);
+                }
+                break 'pieces;
+            };
+            let start_ms = (piece.start as u64 * 1000) / RATE as u64;
+            if source == Source::You && store::is_echo(&text, start_ms, &note.segments) {
+                continue;
             }
-            break;
-        };
-        let start_ms = (piece.start as u64 * 1000) / RATE as u64;
-        if source == Source::You && store::is_echo(&text, start_ms, &note.segments) {
-            continue;
+            let end_ms = start_ms + (piece.samples.len() as u64 * 1000) / RATE as u64;
+            for word in &mut words {
+                word.start_ms += start_ms;
+                word.end_ms += start_ms;
+            }
+            let segment = Segment {
+                source: source.name().into(),
+                start_ms,
+                end_ms: Some(end_ms),
+                text,
+                speaker: None,
+                words,
+            };
+            if source == Source::Others {
+                store::drop_echoes_of(&mut note.segments, &segment);
+            }
+            note.segments.push(segment);
+            note.segments.sort_by_key(|segment| segment.start_ms);
+            let _ = store::save(app, &note);
         }
-        let end_ms = start_ms + (piece.samples.len() as u64 * 1000) / RATE as u64;
-        for word in &mut words {
-            word.start_ms += start_ms;
-            word.end_ms += start_ms;
-        }
-        let segment = Segment {
-            source: source.name().into(),
-            start_ms,
-            end_ms: Some(end_ms),
-            text,
-            speaker: None,
-            words,
-        };
-        if source == Source::Others {
-            store::drop_echoes_of(&mut note.segments, &segment);
-        }
-        note.segments.push(segment);
-        note.segments.sort_by_key(|segment| segment.start_ms);
-        let _ = store::save(app, &note);
     }
 
     // Recording has ended and every piece is written.
@@ -678,7 +688,7 @@ fn split_by_speaker(
                 .map(|word| word.text.as_str())
                 .collect();
             // The words are whisper's own; tidy them as the whole line was.
-            let text = crate::vocabulary::prepare_text(raw.trim(), settings);
+            let text = crate::vocabulary::drop_sign_offs(&crate::vocabulary::prepare_text(raw.trim(), settings));
             if text.trim().is_empty() {
                 return None;
             }

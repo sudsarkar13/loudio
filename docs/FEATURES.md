@@ -92,6 +92,8 @@ Select text, hold the dictation key and say what to do with it:
 ## Notes for calls and meetings
 
 - Records you and the others on the call (system audio), then writes it down.
+- Skips typing, breathing and other noise with a voice detector (Silero VAD), so
+  the speech model does not make up lines over it.
 - Labels the speakers after the note ends (pyannote and 3D-Speaker models, run
   by sherpa-onnx).
 - Adds a summary, decisions and action items, checked against what was said.

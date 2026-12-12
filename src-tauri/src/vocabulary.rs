@@ -620,6 +620,45 @@ pub fn drop_invented_outro(text: &str) -> String {
     sentences[..keep].concat().trim().to_string()
 }
 
+/// More of the same, which nobody says in a meeting but which a person may
+/// dictate, so only notes leave them out.
+const SIGN_OFF_PHRASES: &[&str] = &[
+    "like button",
+    "please subscribe",
+    "share and subscribe",
+    "end of this video",
+    "end of the video",
+    "today's video",
+    "enjoyed this video",
+    "enjoyed the video",
+    "watching this video",
+    "subsedit.com",
+];
+
+/// A note's line without the video sign-offs the speech model made up. What
+/// is left is dropped too if it only says goodbye or thanks.
+pub fn drop_sign_offs(text: &str) -> String {
+    let bare = |sentence: &str| sentence.trim_end_matches(['.', '!', '?']).to_lowercase().replace('’', "'");
+    let sentences = split_sentences(text);
+    let is_sign_off = |sentence: &&str| {
+        let words = bare(sentence);
+        OUTRO_PHRASES.iter().chain(SIGN_OFF_PHRASES).any(|phrase| words.contains(phrase))
+            || OUTRO_ENDINGS.iter().any(|ending| words.ends_with(ending))
+    };
+    let kept: Vec<&str> = sentences.iter().copied().filter(|sentence| !is_sign_off(sentence)).collect();
+    if kept.len() == sentences.len() {
+        return text.to_string();
+    }
+    let only_polite = kept.iter().all(|sentence| {
+        let words = bare(sentence);
+        FAREWELLS.contains(&words.as_str()) || matches!(words.as_str(), "thank you" | "thanks" | "okay" | "so")
+    });
+    if only_polite {
+        return String::new();
+    }
+    kept.join(" ")
+}
+
 /// Removes `*sound*` labels: a short run of words between asterisks. Text with
 /// a single asterisk, or a long stretch between two, is left alone.
 fn strip_asterisk_sounds(text: &str) -> String {
@@ -1591,6 +1630,29 @@ mod tests {
         assert!(learns("CACD", "CI/CD"));
         assert!(learns("node js", "Node.js"));
         assert!(learns("AcmeClaud.ai", "AcmeCloud.ai"));
+    }
+
+    #[test]
+    fn video_sign_offs_are_left_out_of_notes() {
+        // All written over a silent microphone in real meetings, December 2026.
+        for made_up in [
+            "Thanks for watching, please subscribe and hit that like button.",
+            "So, this is the end of this video. Thank you for watching. Please subscribe if you like this video. Thank you.",
+            "Well, that's it for today's video, thanks for watching and I'll see you in the next one!",
+            "Thank you for watching this video, don't forget to like, share and subscribe.",
+            "Www.subsedit.com.",
+        ] {
+            assert_eq!(drop_sign_offs(made_up), "", "{made_up}");
+        }
+        assert_eq!(drop_sign_offs("And grow. This is the end of this video."), "And grow.");
+        for said in [
+            "Thank you. Bye.",
+            "They can subscribe for a year, or only file one application.",
+            "The next video is about the price.",
+            "Thanks for watching the demo with us, any questions?",
+        ] {
+            assert_eq!(drop_sign_offs(said), said);
+        }
     }
 
     #[test]
