@@ -191,8 +191,13 @@ export interface ModelInfo {
 		licence: string | null;
 		/** Its page on Hugging Face (or GitHub). */
 		source: string | null;
+		/** What it can take in. */
+		capabilities: ModelCapability[];
 	};
 }
+
+/** What a model can take in: speech, text or images. */
+export type ModelCapability = "audio" | "text" | "vision";
 
 /** This computer's memory and free disk, for the Models page. */
 export interface DeviceInfo {

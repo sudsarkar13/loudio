@@ -19,6 +19,8 @@ pub mod speakers;
 pub mod store;
 mod summarize;
 mod voice;
+#[cfg(target_os = "linux")]
+mod linux_capture;
 
 use std::{
     sync::{
@@ -30,6 +32,7 @@ use std::{
 };
 
 use anyhow::{anyhow, Result};
+#[cfg_attr(target_os = "linux", allow(unused_imports))]
 use capture_system_or_process_audio::{
     check_permissions, discover_query, request, request_permissions, ByteOrder, CaptureManager,
     CaptureTarget, Channel, DefaultDeviceMode, DiscoveryQuery, DitherMode, Format, Layout,
@@ -157,7 +160,19 @@ fn target_for(source: Source, microphone: &str) -> CaptureTarget {
     }
 }
 
-fn open(target: CaptureTarget) -> Result<CaptureManager> {
+/// What a source is read from: the capture library, except on Linux.
+#[cfg(target_os = "linux")]
+type Capture = linux_capture::Capture;
+#[cfg(not(target_os = "linux"))]
+type Capture = CaptureManager;
+
+#[cfg(target_os = "linux")]
+fn open(target: CaptureTarget) -> Result<Capture> {
+    linux_capture::Capture::start(&target)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn open(target: CaptureTarget) -> Result<Capture> {
     let request = request(vec![target]).with_output_converter(Some(OutputConverterConfig::new(
         mono_16k()?,
         DitherMode::None,
@@ -171,7 +186,12 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
         return Err(anyhow!("Notes are already being taken."));
     }
 
+    // Linux needs no permission: the computer's sound can be recorded if the
+    // recorder is installed.
+    #[cfg(target_os = "linux")]
+    let others_ready = linux_capture::available();
     // Asking can wait for the person to answer macOS's prompt.
+    #[cfg(not(target_os = "linux"))]
     let others_ready = tauri::async_runtime::spawn_blocking(|| {
         let target = [CaptureTarget::default_output(DefaultDeviceMode::Follow)];
         let granted = check_permissions(&target)
@@ -309,7 +329,7 @@ fn record(
     app: &AppHandle,
     source: Source,
     microphone: &str,
-    mut manager: CaptureManager,
+    mut manager: Capture,
     stop: Arc<AtomicBool>,
     pieces: mpsc::Sender<(Source, Piece)>,
     mut keep: Option<AudioFile>,

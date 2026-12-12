@@ -24,7 +24,7 @@ use tokio::{
     sync::Mutex,
 };
 
-use crate::{models::AppSettings, paths::runtime_dir};
+use crate::{model_info::Capability, models::AppSettings, paths::runtime_dir};
 
 #[cfg(target_os = "linux")]
 mod linux_engine;
@@ -44,6 +44,8 @@ pub struct RewriteModel {
     pub licence: &'static str,
     /// Its page on Hugging Face.
     pub page: &'static str,
+    /// What it can take in.
+    pub capabilities: &'static [Capability],
 }
 
 /// The rewriting models on offer, the default first. Sizes checked against
@@ -61,6 +63,7 @@ pub static REWRITE_MODELS: [RewriteModel; 4] = [
         languages: "29+ languages",
         licence: "Apache 2.0",
         page: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+        capabilities: &[Capability::Text],
     },
     RewriteModel {
         id: "qwen2.5-3b",
@@ -73,6 +76,7 @@ pub static REWRITE_MODELS: [RewriteModel; 4] = [
         languages: "29+ languages",
         licence: "Qwen Research License: personal and research use, not commercial",
         page: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF",
+        capabilities: &[Capability::Text],
     },
     RewriteModel {
         id: "llama3.2-3b",
@@ -85,6 +89,7 @@ pub static REWRITE_MODELS: [RewriteModel; 4] = [
         languages: "8 languages, including Hindi",
         licence: "Llama 3.2 Community License",
         page: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
+        capabilities: &[Capability::Text],
     },
     RewriteModel {
         id: "phi3.5-mini",
@@ -97,6 +102,7 @@ pub static REWRITE_MODELS: [RewriteModel; 4] = [
         languages: "Best in English; 20+ others",
         licence: "MIT",
         page: "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF",
+        capabilities: &[Capability::Text],
     },
 ];
 

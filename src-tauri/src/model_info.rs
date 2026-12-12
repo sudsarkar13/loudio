@@ -46,6 +46,19 @@ pub struct ModelInfo {
     pub facts: Facts,
 }
 
+/// What a model can take in. More are added as models that do them are: a model
+/// that reads images lists `Vision` beside `Text`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Capability {
+    /// Hears spoken audio.
+    Audio,
+    /// Reads and writes text.
+    Text,
+    /// Reads images.
+    Vision,
+}
+
 /// What a model is, for its details on the Models page.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,6 +71,8 @@ pub struct Facts {
     pub licence: Option<String>,
     /// Its page on Hugging Face.
     pub source: Option<String>,
+    /// What it can take in.
+    pub capabilities: Vec<Capability>,
 }
 
 /// This computer's memory and free disk, for the Models page.
@@ -268,6 +283,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
                 }),
                 licence: Some("MIT".into()),
                 source: Some(WHISPER_PAGE.into()),
+                capabilities: vec![Capability::Audio],
             },
             name: format!("Whisper {size}"),
             role: "Speech to text".into(),
@@ -298,6 +314,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
                 languages: Some(model.languages.into()),
                 licence: Some(model.licence.into()),
                 source: Some(model.page.into()),
+                capabilities: model.capabilities.to_vec(),
             },
             name: model.name.into(),
             role: "Rewriting".into(),
@@ -330,6 +347,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
             facts: Facts {
                 licence: Some("MIT and Apache 2.0".into()),
                 source: Some(SPEAKERS_PAGE.into()),
+                capabilities: vec![Capability::Audio],
                 ..Facts::default()
             },
             name: "Speaker labels".into(),
@@ -365,6 +383,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
                 languages: Some("200 languages".into()),
                 licence: Some("CC BY-NC 4.0 (not for commercial use)".into()),
                 source: Some(format!("https://huggingface.co/{}", model.id)),
+                capabilities: vec![Capability::Text],
                 ..Facts::default()
             },
             name: model.id.trim_start_matches("facebook/").to_string(),

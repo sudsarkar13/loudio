@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ChevronRight, Trash2 } from "lucide-react";
+import { ChevronRight, Eye, Mic, Trash2, Type, type LucideIcon } from "lucide-react";
 
 import { openAllowedLink } from "@/components/home/AboutLoudio";
 import { ProgressLine, RewriteEngineRow } from "@/components/home/RewriteEngine";
@@ -16,7 +16,7 @@ import {
 	pauseModelDownload,
 	useModel,
 } from "@/lib/tauri";
-import type { DeviceInfo, ModelDownload, ModelInfo } from "@/lib/tauri/types";
+import type { DeviceInfo, ModelCapability, ModelDownload, ModelInfo } from "@/lib/tauri/types";
 
 function formatBytes(bytes: number | null): string {
 	if (bytes === null || bytes <= 0) return "";
@@ -281,6 +281,34 @@ export function DictationSteps({ hasDictation }: { hasDictation: boolean }) {
 }
 
 /** One fact in a model's details, when it is known. */
+/** What a model can take in, in the order they are listed. Add one here when a model that does it is added. */
+const CAPABILITIES: Array<{ id: ModelCapability; label: string; hint: string; Icon: LucideIcon }> = [
+	{ id: "audio", label: "Speech", hint: "Hears spoken audio", Icon: Mic },
+	{ id: "text", label: "Text", hint: "Reads and writes text", Icon: Type },
+	{ id: "vision", label: "Vision", hint: "Reads images", Icon: Eye },
+];
+
+/** Each capability, lit when the model has it and dimmed when it does not, so a missing one is plain. */
+function Capabilities({ supported }: { supported: ModelCapability[] }) {
+	return (
+		<span className="model-capabilities">
+			{CAPABILITIES.map(({ id, label, hint, Icon }) => {
+				const has = supported.includes(id);
+				return (
+					<span
+						key={id}
+						className={has ? "capability capability-on" : "capability capability-off"}
+						title={has ? hint : `Does not do this: ${hint.toLowerCase()}`}>
+						<Icon size={13} aria-hidden="true" />
+						{label}
+						<span className="sr-only">{has ? ": yes" : ": no"}</span>
+					</span>
+				);
+			})}
+		</span>
+	);
+}
+
 function Fact({ label, children }: { label: string; children: ReactNode }) {
 	if (children === null || children === "") return null;
 	return (
@@ -350,6 +378,11 @@ function ModelRow({
 					<td colSpan={5}>
 						<p>{model.detail}</p>
 						<dl className="help-terms model-facts">
+							{model.facts.capabilities.length > 0 ?
+								<Fact label="Understands">
+									<Capabilities supported={model.facts.capabilities} />
+								</Fact>
+							:	null}
 							<Fact label="Parameters">{model.facts.parameters}</Fact>
 							<Fact label="Stored as">{model.facts.quantization}</Fact>
 							<Fact label="Languages">{model.facts.languages}</Fact>

@@ -5022,3 +5022,42 @@ mark.bar-learned-left {
 .model-error {
 	color: var(--danger);
 }
+
+/* What a model can take in, on the Models page ----------------------------- */
+
+.model-capabilities {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.capability {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	padding: 0.15rem 0.55rem;
+	border: 1px solid var(--border-soft);
+	border-radius: 999px;
+	font-size: 0.78rem;
+}
+
+.capability-on {
+	border-color: rgba(88, 166, 255, 0.45);
+	background: rgba(47, 129, 247, 0.12);
+	color: #8fc2ff;
+}
+
+.capability-off {
+	color: var(--text-muted);
+	opacity: 0.55;
+	text-decoration: line-through;
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
