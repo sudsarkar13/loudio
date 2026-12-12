@@ -20,6 +20,8 @@ pub mod store;
 mod summarize;
 mod voice;
 #[cfg(target_os = "linux")]
+mod linux_calls;
+#[cfg(target_os = "linux")]
 mod linux_capture;
 
 use std::{

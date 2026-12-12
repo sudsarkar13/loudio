@@ -86,7 +86,7 @@ or meeting.
 | Cancel with Escape or another key | Works | Not built: the desktop does not tell | Not built | Not built |
 | A second dictation key | Works | Not built (one shortcut) | Not built | Not built |
 | Continue the text around the cursor | Works | Partly: needs the GNOME extension | Not built | Partly: only a space |
-| The Bar | Works | Works, without the call offer | Not built | Not built |
+| The Bar | Works | Works | Not built | Not built |
 | Learning from fixes, learned card | Works | Works, not in terminals | Not built | Not built |
 | Editing selected text by voice, "fix spelling" | Works | Works, not in terminals | Not built | Not built |
 | Dictionary, Snippets, spoken punctuation | Works | Works | Built, untested (files and notes) | Partly: the shared rules run on each result; untested there |
@@ -96,7 +96,7 @@ or meeting.
 | Notes: microphone and call sound | Works | Built, untested | Built, untested | Not built |
 | Import a recording | Works | Built, untested | Built, untested | Not built |
 | Speaker labels | Works | Built, untested (64-bit Intel and AMD only) | Built, untested (64-bit Intel and AMD) | Not built |
-| Offer to take notes in a call | Works (macOS 14 or later) | Not built | Not built | Not built |
+| Offer to take notes in a call | Works (macOS 14 or later) | Works, with the GNOME extension | Not built | Not built |
 | Summaries | Works | Built, untested | Built, untested | Not built |
 | Models page | Works (no Pause) | Works, with Pause | Built, untested; memory unknown | Not built |
 | Tray icon and menu | Works | Works | Built, untested | Not built |
@@ -530,19 +530,29 @@ over the whole recording at once, at about a twentieth of its length on an Apple
 Mac, and gives up after 30 minutes. Two stretches are one person when they sound alike
 enough (threshold 0.7; higher gives fewer speakers).
 
-### The offer in calls (macOS)
+### The offer in calls
 
 ![The Bar during a call, in order](screenshots/guide/flow-call.png)
 
-- Every 2 s Loudio asks macOS which apps use the microphone. An open app is not a call;
-  using the microphone is.
-- Known apps: Zoom, Microsoft Teams, Webex, FaceTime, Slack, Discord, Skype, and calls
-  in Chrome, Safari, Arc, Edge, Brave and Firefox.
+- Every 2 s Loudio checks which apps use the microphone. macOS is asked; on Linux
+  `pw-dump --monitor` tells of each change. An open app is not a call; using the
+  microphone is.
+- Known apps on macOS: Zoom, Microsoft Teams, Webex, FaceTime, Slack, Discord, Skype, and
+  calls in Chrome, Safari, Arc, Edge, Brave and Firefox.
+- Known apps on Linux, by the name of their program: Zoom, Teams, Webex, Slack, Discord,
+  Skype, Signal, Telegram, and calls in Chrome, Chromium, Firefox, Brave, Edge, Opera and
+  Vivaldi.
 - The Bar shows "Call started in Zoom. Take notes?" with a button and ×. **Nothing is
   recorded without a click.** × means not again in this call.
 - Notes started from the offer stop when the app has been off the microphone for 15 s:
   "Zoom call ended. Notes saved." Notes started another way are stopped by you.
-- It needs the Bar shown at all times and macOS 14 or later.
+- Muting can take an app off the microphone. On Linux the call goes on while the sound that
+  came with it still plays, unless the app was already playing something, such as music,
+  10 s before. macOS looks at the microphone alone, so 15 s of such a mute ends the notes.
+- On Linux the offer leaves after 30 s, because a call's own buttons are often underneath.
+  It steps aside for a dictation or a learned card, then comes back.
+- macOS: it needs the Bar shown at all times, and macOS 14 or later. Linux: it needs the
+  extension, and `pw-dump` (package `pipewire-bin`).
 
 ### Messages
 
@@ -570,11 +580,11 @@ recording, two plain sound files are in `runtime/work/`; they are deleted once t
 | :-- | :-- | :-- | :-- | :-- |
 | Status | Works | Built, untested | Built, untested | Not built |
 | How it records | Core Audio, with the System Audio Recording permission. Not tested on older versions of macOS | `pw-record` or `parec`: the microphone and the output's monitor | WASAPI through the same library as macOS | |
-| Call offer | Yes | Not built | Not built | |
+| Call offer | Yes | Yes, with the GNOME extension | Not built | |
 | Where Take notes is | Bar, page, tray | Bar (extension), page, tray | Page, tray | |
 
 **Source.** `src-tauri/src/notes/` (`mod.rs`, `segmenter.rs`, `voice.rs`, `speakers.rs`,
-`summarize.rs`, `store.rs`, `meetings.rs`, `linux_capture.rs`), `NotesPage.tsx`,
+`summarize.rs`, `store.rs`, `meetings.rs`, `linux_calls.rs`, `linux_capture.rs`), `NotesPage.tsx`,
 `useNotes.ts`, `useSpeakerLabels.ts`.
 
 **Check it.** Play a spoken video in a browser, press Take notes, talk over it with and
@@ -1045,7 +1055,7 @@ Bar at all times**.
 | **Learned card** | ![bar 14 learned left](screenshots/guide/bar-14-learned-left.png) | A fix was learned or noted | 15 s, longer while pointed at | Fix it, close it |
 | **Fixed** | ![bar 17 fixed](screenshots/guide/bar-17-fixed.png) | After Fix it | 4 s | |
 | **Tip** | ![bar 19 tip](screenshots/guide/bar-19-tip.png) | 0.3 s after "Typed" goes | 8 s | Close it |
-| **Call offer** | ![bar 18 call offer](screenshots/guide/bar-18-call-offer.png) | A call app uses the microphone | Until answered or the call ends | Take notes, or × |
+| **Call offer** | ![bar 18 call offer](screenshots/guide/bar-18-call-offer.png) | A call app uses the microphone | Until answered or the call ends; 30 s on Linux | Take notes, or × |
 | **Taking notes** | ![bar 04 notes dot](screenshots/guide/bar-04-notes-dot.png) | Notes are recording; the dash is a red pulsing dot | While recording | Point at it |
 | **Open, taking notes** | ![bar 03 open notes](screenshots/guide/bar-03-open-notes.png) | Pointed at while recording | While pointed at | Press Stop |
 | **Call ended** | ![bar 20 call ended](screenshots/guide/bar-20-call-ended.png) | 15 s after the call app left the microphone | 4 s | |
@@ -1055,7 +1065,7 @@ tip. A newer state is never hidden by an older one's timer: each change has a nu
 timer only acts on its own.
 
 With **Show the Bar at all times** off, the Bar appears only while dictating, and there are no
-tips or call offers. A learned card still shows.
+tips or call offers. A learned card still shows, and on Linux the call offer too.
 
 ### The buttons
 
@@ -1083,7 +1093,7 @@ tips or call offers. A learned card still shows.
 One after each dictation, in turn: new line and new paragraph; hands-free; Escape; fixing a
 misheard word; Clearer; the Dictionary; snippets; pausing between languages; the Bar's
 microphone. The order starts over when Loudio does. Settings → General → **Show tips after
-dictating** (macOS; on Linux the switch is not shown yet). Linux leaves out the one about Escape.
+dictating**. Linux leaves out the one about Escape.
 
 ### On GNOME
 
@@ -1103,7 +1113,8 @@ Loudio and the extension talk over the session D-Bus:
 | Loudio → extension | Signal `Level` | Loudness, 0 to 1 |
 | Loudio → extension | Signal `Learned` | heard, intended, noted, the text, what is left. Sent to the extension alone |
 | Loudio → extension | Signal `Tip` | The text |
-| Extension → Loudio | `GetState`, `ToggleDictation`, `ToggleNotes`, `PasteLast`, `FixLearned`, `Attach`, `Detach` | |
+| Loudio → extension | Signal `Offer` | The offer to take notes, or nothing to take it away |
+| Extension → Loudio | `GetState`, `ToggleDictation`, `ToggleNotes`, `PasteLast`, `FixLearned`, `TakeNotes`, `Attach`, `Detach` | |
 | Loudio → extension | `AroundCursor` | Whether it is known, the text before, the text after |
 | Loudio → extension | `Field` | Whether it is known, all the field's text, where the selection starts and ends |
 | Loudio → extension | `Replace` | Where, the old text, the new text. Done only if the old text is still there |
@@ -1113,7 +1124,7 @@ Only Loudio gets an answer to the last three, and never for a password or PIN. E
 
 | | macOS | GNOME |
 | :-- | :-- | :-- |
-| States | All above | All but the call offer and "Notes saved" |
+| States | All above | All above; the notes dot does not pulse |
 | Learned card | Shows the whole dictation, scrolling | Shows about 220 characters around the fix |
 | Long rewrites | "Working…" | "Rewriting 2 of 4…" |
 | Closes | At the next pointer check | 150 ms after the pointer leaves |
@@ -1124,7 +1135,7 @@ Made for GNOME 48, 49 and 50. KDE and other desktops get the notices only.
 
 **Settings.** `showBarAlways` = on, `showTips` = on.
 
-**Platforms.** macOS works. Linux works on GNOME, without the call offer. Windows and Android: not
+**Platforms.** macOS works. Linux works on GNOME. Windows and Android: not
 built.
 
 **Source.** Both: `dictation/tips.rs`. macOS: `dictation/bar.rs`, `components/bar/BarOverlay.tsx`, the
@@ -1409,9 +1420,9 @@ change is saved at once and works at once.
 | General | Language | `language` | `auto` | All |
 | General | Main language, Other languages you speak | `spokenLanguages` | `["en"]` | All, with Auto Detect |
 | General | Copy results automatically | `autoCopy` | on | All |
-| General | Offer to take notes in calls | `offerNotesForCalls` | on | macOS, Linux (does nothing on Linux) |
-| General | Edit selected text by voice | `editByVoice` | on | macOS (works on Linux, but no switch there) |
-| General | Show tips after dictating | `showTips` | on | macOS (the same on Linux); needs the Bar at all times |
+| General | Offer to take notes in calls | `offerNotesForCalls` | on | macOS, Linux |
+| General | Edit selected text by voice | `editByVoice` | on | macOS, Linux |
+| General | Show tips after dictating | `showTips` | on | macOS, Linux; needs the Bar at all times |
 | General | Key to hold | `dictationKey` | `fn` | macOS |
 | General | Second key | `dictationKey2` | `none` | macOS |
 | General | Shortcut to hold | Kept by the desktop | `Insert` suggested | Linux |
@@ -1873,7 +1884,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `dictation/linux/bar.rs` | The D-Bus service the extension talks to | If the extension leaves the bus, notices take over |
 | `dictation/linux/extension.rs` | Installs and checks the extension | Compares every file, to offer an update |
 | `gnome-extension/…/extension.js` | Loads `bar.js` under a new name each time | So an update works without logging out again |
-| `gnome-extension/…/bar.js` | Draws the Bar, the card and the tips in the shell; reads and changes the field in use | Moves with the dock and the screens; hides when Loudio quits; answers only Loudio |
+| `gnome-extension/…/bar.js` | Draws the Bar, the learned card, the call offer and the tips in the shell; reads and changes the field in use | Moves with the dock and the screens; hides when Loudio quits; answers only Loudio |
 | `gnome-extension/…/stylesheet.css`, `metadata.json` | Its look; the GNOME versions it is for | 48, 49, 50 |
 
 ### Speech and text
@@ -1905,7 +1916,8 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `notes/summarize.rs` | Title, summary, decisions, actions; drops what was not said | Asks again once if the answer cannot be read |
 | `notes/store.rs` | Notes on disk; echo removal | Only names Loudio made can be opened, so a name cannot point outside the folder |
 | `notes/import.rs` | A note from a file | Two pieces wait at a time, so a long file does not fill memory |
-| `notes/meetings.rs` | Sees a call start and end | macOS 14 or later. Elsewhere it never finds a call |
+| `notes/meetings.rs` | Sees a call start and end | macOS 14 or later, and Linux through `linux_calls.rs`. On Windows it never finds a call |
+| `notes/linux_calls.rs` | Says which call app uses the microphone | Linux only. Without `pw-dump` it never finds a call |
 | `notes/linux_capture.rs` | Records both sounds on Linux | Linux only |
 
 ### The app, tools and storage
@@ -1984,7 +1996,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 
 ### Problems found while writing this guide
 
-Found on 12 December 2026 by reading and testing the code. Not fixed here. "Confirmed" means it was made to happen.
+Found on 12 December 2026 by reading and testing the code. Number 6, the missing switches on Linux, is fixed since. "Confirmed" means it was made to happen.
 
 | # | Problem | Who | How sure | Where |
 | :-- | :-- | :-- | :-- | :-- |
@@ -1993,12 +2005,11 @@ Found on 12 December 2026 by reading and testing the code. Not fixed here. "Conf
 | 3 | **A dictation into a password field is saved in History**, and as a training example if that is on | macOS, Linux | Read in the code | `deliver` and `transcribe` in `service.rs` and `linux/mod.rs` |
 | 4 | Settings → Speech → Model → `large` cannot download: the file is gone (404) | All | Confirmed | `MODEL_OPTIONS` in `constants.ts`: use `large-v3` |
 | 5 | Four notes commands are registered for Android too, where notes do not exist, so the Android build should fail | Android | Read in the code; not compiled | `lib.rs`: `notes_microphones`, `notes_import`, `notes_recording`, `notes_delete_recording` need `#[cfg(desktop)]` |
-| 6 | On Linux, editing by voice and tips work but have no switch, so they cannot be turned off; the call offer has a switch but does nothing | Linux | Read in the code; the page confirmed | The `!isLinux` checks in `SettingsPage.tsx` |
 | 7 | At login the window opens on Linux, though Settings says it stays out of sight | Linux | Read in the code | `launched_at_login` in `tray.rs` |
 | 8 | The Python engine is looked for in `bin/python3`, which Windows does not have | Windows | Read in the code | `venv_python_path` in `binaries.rs` |
 | 9 | Texts send you to Settings → Dictation for the key and the access, which are in General | macOS, Linux | Confirmed in the page | `HelpPage.tsx`, the hint in `SettingsPage.tsx`, `portal.rs` |
 | 10 | A page opens scrolled to where the last one was | All | Confirmed in the page | `.app-content` in `AppShell.tsx` |
-| 11 | If notes cannot start from the Bar, nothing says so; from the tray the Notes page opens without the reason | macOS, Linux | Read in the code | `BarOverlay.tsx`, `tray.rs` |
+| 11 | If notes cannot start from the Bar, nothing says so; from the tray the Notes page opens without the reason | macOS; on Linux the tray only | Read in the code | `BarOverlay.tsx`, `tray.rs` |
 
 ### What to build on each system
 
@@ -2007,9 +2018,6 @@ Found on 12 December 2026 by reading and testing the code. Not fixed here. "Conf
 | Missing | What is there to build on |
 | :-- | :-- |
 | Escape to cancel | The portal reports only its own shortcut. Binding Escape as a second shortcut while recording is one way |
-| The call offer | PipeWire lists which apps record. The Bar needs one more card in `bar.js` |
-| "Notes saved" on the Bar | `say` in `dictation/mod.rs` does nothing on Linux |
-| Switches for editing by voice and tips | The settings are read already |
 | A pulsing notes dot | `bar.js` |
 | Desktops other than GNOME | KDE has the same portals; it needs its own Bar and its own way to read a field |
 | Terminals | They tell nothing about their text, and paste with Ctrl+Shift+V |

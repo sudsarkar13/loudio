@@ -174,10 +174,9 @@ Select text, hold the dictation key and say what to do with it:
 
 ## Platform status
 
-Everything above is built for macOS. Linux has it on GNOME, except the offer to
-take notes in a call. Learning from fixes and editing by voice work there in apps
-that tell the desktop about their text, as GTK apps, Chrome and Electron apps do;
-terminals do not. On Windows holding a key to dictate into other apps does nothing yet.
+Everything above is built for macOS, and Linux has it on GNOME. Learning from fixes
+and editing by voice work there in apps that tell the desktop about their text, as
+GTK apps, Chrome and Electron apps do; terminals do not. On Windows holding a key to dictate into other apps does nothing yet.
 
 | | macOS (Apple Silicon) | Linux (Ubuntu, GNOME) | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
@@ -185,7 +184,7 @@ terminals do not. On Windows holding a key to dictate into other apps does nothi
 | App window, History, file transcription | Works | Works | Built, untested | Last built with an older screen |
 | Dictation in any app, the Bar, learning from fixes, editing by voice | Works | Works on GNOME 50 (Wayland), not in terminals | **Not built** | Floating button, experimental |
 | Notes for calls | Works | Built, untested | Built, untested | Not built |
-| Call offer | Works | **Not built** | **Not built** | Not built |
+| Call offer | Works | Works on GNOME | **Not built** | Not built |
 | Updates | Works | Built, untested | Built, untested | Not built |
 
 The full table, and what to build on each system, is in

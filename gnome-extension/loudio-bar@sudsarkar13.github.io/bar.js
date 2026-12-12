@@ -26,6 +26,7 @@ const INTERFACE_XML = `
     <method name="ToggleNotes"/>
     <method name="PasteLast"/>
     <method name="FixLearned"/>
+    <method name="TakeNotes"/>
     <method name="Attach"/>
     <method name="Detach"/>
     <signal name="Changed">
@@ -36,6 +37,7 @@ const INTERFACE_XML = `
       <arg type="s"/><arg type="s"/><arg type="b"/><arg type="s"/><arg type="a(su)"/>
     </signal>
     <signal name="Tip"><arg type="s"/></signal>
+    <signal name="Offer"><arg type="s"/></signal>
   </interface>
 </node>`;
 
@@ -72,6 +74,8 @@ const CLOSE_DELAY_MS = 150;
 // How long a card above the Bar stays unless closed; longer while pointed at.
 const LEARNED_FOR_MS = 15000;
 const TIP_FOR_MS = 8000;
+// Not for the whole call: the call's own buttons are often underneath.
+const OFFER_FOR_MS = 30000;
 // Of the dictation, the card shows about this much around the fix.
 const CARD_CHARS = 220;
 // The Bar's motion, as on macOS: the panel pops in with a little give, and goes
@@ -249,8 +253,11 @@ export class Bar {
         this._placeTimer = 0;
         this._dotsTimer = 0;
         this._dotStep = 0;
-        // Above the Bar: a fix just learned, or a tip.
+        // Above the Bar: a fix just learned, a tip, or the offer to take notes.
         this._cardUp = false;
+        // What the offer says, until it is answered or has been up long enough.
+        this._offer = '';
+        this._offerUp = false;
         this._cardTimer = 0;
         this._heights = new Array(LEVEL_BARS).fill(0.12);
         this._destroyed = false;
@@ -464,9 +471,40 @@ export class Bar {
         this._openCard('loudio-card loudio-card-tip', TIP_FOR_MS);
     }
 
+    /** Offers to take notes in a call; empty once the call or the question is over. */
+    _setOffer(text) {
+        if (this._offerUp)
+            this._closeCard();
+        this._offer = text;
+        this._showOffer();
+    }
+
+    /** The offer waits for a dictation, and for a card already up. */
+    _showOffer() {
+        if (!this._offer || this._now.state !== 'idle' || this._cardUp || !this._proxy)
+            return;
+        this._card.destroy_all_children();
+        this._card.add_child(this._cardHead(
+            [this._line('loudio-card-fix', escapeMarkup(this._offer))], 'Not now'));
+        const button = new St.Button({
+            label: 'Take notes',
+            style_class: 'loudio-card-action',
+            can_focus: false,
+            x_align: Clutter.ActorAlign.START,
+        });
+        button.connect('clicked', () => {
+            this._closeCard();
+            this._call('TakeNotesRemote');
+        });
+        this._card.add_child(button);
+        this._openCard('loudio-card loudio-card-tip', OFFER_FOR_MS);
+        this._offerUp = true;
+    }
+
     _openCard(styleClass, stay) {
         this._card.style_class = styleClass;
         this._cardUp = true;
+        this._offerUp = false;
         this._stopCardTimer();
         this._cardTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, stay, () => {
             if (this._root.hover) {
@@ -490,9 +528,13 @@ export class Bar {
     _closeCard() {
         this._stopCardTimer();
         this._cardUp = false;
+        if (this._offerUp)
+            this._offer = '';
+        this._offerUp = false;
         // The pointer is on it still: the buttons must not jump up under it.
         this._open = false;
         this._render();
+        this._showOffer();
     }
 
     _stopCardTimer() {
@@ -529,6 +571,9 @@ export class Bar {
             this._signalIds.push(proxy.connectSignal('Tip', (_proxy, _sender, [text]) => {
                 this._showTip(text);
             }));
+            this._signalIds.push(proxy.connectSignal('Offer', (_proxy, _sender, [text]) => {
+                this._setOffer(text);
+            }));
             proxy.AttachRemote(() => {});
             proxy.GetStateRemote((result, failure) => {
                 if (!failure && result)
@@ -546,6 +591,8 @@ export class Bar {
         this._proxy = null;
         this._open = false;
         this._cardUp = false;
+        this._offer = '';
+        this._offerUp = false;
         this._stopCardTimer();
         this._render();
     }
@@ -557,9 +604,11 @@ export class Bar {
         // A new dictation, or what the card's button did, takes its place.
         if (state !== 'idle' && this._cardUp) {
             this._cardUp = false;
+            this._offerUp = false;
             this._stopCardTimer();
         }
         this._render();
+        this._showOffer();
     }
 
     _resetLevels() {

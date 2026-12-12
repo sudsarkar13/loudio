@@ -3,11 +3,13 @@
 //! recorded without a click: notes record the others on the call too.
 //!
 //! macOS says which apps are using the microphone (CoreAudio's process
-//! objects). An app being open says nothing; Zoom open between calls is not a
-//! call. Loudio's own use of the microphone is left out.
+//! objects), and on Linux PipeWire does (`linux_calls`). An app being open says
+//! nothing; Zoom open between calls is not a call. Loudio's own use of the
+//! microphone is left out.
 
+#[cfg(target_os = "macos")]
+use std::ffi::c_void;
 use std::{
-    ffi::c_void,
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
@@ -27,6 +29,7 @@ static WATCHING: AtomicBool = AtomicBool::new(false);
 
 /// The name to show for a call app, from the bundle id of a process using the
 /// microphone. Helpers count as their app ("com.google.Chrome.helper").
+#[cfg(any(target_os = "macos", test))]
 pub fn call_app(bundle_id: &str) -> Option<&'static str> {
     const APPS: [(&str, &str); 15] = [
         ("us.zoom", "Zoom"),
@@ -154,7 +157,9 @@ mod mic {
 fn call_on_microphone() -> Option<&'static str> {
     #[cfg(target_os = "macos")]
     return mic::apps_using_microphone().iter().find_map(|bundle| call_app(bundle));
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    return super::linux_calls::current();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     None
 }
 
@@ -169,6 +174,8 @@ pub fn watch(app: &AppHandle) {
     if WATCHING.swap(true, Ordering::SeqCst) {
         return;
     }
+    #[cfg(target_os = "linux")]
+    super::linux_calls::start();
     let app = app.clone();
     thread::spawn(move || {
         // The call being offered or noted, and when it was last on the mic.
@@ -219,11 +226,15 @@ pub fn watch(app: &AppHandle) {
 #[tauri::command]
 pub async fn notes_take_offered(app: AppHandle, window: tauri::Window) -> Result<(), String> {
     let _ = tauri::async_runtime::spawn_blocking(move || crate::dictation::give_back_focus(&window)).await;
-    crate::dictation::offer_notes(&app, None);
+    take_offered(&app).await
+}
+
+pub async fn take_offered(app: &AppHandle) -> Result<(), String> {
+    crate::dictation::offer_notes(app, None);
     if super::current().is_some() {
         return Ok(());
     }
-    super::start(&app).await.map_err(|error| format!("{error:#}"))?;
+    super::start(app).await.map_err(|error| format!("{error:#}"))?;
     FROM_OFFER.store(true, Ordering::SeqCst);
     Ok(())
 }

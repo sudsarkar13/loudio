@@ -109,7 +109,12 @@ pub fn offer_notes(app: &tauri::AppHandle, text: Option<String>) -> bool {
     bar::show_offer(app, text)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+pub fn offer_notes(_app: &tauri::AppHandle, text: Option<String>) -> bool {
+    linux::offer_notes(text)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn offer_notes(_app: &tauri::AppHandle, _text: Option<String>) -> bool {
     false
 }
@@ -120,7 +125,12 @@ pub fn say(app: &tauri::AppHandle, text: String) {
     bar::say(app, text);
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+pub fn say(_app: &tauri::AppHandle, text: String) {
+    linux::say(text);
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn say(_app: &tauri::AppHandle, _text: String) {}
 
 /// What a dictation being worked on is doing, on the Bar.

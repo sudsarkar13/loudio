@@ -52,6 +52,7 @@ enum Update {
     Level(f64),
     Learned(LearnedCard),
     Tip(String),
+    Offer(String),
 }
 
 /// A fix just learned, for the card above the Bar.
@@ -103,7 +104,9 @@ impl Service {
     fn toggle_notes(&self) {
         let app = self.app.clone();
         tauri::async_runtime::spawn(async move {
-            let _ = crate::notes::toggle(app).await;
+            if let Err(message) = crate::notes::toggle(app).await {
+                super::show_error(message);
+            }
         });
     }
 
@@ -111,6 +114,16 @@ impl Service {
         let app = self.app.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let _ = super::paste_last(&app);
+        });
+    }
+
+    /// The call offer's button.
+    fn take_notes(&self) {
+        let app = self.app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(message) = crate::notes::meetings::take_offered(&app).await {
+                super::show_error(message);
+            }
         });
     }
 
@@ -202,6 +215,9 @@ pub fn start(app: &AppHandle) {
                 }
                 Update::Tip(text) => {
                     connection.emit_signal(None::<&str>, PATH, INTERFACE, "Tip", &(text,)).await
+                }
+                Update::Offer(text) => {
+                    connection.emit_signal(None::<&str>, PATH, INTERFACE, "Offer", &(text,)).await
                 }
             };
             if let Err(error) = sent {
@@ -308,6 +324,13 @@ pub fn show_learned(card: LearnedCard) {
 /// Shows a tip above the Bar, where it stays on screen at rest.
 pub fn show_tip(text: String) {
     send(Update::Tip(text));
+}
+
+/// Offers to take notes in a call; `None` takes the offer away. Whether the Bar
+/// is there to show it.
+pub fn offer(text: Option<String>) -> bool {
+    send(Update::Offer(text.unwrap_or_default()));
+    attached() && NOW.lock().is_ok_and(|now| now.enabled)
 }
 
 /// Whether the Bar still shows what `state` returned `generation` for.

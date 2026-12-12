@@ -79,6 +79,19 @@ pub fn working(message: String) {
     bar::working(message);
 }
 
+/// Offers to take notes in a call, above the Bar; `None` takes it away.
+pub fn offer_notes(text: Option<String>) -> bool {
+    bar::offer(text)
+}
+
+/// A short message on the Bar, unless a dictation is using it.
+pub fn say(message: String) {
+    if bar::at_rest() {
+        let generation = show("done", false, Some(message));
+        bar::hide_after(generation, MESSAGE_PAUSE);
+    }
+}
+
 fn show_error(message: String) {
     let generation = show("error", false, Some(message));
     bar::hide_after(generation, ERROR_PAUSE);
