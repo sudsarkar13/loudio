@@ -148,7 +148,7 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
         file: "VisionPsy2-850M-q4_k_m-imat.gguf",
         url: "https://huggingface.co/qvac/VisionPsy2-850M-GGUF/resolve/main/VisionPsy2-850M-q4_k_m-imat.gguf",
         bytes: 463_741_120,
-        detail: "The smallest here, and it reads pictures well. Half the default's size and quicker, but it leaves more of the \"um\"s in.",
+        detail: "The smallest here, and it reads pictures well. Half the default's size, but a less careful writer: it leaves \"um\"s in and can miss a correction such as \"Tuesday, no, Wednesday\".",
         parameters: "850 M",
         languages: "Many languages; best in English",
         licence: "Apache 2.0; its maker means it for research and education",
