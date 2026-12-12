@@ -1115,9 +1115,10 @@ Loudio and the extension talk over the session D-Bus:
 | Loudio → extension | `AroundCursor` | Whether it is known, the text before, the text after |
 | Loudio → extension | `Field` | Whether it is known, all the field's text, where the selection starts and ends |
 | Loudio → extension | `InPassword` | Whether the focused field is a password or a PIN (from extension version 5) |
+| Loudio → extension | `TypePassword` | The text. Typed without the clipboard, only into a password field (from extension version 6) |
 | Loudio → extension | `Replace` | Where, the old text, the new text. Done only if the old text is still there |
 
-Only Loudio gets an answer to the last four, and never the text of a password or PIN. Each is waited for up to
+Only Loudio gets an answer to the last five, and never the text of a password or PIN. Each is waited for up to
 0.4 s.
 
 | | macOS | GNOME |
@@ -1612,7 +1613,8 @@ is on, and the selection when you give an instruction. Password fields are never
 into one is kept out of clipboard history apps, History and training examples. Paste last dictation can
 still type it again until the next dictation or until Loudio quits. A field that does not say it is a
 password (`sudo` in a terminal) cannot be told apart, so that dictation is saved. On Linux this needs
-version 5 of the GNOME extension.
+version 6 of the GNOME extension, which types the password itself: clipboard history apps there keep
+everything copied. Chrome, GTK 4 apps and GNOME's own prompts say which field is a password.
 
 **Reading keys.** The listener can only listen, and passes on three things: the dictation key, Escape, or
 "another key". Never which.
@@ -1772,7 +1774,7 @@ this guide.
 | When | Loudio |
 | :-- | :-- |
 | The cursor is in no text field | Transcribes, sends ⌘V anyway, saves to History. The text stays on the clipboard, since it was not seen arriving |
-| The field is a password | Types it, keeps it out of clipboard history apps, reads nothing, and saves it neither in History nor as a training example |
+| The field is a password | Types it, keeps it out of clipboard history apps, reads nothing, and saves it neither in History nor as a training example. The words stay as heard: no tone, no model |
 | You switch app while it works | Types into the app that is in front when it is ready |
 | The app does not show its text (a terminal, some Electron apps) | Types the text as it is, without fitting it. Electron apps are asked once, as dictation starts, to show theirs |
 | You start again while it works | Ignored until it is done |

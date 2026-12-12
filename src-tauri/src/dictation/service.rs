@@ -480,7 +480,13 @@ fn transcribe(app: &AppHandle, clip: &Clip, password: bool) -> Result<String, St
     let settings = settings_path(app)
         .and_then(|path| AppSettings::load_or_default(&path))
         .map_err(|error| format!("{error}"));
-    let result = settings.and_then(|settings| {
+    let result = settings.and_then(|mut settings| {
+        if password {
+            // Reworded by the model it would be the wrong password, and its
+            // field shows only dots.
+            settings.cleanup_level = "exact".into();
+            settings.smart_punctuation = false;
+        }
         let request = TranscriptionRequest {
             audio_path: path.to_string_lossy().to_string(),
             settings,

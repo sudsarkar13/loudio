@@ -290,6 +290,12 @@ pub fn in_password_field() -> bool {
     ask("InPassword", &()).unwrap_or(false)
 }
 
+/// Types `text` if the focused field is a password, without the clipboard:
+/// clipboard history apps would keep it. Whether it was typed.
+pub fn type_password(text: &str) -> bool {
+    ask("TypePassword", &(text,)).unwrap_or(false)
+}
+
 /// The field in use, or as much of a long one as its app tells: its text
 /// before the cursor, what is selected, and the text after.
 pub struct Field {

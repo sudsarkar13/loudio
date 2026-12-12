@@ -44,8 +44,8 @@ const INTERFACE_XML = `
 const BarProxy = Gio.DBusProxy.makeProxyWrapper(INTERFACE_XML);
 
 // What Loudio asks the shell in return: the text around the cursor, all of it
-// with what is selected, whether it is a password, and to put a fixed word in
-// place.
+// with what is selected, whether it is a password, to type into one, and to put
+// a fixed word in place.
 const CONTEXT_PATH = '/io/github/sudsarkar13/LoudioBar';
 const CONTEXT_XML = `
 <node>
@@ -59,6 +59,9 @@ const CONTEXT_XML = `
     </method>
     <method name="InPassword">
       <arg type="b" direction="out"/>
+    </method>
+    <method name="TypePassword">
+      <arg type="s" direction="in"/><arg type="b" direction="out"/>
     </method>
     <method name="Replace">
       <arg type="u" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
@@ -827,6 +830,14 @@ export class Bar {
     InPasswordAsync(_params, invocation) {
         const secret = this._isLoudio(invocation) && inPassword();
         invocation.return_value(new GLib.Variant('(b)', [secret]));
+    }
+
+    /** Types into a password field without the clipboard, whose history apps would keep it. */
+    TypePasswordAsync([text], invocation) {
+        const typed = this._isLoudio(invocation) && inPassword();
+        if (typed)
+            Main.inputMethod.commit(text);
+        invocation.return_value(new GLib.Variant('(b)', [typed]));
     }
 
     ReplaceAsync([from, old, text], invocation) {

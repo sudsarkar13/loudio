@@ -295,6 +295,9 @@ pub fn paste_last(app: &AppHandle) -> Result<(), String> {
 /// after a word, a small letter in the middle of a sentence, no full stop
 /// before more words. Returns the text as it was typed, and the field as it was.
 fn paste(app: &AppHandle, text: &str) -> Result<(String, Option<bar::Field>), String> {
+    if bar::type_password(text) {
+        return Ok((text.to_string(), None));
+    }
     let field = bar::field();
     let text = match bar::around_cursor() {
         Some(around) => {
@@ -548,7 +551,13 @@ fn transcribe(app: &AppHandle, clip: &Clip, password: bool) -> Result<String, St
     let settings = settings_path(app)
         .and_then(|path| AppSettings::load_or_default(&path))
         .map_err(|error| format!("{error}"));
-    let result = settings.and_then(|settings| {
+    let result = settings.and_then(|mut settings| {
+        if password {
+            // Reworded by the model it would be the wrong password, and its
+            // field shows only dots.
+            settings.cleanup_level = "exact".into();
+            settings.smart_punctuation = false;
+        }
         let request = TranscriptionRequest {
             audio_path: path.to_string_lossy().to_string(),
             settings,
