@@ -397,7 +397,8 @@ export function SettingsPage(props: SettingsPageProps) {
 					))}
 				</div>
 
-				<div className="settings-body">
+				{/* A new element per section, so each opens at its top. */}
+				<div key={section} className="settings-body">
 					{section === "general" ?
 						<>
 							<Group>

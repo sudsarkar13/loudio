@@ -120,6 +120,8 @@ fn update_feed_override(version: &str) -> Option<&'static str> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    tray::note_login_start();
     tracing_subscriber::fmt::init();
 
     let mut context = tauri::generate_context!();

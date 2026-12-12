@@ -1197,10 +1197,9 @@ A left or right click opens the menu. The order is the same on every system.
 
 - macOS says when it opened an app at login; then no window shows. Opened any other way, the
   window shows.
-- On Linux the autostart entry runs Loudio with `--at-login`, and then no window shows. Loudio starts
-  again with the same arguments after an update, so the flag counts once for each login: the last one is
-  kept in `$XDG_RUNTIME_DIR/loudio-opened-at-login`. An entry made by an older Loudio gets the flag at the
-  next start, so the window still shows once. Not yet tried on a real Linux desktop.
+- On Linux the autostart entry sets `LOUDIO_AT_LOGIN`, and then no window shows. Loudio takes it out of its
+  environment as it starts, so it is not there when Loudio starts itself again after an update and the window
+  shows. An entry made by an older Loudio gets it at the next start, so the window still shows once.
 - The snap cannot set it: "For the Snap version, add Loudio in Startup Applications."
 - Windows: "Opening at login is not available on this system yet."
 - On Linux and Windows, starting Loudio again shows the copy already running.
@@ -1986,7 +1985,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | :-- | :-- |
 | `src-tauri/android/DictationService.kt` | The floating button: blue ready, red recording, grey working. Copies the text if it cannot type it |
 | `src-tauri/android/DictationEngine.kt`, `MainActivity.kt` | The call into Rust; keeps the page clear of the system bars |
-| `tauri.conf.json`, `tauri.macos.conf.json`, `tauri.windows.conf.json` | The app and its packages. macOS starts with the window hidden |
+| `tauri.conf.json`, `tauri.macos.conf.json`, `tauri.linux.conf.json`, `tauri.windows.conf.json` | The app and its packages. macOS and Linux start with the window hidden |
 | `Info.plist`, `Entitlements.plist` | What macOS shows when it asks for the microphone and the call's sound |
 | `capabilities/*.json` | What each window may do. The Bar may only listen |
 | `snap/`, `flatpak/`, `src-tauri/appstream/` | Store packages |
@@ -2008,17 +2007,17 @@ what is still to be tried.
 
 | # | Problem | Who | Fixed in | Still to try |
 | :-- | :-- | :-- | :-- | :-- |
-| 1 | A model chosen on the Models page changed back | All | `model_info.rs`, `TranscriptionStudio.tsx` | The real app |
+| 1 | A model chosen on the Models page changed back | All | `model_info.rs`, `TranscriptionStudio.tsx` | Tried in the app on Ubuntu |
 | 2 | Short `.m4a`, and `.m4a`, `.aac` and Opus with a fixed language, failed in History | All | `transcription.rs` | Tried with the real engine on macOS |
-| 3 | A dictation into a password field was saved | macOS, Linux | `service.rs`, `linux/mod.rs`, `bar.js` | The real app |
+| 3 | A dictation into a password field was saved | macOS, Linux | `service.rs`, `linux/mod.rs`, `bar.js` | Tried in Chrome on Ubuntu. macOS |
 | 4 | The `large` model could not be downloaded | All | `constants.ts`, `utils/settings.ts` | Nothing |
 | 5 | Android did not compile: four notes commands, and the entry point's attribute was on the wrong item | Android | `lib.rs` | A full build and a phone. Only type checked |
 | 6 | Switches missing on Linux | Linux | `SettingsPage.tsx` | |
-| 7 | The window opened at login | Linux | `tray.rs` | A real login, and an update after it |
+| 7 | The window opened at login | Linux | `tray.rs`, `tauri.linux.conf.json` | Tried by running the login entry. A real login, and an update after it |
 | 8 | Python was not found: the wrong path, the wrong names, and the processor's name `AMD64` was not known | Windows | `binaries.rs` | A real Windows computer |
 | 9 | Texts sent you to Settings → Dictation for things in General | macOS, Linux | `HelpPage.tsx`, `SettingsPage.tsx`, `portal.rs` | Nothing |
-| 10 | A page opened scrolled to where the last one was | All | `AppShell.tsx` | Nothing |
-| 11 | Notes that could not start from the Bar or tray gave no reason | macOS, Linux | `notes/mod.rs`, `meetings.rs`, `tray.rs`, `useNotes.ts` | A real failure, such as no microphone |
+| 10 | A page opened scrolled to where the last one was, and so did the parts of Settings | All | `AppShell.tsx`, `SettingsPage.tsx` | Nothing |
+| 11 | Notes that could not start from the Bar or tray gave no reason | macOS, Linux | `notes/mod.rs`, `meetings.rs`, `tray.rs`, `useNotes.ts` | Tried on Ubuntu without a recorder. macOS |
 
 ### What to build on each system
 

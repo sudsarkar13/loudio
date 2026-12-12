@@ -125,7 +125,7 @@ fn activate(app: &AppHandle) {
 
 /// Shows the window when Loudio is opened, but not when it is opened
 /// at login: then it waits in the menu bar or tray. The window starts hidden
-/// (tauri.conf.json) so it never flashes up first.
+/// (tauri.macos.conf.json, tauri.linux.conf.json) so it never flashes up first.
 pub fn show_at_start(app: &AppHandle) {
     let at_login = launched_at_login(app);
     if !at_login {
@@ -203,7 +203,7 @@ fn launched_at_login(app: &AppHandle) -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        linux_login::add_flag_to_entry();
+        linux_login::mark_older_entry();
         let at_login = linux_login::opened();
         crate::diagnostics::record(
             app,
@@ -457,35 +457,31 @@ pub fn show_main_window(app: AppHandle) {
 /// in ~/.config/autostart when the person logs in.
 #[cfg(target_os = "linux")]
 mod linux_login {
-    use std::path::PathBuf;
+    use std::{
+        path::PathBuf,
+        sync::atomic::{AtomicBool, Ordering},
+    };
 
-    /// Says that logging in opened Loudio.
-    const FLAG: &str = "--at-login";
+    static OPENED: AtomicBool = AtomicBool::new(false);
 
-    /// Whether logging in opened this copy. Loudio starts again with the same
-    /// arguments after an update, and the window is wanted then, so the flag
-    /// counts once for each login.
-    pub fn opened() -> bool {
-        if !std::env::args().any(|arg| arg == FLAG) {
-            return false;
-        }
-        let Some(seen) = dirs::runtime_dir().map(|dir| dir.join("loudio-opened-at-login")) else {
-            return true;
-        };
-        let login = std::env::var("XDG_SESSION_ID").unwrap_or_default();
-        if std::fs::read_to_string(&seen).is_ok_and(|last| last == login) {
-            return false;
-        }
-        let _ = std::fs::write(&seen, login);
-        true
+    /// Reads the mark and takes it away. Loudio starts itself again after an
+    /// update, in the same environment, and the window is wanted then.
+    pub fn note_start() {
+        OPENED.store(std::env::var_os(super::LOGIN_MARK).is_some(), Ordering::SeqCst);
+        std::env::remove_var(super::LOGIN_MARK);
     }
 
-    /// An entry written by an older Loudio does not have the flag yet.
-    pub fn add_flag_to_entry() {
+    /// Whether logging in opened this copy.
+    pub fn opened() -> bool {
+        OPENED.load(Ordering::SeqCst)
+    }
+
+    /// An entry written by an older Loudio does not have the mark yet.
+    pub fn mark_older_entry() {
         let Some(path) = entry() else {
             return;
         };
-        if let Some(contents) = std::fs::read_to_string(&path).ok().and_then(|text| super::with_login_flag(&text, FLAG)) {
+        if let Some(contents) = std::fs::read_to_string(&path).ok().and_then(|text| super::with_login_mark(&text)) {
             let _ = std::fs::write(&path, contents);
         }
     }
@@ -516,7 +512,8 @@ mod linux_login {
             .or_else(|| std::env::current_exe().ok())
             .ok_or("Could not tell where Loudio is installed.")?;
         let contents = format!(
-            "[Desktop Entry]\nType=Application\nName=Loudio\nComment=Dictation and notes\nExec=\"{}\" {FLAG}\nIcon=loudio\nX-GNOME-Autostart-enabled=true\n",
+            "[Desktop Entry]\nType=Application\nName=Loudio\nComment=Dictation and notes\nExec=env {}=1 \"{}\"\nIcon=loudio\nX-GNOME-Autostart-enabled=true\n",
+            super::LOGIN_MARK,
             program.display()
         );
         if let Some(dir) = path.parent() {
@@ -526,12 +523,24 @@ mod linux_login {
     }
 }
 
-/// An autostart entry with `flag` added to the program it runs, or `None` if
-/// there is nothing to add: it has one, or someone gave it other arguments.
+/// Set by the autostart entry on Linux: logging in opened Loudio.
 #[cfg(any(target_os = "linux", test))]
-fn with_login_flag(entry: &str, flag: &str) -> Option<String> {
+const LOGIN_MARK: &str = "LOUDIO_AT_LOGIN";
+
+/// Notes whether logging in opened Loudio. Called before any other thread is
+/// running, as it changes the environment.
+#[cfg(target_os = "linux")]
+pub fn note_login_start() {
+    linux_login::note_start();
+}
+
+/// An autostart entry that sets the mark, or `None` if there is nothing to add:
+/// it sets it already, or someone changed what it runs.
+#[cfg(any(target_os = "linux", test))]
+fn with_login_mark(entry: &str) -> Option<String> {
     let exec = entry.lines().find(|line| line.starts_with("Exec=\""))?;
-    exec.ends_with('"').then(|| entry.replacen(exec, &format!("{exec} {flag}"), 1))
+    let program = exec.strip_prefix("Exec=")?;
+    exec.ends_with('"').then(|| entry.replacen(exec, &format!("Exec=env {LOGIN_MARK}=1 {program}"), 1))
 }
 
 #[tauri::command]
@@ -559,16 +568,16 @@ pub fn set_open_at_login(enabled: bool) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::with_login_flag;
+    use super::with_login_mark;
 
     #[test]
-    fn an_older_login_entry_gets_the_flag_once() {
+    fn an_older_login_entry_gets_the_mark_once() {
         let old = "[Desktop Entry]\nName=Loudio\nExec=\"/opt/My Apps/loudio\"\nIcon=loudio\nX-GNOME-Autostart-enabled=false\n";
-        let new = with_login_flag(old, "--at-login").expect("added");
-        assert_eq!(new, old.replace("loudio\"\n", "loudio\" --at-login\n"));
-        assert_eq!(with_login_flag(&new, "--at-login"), None);
+        let new = with_login_mark(old).expect("added");
+        assert_eq!(new, old.replace("Exec=", "Exec=env LOUDIO_AT_LOGIN=1 "));
+        assert_eq!(with_login_mark(&new), None);
         // Arguments someone added themselves are left alone.
-        assert_eq!(with_login_flag("Exec=\"/usr/bin/loudio\" --other\n", "--at-login"), None);
-        assert_eq!(with_login_flag("Name=Loudio\n", "--at-login"), None);
+        assert_eq!(with_login_mark("Exec=\"/usr/bin/loudio\" --other\n"), None);
+        assert_eq!(with_login_mark("Name=Loudio\n"), None);
     }
 }
