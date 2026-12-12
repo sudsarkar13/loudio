@@ -93,7 +93,9 @@ app is developed ([plan](docs/ANDROID_PLAN.md)).
   kept; a meeting's recording stays on your computer until you delete it.
 - 🔄 **Updates itself**, signed, with separate feeds for stable and test builds.
 
-The complete list is in **[docs/FEATURES.md](docs/FEATURES.md)**.
+The complete list is in **[docs/FEATURES.md](docs/FEATURES.md)**. How each feature works, with
+pictures and what is missing on each system, is in the
+**[feature guide](docs/FEATURE_GUIDE.md)**.
 
 ## Platforms
 
@@ -133,8 +135,8 @@ macOS blocks the first launch once:
 
 Updates install without this step.
 
-To dictate into other apps, turn on dictation in **Settings → Dictation** and
-click **Allow access**. macOS asks once each for **Microphone** (to hear you),
+To dictate into other apps, turn on dictation in **Settings → Dictation**, then
+click **Allow access** in **Settings → General**. macOS asks once each for **Microphone** (to hear you),
 **Input Monitoring** (to see the key you hold) and **Accessibility** (to type at
 your cursor). Updates keep the permissions. If pressing fn also opens the emoji
 picker, set **Press 🌐 key to** to **Do Nothing** in **System Settings →
@@ -205,7 +207,9 @@ loudio/
 
 ## Documentation
 
-- [Features](docs/FEATURES.md): everything Loudio does today
+- [Feature guide](docs/FEATURE_GUIDE.md): how each feature works, looks and moves, its code,
+  and its state on each system. Start here to build a feature on another system
+- [Features](docs/FEATURES.md): the short list of everything Loudio does today
 - [Android plan and progress](docs/ANDROID_PLAN.md), and [Android build notes](docs/ANDROID.md)
 - [Own speech model plan](docs/LOUDIO_MODEL_PLAN.md)
 - [Self-signed code signing on macOS](docs/SELF_SIGNED_CODESIGNING.md)

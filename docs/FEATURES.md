@@ -1,20 +1,25 @@
 # Loudio features
 
-What Loudio does today (v1.1.0-alpha.1, December 2026). Everything runs on the
-computer it is installed on: no account, nothing uploaded. Dictation audio is never kept.
+The short list of what Loudio does on `main` (December 2026, after v1.1.0-alpha.3).
+Everything runs on the computer it is installed on: no account, nothing uploaded.
+Dictation audio is never kept.
 
-Platform status is at the end. In short: everything below is built and tested on
-macOS, and nearly all of it on Ubuntu with GNOME. On Windows the app window works
-but dictation into other apps is not built yet. Android is an early experiment (see
-[ANDROID_PLAN.md](ANDROID_PLAN.md)).
+**How each feature works, in detail, with pictures, animation values, code files and
+what is missing on each system: [FEATURE_GUIDE.md](FEATURE_GUIDE.md).** Build from that
+one.
+
+Platform status is at the end. In short: everything below is built for macOS, and
+nearly all of it for Ubuntu with GNOME. On Windows the app window works in CI builds
+but nobody has tried it, and dictation is not built yet. Android is an early experiment
+(see [ANDROID_PLAN.md](ANDROID_PLAN.md)).
 
 ## Dictation, in any app
 
-- **Hold to talk.** Hold `fn` (or a chosen key), speak, let go: the words are
+- **Hold to talk.** Hold `fn` (or a chosen key; `Insert` is suggested on Linux), speak, let go: the words are
   typed where the cursor is, in any app.
 - **Hands-free.** Press the key twice quickly to keep listening; press once more
   to finish.
-- **Two dictation keys.** A second key or key combination can do the same job.
+- **Two dictation keys** (macOS). A second key can do the same job.
 - **Typed the right way for the field.** A space before the text only when
   needed, a capital only at the start of a sentence, names keep their capitals.
 - **The clipboard is put back.** Loudio pastes, then restores what was on the
@@ -49,8 +54,8 @@ but dictation into other apps is not built yet. Android is an early experiment (
 - Compare all four on your own last dictation on the Tone page.
 - Every rewrite is checked against what you said: if the rewriting model drops
   or invents meaning, your own words are typed instead.
-- A long dictation is rewritten in parts, divided where a thought ends, and the
-  Bar says how far it is. After a minute the rest is typed as it was said.
+- A long dictation is rewritten in parts, divided where a thought ends, and on
+  Linux the Bar says how far it is. After a minute the rest is typed as it was said.
 
 ## Editing by voice
 
@@ -108,8 +113,9 @@ Select text, hold the dictation key and say what to do with it:
 ## History
 
 - Every dictation, as text only; audio is never kept.
-- Transcribe an audio or video file from the History page.
-- Copy, select several, delete.
+- Transcribe an audio file from the History page. For video, or a recording with
+  several speakers, import it in Notes.
+- Copy, select several, delete. The newest 2,000 are kept.
 
 ## Training examples
 
@@ -138,17 +144,18 @@ Select text, hold the dictation key and say what to do with it:
 
 ## Settings
 
-- **General:** dictation keys, `fn` key behaviour, access Loudio needs, editing
-  by voice, tips, the call offer.
-- **Dictation and Speech:** languages, Auto Detect, speech model, translation
-  of the output, and advanced engine options.
-- **Privacy:** learning from corrections, and whether dictation history is
-  kept.
+- **General:** the microphone for notes, languages and Auto Detect, copying results,
+  the call offer, editing by voice, tips, dictation keys, the access Loudio needs.
+- **Dictation:** dictation on or off, the Bar, punctuation by the model, and the
+  Bar's extension on GNOME.
+- **Speech:** runtime, speech model, translation, and advanced engine options.
+- **Privacy:** learning from corrections, whether dictation history is kept, and
+  training examples.
 - **System:** start at login (hidden in the menu bar), stay running, updates,
   tools, per operating system.
 - **About:** the app and who made it.
-- **System setup:** checks the microphone, accessibility, ffmpeg, whisper.cpp
-  and llama.cpp, and shows where every file and tool is on disk.
+- **System Readiness:** checks ffmpeg, whisper.cpp, the models folder and Python, installs
+  what is missing, and shows where each is. Help lists where every file is on disk.
 
 ## Help
 
@@ -161,24 +168,28 @@ Select text, hold the dictation key and say what to do with it:
 - Updates itself (signed with Loudio's updater key); stable and beta installs
   have separate update feeds, so a test build never reaches stable users.
 - macOS: signed with Loudio's own certificate, so permissions survive updates.
-- Starts hidden in the menu bar when launched at login, on macOS and Linux.
+- Opens at login on macOS (hidden in the menu bar) and Linux (with its window, for now).
+- Model downloads resume after a lost connection; on Linux and Windows they can be
+  paused.
 
 ## Platform status
 
 Everything above is built for macOS. Linux has it on GNOME, except the offer to
 take notes in a call. Learning from fixes and editing by voice work there in apps
 that tell the desktop about their text, as GTK apps, Chrome and Electron apps do;
-terminals do not. On Windows the app's window works (History, file transcription,
-Dictionary, Snippets, Tone, Models, Help, Settings), but holding a key to dictate
-into other apps does nothing yet.
+terminals do not. On Windows holding a key to dictate into other apps does nothing yet.
 
-| | macOS (Apple Silicon) | Linux (Ubuntu) | Windows | Android |
+| | macOS (Apple Silicon) | Linux (Ubuntu, GNOME) | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
 | Builds | Yes | Yes (.deb, snap) | CI build only | Debug APK only |
-| App window, History, file transcription | Tested | Tested | Not yet tested | Older studio screen |
-| Dictation in any app, Bar, editing by voice, learning | Tested | Tested on GNOME 50 (Wayland) | **Not built** | Floating button, experimental |
-| Notes for calls | Tested (with system audio) | Not yet tested | Not yet tested | Not built |
-| Updates | Tested | Not yet tested | Not yet tested | Not built |
+| App window, History, file transcription | Works | Works | Built, untested | Last built with an older screen |
+| Dictation in any app, the Bar, learning from fixes, editing by voice | Works | Works on GNOME 50 (Wayland), not in terminals | **Not built** | Floating button, experimental |
+| Notes for calls | Works | Built, untested | Built, untested | Not built |
+| Call offer | Works | **Not built** | **Not built** | Not built |
+| Updates | Works | Built, untested | Built, untested | Not built |
+
+The full table, and what to build on each system, is in
+[FEATURE_GUIDE.md](FEATURE_GUIDE.md#2-what-works-on-each-system).
 
 The order is: macOS (done), Linux (done on GNOME), then Windows, then back to
 Android.

@@ -1,0 +1,2116 @@
+# Loudio feature guide
+
+Everything Loudio does, how each part behaves, how it looks and moves, and which
+code does it. It is the reference for building the same feature the same way on
+macOS, Linux, Windows and Android.
+
+- **Describes:** the `main` branch on 12 December 2026 (commit `dab9f72`). The
+  newest release, v1.1.0-alpha.3, is older and lacks some of it (Import a
+  recording, the voice detector in notes, all dictation on Linux, training examples).
+- **Short list:** [FEATURES.md](FEATURES.md) is the checklist. This is the detail.
+- **Source of truth:** the code. Times, limits and messages below were read from
+  it. If the two disagree, the code is right and this guide needs a fix.
+
+## Contents
+
+1. [How to read this guide](#1-how-to-read-this-guide)
+2. [What works on each system](#2-what-works-on-each-system)
+3. [How Loudio is built](#3-how-loudio-is-built)
+4. [Dictation in any app](#4-dictation-in-any-app)
+5. [From sound to text: the steps](#5-from-sound-to-text-the-steps)
+6. [Languages and translation](#6-languages-and-translation)
+7. [Transcribe a file in History](#7-transcribe-a-file-in-history)
+8. [Notes for calls and meetings](#8-notes-for-calls-and-meetings)
+9. [Import a recording into Notes](#9-import-a-recording-into-notes)
+10. [Spelling: learning, hints and fixes](#10-spelling-learning-hints-and-fixes)
+11. [Dictionary](#11-dictionary)
+12. [Snippets](#12-snippets)
+13. [Tones](#13-tones)
+14. [Editing selected text by voice](#14-editing-selected-text-by-voice)
+15. [Punctuation and layout by voice](#15-punctuation-and-layout-by-voice)
+16. [The Bar](#16-the-bar)
+17. [The menu bar icon and its menu](#17-the-menu-bar-icon-and-its-menu)
+18. [The app menu and shortcuts](#18-the-app-menu-and-shortcuts)
+19. [Home and History](#19-home-and-history)
+20. [Models](#20-models)
+21. [Training examples](#21-training-examples)
+22. [Settings: every setting](#22-settings-every-setting)
+23. [System Readiness](#23-system-readiness)
+24. [Updates and installing](#24-updates-and-installing)
+25. [Help and About](#25-help-and-about)
+26. [Privacy and what is stored](#26-privacy-and-what-is-stored)
+27. [Design and animation](#27-design-and-animation)
+28. [What happens when: every scenario](#28-what-happens-when-every-scenario)
+29. [Every code file, and how it behaves on the Mac](#29-every-code-file-and-how-it-behaves-on-the-mac)
+30. [What does not work yet](#30-what-does-not-work-yet)
+31. [Screenshots still needed](#31-screenshots-still-needed)
+32. [Adding a feature](#32-adding-a-feature)
+
+---
+
+## 1. How to read this guide
+
+Each feature has the same parts: purpose, where it is, steps, behaviour, settings,
+what is stored, a platform table, the source files, and how to check it.
+
+**Words in the platform tables**
+
+| Word | Means |
+| :-- | :-- |
+| Works | Built, and used on that system |
+| Built, untested | The code is there and compiles; nobody has confirmed it on a real computer |
+| Partly | Some of it works; the note says what is missing |
+| Not built | No code for it on that system |
+
+**Settings** are written as `key` = default. They live in `settings.json`
+([section 26](#26-privacy-and-what-is-stored)).
+
+**The pictures.** Most are Loudio's own pages and Bar, built from this commit and
+opened in a browser with invented text, because the real History, Notes and
+Dictionary hold private content. Animation frames were held at an exact time. They
+were compared with the running Mac app (the Notes page and the Bar at rest), which
+looks the same. Two things differ: the app's own title bar is not shown, and the
+audio player and drop-downs look as Chrome draws them. Pictures named `linux-…`
+show the Linux wording, not a Linux screen. Nothing in a picture is a real person
+or meeting.
+
+---
+
+## 2. What works on each system
+
+| Feature | macOS (Apple Silicon) | Linux (GNOME) | Windows | Android |
+| :-- | :-- | :-- | :-- | :-- |
+| Package | `.dmg` | `.deb`, snap | Installer, built in CI only, not released | Debug APK, built by hand |
+| App window | Works | Works | Built, untested | Last built 2 December, with an older screen |
+| Dictation, hold and hands-free | Works | Works | Not built | Partly: a floating button |
+| Cancel with Escape or another key | Works | Not built: the desktop does not tell | Not built | Not built |
+| A second dictation key | Works | Not built (one shortcut) | Not built | Not built |
+| Continue the text around the cursor | Works | Partly: needs the GNOME extension | Not built | Partly: only a space |
+| The Bar | Works | Works, without the call offer | Not built | Not built |
+| Learning from fixes, learned card | Works | Works, not in terminals | Not built | Not built |
+| Editing selected text by voice, "fix spelling" | Works | Works, not in terminals | Not built | Not built |
+| Dictionary, Snippets, spoken punctuation | Works | Works | Built, untested (files and notes) | Partly: the shared rules run on each result; untested there |
+| Tones: Exact, Light | Works | Works | Built, untested | Partly: the shared rules run; untested |
+| Tones: Clearer, Shorter | Works | Works | Built, untested | Not built |
+| Transcribe a file | Partly: [format limits](#7-transcribe-a-file-in-history) | Partly: same limits | Built, untested | Not built |
+| Notes: microphone and call sound | Works | Built, untested | Built, untested | Not built |
+| Import a recording | Works | Built, untested | Built, untested | Not built |
+| Speaker labels | Works | Built, untested (64-bit Intel and AMD only) | Built, untested (64-bit Intel and AMD) | Not built |
+| Offer to take notes in a call | Works (macOS 14 or later) | Not built | Not built | Not built |
+| Summaries | Works | Built, untested | Built, untested | Not built |
+| Models page | Works (no Pause) | Works, with Pause | Built, untested; memory unknown | Not built |
+| Tray icon and menu | Works | Works | Built, untested | Not built |
+| Open at login | Works | Works (not the snap) | Not built | Not built |
+| Updates from inside the app | Works | Built, untested (`.deb`) | Built, untested | Not built |
+| Training examples | Works | Works | Not built (needs dictation) | Not built |
+
+The detail, and what to build next on each, is in
+[section 30](#30-what-does-not-work-yet).
+
+---
+
+## 3. How Loudio is built
+
+One Tauri v2 app. Rust does the work; a Next.js page, exported as static files,
+is the window. No server and no account.
+
+```text
+key held ──> Rust records the microphone ──> whisper-cli (speech to text)
+                                                   │
+        Dictionary fixes, clean-up, tone, punctuation, snippets
+              │ (tones and marks: llama-server, a local model)
+              v
+   pasted where the cursor is ──> History (text) ──> watch for a fix to learn
+```
+
+| Part | What it is | Started |
+| :-- | :-- | :-- |
+| Main window | `app/page.tsx`, 1200 × 820 points, see-through background, dark | With the app; hidden until asked for on macOS |
+| The Bar | `app/bar/page.tsx`, a second window, 380 × 280 points | macOS only, when dictation starts. On GNOME a shell extension draws it |
+| Dictation worker | One thread that owns the recorder and the gesture rules | When dictation is switched on and allowed |
+| Speech engine | `whisper-cli` from whisper.cpp, a new process for each job | Each dictation, file or note piece |
+| Rewriting engine | `llama-server` from llama.cpp on `127.0.0.1`, a free port, one request at a time, 4,096 tokens | When a tone or punctuation needs it; kept loaded |
+| Speaker engine | `sherpa-onnx`, a process | After a note ends |
+| Audio conversion | `ffmpeg`, a process | Files, imports, and saving a note's recording |
+| Python engine | `openai-whisper` in a private environment | Only if whisper.cpp fails, or for translation into a language other than English |
+
+**Page and Rust talk in two ways.** The page calls commands (the list is in
+`src-tauri/src/lib.rs`); Rust sends events:
+
+| Event | Says |
+| :-- | :-- |
+| `dictation://state` | What the Bar shows: state, locked, message |
+| `dictation://level` | Loudness, 0 to 1, about every 60 ms while listening |
+| `dictation://learned` | A fix was saved to the Dictionary |
+| `dictation://key` | Linux: the shortcut went down or up |
+| `bar://hover`, `bar://tip`, `bar://offer`, `bar://learned` | The Bar: pointed at, a tip, a call offer, a learned card |
+| `notes://recording`, `notes://changed` | Notes started or stopped; a note changed |
+| `notes://speakers-download`, `rewrite://download`, `readiness-progress`, `runtime-bootstrap-progress`, `transcription-progress` | Progress of a download, an install or a transcription |
+| `history://changed`, `examples://changed` | A list changed |
+| `app://navigate` | The tray menu asks the window for a page |
+
+**Order at start** (`src-tauri/src/lib.rs`): settings and the runtime folder are
+carried over from older versions, settings are read, dictation starts, the
+rewriting model starts if wanted, unfinished notes are recovered, the call watcher
+starts, the tray appears, and the window shows unless macOS opened Loudio at login.
+
+---
+
+## 4. Dictation in any app
+
+**Purpose.** Speak instead of typing. The words go where the cursor is, in any app.
+
+**Where.** Everywhere. Switch it on in Settings → Dictation → **Dictate in any
+app**. The key and the permissions are in Settings → **General**.
+
+![The Bar during one dictation, in order](screenshots/guide/flow-dictation.png)
+
+### Steps
+
+1. Click in a text field.
+2. Hold the key (`fn` on a Mac, `Insert` is suggested on Linux), speak, let go.
+3. The text appears at the cursor.
+
+**Hands-free:** press the key twice quickly, talk without holding, press once to
+finish. Or click the microphone on the Bar and click the Bar to finish.
+
+### The gesture rules
+
+The same on every system, in `src-tauri/src/dictation/machine.rs`. Time is passed
+in, so every rule has a test (20 of them).
+
+| You do | Loudio does |
+| :-- | :-- |
+| Hold 250 ms or longer, then let go | Records, then transcribes |
+| Let go sooner than 250 ms | A tap: nothing is recorded |
+| Press again within 450 ms of letting go of a tap | Hands-free: keeps recording |
+| Press once while hands-free | Finishes and transcribes |
+| Press any other key while holding | Cancels, so shortcuts with the key still work (macOS) |
+| Press other keys while hands-free | Nothing: you can type while it listens |
+| Press Escape while recording | Cancels (macOS) |
+| Type between two taps | They are not a double tap |
+| Record for 20 minutes | Stops by itself and transcribes |
+| Press the key while the last one is still working | Ignored until it is done |
+| Click the Bar's microphone | Starts hands-free; a second click finishes |
+| The screen locks or the Mac sleeps while holding | Two checks in a row (about 120 ms) without the key count as letting go |
+| macOS switches the key listener off | It is switched on again and the recording is dropped |
+
+### Recording
+
+- Dictation records from the **system's default microphone**. The notes
+  microphone setting does not change it.
+- macOS: `cpal` opens the input in its own format, mixes to mono, and the clip is
+  resampled to 16 kHz when it ends.
+- Linux: `pw-record`, or `parec` if that is missing, is asked for 16 kHz mono.
+  Everything under 80 Hz is filtered out, because a sound chip waking up buries
+  the first words. Recording goes on for 200 ms after the key is let go.
+- The audio is a temporary file, `dictation-<id>.wav`, deleted right after it is
+  transcribed. Any left by a crash are deleted when dictation next starts.
+
+### When nothing is typed
+
+| Cause | Limit | The Bar says (3.5 s, red border) |
+| :-- | :-- | :-- |
+| No microphone | | "No microphone was found." |
+| The microphone gives silence | Loudest sample under 0.001 | "No sound came from the microphone. Check that Loudio may use it." (Linux: "Check that it is not muted.") |
+| Too short | Under 0.25 s of sound | "That was too short to hear." |
+| No voice in it: a hum, a cough, a pause | Under 0.12 s that sounds like a voice | "Nothing was heard." |
+| Whisper made it up ("Thank you.") | Under 0.35 s of voice and a known silence phrase or a lone Dictionary word | "Nothing was heard." |
+| Empty result | | "Nothing was recognised." |
+| Stuck | 3 minutes | "That took too long and was given up on." |
+| A crash inside the job | | "Something went wrong. Try again." |
+
+"Sounds like a voice" means 20 ms frames at least 1.3 times louder than the
+recording's own quiet fifth, and above a small fixed level
+(`src-tauri/src/speech.rs`).
+
+### Typing the result
+
+1. The text around the cursor is read: up to 600 characters before and 40 after on
+   macOS; 400 and 40 on GNOME. Never from a password field.
+2. The text is fitted to it (`fit_to_context` in `vocabulary.rs`):
+   - a space is added in front after a word or a mark, not after a space, a line
+     break, an opening bracket or quote, or `/ @ # -`;
+   - in the middle of a sentence the first letter becomes small, unless the word is
+     "I", an acronym, a name like iPhone, in your Dictionary, or already written
+     with a capital before the cursor;
+   - at the start of a sentence it becomes a capital;
+   - the full stop at the end goes if more of the sentence follows the cursor, and
+     a space is added before the next word.
+3. It is pasted: ⌘V on macOS, Ctrl+V on Linux.
+4. The old clipboard comes back.
+
+| Clipboard | macOS | Linux |
+| :-- | :-- | :-- |
+| What is put back | Text only. An image or file that was copied is lost | Text, HTML, RTF, file lists, one picture; up to 64 MB |
+| When | Once the dictation is seen in the field, looked for up to 3 s | Once the app has read it, waited for up to 5 s |
+| If that cannot be told | The dictation stays on the clipboard | The dictation stays on the clipboard |
+| If you copied something meanwhile | Yours stays | Yours stays |
+| Clipboard history apps | Show the dictation, except in password fields | Depends on the desktop |
+
+If macOS Accessibility is not allowed, the text is left on the clipboard and the
+Bar says "Allow Accessibility so Loudio can type for you. The text is on the
+clipboard."
+
+### Permissions
+
+| System | Asked for | Why |
+| :-- | :-- | :-- |
+| macOS | Microphone | To hear you |
+| macOS | Input Monitoring | To see the key. Only "the key", "Escape" or "another key" is noted, never which letter |
+| macOS | Accessibility | To paste, and to read the field for spacing and learning |
+| Linux | Global shortcut (desktop dialog) | To see the key pressed and let go |
+| Linux | Remote input with clipboard (desktop dialog) | To press Ctrl+V |
+
+**Allow access** (Settings → General) asks for each in turn, waits up to 60 s for
+the microphone answer, then opens System Settings at whatever is still missing.
+While something is missing Loudio looks again every 2 s and starts by itself.
+
+If macOS also uses `fn` ("Press 🌐 key to" is not "Do Nothing"), Settings shows
+**macOS also uses fn** with a button to Keyboard settings.
+
+![Dictation keys and access, in Settings → General](screenshots/guide/settings-general-2.png)
+
+### Settings
+
+| Setting | Key = default | Effect |
+| :-- | :-- | :-- |
+| Dictate in any app | `dictationEnabled` = off | Everything here |
+| Key to hold | `dictationKey` = `fn` | `fn`, `rightOption`, `rightCommand`, `rightControl` (macOS) |
+| Second key | `dictationKey2` = `none` | Another key that does the same (macOS) |
+| Shortcut to hold | Kept by the desktop | Linux: **Change shortcut** opens the desktop's dialog |
+| Keep dictation history | `keepHistory` = on | Saves the text in History |
+
+### Stored
+
+The text, in `history/`, if history is on. On Linux, `dictation-linux.json` keeps
+the shortcut slot and the typing permission token. No audio.
+
+### Platforms
+
+| | macOS | Linux | Windows | Android |
+| :-- | :-- | :-- | :-- | :-- |
+| Status | Works | Works on GNOME 50 (Wayland) | Not built: Settings says "Not available on this system yet." | Partly |
+| How | Key listener, `cpal`, ⌘V, Accessibility | Desktop portals, `pw-record`, Ctrl+V, D-Bus | | Accessibility service with a floating button |
+| Differences | | No Escape or other-key cancel: the portal reports only this shortcut. A terminal needs Ctrl+Shift+V, so nothing is pasted there. Needs a desktop with the GlobalShortcuts and RemoteDesktop portals | | Hold a 56 dp button, up to 120 s; a smaller model, no Clearer, Shorter or History |
+
+**Source.** `src-tauri/src/dictation/` (`machine.rs`, `service.rs`, `capture.rs`,
+`macos.rs`, `learn.rs`, `mod.rs`, `linux/`), `components/home/useDictationStatus.ts`,
+`src-tauri/android/`.
+
+**Check it.** Run `cargo test --manifest-path src-tauri/Cargo.toml --lib machine`.
+Then, in a text editor: hold, speak, release; tap (nothing happens); double press,
+speak, press; hold and press Escape; hold and stay silent ("Nothing was heard.");
+dictate in the middle of a sentence and check the small letter and the spaces; copy
+a word first, dictate, and check the old word is back on the clipboard.
+
+---
+
+## 5. From sound to text: the steps
+
+Dictation, files and notes share these. The order matters: each step expects the
+one before.
+
+| # | Step | What it does | Code |
+| :-- | :-- | :-- | :-- |
+| 1 | Is there a voice? | Dictation and notes only: no voice, no transcription | `speech.rs` |
+| 2 | Split at pauses | With Auto Detect only. A pause of about 0.36 s cuts; pieces shorter than 1.5 s join a neighbour | `phrases.rs` |
+| 3 | Speech to text | `whisper-cli`, all pieces in one run, with your Dictionary as a hint | `transcription.rs` |
+| 4 | Wrong language? | A guess you do not speak, or an unsure one (under 0.5), is heard again in your main language | `transcription.rs` |
+| 5 | Remove what Whisper adds | `[BLANK_AUDIO]`, `(music)`, `*sighs*`, ♪, "Thanks for watching" at the end, the hint itself read back | `vocabulary.rs`, `speech.rs` |
+| 6 | Remove loops | Up to three words repeated four or more times become one copy; a sentence of four words or more written twice in a row becomes one | `vocabulary.rs` |
+| 7 | Calm capitals | Text that is nearly all capitals goes back to normal | `vocabulary.rs` |
+| 8 | Learned fixes | Every fix in use is replaced, longest first, whole words only | `vocabulary.rs` |
+| 9 | Light clean-up | Except in Exact: "um", "uh", "er" and doubled words go ("very very", "had had", "no no" stay) | `vocabulary.rs` |
+| 10 | Spoken marks, new lines | [Section 15](#15-punctuation-and-layout-by-voice) | `vocabulary.rs` |
+| 11 | Finish sentences | Capitals at the start, "I", days and months; a full stop at the end | `vocabulary.rs` |
+| 12 | Tone | Clearer or Shorter, in parts if long, checked against your words | `rewrite.rs`, `commands.rs` |
+| 13 | Punctuation by the model | Marks and capitals only; used only if every word is the same | `rewrite.rs` |
+| 14 | Snippets | Triggers become their saved text, exactly | `vocabulary.rs` |
+| 15 | Fit and type | Dictation only, [section 4](#typing-the-result) | `macos.rs`, `linux/` |
+
+**The hint to Whisper** reads "Technical vocabulary: Supabase, Flatpak, …." and is
+at most 600 characters. The words fixed most often come first, so they are never
+the ones left out. It is repeated for every 30 s of audio.
+
+**If whisper.cpp fails**, the Python engine is tried. If both fail the message is
+"Primary transcription failed: … Fallback failed: …".
+
+**Where the time goes** is written to the log after each job: `speechMs`, `toneMs`,
+whether it was rewritten, and how many words (never the words).
+
+**Check it.** `cargo test --lib -- vocabulary:: speech:: phrases::` covers the rules (59 tests).
+
+---
+
+## 6. Languages and translation
+
+**Purpose.** Keep each phrase in the language it was spoken in, or turn speech into
+another language.
+
+**Where.** Settings → General (languages), Settings → Speech (translation).
+
+![Languages in Settings → General](screenshots/guide/settings-general.png)
+
+**Behaviour**
+
+- **Auto Detect** (the default): each phrase between pauses keeps its own language.
+  Pause briefly when you switch; without a pause the switch stays in one phrase.
+- **Main language** and **Other languages you speak** limit the guess. The main one
+  always stands. Another of yours stands if Whisper is at least 0.5 sure. Anything
+  else is transcribed again in the main language.
+- **A fixed language** turns everything into that language.
+- Languages offered: English, Hindi, Bengali, Spanish, French, German, Japanese.
+- **Translate** (Settings → Speech → Task): **Auto (English)** uses Whisper itself.
+  Any other target transcribes first, then runs Meta's NLLB-200 in the Python
+  engine: Small (2.5 GB, faster) or Large (5.5 GB, more accurate), downloaded on
+  first use.
+- If translation fails, the transcript is kept as spoken and an error is shown:
+  nothing you said is lost.
+
+**Settings.** `language` = `auto`, `spokenLanguages` = `["en"]`,
+`task` = `transcribe`, `translateTargetLanguage` = `auto`,
+`translationModelSize` = `small`.
+
+**Platforms.** macOS works. Linux: works for dictation; translation is untested.
+Windows: built, untested, and the Python engine looks in the wrong folder there
+([section 30](#30-what-does-not-work-yet)). Android: the engine's own translation to
+English only.
+
+**Source.** `phrases.rs`, `transcription.rs`, `translation.rs`, `SettingsPage.tsx`.
+
+**Check it.** With English and Hindi chosen, say an English sentence, pause, then a
+Hindi one: each should come out in its own script.
+
+---
+
+## 7. Transcribe a file in History
+
+**Purpose.** Turn a voice recording you already have into text.
+
+**Where.** History → **Transcribe a file**. Also **Transcribe Audio File…** in the app
+menu (⌘O), and Ctrl+O in the window on Linux.
+
+**Steps.** Press the button, choose a file, wait. The text appears at the top of the
+list.
+
+**Behaviour**
+
+- The picker shows `.mp3 .wav .m4a .flac .aac .ogg`. No video: use
+  [Import a recording](#9-import-a-recording-into-notes) for that.
+- One file at a time. The button reads "Transcribing…", and the line under the title
+  shows progress, such as "Downloading the small speech model (one time): 120 of 487
+  MB (24%)".
+- It goes through all the steps in [section 5](#5-from-sound-to-text-the-steps) except
+  the first and the last, so the Dictionary, your tone and snippets apply.
+- With **Copy results automatically** on, the text is also copied: "Transcribed
+  voicemail.m4a and copied the text."
+- Nothing found: "Nothing was recognised in that file."
+- There are no speakers and no summary. For those, import it into Notes.
+
+> **Known problem: which formats really work.** `whisper-cli` reads `.wav`, `.mp3`
+> and `.flac`. Loudio converts other formats only when it splits the sound at pauses,
+> which needs Auto Detect and at least two phrases. So a short `.m4a` voice memo, or
+> any `.m4a`, `.aac` or Opus `.ogg` with a fixed language, fails in the main engine.
+> It then falls back to the slower Python engine, and fails if that is not installed.
+> Until this is fixed, use **Import a recording** in Notes, which always converts
+> first. Checked on 12 December 2026 with whisper-cli on macOS.
+
+**Settings.** `autoCopy` (on in a new install), language, model, tone.
+
+**Stored.** The text, the file's name and the time, in `history/`. The file itself is
+not copied or changed.
+
+**Platforms.** macOS and Linux: works, with the limits above. Windows: built,
+untested. Android: not built.
+
+**Source.** `components/home/pages/HistoryPage.tsx`, `useHistory.ts`,
+`transcribe_file_to_history` in `commands.rs`, `transcription.rs`.
+
+**Check it.** Transcribe a `.wav`, an `.mp3` and an `.m4a` of the same sentence.
+
+---
+
+## 8. Notes for calls and meetings
+
+**Purpose.** Write down what you and the others on a call say, who said it, and what
+was decided.
+
+**Where.** The Notes page, the Bar's notebook button, and **Take notes** in the tray
+menu.
+
+![The Notes page](screenshots/guide/app-notes.png)
+
+### Steps
+
+1. Tell the others you are taking notes. Press **Take notes**.
+2. Talk. Lines appear a few seconds after each pause.
+3. Press **Stop**. Loudio tells the speakers apart, saves the recording, and writes the
+   summary.
+4. Read, rename speakers, copy, or delete.
+
+![A note while it is being taken](screenshots/guide/app-note-live.png)
+
+![The Notes page while a note is taken](screenshots/guide/app-notes-recording.png)
+
+### What happens, in order
+
+| Stage | Shown as | What Loudio does |
+| :-- | :-- | :-- |
+| 1 | Recording | Records the microphone ("You") and the computer's sound ("Others") as two separate sounds |
+| 2 | Recording | Cuts each at pauses and transcribes every piece while recording goes on |
+| 3 | Telling speakers apart | Finds the different voices in the others' sound, if speaker labels are downloaded |
+| 4 | | Joins both sounds into one recording file |
+| 5 | Writing notes | The local model writes a title, summary, decisions and action items |
+| 6 | Done | The finished note |
+
+### Cutting and transcribing
+
+- Pieces are at least 4 s long and end at a pause of 0.6 s. Without a pause a piece is
+  cut at its quietest point by 28 s, so one long speech never waits.
+- A piece needs 0.3 s of sound above silence, then 0.12 s that sounds like a voice.
+- Then the **voice detector** (Silero VAD, built into Loudio, 32 ms at a time) keeps
+  only the parts where somebody speaks. It starts at a likelihood of 0.35, goes on
+  until it stays under 0.2 for about 0.2 s, ignores anything under about 0.2 s, and
+  keeps 0.25 s on each side. Speech more than 2 s apart becomes separate lines. This
+  stops Whisper writing "Thanks for watching" over typing or breathing.
+- Notes are always tidied as Light and never use snippets or translation.
+- **Echo:** without headphones the microphone hears the call too. A "You" line of three
+  words or more that shares 60% of its words with an "Others" line within 15 s is
+  dropped.
+- The app can be closed to the menu bar while a note is taken.
+
+### Microphone choice, and when a device changes
+
+- Your voice is recorded from **this computer's own microphone** by default, so
+  connecting headphones moves only the call's sound. Settings → General → **Microphone
+  for notes** can choose "Same as the system" or any other device.
+- If the chosen one is not connected, the system's microphone is used.
+- The call's sound follows the system's output: switching to headphones is followed.
+- If a sound stops arriving for 3 s (8 s when just opened), it is opened again on the
+  current device, waiting twice as long after each try, up to 30 s. Silence still counts
+  as arriving: this is only for a stream that died, as macOS leaves it when the output
+  moves to Bluetooth.
+- A gap of 1 s or more is filled with silence, so later lines keep their true times.
+
+### The finished note
+
+![A finished note](screenshots/guide/app-note.png)
+
+![The rest of it: recording, speakers and transcript](screenshots/guide/app-note-end.png)
+
+- **Title.** Starts as "Notes, 12 Dec, 10:26", then the model's title. Click it to
+  change it (1 to 120 characters).
+- **Summary, decisions, action items.** 2 to 4 sentences, and up to 8 of each. A long
+  meeting is read in parts of 1,200 words first. Every line is checked: each month,
+  weekday and number in it must have been said, and at least half of its other words.
+  Lines that fail are left out. An action is not repeated as a decision.
+- **Recording.** A player, the size, and **Delete recording**. One stereo `.m4a` per
+  meeting: **you on the left, the call on the right**, about 22 MB an hour. It is kept
+  until you delete it. Deleting it keeps the text; deleting the note deletes both.
+- **Speakers.** Speaker 1, Speaker 2 and so on, numbered in the order first heard, the
+  same number for the whole meeting. Type a name (up to 60 characters) and every line
+  changes. When somebody cuts in without a pause, the line is split at the word where
+  the voice changes.
+- **Copy notes** copies it all as Markdown: "Copied as Markdown."
+- **Write the summary again** shows if there is no summary.
+- **Select** on the Notes page deletes several at once. The note being taken cannot be
+  chosen.
+
+Colours of the names: You `#58a6ff`, Others `#d2a8ff`, then `#7ee787`, `#ffa657`,
+`#f778ba`, `#79c0ff` in turn.
+
+### Speaker labels
+
+![The offer to download speaker labels](screenshots/guide/app-notes-import-list.png)
+
+A one-time 55 MB download, offered on the Notes page as **Tell speakers apart** and
+listed on the Models page. Without it, lines say "Others". It runs after the note ends,
+over the whole recording at once, at about a twentieth of its length on an Apple Silicon
+Mac, and gives up after 30 minutes. Two stretches are one person when they sound alike
+enough (threshold 0.7; higher gives fewer speakers).
+
+### The offer in calls (macOS)
+
+![The Bar during a call, in order](screenshots/guide/flow-call.png)
+
+- Every 2 s Loudio asks macOS which apps use the microphone. An open app is not a call;
+  using the microphone is.
+- Known apps: Zoom, Microsoft Teams, Webex, FaceTime, Slack, Discord, Skype, and calls
+  in Chrome, Safari, Arc, Edge, Brave and Firefox.
+- The Bar shows "Call started in Zoom. Take notes?" with a button and ×. **Nothing is
+  recorded without a click.** × means not again in this call.
+- Notes started from the offer stop when the app has been off the microphone for 15 s:
+  "Zoom call ended. Notes saved." Notes started another way are stopped by you.
+- It needs the Bar shown at all times and macOS 14 or later.
+
+### Messages
+
+| Message | When |
+| :-- | :-- |
+| "Only your microphone is being recorded. To include the other people on a call, allow System Audio Recording for Loudio in System Settings > Privacy & Security." | macOS, not allowed |
+| "Only your microphone is being recorded: this computer's sound, with the other people on a call, could not be captured." | Linux, Windows |
+| "Nothing could be recorded." | Neither sound opened |
+| "Notes are already being taken." | Started twice |
+| "Too little was said to summarise." | Under 20 words |
+| "Download the rewrite model in Tone to get a title and summary." | No rewriting model |
+| "Loudio closed while taking these notes. What was heard is kept." | Quit or crashed during a note |
+| "Speakers could not be told apart: …" | The speaker engine failed; the transcript stays |
+
+**Settings.** `notesMicrophone` = `builtin`, `offerNotesForCalls` = on. Language and
+speech model as for dictation.
+
+**Stored.** `notes/<id>.json` (the text) and `notes/<id>.m4a` (the sound). While
+recording, two plain sound files are in `runtime/work/`; they are deleted once the
+`.m4a` is written. If that fails they stay and are tried again at the next start.
+
+### Platforms
+
+| | macOS | Linux | Windows | Android |
+| :-- | :-- | :-- | :-- | :-- |
+| Status | Works | Built, untested | Built, untested | Not built |
+| How it records | Core Audio, with the System Audio Recording permission. Not tested on older versions of macOS | `pw-record` or `parec`: the microphone and the output's monitor | WASAPI through the same library as macOS | |
+| Call offer | Yes | Not built | Not built | |
+| Where Take notes is | Bar, page, tray | Bar (extension), page, tray | Page, tray | |
+
+**Source.** `src-tauri/src/notes/` (`mod.rs`, `segmenter.rs`, `voice.rs`, `speakers.rs`,
+`summarize.rs`, `store.rs`, `meetings.rs`, `linux_capture.rs`), `NotesPage.tsx`,
+`useNotes.ts`, `useSpeakerLabels.ts`.
+
+**Check it.** Play a spoken video in a browser, press Take notes, talk over it with and
+without headphones, connect Bluetooth headphones in the middle, then Stop. Check both
+sides are there, the times are right, and the recording plays you left and the video
+right.
+
+---
+
+## 9. Import a recording into Notes
+
+**Purpose.** Make a note from a recording made elsewhere: a phone's voice memo, a call
+saved by Zoom, a video.
+
+**Where.** Notes → **Import a recording**.
+
+![An imported recording being written up](screenshots/guide/app-note-importing.png)
+
+**Steps.** Press the button, choose a file. The button reads "Reading the file…" while the
+sound is converted, then the note opens and fills in.
+
+**Behaviour**
+
+- Audio: `mp3 wav m4a flac aac ogg opus wma aiff aif caf amr`. Video: `mp4 mov m4v mkv
+  webm avi 3gp`.
+- ffmpeg converts it to 16 kHz mono first, so every format works.
+- A quiet recording is brought up, at most 10 times, so a phone left across the table is
+  not taken for silence.
+- The note is named after the file. Progress reads "Transcribing the recording… 41%. You
+  can leave this page; deleting the note stops it."
+- Everyone is on one track, so nobody is "You". Lines say "Speaker" until voices are told
+  apart, then "Speaker 1" and so on.
+- Then the same steps as a live note: speakers, recording, summary. The recording is kept
+  as a smaller one-track file (32 kbit/s).
+- One import at a time.
+
+| Message | When |
+| :-- | :-- |
+| "A recording is already being imported. Try again when it is done." | A second import |
+| "ffmpeg is needed to read recordings. Install it from Help > System Readiness." | No ffmpeg |
+| "Loudio could not find any sound it can read in that file." | Not audio, or damaged |
+| "There is no sound in that file." | Under 1 s |
+| "Loudio closed before this recording was written up. Import the file again for all of it." | Quit during an import |
+
+**Platforms.** macOS works. Linux and Windows: built, untested. Android: not built.
+
+**Source.** `src-tauri/src/notes/import.rs`, `chooseRecording` in `lib/tauri/commands.ts`.
+
+**Check it.** Import a phone voice memo and an `.mp4`. Delete a note while it imports and
+check the work stops.
+
+---
+
+## 10. Spelling: learning, hints and fixes
+
+**Purpose.** A word Loudio hears wrong is fixed once by you, and comes out right from
+then on. Loudio also shows where else the same mistake is, and fixes those.
+
+**Where.** In any app, right after a dictation. The card appears above the Bar.
+
+![Learning a fix, in order](screenshots/guide/flow-learning.png)
+
+### Steps
+
+1. Dictate: "The data is in super base now."
+2. Correct the word in the text by hand: "super base" to "Supabase". Stop typing.
+3. Within a second the Bar shows **Learning your fix…**; about 3 s after your last change,
+   the card.
+4. If the card lists more of the same mistake, press **Fix it** or **Fix all 2**.
+
+### The learned card and its hints
+
+| Part | Shows |
+| :-- | :-- |
+| Title | **Learned** (green), or **Noted** (grey): seen once, not used yet |
+| The fix | ~~super base~~ → **Supabase** |
+| Your text | The dictation as it reads now. The fixed word is marked green, what is still wrong is marked amber |
+| **Still here:** | Each mistake left, with how many: "superbase, Supabse ×2" |
+| Hint | "Select any text and say “fix Supabase”, or “fix spelling” for every learned word." When Noted it starts with "Fix it once more and Loudio will use it." |
+| **Fix it** / **Fix all N** | Only when something is left |
+| × | Closes the card |
+
+| Learned, with more to fix | Learned, nothing left | Noted |
+| :-: | :-: | :-: |
+| ![Learned card](screenshots/guide/bar-14-learned-left.png) | ![Learned card, nothing left](screenshots/guide/bar-15-learned.png) | ![Noted card](screenshots/guide/bar-16-noted.png) |
+
+The card stays 15 s, and longer while you point at it. A new dictation takes it away.
+
+### How a fix is noticed
+
+The numbers are the same on both systems. macOS: `dictation/learn.rs`. Linux:
+`dictation/linux/learn.rs`. What they share is in `dictation/fixes.rs`.
+
+1. Half a second after typing, the field is read through Accessibility, and the dictation
+   is found in it. The text before and after it is remembered.
+2. For **90 s** the field is read once a second.
+3. If the dictation's words change, the Bar says "Learning your fix…". Typing more after it
+   does not count. Nor does deleting most of it: at least half the words must still be there.
+4. Once the text has stayed the same for **3 readings**, the old and new words are compared.
+5. The fix is saved to the Dictionary at once, even if Loudio's window is closed.
+6. Watching goes on, so a second word can be fixed and learned too.
+
+It stops early if the text around the dictation changes, if the field can no longer be
+read, or if it is emptied: pressing Enter in a chat sends the message and is not a
+correction.
+
+**On Linux** the field is read through the GNOME extension, from what the app tells input methods:
+
+- The dictation is found again by up to 40 characters on each side of it, held in memory for two
+  minutes and never saved.
+- It has 4 s to show up. Some apps tell nothing until you click or type; the place worked out from
+  the field before the paste is used then.
+- Going to another window and back is fine: it waits, where macOS stops.
+- A second dictation in the same field keeps the first one watched. A fix seen twice counts once.
+- Terminals tell nothing: the log says "No corrections to learn here: this app does not show its
+  text".
+
+**Fix one word, then wait for the card.** Two fixes made quickly in different places look
+like one long change, which is too long to learn.
+
+### What is learned, and what never is
+
+| | Example | Why |
+| :-- | :-- | :-- |
+| **Learned at once** | super base → Supabase; CACD → CI/CD; note taker → NoteTaker | A term: capitals inside, digits or symbols, or words joined or split |
+| **Noted, learned at the second fix** | cloud → Claude; Laudio → Loudio | One plain word for another. Learned at once, it would change every later "cloud" |
+| **Never** | send → email | A change of wording: too different in letters (more than half) |
+| **Never** | why are the → via the | Only small grammar words |
+| **Never** | app → `./app_arm64.deb`, `src/main.rs`, `notes.pdf` | File names and paths are typed once, not said |
+| **Never** | loudio → Loudio | Only the capitals changed. Add the word in the Dictionary instead |
+| **Never** | A change longer than 4 words | A rewrite, not a fix |
+| **Never** | Anything in a password field | It is not read |
+| **Never** | A dictation of one word | Too little to compare |
+
+**A fix needs to be made twice** when both sides are one ordinary word of letters with no
+capital after the first. This is `needs_second_fix` in `src-tauri/src/vocabulary.rs`. Fixing
+the same word a different way starts the count again. A fix you type yourself in the
+Dictionary is used at once.
+
+### The Fix button
+
+Pressing it, within **2 minutes** of the fix:
+
+1. Checks the same field is in front and the text around the dictation is unchanged. On macOS only
+   a length and a fingerprint of that text were kept, never the text.
+2. macOS: selects the dictation, checks that exactly that is selected, and types it again fixed, so
+   one Undo takes it back. Linux: the extension puts the fixed text in its place. It does nothing if
+   text is selected, or if a line break lies between the cursor and the dictation.
+3. The Bar says "Fixed superbase → Supabase, Supabse → Supabase" for 4 s. Three are named,
+   then "and 2 more".
+
+If any check fails nothing is changed, and it says "Select the text and say “fix spelling”."
+
+### Close spellings
+
+Beside exact copies of the mistake, Loudio finds words **spelled close** to the term:
+
+- four letters or more, the same first letter;
+- one letter different, or two when both words have 7 letters or more;
+- closer to that term than to any other;
+- and **not a real English word**, by the system's list at `/usr/share/dict/words`.
+
+Where there is no word list, only exact mistakes are fixed. macOS has one. Ubuntu has one if
+the `wamerican` package is installed. Windows has none.
+
+### Fixing spelling later, by voice
+
+Select text in any app, hold the dictation key and say:
+
+| You say | Loudio fixes |
+| :-- | :-- |
+| "Fix spelling", "fix the spelling", "correct my spelling mistakes", "check spelling", "spell check", "spellcheck this" | Every learned fix in use, and words close to any Dictionary term |
+| "Fix Supabase", "fix the word Supabase", "correct every Supabase" (any word in your Dictionary, up to four words) | Only that word, even if it is only Noted |
+| "Fix Meer" (the mistake itself) | The word it was learned from |
+
+"Please…" and "Loudio, …" in front work too. The rewriting model is not used, so it takes no
+time. The Bar then says what changed.
+
+- "Fix spelling" with nothing learned to fix hands the text to the rewriting model with "Fix
+  the spelling mistakes only".
+- "Fix Supabase" with none misspelt: "No misspelt Supabase in the selection".
+- It never changes a real English word into a name.
+
+**Settings.** `learnFromCorrections` = on (Settings → Privacy → **Learn from my
+corrections**); `editByVoice` = on for the voice commands.
+
+**Stored.** The word pair, in `learnedTerms` in `settings.json`: `heard`, `intended`, `hits`,
+`manual`. The log also records the pair when it is saved.
+
+### Platforms
+
+| | macOS | Linux | Windows | Android |
+| :-- | :-- | :-- | :-- | :-- |
+| Learned fixes applied to new text | Works | Works | Built, untested | Built, untested |
+| Noticing a fix, the card, the Fix button | Works | Works on GNOME with the extension, in apps that tell the desktop about their text (GTK, Chrome, Electron) | Not built | Not built |
+| "Fix spelling" by voice | Works | The same | Not built | Not built |
+| Close spellings | Works | Needs a word list (`wamerican`) | Not built | Not built |
+
+**To build on Windows:** `fixes.rs`, `vocabulary.rs` and `spelling.rs` need no change. Write one
+file that reads the field and puts text in it, as the two `learn.rs` files do.
+
+**Source.** `dictation/fixes.rs`, `dictation/learn.rs`, `dictation/linux/learn.rs`, `spelling.rs`,
+`vocabulary.rs` (from `correction_candidates` to `learnable`), `LearnedFix` in
+`components/bar/BarOverlay.tsx`, `_showLearned` in `gnome-extension/…/bar.js`.
+
+**Check it.** `cargo test --lib -- spelling:: vocabulary:: learn:: fixes::`. Then dictate a made-up
+name twice in one sentence, fix one, wait for the card, press Fix it, and press ⌘Z.
+
+---
+
+## 11. Dictionary
+
+**Purpose.** Names and words spelled your way.
+
+**Where.** The Dictionary page.
+
+![The Dictionary, with one fix still learning and one not used](screenshots/guide/app-dictionary.png)
+
+**Steps**
+
+1. Type a **word or phrase** and press **Add**: a hint for the speech model.
+2. Or also fill in **Often misheard as**: that text is always replaced.
+3. Use the pencil to change an entry, the bin to remove it, and Search to find it.
+
+**Behaviour**
+
+- An entry is saved exactly as typed. A word all in small letters gets a capital only at the
+  start of a sentence.
+- A fix for "super base" also catches "superbase" and "super-base".
+- Text that already reads right is left alone: "AcmeCloud.ai" never becomes
+  "AcmeCloud.ai.ai".
+- Labels: **Learning** (one more fix and it is used), **Not used** (looks like a change of
+  wording; remove it or edit it). No label: in use.
+- Changes are saved as you make them.
+
+**Import and Export.** One JSON file, `loudio-dictionary.json`, to keep a copy or carry it to
+another computer. Importing adds and updates, and never removes: "Imported: 12 added, 1
+updated, 30 already here."
+
+| Message | When |
+| :-- | :-- |
+| "That file could not be read. Choose one exported from Loudio." | Not JSON |
+| "That is not a Loudio dictionary or snippets file." | Other JSON |
+| "That file holds snippets. Import it on the Snippets page." | The wrong page |
+| "That file was made by a newer Loudio. Update this one to import it." | A later format |
+
+**Stored.** `customVocabulary` (one word a line) and `learnedTerms` in `settings.json`.
+
+**Platforms.** macOS and Linux work. Windows: built, untested. Android: no page.
+
+**Source.** `DictionaryPage.tsx`, `WordFileButtons.tsx`, `lib/word-files.ts`, `vocabulary.rs`.
+
+**Check it.** Add a name, dictate it. Export, remove it, import, and check it is back.
+
+---
+
+## 12. Snippets
+
+**Purpose.** Say a short phrase, get saved text: an address, a signature, a link.
+
+**Where.** The Snippets page.
+
+![Snippets](screenshots/guide/app-snippets.png)
+
+**Steps.** Fill in **When I say** and **Type this**, press **Add**. Then say the phrase while
+dictating.
+
+**Behaviour**
+
+- Capitals and punctuation around the words do not matter. Longer triggers are tried first.
+- `address`, `id`, `handle`, `number`, `link` or `url` right after the trigger belongs to it:
+  "my work email address" uses "my work email".
+- The saved text is typed exactly, and never reworded: a dictation that says a trigger is
+  punctuated but not rewritten by Clearer or Shorter.
+- Said alone, only the saved text is typed, with no full stop. Said at the end, no full stop
+  is added after it.
+- The same trigger again: the button reads **Replace**.
+- Import and Export work as in the Dictionary (`loudio-snippets.json`).
+- Notes never use snippets.
+
+**Stored.** `snippets` in `settings.json`: `trigger`, `expansion`.
+
+**Platforms.** macOS and Linux work. Windows: built, untested (files). Android: the rule runs on each
+result, untested; there is no page tested there.
+
+**Source.** `SnippetsPage.tsx`, `apply_snippets` in `vocabulary.rs`.
+
+**Check it.** Save "my test line", then say it alone, in the middle of a sentence, and at the
+end.
+
+---
+
+## 13. Tones
+
+**Purpose.** Choose how much your words are tidied.
+
+**Where.** The Tone page.
+
+![The Tone page](screenshots/guide/app-tone.png)
+
+| Tone | What it does | Model |
+| :-- | :-- | :-- |
+| **Exact** (default) | As said, "um" included. Loops and made-up lines still go, and it is punctuated | Punctuation only |
+| **Light** | Takes out "um", "uh" and repeated words. Rewords nothing | Punctuation only |
+| **Clearer** | Fixes grammar, applies "no wait" corrections, splits long sentences | Rewrites |
+| **Shorter** | The same in fewer words | Rewrites |
+
+**Steps.** Click a tone; it is used from the next dictation. To compare, type text or press
+**Use my last dictation**, then **Compare**. The results are real, from this computer.
+
+**Behaviour of Clearer and Shorter**
+
+- Only for text of 4 words or more that is at least 80% Latin letters. Others are tidied as
+  Light: the small models garbled Hindi.
+- The model sees up to 400 characters before the cursor, so the new words follow on.
+- It has 10 s. **A long text goes in parts:** above 87 words it is divided into parts of up to 70, each
+  with 20 s. After a minute the rest is left as it was said. It is divided at the end of a sentence if
+  it can be, else after "okay", before "so", "but", "because" or "then", at a comma, and before "and"
+  only as a last resort; never between a slip and its correction ("no, sorry"). A part that fails the
+  checks keeps your words. 100 words take about 10 s. On Linux the Bar counts: "Rewriting 2 of 4…",
+  "Punctuating 2 of 4…"; on macOS it says "Working…".
+- If the model is not loaded yet, Light is typed now and the model starts
+  loading for next time: a dictation never waits for it.
+- **Every rewrite is checked**, and Light's text is used if it fails:
+  - the length must be 35% to 125% of yours for Clearer, 15% to 100% for Shorter (plus 6
+    words);
+  - at least 60% of its longer words must be yours;
+  - every number you said must be in it.
+- Long dashes the model adds between words become commas.
+- If the text has words like "said", "asked" or "wow", a second pass adds quotation and
+  exclamation marks, unless the text was long.
+
+The Tone page compares in one go, without parts, so a long text there can end in "The rewrite model did
+not answer."
+
+**Punctuate with the local model** (Settings → Dictation, on) adds marks and capitals in every
+tone. Its answer is used only if every word is the same, in the same order.
+
+**Setting it up.** The page shows what is missing: the engine (llama.cpp: Homebrew on macOS,
+winget on Windows, a 37 MB download on Linux) and the model (1.1 GB for the default).
+
+| Message on a tone | Means |
+| :-- | :-- |
+| "Rewritten in 1.4 s" | Used |
+| "The model's answer strayed from what was said, so Light's text would be typed instead." | Failed the checks |
+| "Too short to rewrite; Light's text would be typed." | Under 4 words |
+| "Set up the rewrite model below to see this." | Not installed |
+
+**Settings.** `cleanupLevel` = `exact`, `smartPunctuation` = on, `rewriteModel` =
+`qwen2.5-1.5b`.
+
+**Memory.** The model stays loaded while a rewriting tone or the punctuation is on: about 1.3 GB
+for the default. After only comparing, it is freed after 5 minutes.
+
+**Platforms.** macOS and Linux work. Windows: built, untested. Android: not built.
+
+**Source.** `TonePage.tsx`, `RewriteEngine.tsx`, `rewrite.rs`, `rewrite/linux_engine.rs`,
+`finish_response` in `commands.rs`.
+
+**Check it.** `cargo test --lib -- rewrite::`. Then compare the sample on the page.
+
+---
+
+## 14. Editing selected text by voice
+
+**Purpose.** Change text that is already written by saying what to do.
+
+**Where.** Any app. Settings → General → **Edit selected text by voice**.
+
+**Steps.** Select text. Hold the dictation key, say what to do, let go. The Bar shows
+"Editing…", then "Edited", and the selection is replaced.
+
+| You say | Result |
+| :-- | :-- |
+| "Make this shorter", "shorten it", "summarize this" | Shorter, same meaning |
+| "Make it more formal", "make this friendlier", "make it casual" | Another tone of voice |
+| "Fix the grammar", "proofread this" | Mistakes corrected |
+| "Fix spelling", "fix Supabase" | [Learned words](#fixing-spelling-later-by-voice), without the model |
+| "Rephrase this", "simplify it", "expand this" | Reworded, plainer, longer |
+| "Turn this into bullets", "format this as an email" | Laid out differently |
+| "Translate this to Hindi" | Translated |
+| "Loudio, add a greeting" | Anything else |
+
+![The commands, on the Help page](screenshots/guide/app-help-commands.png)
+
+**What counts as an instruction.** Dictating over a selection normally replaces it, so only
+clear ones count:
+
+- anything starting "Loudio, …" or "Hey Loudio, …";
+- one command word alone ("Summarize.");
+- a command word (make, rewrite, rephrase, reword, fix, correct, shorten, summarize,
+  translate, expand, simplify, turn, convert, change, format, polish, improve, proofread,
+  capitalize, tidy, clean) with a word that points at the text ("this", "it", "the grammar",
+  "email"…) within the next four;
+- "translate … to …".
+
+"Please" and "can you" in front are fine. More than 30 words is dictation. "Fix the bug in
+login" is dictation too.
+
+**Limits.** 5,000 characters: "That is too much text to edit at once. Select less." The model
+has 90 s. Without it: "Download the rewrite model in Tone to edit text by voice."
+
+**How the selection is read.** macOS: through Accessibility; where an app does not show it, ⌘C is
+pressed and the clipboard put back. Linux: through the GNOME extension. Never in a password field.
+
+**Settings.** `editByVoice` = on. The switch is not shown on Linux yet, though it works there.
+
+**Platforms.** macOS works. Linux works on GNOME with the extension, not in terminals. Windows and
+Android: not built.
+
+**Source.** `edit_selection` in `dictation/fixes.rs`, used by `dictation/service.rs` and
+`dictation/linux/mod.rs`; `edit_instruction` in
+`vocabulary.rs`, `edit` in `rewrite.rs`.
+
+**Check it.** Select two long sentences and say each line of the table. Undo after each.
+
+---
+
+## 15. Punctuation and layout by voice
+
+| You say | You get | Rule |
+| :-- | :-- | :-- |
+| "comma", "semicolon" | `,` `;` | Joined to the word before |
+| "full stop" | `.` | The next word gets a capital |
+| "question mark", "exclamation mark" or "exclamation point" | `?` `!` | The next word gets a capital |
+| "period", "colon" | `.` `:` | Only at the end, or before a new sentence, and not after "the", "a", "this", "that", "my" or "your": "the trial period" stays words |
+| "open quote" … "close quote" (also begin, start, end quote, unquote) | `"…"` | The first word inside gets a capital |
+| "open bracket" … "close bracket" (also parenthesis, paren) | `(…)` | |
+| "new line" | A line break | Only on its own, after a pause: "a new line of products" stays words |
+| "new paragraph" | An empty line | The same |
+
+Marks Whisper already put round the spoken word are replaced, so there are never two. These
+work in every tone, in files and in notes. English words only.
+
+**Platforms.** macOS and Linux work. Windows and Android: built, untested.
+
+**Source.** `SPOKEN_MARKS`, `apply_spoken_punctuation` and `apply_voice_commands` in
+`vocabulary.rs`.
+
+**Check it.** Say "hello comma how are you question mark".
+
+---
+
+## 16. The Bar
+
+**Purpose.** Shows what dictation is doing, and offers it with a click, without ever taking
+the keyboard from the app you are typing in.
+
+**Where.** Bottom centre of the main screen, above the Dock. Settings → Dictation → **Show the
+Bar at all times**.
+
+### Every state
+
+| State | Picture | Shown when | Stays | You can |
+| :-- | :-: | :-- | :-- | :-- |
+| **At rest** | ![bar 01 rest](screenshots/guide/bar-01-rest.png) | Nothing is happening and "at all times" is on | Until something happens | Point at it |
+| **Open** | ![bar 02 open](screenshots/guide/bar-02-open.png) | The pointer is on the dash | While pointed at | Dictate, take notes, paste the last dictation |
+| **Button pointed at** | ![bar 02 open pointing](screenshots/guide/bar-02-open-pointing.png) | The pointer is on a button | While pointed at | Click |
+| **Listening, quiet** | ![bar 05 listening quiet](screenshots/guide/bar-05-listening-quiet.png) | The key is held | Until you let go | Escape cancels |
+| **Listening, speaking** | ![bar 06 listening loud](screenshots/guide/bar-06-listening-loud.png) | Your voice moves the nine bars | The same | The same |
+| **Hands-free** | ![bar 07 hands free](screenshots/guide/bar-07-hands-free.png) | Double press, or the Bar's microphone | Until you press or click | Click the pill to finish |
+| **Working** | ![bar 08 working](screenshots/guide/bar-08-working.png) | Transcribing | Until done, at most 3 min | Wait |
+| **Editing** | ![bar 09 editing](screenshots/guide/bar-09-editing.png) | An instruction over a selection | Until done, at most 90 s | Wait |
+| **Typed** | ![bar 10 typed](screenshots/guide/bar-10-typed.png) | The text was pasted | 1.4 s | |
+| **Edited / Fixed** | ![bar 11 edited](screenshots/guide/bar-11-edited.png) | The selection was changed | 1.4 s (Linux 4 s) | |
+| **Error** | ![bar 12 error](screenshots/guide/bar-12-error.png) | [Why nothing was typed](#when-nothing-is-typed) | 3.5 s (5 s from Fix) | |
+| **Learning** | ![bar 13 learning](screenshots/guide/bar-13-learning.png) | You are changing a word of the dictation | Until it settles, about 3 s | Keep typing |
+| **Learned card** | ![bar 14 learned left](screenshots/guide/bar-14-learned-left.png) | A fix was learned or noted | 15 s, longer while pointed at | Fix it, close it |
+| **Fixed** | ![bar 17 fixed](screenshots/guide/bar-17-fixed.png) | After Fix it | 4 s | |
+| **Tip** | ![bar 19 tip](screenshots/guide/bar-19-tip.png) | 0.3 s after "Typed" goes | 8 s | Close it |
+| **Call offer** | ![bar 18 call offer](screenshots/guide/bar-18-call-offer.png) | A call app uses the microphone | Until answered or the call ends | Take notes, or × |
+| **Taking notes** | ![bar 04 notes dot](screenshots/guide/bar-04-notes-dot.png) | Notes are recording; the dash is a red pulsing dot | While recording | Point at it |
+| **Open, taking notes** | ![bar 03 open notes](screenshots/guide/bar-03-open-notes.png) | Pointed at while recording | While pointed at | Press Stop |
+| **Call ended** | ![bar 20 call ended](screenshots/guide/bar-20-call-ended.png) | 15 s after the call app left the microphone | 4 s | |
+
+If more than one card could show, the learned card comes first, then the call offer, then the
+tip. A newer state is never hidden by an older one's timer: each change has a number, and a
+timer only acts on its own.
+
+With **Show the Bar at all times** off, the Bar appears only while dictating, and there are no
+tips or call offers. A learned card still shows.
+
+### The buttons
+
+| Button | Does |
+| :-- | :-- |
+| Microphone | Starts hands-free dictation into the app you were in |
+| Notebook, or a red square | Takes notes, or stops |
+| Clipboard | Pastes the last dictation again |
+
+### How it behaves
+
+- It never becomes the active app. On macOS its window is turned into a panel that does not
+  take focus; before acting, the app that was in front is brought back (up to 0.5 s).
+- The mouse passes through it. Loudio checks the pointer every 80 ms: over the dash (an area
+  140 × 34 points) it opens. Once open, only the part that shows, plus 6 points, takes the
+  mouse.
+- A tip or card does not move when pointed at. After closing one, the buttons stay away until
+  the pointer leaves.
+- It shows on every desktop (Space), on the screen with the menu bar, and is placed again each
+  time it appears, so a moved Dock or a new screen is followed.
+- If the Bar's page loads late, it asks what to show, so it is never blank.
+
+### Tips
+
+One after each dictation, in turn: new line and new paragraph; hands-free; Escape; fixing a
+misheard word; Clearer; the Dictionary; snippets; pausing between languages; the Bar's
+microphone. The order starts over when Loudio does. Settings → General → **Show tips after
+dictating** (macOS; on Linux the switch is not shown yet). Linux leaves out the one about Escape.
+
+### On GNOME
+
+GNOME lets no app keep a window above the others, so a small shell extension draws the Bar.
+
+1. Settings → Dictation → **Bar on GNOME** → **Install**. Four files are copied to
+   `~/.local/share/gnome-shell/extensions/loudio-bar@sudsarkar13.github.io/` and it is
+   switched on.
+2. Log out and back in once.
+3. After a Loudio update the button reads **Update** if the extension is older.
+
+Loudio and the extension talk over the session D-Bus:
+
+| Direction | Name | Carries |
+| :-- | :-- | :-- |
+| Loudio → extension | Signal `Changed` | state, locked, message, key, notes, enabled, always |
+| Loudio → extension | Signal `Level` | Loudness, 0 to 1 |
+| Loudio → extension | Signal `Learned` | heard, intended, noted, the text, what is left. Sent to the extension alone |
+| Loudio → extension | Signal `Tip` | The text |
+| Extension → Loudio | `GetState`, `ToggleDictation`, `ToggleNotes`, `PasteLast`, `FixLearned`, `Attach`, `Detach` | |
+| Loudio → extension | `AroundCursor` | Whether it is known, the text before, the text after |
+| Loudio → extension | `Field` | Whether it is known, all the field's text, where the selection starts and ends |
+| Loudio → extension | `Replace` | Where, the old text, the new text. Done only if the old text is still there |
+
+Only Loudio gets an answer to the last three, and never for a password or PIN. Each is waited for up to
+0.4 s.
+
+| | macOS | GNOME |
+| :-- | :-- | :-- |
+| States | All above | All but the call offer and "Notes saved" |
+| Learned card | Shows the whole dictation, scrolling | Shows about 220 characters around the fix |
+| Long rewrites | "Working…" | "Rewriting 2 of 4…" |
+| Closes | At the next pointer check | 150 ms after the pointer leaves |
+| A dock at the bottom | Sits above it | Moves up while the dock shows |
+| Without it | | Desktop notices: "Listening. Let go of the key to finish.", "Transcribing…", errors. The tray icon fills in while listening |
+
+Made for GNOME 48, 49 and 50. KDE and other desktops get the notices only.
+
+**Settings.** `showBarAlways` = on, `showTips` = on.
+
+**Platforms.** macOS works. Linux works on GNOME, without the call offer. Windows and Android: not
+built.
+
+**Source.** Both: `dictation/tips.rs`. macOS: `dictation/bar.rs`, `components/bar/BarOverlay.tsx`, the
+`.bar-…` rules in `app/globals.css`. GNOME: `dictation/linux/bar.rs`,
+`dictation/linux/extension.rs`, `gnome-extension/loudio-bar@sudsarkar13.github.io/`.
+
+**Check it.** `cargo test --lib -- bar::`. Type in an editor and keep typing while you click each
+button: the keyboard must stay in the editor. How it looks and moves:
+[section 27](#27-design-and-animation).
+
+---
+
+## 17. The menu bar icon and its menu
+
+**Purpose.** Loudio stays running with its window closed. This is how to reach it.
+
+**Where.** macOS: the menu bar, top right. Linux: the top bar (on GNOME through the AppIndicator
+extension, which Ubuntu has). Windows: the system tray.
+
+| macOS | macOS, taking notes | Linux | Linux, listening or notes | Windows | Windows, taking notes |
+| :-: | :-: | :-: | :-: | :-: | :-: |
+| ![tray macos](../src-tauri/icons/tray/tray-macos.png) | ![tray recording macos](../src-tauri/icons/tray/tray-recording-macos.png) | ![tray linux](../src-tauri/icons/tray/tray-linux.png) | ![tray recording linux](../src-tauri/icons/tray/tray-recording-linux.png) | ![tray windows](../src-tauri/icons/tray/tray-windows.png) | ![tray recording windows](../src-tauri/icons/tray/tray-recording-windows.png) |
+
+The macOS icon is black and macOS tints it to suit the menu bar. The Linux one is white. The
+Windows one is in colour. The speech bubble fills in while notes are taken. Pointing at it says
+"Loudio", "Loudio: taking notes", or on Linux "Loudio: listening".
+
+### Every item
+
+A left or right click opens the menu. The order is the same on every system.
+
+| # | Item | What it does | If it cannot |
+| :-- | :-- | :-- | :-- |
+| 1 | **Open Loudio** | Shows the window and brings it to the front, also from the Dock or another desktop | |
+| | *line* | | |
+| 2 | **Take notes** / **Stop taking notes** | Starts or stops notes, without opening the window. The words change with the state | Opens the Notes page |
+| 3 | **Paste last dictation** | Types the last dictation again where the cursor is. Kept in memory until Loudio quits; a voice edit counts too | Nothing happens if there is none yet |
+| 4 | **History** | Opens the window on History | |
+| | *line* | | |
+| 5 | **Settings…** | Opens the window with Settings over the current page | |
+| 6 | **Quit Loudio** | Quits. Downloads stop and can resume; the rewriting model is stopped | |
+
+**Differences**
+
+| | macOS | Linux | Windows |
+| :-- | :-- | :-- | :-- |
+| Status | Works | Works | Built, untested |
+| Open Loudio | Makes Loudio the active app | On Wayland the window is hidden and shown again, because an app may not bring its own window forward | |
+| Paste last dictation | Works | Works | Does nothing: no dictation |
+| Extra | | The menu is set a second time after 2 s, because GNOME can read it before its words are there | |
+
+### Closing, the Dock, and login
+
+| Setting | Key = default | Behaviour |
+| :-- | :-- | :-- |
+| Keep running when the window is closed | `keepRunning` = on | Closing only hides the window. Off: closing ends Loudio |
+| Show Loudio in the Dock (macOS) | `showInDock` = on | Off: only the menu bar icon is left |
+| Open at login | Kept by the system | macOS: Login Items; starts hidden. Linux: `~/.config/autostart/loudio.desktop` |
+
+- macOS says when it opened an app at login; then no window shows. Opened any other way, the
+  window shows. On Linux the window shows at login too.
+- The snap cannot set it: "For the Snap version, add Loudio in Startup Applications."
+- Windows: "Opening at login is not available on this system yet."
+- On Linux and Windows, starting Loudio again shows the copy already running.
+
+**Source.** `src-tauri/src/tray.rs`, `scripts/tray-icons.py`, `OpenAtLoginSwitch` in
+`SettingsPage.tsx`.
+
+**Check it.** Close the window, dictate, use each item, take notes and watch the icon and the
+words change.
+
+---
+
+## 18. The app menu and shortcuts
+
+macOS puts it at the top of the screen. Windows draws it in the window. **Linux has none**: the
+shortcuts work in the window, and the rest is in the pages.
+
+In the code the first menu is **File**. macOS always names the first menu after the app, so on a
+Mac it reads **Loudio** and there is no File menu.
+
+| Menu | Item | Shortcut | Does |
+| :-- | :-- | :-- | :-- |
+| Loudio (File on Windows) | Settings… | ⌘, / Ctrl+, | Opens Settings |
+| | Transcribe Audio File… | ⌘O / Ctrl+O | Opens History and the file picker |
+| | Quit Loudio | ⌘Q | Quits |
+| Edit | Undo, Redo, Cut, Copy, Paste, Select All | The usual | For text fields. macOS adds its own (Writing Tools, AutoFill, Start Dictation…, Emoji & Symbols) |
+| View | Auto Copy to Clipboard ✓ | | Switches `autoCopy`, the same as "Copy results automatically" |
+| | Reload | ⌘R / Ctrl+R | Loads the page again. Dictation is not affected |
+| Window | Minimize | ⌘M / Ctrl+M | |
+| | Zoom (Maximize), Toggle Full Screen, Close Window | | Close hides the window when "Keep running" is on |
+| Help | About Loudio | | Name, version, who made it |
+| | System Readiness… | | [Section 23](#23-system-readiness) |
+| | Run Runtime Bootstrap | | Checks and installs the speech engine again; the result shows for 6 s |
+| | Open Diagnostic Logs… | | Opens the folder with the logs |
+
+On Linux, in the window: Ctrl+, opens Settings, Ctrl+O transcribes a file, Ctrl+Q quits. Settings
+closes with Escape, its × or a click outside.
+
+The menu is built once. Only the tick changes later: building it again made it flash.
+
+**Platforms.** macOS works (items read from the running app). Windows: built, untested. Linux: not
+built, on purpose.
+
+**Source.** `lib/desktop-menu.ts`, `useDesktopMenuBindings.ts`.
+
+---
+
+## 19. Home and History
+
+**Purpose.** Find what you dictated and copy it again.
+
+**Where.** Home shows the last 6; **See all** opens History.
+
+![Home](screenshots/guide/app-home.png)
+
+![History, choosing entries to delete](screenshots/guide/app-history-select.png)
+
+**Behaviour**
+
+- Text only, newest first. A microphone or a file icon says where it came from, with the time and
+  the file's name. Long text shows three lines.
+- The copy and delete buttons show when a row is pointed at.
+- **Select** chooses several; **Select all**; **Delete selected (2)** asks once more: "Delete 2
+  entries" or "Keep". **Clear all** also asks once.
+- The list updates by itself when you dictate in another app.
+- The newest 2,000 are kept; older ones go by themselves.
+- History off: "New dictations are not being kept." with a link to the setting. Files are still
+  saved.
+- **Recordings from earlier versions** shows only if the old Studio left recordings. They can be
+  played, transcribed or deleted, and are never deleted by Loudio itself.
+- Home's card says how to dictate, offers **Set up dictation**, or says it is not available here.
+
+**Settings.** `keepHistory` = on.
+
+**Stored.** One file per entry, `history/<id>.json`.
+
+**Platforms.** macOS and Linux work. Windows: built, untested. Android: not tested.
+
+**Source.** `HomePage.tsx`, `HistoryPage.tsx`, `Selection.tsx`, `OlderRecordings.tsx`,
+`useHistory.ts`, `history.rs`, `recordings.rs`.
+
+**Check it.** `cargo test --lib -- history::`. Dictate, see it on Home, copy it, delete it.
+
+---
+
+## 20. Models
+
+**Purpose.** See, choose, download and delete the models, and know what fits this computer.
+
+**Where.** The Models page.
+
+![The Models page](screenshots/guide/app-models.png)
+
+**One of each kind is used at a time:** one speech model and one rewriting model.
+
+| Speech (Whisper) | Download | For |
+| :-- | --: | :-- |
+| tiny | 78 MB | The fastest; more mistakes |
+| base, base.en | 148 MB | Small and quick |
+| **small** (default), small.en | 488 MB | A good balance |
+| large-v3-turbo-q5_0 | 574 MB | Near the largest's accuracy, compressed |
+| medium, medium.en | 1.5 GB | Better with accents and names |
+| large-v3-turbo | 1.6 GB | Large-v3's accuracy, much faster |
+| large-v3 | 3.1 GB | The most accurate, the slowest |
+
+| Rewriting | Download | Reads pictures | Tests passed |
+| :-- | --: | :-: | --: |
+| **Qwen2.5 1.5B** (default) | 1.1 GB | | 23 of 35 |
+| Qwen2.5 3B (no commercial use) | 2.1 GB | | 30 of 35 |
+| Llama 3.2 3B | 2.0 GB | | 28 of 35 |
+| Phi-3.5 mini | 2.4 GB | | Not tested |
+| VisionPsy2 850M | 577 MB | Yes | 25 of 45 |
+| Qwen3-VL 2B | 1.6 GB | Yes | 36 of 45 |
+| Gemma 4 E2B | 3.4 GB | Yes | 43 of 45 |
+| Qwen3-VL 4B | 3.0 GB | Yes | Not tested |
+
+Nothing in Loudio uses pictures yet.
+
+**Suggested** by memory. Speech: base under 6 GB, small up to 16 GB, large-v3-turbo-q5_0 from 16 GB.
+Rewriting: Qwen2.5 1.5B under 12 GB, Gemma 4 E2B from 12 GB.
+
+**Fits this computer.** A model takes about its size, a fifth more, and 0.3 GB of memory. Up to a
+quarter of this computer's memory: "Runs well here". Up to two fifths: "May be slow here". More:
+"Too big for this computer". "Not enough disk space" when the download and 0.5 GB do not fit.
+
+![A model's details](screenshots/guide/app-model-details.png)
+
+**Steps.** Click a row for its details. **Download**, then **Use this**. **Download again** replaces a
+damaged file. **Delete** asks once more; the speech model in use says "Delete (downloads again when
+you dictate)".
+
+**Downloads**
+
+- Free disk space is checked first, keeping 2 GB spare.
+- The file arrives as `.part` and is renamed only when its size matches exactly.
+- A lost connection is tried again after 1, 2, 4, 8, then 16 s, from where it stopped: "Connection
+  lost. Resuming in 4 s…". It gives up after 8 tries in a row that bring nothing. No data for 20 s
+  counts as lost.
+- Linux and Windows: 8 connections at once, in pieces of 8 MB, with **Pause**, **Resume download** and
+  **Cancel**. macOS: one connection, no Pause.
+- Quitting keeps what arrived.
+
+![The scoreboard](screenshots/guide/app-scoreboard.png)
+
+**The scoreboard** shows the same tests for every rewriting model: rewriting (16), code (6),
+automations (5), reasoning (5), memory (3), pictures (10). Run once, on one laptop: a difference of
+one or two says little. How to repeat them: [RESEARCH_LOG.md](RESEARCH_LOG.md).
+
+> **Known problem: a chosen model can change back.** **Use this** saves the choice, but the open window
+> keeps the old one and writes it back the next time any setting changes. Until it is fixed, close and
+> open Loudio after choosing a model (quit it from the menu, not only the window).
+
+**Settings.** `customModel` = empty (the runtime's own, `small`), `rewriteModel` = `qwen2.5-1.5b`.
+
+**Stored.** `runtime/models/ggml-<name>.bin`, `runtime/models/rewrite/*.gguf`, `runtime/speakers/`.
+NLLB is in `~/.cache/huggingface/hub`.
+
+**Platforms.** macOS and Linux work. Windows: built, untested; its memory is not read, so nothing is
+rated and the smaller models are suggested. Android: downloads `base` by itself; no page tested.
+
+**Source.** `ModelsHelp.tsx`, `ModelScoreboard.tsx`, `useDownloads.ts`, `model_info.rs`, `rewrite.rs`,
+`download.rs`, `download/`, `disk.rs`.
+
+**Check it.** `cargo test --lib -- model_info:: download:: disk::`. Download a small model, cut the
+network halfway, bring it back.
+
+---
+
+## 21. Training examples
+
+**Purpose.** Keep what you said beside how it should be written, to train a model on your own style.
+
+**Where.** **Training** in the sidebar. Switch it on in Settings → Privacy → **Keep examples for
+training**; **Review** there opens the same page.
+
+![Training examples](screenshots/guide/app-examples.png)
+
+**Steps.** Switch it on, dictate as usual, open Training. Fix a text with the pencil, approve it with the
+tick, delete any with details you would not share, then **Export approved**.
+
+**Behaviour**
+
+- Off until you switch it on. Switching it off keeps what is there.
+- Kept for each dictation of 4 to 400 words: what was heard, what Loudio wrote, the tone, the model.
+- **Never kept:** audio, notes, files, dictations that said a snippet, the app's name, or the text
+  around the cursor.
+- At most 5,000. The oldest that are not approved go first; approved ones stay.
+- The export is `loudio-examples.jsonl`, one example a line: `said`, `written`, `tone`, `model`,
+  `edited`. "Exported. Look through the file before you send it anywhere."
+- What to do with it: [TRAINING_GUIDE.md](TRAINING_GUIDE.md).
+
+**Settings.** `keepExamples` = off.
+
+**Stored.** `examples.json`. Exports are in `.gitignore`.
+
+**Platforms.** macOS and Linux work. Windows and Android: nothing to keep, since there is
+no dictation through this code.
+
+**Source.** `examples.rs`, `ExamplesPage.tsx`, `useExamples.ts`, `lib/examples.ts`.
+
+**Check it.** `cargo test --lib -- examples::`. Dictate five words, review, approve, export.
+
+---
+
+## 22. Settings: every setting
+
+Settings opens over the page with ⌘, or Ctrl+, and from the sidebar, the app menu and the tray. A
+change is saved at once and works at once.
+
+| General | Dictation |
+| :-: | :-: |
+| ![settings general](screenshots/guide/settings-general.png) | ![settings dictation](screenshots/guide/settings-dictation.png) |
+| **Speech** | **System** |
+| ![settings speech](screenshots/guide/settings-speech.png) | ![settings system](screenshots/guide/settings-system.png) |
+| **Privacy** | **About** |
+| ![settings privacy](screenshots/guide/settings-privacy.png) | ![settings about](screenshots/guide/settings-about.png) |
+
+| Page | Setting | Key | Default | Shown on |
+| :-- | :-- | :-- | :-- | :-- |
+| General | Microphone for notes | `notesMicrophone` | `builtin` | All |
+| General | Language | `language` | `auto` | All |
+| General | Main language, Other languages you speak | `spokenLanguages` | `["en"]` | All, with Auto Detect |
+| General | Copy results automatically | `autoCopy` | on | All |
+| General | Offer to take notes in calls | `offerNotesForCalls` | on | macOS, Linux (does nothing on Linux) |
+| General | Edit selected text by voice | `editByVoice` | on | macOS (works on Linux, but no switch there) |
+| General | Show tips after dictating | `showTips` | on | macOS (the same on Linux); needs the Bar at all times |
+| General | Key to hold | `dictationKey` | `fn` | macOS |
+| General | Second key | `dictationKey2` | `none` | macOS |
+| General | Shortcut to hold | Kept by the desktop | `Insert` suggested | Linux |
+| Dictation | Dictate in any app | `dictationEnabled` | off | macOS, Linux; greyed out on Windows |
+| Dictation | Show the Bar at all times | `showBarAlways` | on | macOS, Linux |
+| Dictation | Bar on GNOME | The extension's own state | | Linux |
+| Dictation | Punctuate with the local model | `smartPunctuation` | on | macOS, Linux |
+| Speech | Runtime | `profileId` | `recommended-local` | All |
+| Speech | Model | `customModel` | empty: `small` | All |
+| Speech | Task | `task` | `transcribe` | All |
+| Speech | Translate into | `translateTargetLanguage` | `auto` (English) | All, when translating |
+| Speech | Translation model | `translationModelSize` | `small` | All, for other targets |
+| Speech | Search width | `beamSize` | 5 (1 to 10) | All |
+| Speech | Engine path | `manualEnginePath` | empty | All |
+| System | Open at login | Kept by the system | off | All; fails on Windows |
+| System | Keep running when the window is closed | `keepRunning` | on | All |
+| System | Show Loudio in the Dock | `showInDock` | on | macOS |
+| System | Automatic updates | The window's own storage | on | All; greyed out for snap and Flatpak |
+| Privacy | Learn from my corrections | `learnFromCorrections` | on | macOS, Linux |
+| Privacy | Keep dictation history | `keepHistory` | on | macOS, Linux |
+| Privacy | Keep examples for training | `keepExamples` | off | macOS, Linux |
+| Tone page | Tone | `cleanupLevel` | `exact` | All |
+| Models page | Rewriting model | `rewriteModel` | `qwen2.5-1.5b` | All |
+| Pages | Dictionary, Snippets | `customVocabulary`, `learnedTerms`, `snippets` | empty | All |
+| Not shown | Randomness of the speech model | `temperature` | 0 | |
+| Not shown | From the old Studio | `micDeviceId` | empty | |
+
+**On Linux** the wording and the shortcut differ:
+
+| Dictation on Linux | The shortcut on Linux |
+| :-: | :-: |
+| ![linux settings dictation](screenshots/guide/linux-settings-dictation.png) | ![linux settings shortcut](screenshots/guide/linux-settings-shortcut.png) |
+
+> **Known problem:** in Settings → Speech → Model, `large` does not download: the file it asks for is no
+> longer published. Choose `large-v3` on the Models page instead.
+
+**Adding a setting** means changing three places together, each with the same default: `AppSettings` in
+`src-tauri/src/models.rs` (with `#[serde(default)]`, or old settings files stop loading),
+`AppSettings` in `lib/types.ts`, and `DEFAULT_SETTINGS` in `lib/defaults.ts`.
+
+**Source.** `SettingsPage.tsx`, `SettingsDialog.tsx`, `useRuntimeBootstrap.ts`, `models.rs`, `commands.rs`.
+
+---
+
+## 23. System Readiness
+
+**Purpose.** Check that the tools Loudio needs are there, and install what is missing.
+
+**Where.** It opens by itself when something needed is missing. Also the red **Action needed** in the
+sidebar, Settings → System → System readiness, and the Help menu.
+
+![Something is missing](screenshots/guide/app-readiness-missing.png)
+
+![Everything is there](screenshots/guide/app-readiness.png)
+
+| Tool | Needed | Version | macOS | Linux | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| FFmpeg | Required | 4.0 or later | `brew install ffmpeg` | `apt-get install ffmpeg` | `winget … Gyan.FFmpeg` |
+| whisper.cpp | Required | 1.5.0 or later | `brew install whisper-cpp` | `snap install whisper-cpp`, then an alias | `winget … ggml.whisper-cpp` |
+| Models folder | Required | Can be written | Made by Loudio | Made by Loudio | Made by Loudio |
+| Python | Recommended | 3.10 or later | `brew install python@3.11` | `apt-get install python3 …` | `winget … Python 3.11` |
+| OpenAI Whisper | Recommended | Latest | Private environment | Private environment | Private environment |
+
+**Behaviour**
+
+- The ring counts the **required** tools only. Green, all there; amber, something to install; red, an
+  install failed.
+- Each card shows the state, the version in words ("Version 9.1 · needs 4.0 or later"), where it is,
+  **Install** or **Update**, **Skip**, and the **Manual command** to copy.
+- A percentage shows only when it was really measured. Otherwise a moving band and the tool's latest
+  line.
+- Updates are offered only from stable channels, and installed only when you press the button.
+- **Continue anyway** is always possible. "1 system update is available." is a banner that can be closed
+  for the session.
+- In the snap and Flatpak the tools are inside the package: no buttons, "Bundled with this build of
+  Loudio".
+- llama.cpp and the speaker engine are not listed here: Tone, Models and Notes offer them.
+- The page also checks for a new Loudio ([section 24](#24-updates-and-installing)).
+
+**Stored.** `readiness/snapshot.json` (the last good state) and `readiness/skipped.json`.
+
+**Platforms.** macOS and Linux work. On Linux an install needs rights: Loudio uses `sudo` without a
+password prompt of its own, and otherwise shows the command. Windows: installs are built, untested;
+**Update** is not supported there. Android: skipped, the engine is inside the app.
+
+**Source.** `components/readiness/`, `useSystemReadinessWizard.ts`, `system_readiness.rs`,
+`bootstrap.rs`, `binaries.rs`, `versions.rs`, `install_progress.rs`, `install_flavor.rs`.
+
+**Check it.** `cargo test --lib -- versions:: install_progress:: install_flavor::`. Rename `whisper-cli`
+and open Loudio.
+
+---
+
+## 24. Updates and installing
+
+**Purpose.** Keep Loudio current without downloading an installer again.
+
+**Behaviour**
+
+- Checked at start and every 24 hours (looked at once an hour, since timers stop while a computer
+  sleeps). The check has 30 s, the download 10 minutes. A failure is only logged.
+- Downloaded quietly, then a banner: "Loudio 1.1.0 is ready to install." with **Restart to update**.
+  Nothing installs without that click.
+- While a file or a note is being worked on, the button waits: "Finish the current task first."
+- Every update is checked against Loudio's updater key.
+- A version with a `-` in it (alpha, beta, rc) follows its own feed. Stable installs never see one.
+- System Readiness has the same by hand: **Check now**, **Update**, **Restart now**.
+- Run from the disk image on macOS, a red line asks you to move Loudio to Applications: it can neither
+  update nor keep its permissions there.
+- Data from older names of the app is moved over once, at start.
+
+| | macOS | Linux | Windows | Android |
+| :-- | :-- | :-- | :-- | :-- |
+| Package | `.dmg`, Apple Silicon, macOS 13 or later | `.deb`; snap | NSIS installer, CI only | Debug APK |
+| Updates itself | Works | `.deb`: built, untested. Snap: the store does it | Built, untested | Not built |
+| Signing | Loudio's own certificate, so permissions stay. Not notarized: the first start needs Open Anyway | | None | None |
+
+**Settings.** Automatic updates, kept in the window's storage as `loudio:update:auto:v1`.
+
+**Source.** `useAutoUpdate.ts`, `useAppUpdate.ts`, `AppUpdateCard.tsx`, `UpdateReadyBanner.tsx`,
+`lib.rs` (the feed), `tauri.conf.json`, `.github/workflows/release.yml`, `legacy_migration.rs`.
+
+**Check it.** Install an older build, open it, wait for the banner.
+
+---
+
+## 25. Help and About
+
+**Help** shows each feature with a drawing, the commands you can say, where Loudio keeps things on this
+computer, a short word list, and the steps a dictation goes through. Where Loudio cannot type into other
+apps the words change (Windows).
+
+![Help](screenshots/guide/app-help.png)
+
+| Help topic | In this guide |
+| :-- | :-- |
+| Dictation, in any app | [4](#4-dictation-in-any-app) |
+| Transcribe a file (shown where there is no dictation) | [7](#7-transcribe-a-file-in-history) |
+| Tone | [13](#13-tones) |
+| Notes for calls and meetings | [8](#8-notes-for-calls-and-meetings), [9](#9-import-a-recording-into-notes) |
+| Snippets | [12](#12-snippets) |
+| Dictionary | [10](#10-spelling-learning-hints-and-fixes), [11](#11-dictionary) |
+| Models | [20](#20-models) |
+| Private by design; Where Loudio keeps things | [26](#26-privacy-and-what-is-stored) |
+| Edit selected text | [14](#14-editing-selected-text-by-voice) |
+| Punctuation by voice; Layout | [15](#15-punctuation-and-layout-by-voice) |
+| Words Loudio uses: the Bar, hands-free | [16](#16-the-bar), [4](#the-gesture-rules) |
+| How a dictation becomes text | [5](#5-from-sound-to-text-the-steps) |
+
+**About** (Settings → About) shows the logo, version, what it does, the MIT licence, and links. Only a
+fixed list of links can be opened (`LINKS` in `commands.rs`, and the models' own pages).
+
+**Source.** `HelpPage.tsx`, `AboutLoudio.tsx`, `DictationSteps` in `ModelsHelp.tsx`, `locations.rs`.
+
+---
+
+## 26. Privacy and what is stored
+
+Everything stays on the computer. No account, no telemetry. The internet is used only to download models
+and tools and to check for updates.
+
+The folder, called "data folder" here:
+
+| System | Data folder |
+| :-- | :-- |
+| macOS | `~/Library/Application Support/io.github.sudsarkar13.loudio/` |
+| Linux | `~/.local/share/io.github.sudsarkar13.loudio/` |
+| Windows | `%APPDATA%\io.github.sudsarkar13.loudio\` |
+
+| In it | Holds | Deleted |
+| :-- | :-- | :-- |
+| `settings.json` | Settings, Dictionary, Snippets | Never by Loudio |
+| `history/<id>.json` | One dictation or file, text only | By you; the oldest past 2,000 |
+| `notes/<id>.json` | A note's text | By you |
+| `notes/<id>.m4a` | A note's recording | By you. **Never by Loudio** |
+| `examples.json` | Training examples, if switched on | By you; the oldest unapproved past 5,000 |
+| `runtime/models/` | Speech and rewriting models | By you |
+| `runtime/speakers/` | Speaker engine and models | By you |
+| `runtime/llama/` | Linux: the rewriting engine | |
+| `runtime/python-venv/` | The Python engine | |
+| `runtime/work/` | Sound while it is turned into text | Right after; leftovers of a crash at the next start |
+| `runtime/output/` | Recordings of the old Studio | By you |
+| `logs/loudio.log`, `.log.1` | What happened, and errors. At most about 4 MB. It can hold a learned word pair, and a summary the model got wrong; never a transcript | Replaced when full |
+| `readiness/` | What was installed at the last check | |
+| `dictation-linux.json` | Linux: shortcut and typing permission | |
+
+**Reading other apps.** Only the field you dictate into, through Accessibility on macOS and the GNOME
+extension on Linux: before typing, for 90 s after when learning
+is on, and the selection when you give an instruction. Password fields are never read, and a dictation typed
+into one is kept out of clipboard history apps. It **is** saved in History if History is on.
+
+**Reading keys.** The listener can only listen, and passes on three things: the dictation key, Escape, or
+"another key". Never which.
+
+**The local model server** listens on `127.0.0.1` only, on a port chosen at each start.
+
+**Development builds** have one more door, the agent bridge: a local port with a token, so a coding agent can
+see and drive the window. It is left out of release builds (`agent_bridge.rs`).
+
+---
+
+## 27. Design and animation
+
+How Loudio looks and moves, with the exact numbers, so another system can draw the same thing. The values are
+in `app/globals.css` and, for GNOME, in `gnome-extension/loudio-bar@sudsarkar13.github.io/`.
+
+**The idea:** dark, calm glass. One accent colour, blue. Green, amber and red only mean good, careful and
+wrong. Motion is short (under a quarter of a second), comes from below, and settles with a small give. Nothing
+moves without a reason, and nothing takes the keyboard.
+
+### Colours
+
+| Name | Value | Used for |
+| :-- | :-- | :-- |
+| `--bg` | `#0d1117` | Page background, under two soft blue glows (`#1d3048` top left, `#15273d` top right) and a fade from `#0b111b` |
+| `--panel` | `#161b22` | Cards and lists |
+| `--panel-2`, `--panel-3` | `#1c2430`, `#202938` | Raised parts |
+| `--text` | `#e6edf3` | Text |
+| `--text-muted` | `#9da7b3` | Hints |
+| `--text-faint` | `#7d8792` | Group titles |
+| `--border`, `--border-soft` | `#2c3542`, `#242d38` | Lines |
+| `--focus` | `#2f81f7` | The accent: switches, focus, chosen things |
+| Light blue | `#58a6ff` | Level bars, the chosen tone, links |
+| `--success` | `#2ea043` | Done, learned |
+| `--warning` | `#d29922` | Careful |
+| `--danger` | `#f85149` | Errors, recording |
+| Glass | `rgba(30,39,52,.62)` to `rgba(20,26,35,.52)`, border `rgba(255,255,255,.08)`, blur 18 px | Cards |
+
+There is no light theme. The window is always dark.
+
+### Type, shape and layout
+
+| | Value |
+| :-- | :-- |
+| Font | Inter, then the system's own |
+| Page title | 1.5 rem. Card title 1.05 rem. Hints 0.84 rem |
+| Group titles | 0.68 to 0.74 rem, capitals, letters spaced 0.08 em |
+| Corners | Cards 12 to 14 px, buttons 8 px, sidebar items 9 px, Settings 16 px, pills and chips fully round |
+| Sidebar | 216 px wide, blur 22 px |
+| Page | At most 820 px wide, centred |
+| Settings panel | At most 920 × 660 px, over a dimmed, blurred page |
+| Switch | 42 × 24 px, knob 18 px, moves 18 px |
+| Icons | Lucide, 13 to 18 px in lists and buttons. GNOME: the system's symbolic icons |
+| Narrow window (760 px or less) | The sidebar becomes a row of icons at the bottom |
+| Focus | A 2 px blue outline, 2 px away |
+
+### The Bar, measured
+
+| Part | Size and look |
+| :-- | :-- |
+| Window | 380 × 280 points, see-through, bottom centre. The Bar sits 12 above its lower edge, so pointing at it does not bring up a hidden Dock |
+| Dash | 46 × 6, fully round, `rgba(20,26,35,.72)`, border `rgba(255,255,255,.28)`, blur 10 |
+| Dash while taking notes | A 14 × 14 red dot (`#f85149`). GNOME: 12 × 12 |
+| Hint pill | 0.8 rem, padding 0.45 × 0.9 rem, `rgba(10,14,20,.94)` |
+| Buttons | 40 × 40 round, the microphone 56 × 40, 6 apart, 8 under the hint |
+| Button pointed at | Border `rgba(88,166,255,.6)`, background `rgba(31,58,87,.96)` |
+| State pill | Padding 0.55 × 1.05 rem, 0.82 rem text, `rgba(14,19,28,.94)`, shadow 0 6 22 |
+| Pill border | Listening blue `rgba(47,129,247,.6)`, done green `rgba(46,160,67,.6)`, error red `rgba(248,81,73,.6)`, working white at 16% |
+| Level bars | 9 bars, 3 × 22, 3 apart, `#58a6ff` |
+| Dots | 3 dots, 6 × 6, 4 apart, `#9da7b3` |
+| Tip and offer | At most 260 wide, corners 12, border `rgba(88,166,255,.35)` |
+| Learned card | 340 wide; the text box is at most 6.2 lines high and scrolls |
+| Marks in the card | Fixed: green at 30%. Left: amber at 30%. GNOME: `#1c4a2b` and `#5a4416`, solid |
+| Cards on GNOME | Learned 340 wide, tip 250; corners 12, `rgba(10,14,20,.96)`, 12.5 px text, 7 between parts |
+| Learning on GNOME | The pill's border is light blue, `rgba(88,166,255,.6)`; on macOS white at 16% |
+
+### Every animation
+
+Easing names: **out** = `cubic-bezier(0.2, 0.8, 0.2, 1)`, quick then gentle. **spring** =
+`cubic-bezier(0.3, 1.35, 0.5, 1)`, goes slightly past the end and comes back.
+
+| What | From → to | Time | Easing | GNOME |
+| :-- | :-- | --: | :-- | :-- |
+| Dash appears | Invisible, 60% wide → full | 220 ms | out | 220 ms, ease-out-quad |
+| Bar opens; a card appears | Invisible, 6 lower, 92% → in place, 100% | 200 ms | spring | Moves 200 ms ease-out-back, fades in 110 ms |
+| Bar closes | At once; the dash then grows in | | | Fades 140 ms, 4 lower, 96%, ease-in-quad, after 150 ms |
+| Dash gives way to the panel | At once | | | 80 ms |
+| Button pointed at | Colour and border | 140 ms | ease | At once |
+| Button pressed | Shrinks to 92% | 120 ms | ease | Darker |
+| Dots while working or learning | Opacity 30% → 100% → 30%, each dot 150 ms after the one before | 1 s, repeats | ease-in-out | One lit at a time, 170 ms each |
+| Notes dot pulses | A ring from 0 to 10 px, 55% → 0% | 1.6 s, repeats | ease-out | Does not pulse |
+| Page opens | Invisible, 6 lower → in place | 220 ms | out | The same page |
+| Settings opens | Page dims | 180 ms | out | |
+| | Panel: invisible, 8 lower, 97% → in place | 240 ms | spring | |
+| Settings closes | Panel: 4 lower, 98%, fades | 150 ms | ease-in | |
+| Switch | The knob slides 18 px | 220 ms | spring | |
+| Buttons, rows, tabs pointed at | Colour and border | 140 ms | out | |
+| Buttons, tabs, tone cards pressed | 97% | 120 ms | out | |
+| Tone card pointed at | Up 1 px, blue border | 120 ms | out | |
+| Frosted drop-down opens (Linux) | 4 higher, 98% → in place | 140 ms | out | |
+| Its arrow | Turns 180° | 160 ms | out | |
+| Model row arrow | Turns | 150 ms | ease | |
+| Readiness ring | Fills | 520 ms | `(0.22, 1, 0.36, 1)` | |
+| Readiness cards | 8 lower → in place, each 70 ms after the last | 520 ms | the same | |
+| Work that cannot be measured | A band, 35% wide, crosses the track | 1.3 s, repeats | linear | |
+| Update check | A dash runs round a figure of eight | 1.6 s, repeats | linear | |
+
+**Reduced motion.** With "Reduce motion" on in the system, the dash, the Bar, the dots, the pulse, pages,
+Settings, the drop-down and the readiness page do not animate. The dots stay at 70%.
+
+### Frames
+
+Dash appearing (220 ms):
+
+![motion bar appear](screenshots/guide/motion-bar-appear.png)
+
+Bar opening (200 ms). At 80 ms it is already a little past its final place, the "give":
+
+![motion bar open](screenshots/guide/motion-bar-open.png)
+
+Dots while working, half a round:
+
+![motion dots](screenshots/guide/motion-dots.png)
+
+The notes dot (1.6 s a round):
+
+![motion notes pulse](screenshots/guide/motion-notes-pulse.png)
+
+Settings opening (240 ms):
+
+![motion settings](screenshots/guide/motion-settings.png)
+
+### The level bars
+
+They follow your voice, about 17 times a second. For each reading, 0 to 1:
+
+```text
+level  = min(1, sqrt(reading) × 1.4)                     quiet speech still moves them
+target = max(0.12, level × (1 − 0.13 × steps from the middle))
+height = 0.45 × height before + 0.55 × target            smooths the jump
+```
+
+The middle bar is the highest and each step outwards is 13% lower. At rest each is 12% of its full 22 points.
+One word, reading by reading:
+
+![motion levels](screenshots/guide/motion-levels.png)
+
+---
+
+## 28. What happens when: every scenario
+
+Read from the code. Most were seen working during development on the Mac; they were not all tried again for
+this guide.
+
+### Dictating
+
+| When | Loudio |
+| :-- | :-- |
+| The cursor is in no text field | Transcribes, sends ⌘V anyway, saves to History. The text stays on the clipboard, since it was not seen arriving |
+| The field is a password | Types it, keeps it out of clipboard history apps, reads nothing. Still saved in History |
+| You switch app while it works | Types into the app that is in front when it is ready |
+| The app does not show its text (a terminal, some Electron apps) | Types the text as it is, without fitting it. Electron apps are asked once, as dictation starts, to show theirs |
+| You start again while it works | Ignored until it is done |
+| The rewriting model is still loading | Types Light's text now |
+| The rewrite changes a number or adds things | Types Light's text |
+| You say a snippet in the middle of a sentence | No rewording; the snippet is typed exactly |
+| You speak a language you did not choose | Heard again in your main language |
+| You change language without a pause | That phrase stays in one language |
+| Text is selected, and you say ordinary words | They replace the selection |
+| Text is selected, and you give an instruction | The selection is edited. In a Linux terminal the words are typed |
+| You talk for several minutes | Rewritten in parts; after a minute of that the rest is typed as you said it |
+| Dictation is switched off while it works | The result is dropped |
+| The speech model is not there | Downloads it once, then transcribes. A dictation gives up after 3 minutes while the download may go on |
+| No internet, model there | Works as usual |
+| The last dictation went to the wrong place | **Paste last dictation** |
+
+### Learning
+
+| When | Loudio |
+| :-- | :-- |
+| You fix a word within 90 s | Learns or notes it |
+| You fix it after 90 s | Does not notice. Add it in the Dictionary |
+| You press Enter in a chat | Stops watching; nothing learned |
+| You fix two words far apart at once | Nothing learned. Fix one, wait for the card |
+| You undo the fix before it settles | Nothing learned |
+| You start dictating while the card shows | The card goes. The fix is saved |
+| You press Fix it after changing other text | "Select the text and say “fix spelling”." |
+| Loudio's window is closed | Learns the same |
+
+### Notes
+
+| When | Loudio |
+| :-- | :-- |
+| Headphones connect in the middle | The call's sound follows them; your voice stays on the chosen microphone |
+| The chosen microphone is unplugged | Goes on with the system's |
+| A sound stops arriving | Opens it again, fills the gap with silence |
+| Nobody speaks for a long time | Nothing is written; recording goes on |
+| You dictate during a note | Both work; your dictation is also in the note |
+| You close the window | Goes on. Stop from the Bar or the tray |
+| You quit Loudio | The note ends. What was heard and the sound are kept, and the sound is saved at the next start |
+| You delete the note being taken | Recording stops and everything of it goes |
+| Speaker labels are not downloaded | Lines say "Others" |
+| ffmpeg is missing | The text is written; the sound stays as plain files until ffmpeg is there |
+| The summary fails | The text stays, with **Write the summary again** |
+| An update is waiting | It waits until the note is done |
+
+### Files, models and the rest
+
+| When | Loudio |
+| :-- | :-- |
+| A short `.m4a` is transcribed in History | The main engine cannot read it ([known problem](#7-transcribe-a-file-in-history)) |
+| A video is imported into Notes | Its sound is used |
+| The network drops during a download | Waits and resumes |
+| The disk is nearly full | Refuses before starting |
+| The model in use is deleted | Speech: downloaded again at the next dictation. Rewriting: Light is used |
+| Loudio is started twice | Shows the one running |
+| The page crashes | "Something went wrong", with a button to load it again. Dictation is not affected |
+| A settings file from an older version | Loads; new settings get their defaults |
+
+---
+
+## 29. Every code file, and how it behaves on the Mac
+
+What each file does, how it behaves on a MacBook, and what is different elsewhere. `src-tauri/src/` is left out of
+the Rust names.
+
+### How fast it is on a MacBook
+
+Measured on a MacBook with an Apple M1 and 8 GB of memory, macOS 27.2, whisper.cpp 1.9.6, speech model `small`.
+From Loudio's own log, 82 transcriptions with text, 9 to 12 December 2026. Half were faster than the first number, nine in
+ten faster than the second.
+
+| Words | Speech to text | Tone and punctuation |
+| :-- | :-- | :-- |
+| 1 to 10 | 1.5 s, 2.0 s | 0.01 s, 1.8 s |
+| 11 to 30 | 1.9 s, 4.7 s | 2.5 s, 3.2 s |
+| 31 to 80 | 3.8 s, 4.8 s | 3.2 s, 4.8 s |
+| More than 80 | 7.3 s, 17.8 s | 7.7 s, 12.5 s |
+
+A rewrite (Clearer or Shorter) took 2.5 s in the middle. Without one the tone step took 0.01 s. The same numbers are
+written for every job in `logs/loudio.log` with the scope `timing`, so any computer can be compared.
+
+Other times noted in the code: loading the rewriting model takes 3 to 42 s, once; speaker labels take about a twentieth
+of the recording's length; six phrases took 5.6 s in one split run.
+
+### Dictation
+
+| File | What it does | On the Mac, and in each case |
+| :-- | :-- | :-- |
+| `dictation/mod.rs` | Chooses the code for the system; the Bar's commands; the key names; the status Settings shows | macOS and Linux share `machine.rs`, `fixes.rs` and `tips.rs`. Others get `unsupported.rs` |
+| `dictation/fixes.rs` | What a correction teaches, and editing a selection: shared by every system that can dictate | Does not read or type itself. Each system gives it a way to |
+| `dictation/machine.rs` | The gesture rules: hold, tap, double tap, hands-free, cancel, 20-minute limit | Pure, no system calls. The same everywhere. Never change it for one system |
+| `dictation/service.rs` | The macOS worker: starts and stops the recorder, transcribes, types or edits, shows the Bar | Looks at the clock every 60 ms. One job at a time; each job has a number, so a late result of an old one is dropped. A crash in a job is caught and shown |
+| `dictation/macos.rs` | Listens for the key, asks for permissions, pastes, copies a selection | Listens only. The right-hand keys are told apart from the left. Waits 40 ms before ⌘V. Puts the old clipboard back only once the text is seen in the field |
+| `dictation/capture.rs` | Records the microphone with `cpal` | The default input, any sample rate, mixed to mono. Works with the window closed |
+| `dictation/learn.rs` | Reads the field on macOS: text around the cursor, the selection, and fixes to learn | Needs Accessibility. Electron apps are asked once to show their text. Password fields are never read |
+| `dictation/bar.rs` | The Bar's window: where it is, the mouse, timers, cards | Turns the window into a panel that takes no focus. Reads the true screen area from AppKit; on an Intel Mac a less exact way |
+| `dictation/tips.rs` | The nine tips | One after each dictation, if tips and the Bar are on |
+| `dictation/unsupported.rs` | Answers "not available" | Windows and Android |
+| `dictation_jni.rs` | Lets the Android service call the engine | Android only |
+
+| Linux file | What it does | Cases |
+| :-- | :-- | :-- |
+| `dictation/linux/mod.rs` | The same worker as `service.rs` | Notices on the desktop when the extension is not there |
+| `dictation/linux/learn.rs` | Notices a fix and repairs what is left, through the extension | Finds the dictation by the words beside it |
+| `dictation/linux/portal.rs` | The shortcut and the typing, through the desktop's portals | Asks once and remembers. Only starts what was allowed before, so no dialog comes out of the blue. A refused token is thrown away |
+| `dictation/linux/recorder.rs` | `pw-record` or `parec`, with an 80 Hz filter | Neither there: "Recording needs pw-record (package pipewire-bin) or parec (package pulseaudio-utils)." |
+| `dictation/linux/clipboard.rs` | Lends the clipboard for a paste and gives it back | Keeps formats and one picture. An app that does not hand over its copy in 0.7 s is not waited for |
+| `dictation/linux/bar.rs` | The D-Bus service the extension talks to | If the extension leaves the bus, notices take over |
+| `dictation/linux/extension.rs` | Installs and checks the extension | Compares every file, to offer an update |
+| `gnome-extension/…/extension.js` | Loads `bar.js` under a new name each time | So an update works without logging out again |
+| `gnome-extension/…/bar.js` | Draws the Bar, the card and the tips in the shell; reads and changes the field in use | Moves with the dock and the screens; hides when Loudio quits; answers only Loudio |
+| `gnome-extension/…/stylesheet.css`, `metadata.json` | Its look; the GNOME versions it is for | 48, 49, 50 |
+
+### Speech and text
+
+| File | What it does | On the Mac, and in each case |
+| :-- | :-- | :-- |
+| `transcription.rs` | Runs `whisper-cli`, downloads a speech model, hears a wrong language again, reads word times; the Python engine | Uses Metal through Homebrew's whisper.cpp. On Ubuntu a snap `whisper-cli` cannot see Loudio's folder, so files are linked into the snap's own. [Format limits](#7-transcribe-a-file-in-history) |
+| `phrases.rs` | Splits at pauses | Compares with this recording's own quiet and loud parts, so a noisy room works |
+| `speech.rs` | Is there a voice; was the text made up | Steady noise gave 0.00 s of voice in every clip tested |
+| `vocabulary.rs` | Every rule on text: the hint, fixes, clean-up, marks, capitals, snippets, what can be learned | Pure. 48 tests. The same everywhere |
+| `spelling.rs` | Close spellings; the "fix spelling" commands | Uses `/usr/share/dict/words`, which macOS has |
+| `rewrite.rs` | The rewriting models, `llama-server`, the tones and their checks, editing | Starts the server when wanted and stops it when not. The model stays in memory. On 8 GB of memory Loudio suggests Qwen2.5 1.5B |
+| `rewrite/linux_engine.rs` | Downloads llama.cpp on Linux and checks it | Linux only; uses the graphics card through Vulkan where it can |
+| `translation.rs` | NLLB-200, in Python | Only for targets other than English |
+| `embedded_engine.rs` | whisper.cpp inside the app | Android only |
+| `wav.rs` | Reads, writes and resamples sound | Everywhere |
+| `commands.rs` | What the page can ask for; the order of tone, marks and snippets | If a tone fails, the plain text goes on |
+| `examples.rs` | Training examples | Only while switched on |
+| `history.rs` | History on disk | One file each, written whole and then moved, so a crash never leaves half of one |
+
+### Notes
+
+| File | What it does | On the Mac, and in each case |
+| :-- | :-- | :-- |
+| `notes/mod.rs` | Starts, records, transcribes, labels, saves, recovers | Two threads, one for you, one for the others. Opens a dead stream again. Asks for System Audio Recording the first time and waits up to 60 s |
+| `notes/segmenter.rs` | Cuts sound at pauses as it arrives | Pure |
+| `notes/voice.rs` | The voice detector, Silero VAD, run in Rust | The model is in the app (`assets/silero-vad.bin`); nothing to download |
+| `notes/speakers.rs` | Downloads and runs sherpa-onnx; splits lines where the voice changes | Checked by SHA-256. Apple Silicon, Intel Mac, Linux and Windows on 64-bit Intel and AMD. Not Linux on ARM |
+| `notes/summarize.rs` | Title, summary, decisions, actions; drops what was not said | Asks again once if the answer cannot be read |
+| `notes/store.rs` | Notes on disk; echo removal | Only names Loudio made can be opened, so a name cannot point outside the folder |
+| `notes/import.rs` | A note from a file | Two pieces wait at a time, so a long file does not fill memory |
+| `notes/meetings.rs` | Sees a call start and end | macOS 14 or later. Elsewhere it never finds a call |
+| `notes/linux_capture.rs` | Records both sounds on Linux | Linux only |
+
+### The app, tools and storage
+
+| File | What it does | On the Mac, and in each case |
+| :-- | :-- | :-- |
+| `main.rs`, `lib.rs` | Start, the list of commands, the update feed, quitting | Quitting stops downloads and the model server |
+| `tray.rs` | The icon, its menu, the Dock, login, bringing the window forward | [Section 17](#17-the-menu-bar-icon-and-its-menu) |
+| `models.rs` | The settings and their defaults | Old files load: every new field has a default |
+| `model_info.rs` | The Models page: sizes, fit, suggestions, choose, delete | Reads the memory with `sysctl`; Linux `/proc/meminfo`; Windows not at all |
+| `download.rs`, `download/split.rs`, `download/pause.rs` | Downloads that resume | macOS: one connection with `curl`. Linux and Windows: eight, with Pause |
+| `disk.rs` | Refuses a download that would fill the disk | Keeps 2 GB free |
+| `binaries.rs` | Finds ffmpeg, whisper, Python, Homebrew | Looks in `/opt/homebrew/bin` and `/usr/local/bin` itself, because an app opened from the Dock does not get the terminal's PATH |
+| `bootstrap.rs` | Prepares the speech engine at start | Installs with Homebrew if missing |
+| `system_readiness.rs` | The checks, installs and updates | Homebrew; apt and snap on Linux; winget on Windows |
+| `versions.rs`, `install_progress.rs`, `install_flavor.rs` | Read versions and progress; know a snap or Flatpak | Only stable versions are offered |
+| `process.rs` | Runs programs and passes on their output | |
+| `paths.rs`, `locations.rs` | Where everything is | Shown in Help |
+| `diagnostics.rs` | The log | Two files of 2 MB |
+| `legacy_migration.rs`, `recordings.rs` | Carry over data from older names; the old Studio's recordings | Never overwrite, never delete by themselves |
+| `agent_bridge.rs`, `scripts/agent-bridge-mcp.mjs` | Lets a coding agent see a development build | Not in releases. Its page half works only under `tauri:dev`: in a debug app made with `tauri build --debug`, the screenshot and the log work, and state and navigation do not |
+
+### The window
+
+| File | What it does | Cases |
+| :-- | :-- | :-- |
+| `app/layout.tsx`, `app/page.tsx`, `app/bar/page.tsx` | The two pages | Static files; no server |
+| `app/globals.css` | Every style and animation | [Section 27](#27-design-and-animation). It still holds styles of the old Studio |
+| `components/TranscriptionStudio.tsx` | The window: pages, notices, setup, updates | Opens setup by itself once per start if something is missing |
+| `components/AppErrorBoundary.tsx` | What shows if the page crashes | A Reload button; the error is logged |
+| `components/bar/BarOverlay.tsx` | The Bar's page | macOS only |
+| `components/home/AppShell.tsx`, `nav.ts`, `parts.tsx` | Sidebar, headers, rows, switches | |
+| `components/home/pages/`: `HomePage.tsx`, `HistoryPage.tsx`, `NotesPage.tsx`, `DictionaryPage.tsx`, `SnippetsPage.tsx`, `TonePage.tsx`, `ModelsPage.tsx`, `HelpPage.tsx`, `SettingsPage.tsx`, `ExamplesPage.tsx` | One file per page | Described in each section above |
+| `components/home/SettingsDialog.tsx` | Settings over the page | Escape, ×, or a click outside |
+| `components/home/GlassSelect.tsx` | The frosted drop-down | Linux, where the system's cannot be styled |
+| `components/home/Selection.tsx`, `WordFileButtons.tsx`, `OlderRecordings.tsx`, `RewriteEngine.tsx`, `ModelsHelp.tsx`, `ModelScoreboard.tsx`, `AboutLoudio.tsx` | Parts of the pages | |
+| `useDictationStatus.ts` | Can Loudio dictate here, and what is missing | Looks again every 2 s while access is missing, and when the window comes to the front |
+| `useHistory.ts`, `useNotes.ts`, `useExamples.ts` | The lists | Read again by themselves when something changes |
+| `useRewrite.ts`, `useSpeakerLabels.ts` | Is the rewriting or speaker engine there; its download | |
+| `useDownloads.ts` | Running and paused downloads, looked up once a second | Linux and Windows; always empty on a Mac |
+| `useBarExtension.ts` | Is the GNOME Bar installed, looked up every 3 s | Linux |
+| `components/readiness/SystemSetup.tsx` | The System Readiness page | [Section 23](#23-system-readiness) |
+| `ReadinessCheckCard.tsx`, `ReadinessStatusRing.tsx`, `summary.ts` | One tool's card; the ring; what the ring says | Only required tools count |
+| `ReadinessDriftBanner.tsx` | "1 system update is available." | Can be closed for the session |
+| `AppUpdateCard.tsx`, `useAppUpdate.ts` | Updating Loudio by hand | [Section 24](#24-updates-and-installing) |
+| `components/transcription-studio/hooks/useRuntimeBootstrap.ts` | Loads the settings and saves every change | Does not save before it has read them. Source of [the model problem](#20-models) |
+| `…/useSystemReadinessWizard.ts`, `useAutoUpdate.ts`, `useDesktopMenuBindings.ts`, `useAgentBridge.ts` | Readiness, updates, menu and shortcuts, the agent bridge | |
+| `…/useAudioPreviewPlayer.ts`, `useRecordingHistory.ts`, `useRecordingHistoryController.ts`, `components/RecordingHistoryView.tsx` | The old Studio's recordings | Only while some are left |
+| `…/utils/settings.ts`, `…/utils/format.ts`, `…/constants.ts` | Old settings get new defaults; sizes and times as words; storage names | |
+| `lib/tauri/commands.ts`, `types.ts`, `index.ts` | Every call to Rust, and the shape of its answer | In a plain browser most return safe empty answers |
+| `lib/tauri/runtime.ts` | Is this Tauri, or Android; every event | |
+| `lib/tauri/clipboard.ts`, `window.ts` | Copy; open and save a file; minimize, quit; is this Linux | |
+| `lib/desktop-menu.ts` | The app menu | macOS and Windows |
+| `lib/types.ts`, `lib/defaults.ts`, `lib/word-files.ts`, `lib/examples.ts`, `lib/diagnostics.ts` | Types, defaults, import and export, the log | |
+
+### Android, packaging and scripts
+
+| File | What it does |
+| :-- | :-- |
+| `src-tauri/android/DictationService.kt` | The floating button: blue ready, red recording, grey working. Copies the text if it cannot type it |
+| `src-tauri/android/DictationEngine.kt`, `MainActivity.kt` | The call into Rust; keeps the page clear of the system bars |
+| `tauri.conf.json`, `tauri.macos.conf.json`, `tauri.windows.conf.json` | The app and its packages. macOS starts with the window hidden |
+| `Info.plist`, `Entitlements.plist` | What macOS shows when it asks for the microphone and the call's sound |
+| `capabilities/*.json` | What each window may do. The Bar may only listen |
+| `snap/`, `flatpak/`, `src-tauri/appstream/` | Store packages |
+| `.github/workflows/` | CI on Linux and Windows; releases for macOS and Linux |
+| `scripts/version.mjs`, `tray-icons.py`, `logo-mono.py`, `build-android.sh` | Versions, icons, the APK |
+| `src-tauri/android/res/values/dictation.xml`, `res/xml/dictation_service.xml` | The name and the rights of the Android service |
+| `scripts/android/arm64.toolchain.cmake` | Build settings for 64-bit ARM phones |
+| `scripts/model-tests/rewriting.py`, `skills.py` | The scoreboard's tests |
+| `scripts/training/to_chat.py` | Turns exported examples into training data |
+
+---
+
+## 30. What does not work yet
+
+### Problems found while writing this guide
+
+Found on 12 December 2026 by reading and testing the code. Not fixed here. "Confirmed" means it was made to happen.
+
+| # | Problem | Who | How sure | Where |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | **A model chosen on the Models page changes back** the next time any setting changes: the window saves its old copy over it | All | Confirmed in the app's page with a stand-in for Rust | `choose` in `model_info.rs`; `useRuntimeBootstrap.ts` |
+| 2 | **Short `.m4a` files, and `.m4a`, `.aac` and Opus `.ogg` with a fixed language, fail in History** in the main engine | All | Confirmed with whisper-cli 1.9.6 | `whisper_cpp` in `transcription.rs`: convert with ffmpeg first, as Notes does |
+| 3 | **A dictation into a password field is saved in History**, and as a training example if that is on | macOS, Linux | Read in the code | `deliver` and `transcribe` in `service.rs` and `linux/mod.rs` |
+| 4 | Settings → Speech → Model → `large` cannot download: the file is gone (404) | All | Confirmed | `MODEL_OPTIONS` in `constants.ts`: use `large-v3` |
+| 5 | Four notes commands are registered for Android too, where notes do not exist, so the Android build should fail | Android | Read in the code; not compiled | `lib.rs`: `notes_microphones`, `notes_import`, `notes_recording`, `notes_delete_recording` need `#[cfg(desktop)]` |
+| 6 | On Linux, editing by voice and tips work but have no switch, so they cannot be turned off; the call offer has a switch but does nothing | Linux | Read in the code; the page confirmed | The `!isLinux` checks in `SettingsPage.tsx` |
+| 7 | At login the window opens on Linux, though Settings says it stays out of sight | Linux | Read in the code | `launched_at_login` in `tray.rs` |
+| 8 | The Python engine is looked for in `bin/python3`, which Windows does not have | Windows | Read in the code | `venv_python_path` in `binaries.rs` |
+| 9 | Texts send you to Settings → Dictation for the key and the access, which are in General | macOS, Linux | Confirmed in the page | `HelpPage.tsx`, the hint in `SettingsPage.tsx`, `portal.rs` |
+| 10 | A page opens scrolled to where the last one was | All | Confirmed in the page | `.app-content` in `AppShell.tsx` |
+| 11 | If notes cannot start from the Bar, nothing says so; from the tray the Notes page opens without the reason | macOS, Linux | Read in the code | `BarOverlay.tsx`, `tray.rs` |
+
+### What to build on each system
+
+**Linux**
+
+| Missing | What is there to build on |
+| :-- | :-- |
+| Escape to cancel | The portal reports only its own shortcut. Binding Escape as a second shortcut while recording is one way |
+| The call offer | PipeWire lists which apps record. The Bar needs one more card in `bar.js` |
+| "Notes saved" on the Bar | `say` in `dictation/mod.rs` does nothing on Linux |
+| Switches for editing by voice and tips | The settings are read already |
+| A pulsing notes dot | `bar.js` |
+| Desktops other than GNOME | KDE has the same portals; it needs its own Bar and its own way to read a field |
+| Terminals | They tell nothing about their text, and paste with Ctrl+Shift+V |
+| Starting out of sight at login | `launched_at_login` in `tray.rs` |
+
+**Windows**
+
+| Missing | Notes |
+| :-- | :-- |
+| All of dictation | A `windows` folder beside `linux`: a low-level key listener, WASAPI recording, `SendInput` for Ctrl+V, UI Automation for the field. Use `machine.rs`, `fixes.rs` and `tips.rs` as they are |
+| The Bar | `BarOverlay.tsx` can be used as it is, in a window that takes no focus (`WS_EX_NOACTIVATE`) |
+| Memory for the Models page | `memory_bytes` in `model_info.rs` |
+| Open at login, tool updates, a word list for close spellings | |
+| A first test of everything marked "Built, untested" | Nobody has used the window on Windows yet |
+
+**Android**
+
+| Missing | Notes |
+| :-- | :-- |
+| The microphone while another app is in front | Not proven on a real phone; it decides the whole approach. See [ANDROID_PLAN.md](ANDROID_PLAN.md) |
+| A screen to switch the service on | |
+| Notes, files, History, Clearer and Shorter, updates, a signed release | |
+
+**macOS**
+
+| Missing | Notes |
+| :-- | :-- |
+| Pause for downloads | The code is there for Linux and Windows |
+| An image on the clipboard is not put back after a dictation | Linux does it |
+| How far a long rewrite is, on the Bar | Linux shows it; `working` in `dictation/mod.rs` does nothing on macOS |
+| Apple's notarization | Needs a paid certificate. See [APPLE_SIGNING.md](APPLE_SIGNING.md) |
+
+**All:** no light theme; seven languages to choose from; Odia is not supported by Whisper; nothing uses pictures yet.
+
+---
+
+## 31. Screenshots still needed
+
+| What | Why it is missing |
+| :-- | :-- |
+| macOS: the menu bar icon with its menu open | Opening it takes over the screen. Its items are from the code |
+| macOS: the app menu open | The same. Its items were read from the running app |
+| macOS: the permission dialogs, and the first start | They show once per install |
+| macOS: the Bar over a real app while speaking | It needs a recording, which needs the user's go-ahead |
+| Linux: the Bar drawn by GNOME, each state | A real Ubuntu screen is needed |
+| Linux: the tray icon and menu, the shortcut and typing dialogs, the notices, the window with its own title bar | The same |
+| Windows: everything | Never opened on a real Windows computer |
+| Android: the floating button in its three colours, the window | Needs a new build on the test phone |
+
+**Rules for a screenshot.** This repository is public. Never photograph a real History, Notes, Dictionary or Snippets
+list: use invented text. Check every picture before adding it. Put it in `docs/screenshots/guide/`, named
+`<system>-<what>.png`.
+
+---
+
+## 32. Adding a feature
+
+A feature is finished when this guide says how it works. In the same commit:
+
+1. Add its section here, from the template.
+2. Add its row to [section 2](#2-what-works-on-each-system), and its settings to
+   [section 22](#22-settings-every-setting).
+3. Add new files to [section 29](#29-every-code-file-and-how-it-behaves-on-the-mac), new motion to
+   [section 27](#27-design-and-animation), and what is missing to [section 30](#30-what-does-not-work-yet).
+4. Add one line to [FEATURES.md](FEATURES.md) and to `HelpPage.tsx`.
+5. Change the date and commit at the top.
+
+When a system catches up, change its word in the tables: "Not built" to "Built, untested", then to "Works" only after
+somebody used it on a real computer.
+
+```markdown
+## N. Name
+
+**Purpose.** What it is for, in one sentence.
+
+**Where.** Page, button, menu, key or spoken words.
+
+![What it looks like](screenshots/guide/name.png)
+
+**Steps**
+
+1. …
+
+**Behaviour**
+
+- States, in order, and what starts and ends each.
+- Times and limits, with numbers.
+- What happens when it cannot work, and the exact message.
+- How it looks and moves, if it is new: sizes, colours, milliseconds, easing.
+
+**Settings.** `key` = default, and what it changes.
+
+**Stored.** Which file, what is in it, when it is deleted.
+
+| | macOS | Linux | Windows | Android |
+| :-- | :-- | :-- | :-- | :-- |
+| Status | Works / Partly / Built, untested / Not built | | | |
+| How | | | | |
+| Missing | | | | |
+
+**Source.** Rust files, page files.
+
+**Check it.** A test to run, and what to do by hand.
+```
