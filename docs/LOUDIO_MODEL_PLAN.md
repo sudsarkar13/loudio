@@ -2,7 +2,13 @@
 
 Status: **wanted** (2026-12-12; on hold from 2026-12-05). The way chosen is to
 start from an existing open model and teach it, not to build one from nothing.
-Not started: each stage is agreed before it is built.
+Stage 1 is built (text only, no audio); the steps are in
+[TRAINING_GUIDE.md](TRAINING_GUIDE.md) and the results in
+[RESEARCH_LOG.md](RESEARCH_LOG.md). Each later stage is agreed before it is built.
+
+The model is for Loudio's own work, rewriting first. It is not a general
+assistant: one this small cannot be, and Anthropic's terms do not allow Claude to
+be used to build a competing one.
 
 ## Goal
 

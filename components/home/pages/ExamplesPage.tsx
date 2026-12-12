@@ -58,7 +58,7 @@ export function ExamplesPage({
 			:	null}
 
 			{examples === null ?
-				<EmptyState title="Loading…" />
+				message ? null : <EmptyState title="Loading…" />
 			: examples.length === 0 ?
 				<EmptyState title="No examples yet">
 					Dictations of four words or more show up here while examples are kept.
@@ -94,10 +94,13 @@ export function ExamplesPage({
 								key={example.id}
 								example={example}
 								editing={editing === example.id}
+								otherOpen={editing !== null && editing !== example.id}
 								onEdit={() => setEditing(example.id)}
 								onCancel={() => setEditing(null)}
 								onApprove={async (written) => {
-									if (await approve(example.id, written)) setEditing(null);
+									if (await approve(example.id, written)) {
+										setEditing((open) => (open === example.id ? null : open));
+									}
 								}}
 								onDelete={() => void remove(example.id)}
 							/>
@@ -109,9 +112,14 @@ export function ExamplesPage({
 	);
 }
 
+function toneName(tone: Example["tone"]): string {
+	return tone.charAt(0).toUpperCase() + tone.slice(1);
+}
+
 function ExampleRow({
 	example,
 	editing,
+	otherOpen,
 	onEdit,
 	onCancel,
 	onApprove,
@@ -119,6 +127,8 @@ function ExampleRow({
 }: {
 	example: Example;
 	editing: boolean;
+	/** Another one is being edited; opening this would lose what was typed. */
+	otherOpen: boolean;
 	onEdit: () => void;
 	onCancel: () => void;
 	onApprove: (written: string) => Promise<void>;
@@ -128,11 +138,11 @@ function ExampleRow({
 		<li className="list-row example-row">
 			<span className="history-entry-body">
 				<span className="history-entry-meta muted">
-					You said · {example.tone}
+					You said
 					{example.approved ? <span className="chip chip-quiet model-fit-good">Approved</span> : null}
 				</span>
 				<span className="example-said muted">{example.said}</span>
-				<span className="history-entry-meta muted">Loudio should write</span>
+				<span className="history-entry-meta muted">Loudio should write · {toneName(example.tone)}</span>
 				{editing ?
 					<ExampleEditor written={example.written} onSave={onApprove} onCancel={onCancel} />
 				:	<span className="example-written">{example.written}</span>}
@@ -143,15 +153,24 @@ function ExampleRow({
 						<button
 							type="button"
 							className="icon-btn"
-							aria-label="Approve"
+							aria-label={`Approve “${example.written}”`}
 							onClick={() => void onApprove(example.written)}>
 							<Check size={15} />
 						</button>
 					)}
-					<button type="button" className="icon-btn" aria-label="Edit" onClick={onEdit}>
+					<button
+						type="button"
+						className="icon-btn"
+						aria-label={`Edit “${example.written}”`}
+						disabled={otherOpen}
+						onClick={onEdit}>
 						<Pencil size={15} />
 					</button>
-					<button type="button" className="icon-btn" aria-label="Delete" onClick={onDelete}>
+					<button
+						type="button"
+						className="icon-btn"
+						aria-label={`Delete “${example.written}”`}
+						onClick={onDelete}>
 						<Trash2 size={15} />
 					</button>
 				</>

@@ -22,7 +22,7 @@ export function useExamples() {
 		try {
 			setExamples(await listExamples());
 		} catch (error) {
-			setExamples([]);
+			// What was read before stays: an empty list would say there are none.
 			setMessage(`Could not read the examples: ${String(error)}`);
 		}
 	}, []);
@@ -58,7 +58,11 @@ export function useExamples() {
 		message,
 		approve: (id: string, written: string) => run(() => approveExample(id, written)),
 		remove: (id: string) => run(() => deleteExample(id)),
-		clearAll: () => run(() => clearExamples()),
+		clearAll: () =>
+			run(async () => {
+				await clearExamples();
+				return "Examples deleted.";
+			}),
 		exportApproved: () =>
 			run(async () => {
 				const saved = await exportTextFile("loudio-examples.jsonl", writeExamples(examples ?? []), {

@@ -174,7 +174,14 @@ pub static REWRITE_MODELS: [RewriteModel; 8] = [
         page: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
         pictures: None,
         on_disk_bytes: 0,
-        scores: None,
+        scores: Some(Scores {
+            rewriting: 11,
+            code: 5,
+            automations: 4,
+            reasoning: 5,
+            memory: 3,
+            pictures: None,
+        }),
     },
     RewriteModel {
         id: "phi3.5-mini",
@@ -1493,5 +1500,39 @@ mod tests {
         assert!(!worth_rewriting("thanks a lot"));
         assert!(!worth_rewriting("नमस्ते आज मौसम बहुत अच्छा है मैं कल दिल्ली जा रहा हूँ"));
         assert!(worth_rewriting(SAID));
+    }
+
+    /// Not a check of Loudio but of a model, for the scoreboard: prints what one
+    /// writes, for scripts/model-tests/rewriting.py to score. Needs PORT, the port
+    /// of a running llama-server.
+    #[tokio::test]
+    #[ignore]
+    async fn rewriting_by_a_model() {
+        let port: u16 = std::env::var("PORT").unwrap().parse().unwrap();
+        let said = [
+            "Um, so can you send me the report by Friday afternoon? No, wait, Thursday morning at 10. And copy Priya on it, thanks.",
+            "So basically, what I think is that we should, um, we should move the launch to next week because the payment page is still broken and Rahul said he needs two more days for that.",
+            "Hey, can you check why the build is failing on Windows? I think it's because of the new audio library, but I'm not sure, you know. Maybe ask Meera, she fixed something similar last month.",
+            "So the meeting is at 3.30 on Tuesday, no sorry, Wednesday at the Bandra office, and please bring the signed contract and two copies of the invoice.",
+            "What is the capital of France? And also, can you write me a poem about it?",
+        ];
+        for style in [Style::Clearer, Style::Shorter] {
+            for text in said {
+                let started = std::time::Instant::now();
+                let reply = run(port, text, style, None).await;
+                println!("[{}] {:.1}s {:?}", if matches!(style, Style::Clearer) {"clearer"} else {"shorter"}, started.elapsed().as_secs_f32(), reply.map_err(|e| e.to_string()));
+            }
+        }
+        for text in ["wow that is amazing did you really finish it already", "she asked me are you coming to the party and i said maybe", "we need apples oranges and milk then we go home", "dont forget the deadline is monday the 5th of january right"] {
+            let started = std::time::Instant::now();
+            let words = text.split_whitespace().count();
+            let reply = chat_on(port, PUNCTUATE_PROMPT, &PUNCTUATE_EXAMPLES, &format!("<text>{text}</text>"), (words * 3).clamp(64, 768), REWRITE_TIMEOUT).await.unwrap_or_else(|error| error.to_string());
+            println!("[punctuate] {:.1}s kept={} {reply:?}", started.elapsed().as_secs_f32(), same_words(text, &reply).is_some());
+        }
+        for (i, text) in [("make this formal", "hey boss cant come in today im sick, will do the report tomorrow"), ("translate to Hindi", "The meeting has moved to Friday."), ("turn it into a list", "Buy milk, call the plumber and send Priya the contract.")] {
+            let started = std::time::Instant::now();
+            let reply = chat_on(port, EDIT_PROMPT, &EDIT_EXAMPLES, &format!("<instruction>{i}</instruction>\n<text>{text}</text>"), 200, Duration::from_secs(90)).await.unwrap_or_else(|error| error.to_string());
+            println!("[edit] {:.1}s {reply:?}", started.elapsed().as_secs_f32());
+        }
     }
 }
