@@ -751,7 +751,7 @@ export function SettingsPage(props: SettingsPageProps) {
 												:	"An older version is installed. Update it, then log out and back in once."
 											:	"GNOME lets no app keep a window above the others, so a small GNOME Shell extension draws the Bar. Install it, then log out and back in once."
 										}>
-										{barExtension.status?.attached ? null : (
+										{barExtension.status?.attached || barExtension.status?.current ? null : (
 											<button type="button" className="btn btn-primary" onClick={barExtension.install}>
 												{barExtension.status?.installed ? "Update" : "Install"}
 											</button>
