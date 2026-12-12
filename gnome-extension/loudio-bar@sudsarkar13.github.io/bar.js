@@ -44,7 +44,8 @@ const INTERFACE_XML = `
 const BarProxy = Gio.DBusProxy.makeProxyWrapper(INTERFACE_XML);
 
 // What Loudio asks the shell in return: the text around the cursor, all of it
-// with what is selected, and to put a fixed word in place.
+// with what is selected, whether it is a password, and to put a fixed word in
+// place.
 const CONTEXT_PATH = '/io/github/sudsarkar13/LoudioBar';
 const CONTEXT_XML = `
 <node>
@@ -55,6 +56,9 @@ const CONTEXT_XML = `
     <method name="Field">
       <arg type="b" direction="out"/><arg type="s" direction="out"/>
       <arg type="u" direction="out"/><arg type="u" direction="out"/>
+    </method>
+    <method name="InPassword">
+      <arg type="b" direction="out"/>
     </method>
     <method name="Replace">
       <arg type="u" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
@@ -143,6 +147,19 @@ function escapeMarkup(text) {
     return GLib.markup_escape_text(text, -1);
 }
 
+/** Whether the field last told about is a password or a PIN. */
+function isSecret(method) {
+    return method.content_purpose === Clutter.InputContentPurpose.PASSWORD ||
+        method.content_purpose === Clutter.InputContentPurpose.PIN ||
+        (method.content_hints & Clutter.InputContentHintFlags.HIDDEN_TEXT) !== 0;
+}
+
+/** Whether a password field is in use now, not one that was left. */
+function inPassword() {
+    const method = Main.inputMethod;
+    return Boolean(method.currentFocus) && isSecret(method);
+}
+
 /**
  * The focused field, as its app tells input methods: its characters and where
  * the selection starts and ends. Null if unknown, and for a password.
@@ -150,10 +167,7 @@ function escapeMarkup(text) {
 function focusedField() {
     const method = Main.inputMethod;
     const text = method._surroundingText;
-    if (text === null || text === undefined ||
-        method.content_purpose === Clutter.InputContentPurpose.PASSWORD ||
-        method.content_purpose === Clutter.InputContentPurpose.PIN ||
-        method.content_hints & Clutter.InputContentHintFlags.HIDDEN_TEXT)
+    if (text === null || text === undefined || isSecret(method))
         return null;
     return {
         // Positions count characters, not the units of a JavaScript string.
@@ -808,6 +822,11 @@ export class Bar {
     FieldAsync(_params, invocation) {
         const field = this._isLoudio(invocation) ? wholeField() : [false, '', 0, 0];
         invocation.return_value(new GLib.Variant('(bsuu)', field));
+    }
+
+    InPasswordAsync(_params, invocation) {
+        const secret = this._isLoudio(invocation) && inPassword();
+        invocation.return_value(new GLib.Variant('(b)', [secret]));
     }
 
     ReplaceAsync([from, old, text], invocation) {

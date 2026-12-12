@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 use crate::{
     models::{runtime_profiles, AppSettings, Engine},
@@ -405,6 +405,17 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
     list
 }
 
+/// Tells the window which models are chosen now. It saves all the settings it
+/// holds at every change, so without this it would put the old model back.
+const CHOSEN_EVENT: &str = "models://chosen";
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Chosen {
+    custom_model: Option<String>,
+    rewrite_model: String,
+}
+
 /// Makes a model the one used for its kind. A speech model not yet on this
 /// computer downloads when next needed; a rewriting model starts once it is.
 pub fn choose(app: &AppHandle, id: &str) -> anyhow::Result<()> {
@@ -423,7 +434,13 @@ pub fn choose(app: &AppHandle, id: &str) -> anyhow::Result<()> {
     } else {
         return Err(anyhow::anyhow!("Only a speech or rewriting model can be chosen."));
     }
-    crate::commands::save_settings(app.clone(), settings).map_err(|error| anyhow::anyhow!(error))
+    let chosen = Chosen {
+        custom_model: settings.custom_model.clone(),
+        rewrite_model: settings.rewrite_model.clone(),
+    };
+    crate::commands::save_settings(app.clone(), settings).map_err(|error| anyhow::anyhow!(error))?;
+    let _ = app.emit(CHOSEN_EVENT, chosen);
+    Ok(())
 }
 
 /// The Whisper size in a "whisper:<size>" id, if it is one Loudio knows. The id

@@ -448,6 +448,9 @@ fn deliver(
     job: u64,
     current_job: &Arc<AtomicU64>,
 ) {
+    // What is said into a password field is typed but never saved. Asked when
+    // the key is let go and again before saving: the cursor may move meanwhile.
+    let password = bar::in_password_field();
     let outcome = match clip {
         Some(Ok(clip)) => {
             log(
@@ -455,7 +458,7 @@ fn deliver(
                 "info",
                 format!("Heard {:.1} s, loudest {:.3}", clip.samples.len() as f32 / 16_000.0, clip.peak),
             );
-            transcribe(app, &clip)
+            transcribe(app, &clip, password)
         }
         Some(Err(error)) => Err(format!("{error}")),
         None => Err("Nothing was recorded.".to_string()),
@@ -484,7 +487,9 @@ fn deliver(
             if let Ok(mut slot) = last_text.lock() {
                 *slot = Some(text.clone());
             }
-            crate::history::record_dictation(app, &text);
+            if !password && !bar::in_password_field() {
+                crate::history::record_dictation(app, &text);
+            }
             let words = text.split_whitespace().count();
             let pasted = paste(app, &text);
             match pasted {
@@ -521,7 +526,7 @@ fn known_names(app: &AppHandle) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn transcribe(app: &AppHandle, clip: &Clip) -> Result<String, String> {
+fn transcribe(app: &AppHandle, clip: &Clip, password: bool) -> Result<String, String> {
     if clip.peak < recorder::SILENCE_PEAK {
         return Err("No sound came from the microphone. Check that it is not muted.".into());
     }
@@ -563,7 +568,9 @@ fn transcribe(app: &AppHandle, clip: &Clip) -> Result<String, String> {
     } else if crate::speech::made_up(&text, voiced, &known_names(app)) {
         Err("Nothing was heard.".into())
     } else {
-        crate::examples::record_dictation(app, &response.said, &text);
+        if !password && !bar::in_password_field() {
+            crate::examples::record_dictation(app, &response.said, &text);
+        }
         Ok(text)
     }
 }

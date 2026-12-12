@@ -16,7 +16,7 @@ use crate::{
         stage_file,
     },
     models::{AppSettings, RuntimeProfile, TranscriptionRequest, TranscriptionResponse},
-    paths::runtime_dir,
+    paths::{runtime_dir, work_dir},
     process::{emit_transcription_progress, run_command},
 };
 
@@ -211,6 +211,36 @@ fn prepare_engine_workspace(
     })
 }
 
+/// A file made for one transcription, deleted when that ends, however it ends.
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// `audio` as a wav in `work`, or `None` when the engine can read it as it is.
+///
+/// whisper.cpp reads wav, mp3, flac and some ogg files, but not m4a, aac or
+/// Opus, which is what phones and chat apps record. ffmpeg reads them all.
+async fn converted_for_engine(audio: &Path, work: &Path) -> Result<Option<Scratch>> {
+    let extension = audio
+        .extension()
+        .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if extension == "wav" {
+        return Ok(None);
+    }
+    let wav = Scratch(work.join(format!("file-{}.wav", Uuid::new_v4())));
+    match crate::binaries::convert_audio_to_wav_16k(audio, &wav.0).await {
+        Ok(()) => Ok(Some(wav)),
+        // The engine may still manage these by itself.
+        Err(_) if matches!(extension.as_str(), "mp3" | "flac" | "ogg") => Ok(None),
+        Err(error) => Err(error.context("This file has to be converted with ffmpeg first")),
+    }
+}
+
 pub async fn transcribe_with_whisper_cpp(
     app: &tauri::AppHandle,
     request: &TranscriptionRequest,
@@ -324,12 +354,11 @@ async fn whisper_cpp(
             anyhow!("whisper-cli not found. Bootstrap runtime first or set manual engine path.")
         })?;
 
-    let workspace = prepare_engine_workspace(
-        app,
-        &whisper_cli,
-        Path::new(&request.audio_path),
-        &model_path,
-    )?;
+    let original = Path::new(&request.audio_path);
+    let converted = converted_for_engine(original, &work_dir(app)?).await?;
+    let audio = converted.as_ref().map_or(original, |wav| wav.0.as_path());
+    let workspace = prepare_engine_workspace(app, &whisper_cli, audio, &model_path)?;
+    let _staged = workspace.staged.then(|| Scratch(workspace.audio.clone()));
 
     if let Some(parent) = workspace.output_root.parent() {
         fs::create_dir_all(parent)?;
@@ -437,10 +466,6 @@ async fn whisper_cpp(
     }
     let Heard { text, language, words, .. } = heard;
     let elapsed = started.elapsed().as_millis();
-
-    if workspace.staged {
-        let _ = fs::remove_file(&workspace.audio);
-    }
 
     // The prompt only raises the odds; confirmed corrections are exact.
     let text = crate::vocabulary::prepare_text(&text, &request.settings);
@@ -569,23 +594,7 @@ async fn per_phrase_run(
     scratch: &mut Vec<PathBuf>,
 ) -> Result<Option<Heard>> {
     let id = Uuid::new_v4();
-    let is_wav = audio
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("wav"));
-    let wav_path = if is_wav {
-        audio.to_path_buf()
-    } else {
-        let converted = work.join(format!("phrase-{id}-source.wav"));
-        scratch.push(converted.clone());
-        if crate::binaries::convert_audio_to_wav_16k(audio, &converted)
-            .await
-            .is_err()
-        {
-            return Ok(None);
-        }
-        converted
-    };
-    let Ok(samples) = crate::wav::read_mono_16k(&wav_path) else {
+    let Ok(samples) = crate::wav::read_mono_16k(audio) else {
         return Ok(None);
     };
 
@@ -921,6 +930,53 @@ mod tests {
         // A letter split across tokens cannot be timed reliably.
         let broken = r#"{"transcription":[{"tokens":[{"text":" �","offsets":{"from":0,"to":10}}]}]}"#;
         assert_eq!(super::read_word_times(broken, 0), None);
+    }
+
+    #[tokio::test]
+    async fn only_files_the_engine_cannot_read_must_be_converted() {
+        let work = std::env::temp_dir().join(format!("loudio-convert-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&work).unwrap();
+        // None of these hold sound, so ffmpeg, where there is one, fails on them.
+        let file = |name: &str| {
+            let path = work.join(name);
+            std::fs::write(&path, b"not sound").unwrap();
+            path
+        };
+        for name in ["a.wav", "b.WAV", "c.mp3", "d.flac", "e.ogg"] {
+            assert!(super::converted_for_engine(&file(name), &work).await.unwrap().is_none(), "{name}");
+        }
+        for name in ["f.m4a", "g.aac", "h"] {
+            assert!(super::converted_for_engine(&file(name), &work).await.is_err(), "{name}");
+        }
+        // Nothing half-made is left behind.
+        assert_eq!(std::fs::read_dir(&work).unwrap().count(), 8);
+        std::fs::remove_dir_all(&work).unwrap();
+    }
+
+    /// Runs the real engine on files as phones record them; skipped unless asked for:
+    /// `LOUDIO_TEST_MODEL=<ggml model> LOUDIO_TEST_CLIPS=<m4a,ogg,...> cargo test --lib -- --ignored phone`
+    #[tokio::test]
+    #[ignore = "needs ffmpeg, whisper-cli, a model and clips"]
+    async fn phone_recordings_are_heard() {
+        let model = std::env::var("LOUDIO_TEST_MODEL").expect("LOUDIO_TEST_MODEL");
+        let clips = std::env::var("LOUDIO_TEST_CLIPS").expect("LOUDIO_TEST_CLIPS");
+        let work = std::env::temp_dir().join(format!("loudio-phone-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&work).unwrap();
+        for clip in clips.split(',') {
+            let root = work.join("out");
+            let wav = super::converted_for_engine(std::path::Path::new(clip), &work).await.unwrap();
+            let audio = wav.as_ref().map_or(std::path::Path::new(clip), |wav| wav.0.as_path());
+            let args: Vec<String> = vec![
+                "-f".into(), audio.to_string_lossy().to_string(),
+                "-of".into(), root.to_string_lossy().to_string(),
+                "-m".into(), model.clone(), "-otxt".into(), "-l".into(), "en".into(),
+            ];
+            let heard = super::transcribe_whole("whisper-cli", &args, &root, &[]).await.unwrap();
+            println!("{clip}: {}", heard.text.trim());
+            assert!(!heard.text.trim().is_empty());
+        }
+        assert_eq!(std::fs::read_dir(&work).unwrap().count(), 0);
+        std::fs::remove_dir_all(&work).unwrap();
     }
 
     /// Runs the real engine on short clips; skipped unless asked for:

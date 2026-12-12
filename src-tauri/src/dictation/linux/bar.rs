@@ -284,6 +284,12 @@ pub fn around_cursor() -> Option<AroundCursor> {
     known.then_some(AroundCursor { before, after })
 }
 
+/// Whether the focused field is a password or a PIN. `false` where that cannot
+/// be told: terminals, and an extension older than version 5.
+pub fn in_password_field() -> bool {
+    ask("InPassword", &()).unwrap_or(false)
+}
+
 /// The field in use, or as much of a long one as its app tells: its text
 /// before the cursor, what is selected, and the text after.
 pub struct Field {

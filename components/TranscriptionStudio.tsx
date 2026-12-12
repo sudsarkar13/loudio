@@ -34,6 +34,7 @@ import {
 	getInstallLocationWarning,
 	isTauriRuntime,
 	listenLearnedCorrection,
+	listenModelChosen,
 	listenAppNavigate,
 	getPersistedSettings,
 	showMainWindow,
@@ -155,6 +156,22 @@ export function TranscriptionStudio() {
 		return () => {
 			disposed = true;
 			window.removeEventListener("focus", refresh);
+			unlisten?.();
+		};
+	}, [setSettings]);
+	// A model chosen on the Models page is saved by Loudio itself; the window
+	// takes it, or its next save would put the old model back.
+	useEffect(() => {
+		let disposed = false;
+		let unlisten: (() => void) | null = null;
+		void listenModelChosen(({ customModel, rewriteModel }) => {
+			setSettings((prev) => ({ ...prev, customModel, rewriteModel }));
+		}).then((stop) => {
+			if (disposed) stop();
+			else unlisten = stop;
+		});
+		return () => {
+			disposed = true;
 			unlisten?.();
 		};
 	}, [setSettings]);

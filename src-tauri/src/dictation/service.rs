@@ -369,8 +369,11 @@ fn deliver(
     job: u64,
     current_job: &Arc<AtomicU64>,
 ) {
+    // What is said into a password field is typed but never saved. Asked when
+    // the key is let go and again before saving: the cursor may move meanwhile.
+    let password = super::learn::in_password_field();
     let outcome = match clip {
-        Some(Ok(clip)) => transcribe(app, &clip),
+        Some(Ok(clip)) => transcribe(app, &clip, password),
         Some(Err(error)) => Err(format!("{error}")),
         None => Err("Nothing was recorded.".to_string()),
     };
@@ -419,7 +422,9 @@ fn deliver(
             if let Ok(mut slot) = last_text.lock() {
                 *slot = Some(text.clone());
             }
-            crate::history::record_dictation(app, &text);
+            if !password && !super::learn::in_password_field() {
+                crate::history::record_dictation(app, &text);
+            }
             match macos::paste(&text, &known_names(app)) {
                 Ok(Typed::Pasted) => {
                     super::learn::watch(app, &text);
@@ -453,7 +458,7 @@ fn known_names(app: &AppHandle) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn transcribe(app: &AppHandle, clip: &Clip) -> Result<String, String> {
+fn transcribe(app: &AppHandle, clip: &Clip, password: bool) -> Result<String, String> {
     if clip.peak < capture::SILENCE_PEAK {
         return Err("No sound came from the microphone. Check that Loudio may use it.".into());
     }
@@ -495,7 +500,9 @@ fn transcribe(app: &AppHandle, clip: &Clip) -> Result<String, String> {
     } else if crate::speech::made_up(&text, voiced, &known_names(app)) {
         Err("Nothing was heard.".into())
     } else {
-        crate::examples::record_dictation(app, &response.said, &text);
+        if !password && !super::learn::in_password_field() {
+            crate::examples::record_dictation(app, &response.said, &text);
+        }
         Ok(text)
     }
 }

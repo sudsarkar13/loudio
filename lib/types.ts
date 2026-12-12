@@ -10,6 +10,8 @@ export interface RuntimeProfile {
 export interface AppSettings {
 	profileId: string;
 	customModel?: string;
+	/** The rewriting model, chosen on the Models page. */
+	rewriteModel?: string;
 	language: string;
 	task: "transcribe" | "translate";
 	autoCopy: boolean;

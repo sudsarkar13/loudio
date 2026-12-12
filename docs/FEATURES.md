@@ -24,7 +24,7 @@ but nobody has tried it, and dictation is not built yet. Android is an early exp
   needed, a capital only at the start of a sentence, names keep their capitals.
 - **The clipboard is put back.** Loudio pastes, then restores what was on the
   clipboard. Dictations still show in clipboard history, except those typed
-  into password fields.
+  into password fields, which are not saved in History either.
 - **Paste the last dictation again** from the Bar or the menu bar.
 - **Never types over silence.** A pause, a hum or a cough types nothing.
   Whisper's habit of inventing "Thank you." over silence is caught.

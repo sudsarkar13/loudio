@@ -12,6 +12,7 @@ export {
 	listenSpeakersProgress,
 	listenDictationKey,
 	listenLearnedCorrection,
+	listenModelChosen,
 	listenRewriteProgress,
 	listenReadinessProgress,
 	listenRuntimeBootstrapProgress,

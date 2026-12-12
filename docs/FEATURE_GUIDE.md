@@ -142,6 +142,7 @@ key held ──> Rust records the microphone ──> whisper-cli (speech to text
 | `dictation://state` | What the Bar shows: state, locked, message |
 | `dictation://level` | Loudness, 0 to 1, about every 60 ms while listening |
 | `dictation://learned` | A fix was saved to the Dictionary |
+| `models://chosen` | A model was chosen on the Models page and saved |
 | `dictation://key` | Linux: the shortcut went down or up |
 | `bar://hover`, `bar://tip`, `bar://offer`, `bar://learned` | The Bar: pointed at, a tip, a call offer, a learned card |
 | `notes://recording`, `notes://changed` | Notes started or stopped; a note changed |
@@ -408,20 +409,16 @@ list.
 - Nothing found: "Nothing was recognised in that file."
 - There are no speakers and no summary. For those, import it into Notes.
 
-> **Known problem: which formats really work.** `whisper-cli` reads `.wav`, `.mp3`
-> and `.flac`. Loudio converts other formats only when it splits the sound at pauses,
-> which needs Auto Detect and at least two phrases. So a short `.m4a` voice memo, or
-> any `.m4a`, `.aac` or Opus `.ogg` with a fixed language, fails in the main engine.
-> It then falls back to the slower Python engine, and fails if that is not installed.
-> Until this is fixed, use **Import a recording** in Notes, which always converts
-> first. Checked on 12 December 2026 with whisper-cli on macOS.
+- Every format but `.wav` is converted with ffmpeg first, since `whisper-cli` cannot read `.m4a`, `.aac`
+  or Opus. The converted copy is deleted when the transcription ends. Without ffmpeg, only `.wav`,
+  `.mp3`, `.flac` and some `.ogg` files work. Checked on 12 December 2026 with whisper-cli 1.9.6 on macOS.
 
 **Settings.** `autoCopy` (on in a new install), language, model, tone.
 
 **Stored.** The text, the file's name and the time, in `history/`. The file itself is
 not copied or changed.
 
-**Platforms.** macOS and Linux: works, with the limits above. Windows: built,
+**Platforms.** macOS and Linux: works. Windows: built,
 untested. Android: not built.
 
 **Source.** `components/home/pages/HistoryPage.tsx`, `useHistory.ts`,
@@ -1117,9 +1114,10 @@ Loudio and the extension talk over the session D-Bus:
 | Extension → Loudio | `GetState`, `ToggleDictation`, `ToggleNotes`, `PasteLast`, `FixLearned`, `TakeNotes`, `Attach`, `Detach` | |
 | Loudio → extension | `AroundCursor` | Whether it is known, the text before, the text after |
 | Loudio → extension | `Field` | Whether it is known, all the field's text, where the selection starts and ends |
+| Loudio → extension | `InPassword` | Whether the focused field is a password or a PIN (from extension version 5) |
 | Loudio → extension | `Replace` | Where, the old text, the new text. Done only if the old text is still there |
 
-Only Loudio gets an answer to the last three, and never for a password or PIN. Each is waited for up to
+Only Loudio gets an answer to the last four, and never the text of a password or PIN. Each is waited for up to
 0.4 s.
 
 | | macOS | GNOME |
@@ -1345,9 +1343,8 @@ you dictate)".
 automations (5), reasoning (5), memory (3), pictures (10). Run once, on one laptop: a difference of
 one or two says little. How to repeat them: [RESEARCH_LOG.md](RESEARCH_LOG.md).
 
-> **Known problem: a chosen model can change back.** **Use this** saves the choice, but the open window
-> keeps the old one and writes it back the next time any setting changes. Until it is fixed, close and
-> open Loudio after choosing a model (quit it from the menu, not only the window).
+**Use this** saves the choice in Rust, then tells the open window (`models://chosen`). The window saves all
+the settings it holds at every change, so without that message it would put the old model back.
 
 **Settings.** `customModel` = empty (the runtime's own, `small`), `rewriteModel` = `qwen2.5-1.5b`.
 
@@ -1612,7 +1609,10 @@ The folder, called "data folder" here:
 **Reading other apps.** Only the field you dictate into, through Accessibility on macOS and the GNOME
 extension on Linux: before typing, for 90 s after when learning
 is on, and the selection when you give an instruction. Password fields are never read, and a dictation typed
-into one is kept out of clipboard history apps. It **is** saved in History if History is on.
+into one is kept out of clipboard history apps, History and training examples. Paste last dictation can
+still type it again until the next dictation or until Loudio quits. A field that does not say it is a
+password (`sudo` in a terminal) cannot be told apart, so that dictation is saved. On Linux this needs
+version 5 of the GNOME extension.
 
 **Reading keys.** The listener can only listen, and passes on three things: the dictation key, Escape, or
 "another key". Never which.
@@ -1772,7 +1772,7 @@ this guide.
 | When | Loudio |
 | :-- | :-- |
 | The cursor is in no text field | Transcribes, sends ⌘V anyway, saves to History. The text stays on the clipboard, since it was not seen arriving |
-| The field is a password | Types it, keeps it out of clipboard history apps, reads nothing. Still saved in History |
+| The field is a password | Types it, keeps it out of clipboard history apps, reads nothing, and saves it neither in History nor as a training example |
 | You switch app while it works | Types into the app that is in front when it is ready |
 | The app does not show its text (a terminal, some Electron apps) | Types the text as it is, without fitting it. Electron apps are asked once, as dictation starts, to show theirs |
 | You start again while it works | Ignored until it is done |
@@ -1823,7 +1823,7 @@ this guide.
 
 | When | Loudio |
 | :-- | :-- |
-| A short `.m4a` is transcribed in History | The main engine cannot read it ([known problem](#7-transcribe-a-file-in-history)) |
+| A short `.m4a` is transcribed in History | Converted with ffmpeg first, then transcribed |
 | A video is imported into Notes | Its sound is used |
 | The network drops during a download | Waits and resumes |
 | The disk is nearly full | Refuses before starting |
@@ -1996,13 +1996,12 @@ of the recording's length; six phrases took 5.6 s in one split run.
 
 ### Problems found while writing this guide
 
-Found on 12 December 2026 by reading and testing the code. Number 6, the missing switches on Linux, is fixed since. "Confirmed" means it was made to happen.
+Found on 12 December 2026 by reading and testing the code. Fixed since: numbers 1 to 3 (a chosen model
+changed back, `.m4a` files failed in History, password dictations were saved) and 6 (missing switches on Linux).
+"Confirmed" means it was made to happen.
 
 | # | Problem | Who | How sure | Where |
 | :-- | :-- | :-- | :-- | :-- |
-| 1 | **A model chosen on the Models page changes back** the next time any setting changes: the window saves its old copy over it | All | Confirmed in the app's page with a stand-in for Rust | `choose` in `model_info.rs`; `useRuntimeBootstrap.ts` |
-| 2 | **Short `.m4a` files, and `.m4a`, `.aac` and Opus `.ogg` with a fixed language, fail in History** in the main engine | All | Confirmed with whisper-cli 1.9.6 | `whisper_cpp` in `transcription.rs`: convert with ffmpeg first, as Notes does |
-| 3 | **A dictation into a password field is saved in History**, and as a training example if that is on | macOS, Linux | Read in the code | `deliver` and `transcribe` in `service.rs` and `linux/mod.rs` |
 | 4 | Settings → Speech → Model → `large` cannot download: the file is gone (404) | All | Confirmed | `MODEL_OPTIONS` in `constants.ts`: use `large-v3` |
 | 5 | Four notes commands are registered for Android too, where notes do not exist, so the Android build should fail | Android | Read in the code; not compiled | `lib.rs`: `notes_microphones`, `notes_import`, `notes_recording`, `notes_delete_recording` need `#[cfg(desktop)]` |
 | 7 | At login the window opens on Linux, though Settings says it stays out of sight | Linux | Read in the code | `launched_at_login` in `tray.rs` |

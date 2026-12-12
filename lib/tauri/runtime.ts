@@ -12,7 +12,7 @@ import type {
 	RewriteProgress,
 	SpeakersProgress,
 } from "@/lib/tauri/types";
-import type { LearnedTerm } from "@/lib/types";
+import type { AppSettings, LearnedTerm } from "@/lib/types";
 
 export function isTauriRuntime(): boolean {
 	if (typeof window === "undefined") return false;
@@ -120,6 +120,16 @@ export async function listenLearnedCorrection(
 	return listen<LearnedCorrection>("dictation://learned", (event) => {
 		callback(event.payload);
 	});
+}
+
+/** The models in use, after one was chosen on the Models page and saved. */
+export async function listenModelChosen(
+	callback: (chosen: Pick<AppSettings, "customModel" | "rewriteModel">) => void,
+): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<Pick<AppSettings, "customModel" | "rewriteModel">>("models://chosen", (event) =>
+		callback(event.payload),
+	);
 }
 
 /** The dictation shortcut going down (`true`) or coming up (`false`), where the system reports it. */

@@ -6,6 +6,14 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+### 🐛 Fixed Bugs & Issues
+- A model chosen on the Models page stays chosen. Changing any setting
+  afterwards used to bring the old one back.
+- Transcribe a file reads `.m4a`, `.aac` and Opus recordings of any length, in
+  any language setting.
+- A dictation into a password field is no longer saved in History or as a
+  training example. On Linux, press Update for the Bar's extension first.
+
 ## [v1.1.0-alpha.3] - 2026-12-12
 
 An alpha for developers and testers: faster, resumable model downloads, a tidier
