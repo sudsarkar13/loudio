@@ -39,7 +39,58 @@ const LEVEL_BARS = 9;
 // The Bar sits this far above the bottom edge, so pointing at it does not
 // bring up a hidden dock instead.
 const LIFT = 12;
-const CLOSE_DELAY_MS = 220;
+const CLOSE_DELAY_MS = 150;
+// The Bar's motion, as on macOS: the panel pops in with a little give, and goes
+// back more quickly than it came; the dash grows back in.
+const POP_MS = 200;
+const FADE_MS = 140;
+const APPEAR_MS = 220;
+// Opacity comes up faster than the panel rises, and the dash gives way quickly,
+// so there is no moment with neither on screen.
+const POP_FADE_MS = 110;
+const DASH_AWAY_MS = 80;
+
+/** Brings `actor` in: it fades up from a little below and settles with a small overshoot. */
+function popIn(actor) {
+    actor.remove_all_transitions();
+    actor.set_pivot_point(0.5, 1);
+    // Coming back while it is still going out: carry on from where it is.
+    if (!actor.visible) {
+        actor.set({opacity: 0, translation_y: 6, scale_x: 0.92, scale_y: 0.92});
+        actor.visible = true;
+    }
+    actor.ease({
+        opacity: 255,
+        duration: POP_FADE_MS,
+        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+    });
+    actor.ease({
+        translation_y: 0,
+        scale_x: 1,
+        scale_y: 1,
+        duration: POP_MS,
+        mode: Clutter.AnimationMode.EASE_OUT_BACK,
+    });
+}
+
+/** Takes `actor` away, then hides it and calls `done`. */
+function fadeOut(actor, done) {
+    actor.remove_all_transitions();
+    actor.set_pivot_point(0.5, 1);
+    actor.ease({
+        opacity: 0,
+        translation_y: 4,
+        scale_x: 0.96,
+        scale_y: 0.96,
+        duration: FADE_MS,
+        mode: Clutter.AnimationMode.EASE_IN_QUAD,
+        onComplete: () => {
+            actor.visible = false;
+            actor.set({opacity: 255, translation_y: 0, scale_x: 1, scale_y: 1});
+            done();
+        },
+    });
+}
 
 /** The level, 0 to 1, shaped so quiet speech still moves the bars. */
 function shape(level) {
@@ -103,6 +154,9 @@ export class Bar {
             vertical: true,
             style_class: 'loudio-panel',
             x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.END,
+            x_expand: true,
+            y_expand: true,
         });
         this._hint = new St.Label({
             style_class: 'loudio-hint',
@@ -162,16 +216,28 @@ export class Bar {
         this._pill.connect('clicked', () => this._call('ToggleDictationRemote'));
 
         // At rest: a thin dash, with a larger area around it to point at.
-        this._dashArea = new St.Bin({
+        this._dashArea = new St.BoxLayout({
+            vertical: true,
             style_class: 'loudio-dash-area',
             x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.END,
+            x_expand: true,
+            y_expand: true,
         });
-        this._dash = new St.Widget({style_class: 'loudio-dash'});
-        this._dashArea.set_child(this._dash);
+        this._dash = new St.Widget({
+            style_class: 'loudio-dash',
+            x_align: Clutter.ActorAlign.CENTER,
+        });
+        this._dashArea.add_child(this._dash);
 
-        this._root.add_child(this._panel);
+        // The panel takes the dash's place, resting on the same line, so the two
+        // share one cell and the pointer stays over the Bar while it opens.
+        this._rest = new St.Widget({layout_manager: new Clutter.BinLayout()});
+        this._rest.add_child(this._dashArea);
+        this._rest.add_child(this._panel);
+
         this._root.add_child(this._pill);
-        this._root.add_child(this._dashArea);
+        this._root.add_child(this._rest);
     }
 
     _button(iconName, size, extraClass = '') {
@@ -283,10 +349,13 @@ export class Bar {
         const showPanel = connected && !active && now.always && this._open;
         const showDash = connected && !active && now.always;
 
-        this._pill.visible = showPill;
-        this._panel.visible = showPanel;
+        this._show(this._pill, showPill);
+        this._show(this._panel, showPanel);
+        // The dash's area stays, so the pointer never leaves it; only the dash
+        // itself gives way to the panel and comes back.
         this._dashArea.visible = showDash;
-        this._root.visible = showPill || showDash;
+        this._showDash(showDash && !showPanel);
+        this._updateRoot();
 
         this._dash.style_class = now.notes ? 'loudio-dash loudio-dash-notes' : 'loudio-dash';
 
@@ -317,6 +386,52 @@ export class Bar {
 
         this._place();
         // The size can settle a moment after the widgets change.
+        this._placeSoon();
+    }
+
+    /** Shows or hides `actor` with its motion; does nothing if it already is. */
+    _show(actor, shown) {
+        if (actor._shown === shown)
+            return;
+        actor._shown = shown;
+        if (shown)
+            popIn(actor);
+        else if (actor.visible)
+            fadeOut(actor, () => this._updateRoot());
+        else
+            actor.visible = false;
+    }
+
+    /** The dash grows back in when it returns, and fades while the panel is open. */
+    _showDash(shown) {
+        if (this._dashShown === shown)
+            return;
+        this._dashShown = shown;
+        this._dash.remove_all_transitions();
+        this._dash.set_pivot_point(0.5, 0.5);
+        if (shown) {
+            this._dash.set({opacity: 0, scale_x: 0.6});
+            this._dash.ease({
+                opacity: 255,
+                scale_x: 1,
+                duration: APPEAR_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+        } else {
+            this._dash.ease({
+                opacity: 0,
+                duration: DASH_AWAY_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+        }
+    }
+
+    /** The Bar is on screen while any part of it is, including one on its way out. */
+    _updateRoot() {
+        if (this._destroyed || !this._root)
+            return;
+        this._root.visible = this._pill.visible || this._panel.visible || this._dashArea.visible;
+        this._place();
         this._placeSoon();
     }
 
