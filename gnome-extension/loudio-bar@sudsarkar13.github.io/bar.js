@@ -5,7 +5,9 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -23,6 +25,7 @@ const INTERFACE_XML = `
       <arg type="b" direction="out"/>
     </method>
     <method name="ToggleDictation"/>
+    <method name="Cancel"/>
     <method name="ToggleNotes"/>
     <method name="PasteLast"/>
     <method name="FixLearned"/>
@@ -44,8 +47,9 @@ const INTERFACE_XML = `
 const BarProxy = Gio.DBusProxy.makeProxyWrapper(INTERFACE_XML);
 
 // What Loudio asks the shell in return: the text around the cursor, all of it
-// with what is selected, whether it is a password, to type into one, and to put
-// a fixed word in place.
+// with what is selected, whether it is a password, to type into one, to put a
+// fixed word in place, whether the app in use is a terminal, and to have a text
+// ready for one to paste.
 const CONTEXT_PATH = '/io/github/sudsarkar13/LoudioBar';
 const CONTEXT_XML = `
 <node>
@@ -66,6 +70,12 @@ const CONTEXT_XML = `
     <method name="Replace">
       <arg type="u" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
       <arg type="b" direction="out"/>
+    </method>
+    <method name="Terminal">
+      <arg type="u" direction="out"/>
+    </method>
+    <method name="SelectForTerminal">
+      <arg type="s" direction="in"/><arg type="b" direction="out"/>
     </method>
   </interface>
 </node>`;
@@ -94,6 +104,10 @@ const APPEAR_MS = 220;
 // so there is no moment with neither on screen.
 const POP_FADE_MS = 110;
 const DASH_AWAY_MS = 80;
+// The red dot sends out a ring while notes are taken. With no rest between two,
+// the shell would draw at full speed for a whole call.
+const PULSE_MS = 1200;
+const PULSE_EVERY_MS = 3600;
 
 /** Brings `actor` in: it fades up from a little below and settles with a small overshoot. */
 function popIn(actor) {
@@ -161,6 +175,21 @@ function isSecret(method) {
 function inPassword() {
     const method = Main.inputMethod;
     return Boolean(method.currentFocus) && isSecret(method);
+}
+
+/** The process of the terminal in use, or 0 in any other app. */
+function focusedTerminal() {
+    const categories = Shell.WindowTracker.get_default().focus_app?.app_info?.get_categories();
+    if (!categories?.split(';').includes('TerminalEmulator'))
+        return 0;
+    return Math.max(0, global.display.focus_window?.get_pid() ?? 0);
+}
+
+/** "Ctrl+Alt+Space" as the modifiers the shell knows, "<Control><Alt>". */
+function modifiersOf(key) {
+    return key.split('+').slice(0, -1)
+        .map(name => `<${name === 'Ctrl' ? 'Control' : name}>`)
+        .join('');
 }
 
 /**
@@ -270,6 +299,7 @@ export class Bar {
         this._placeTimer = 0;
         this._dotsTimer = 0;
         this._dotStep = 0;
+        this._pulseTimer = 0;
         // Above the Bar: a fix just learned, a tip, or the offer to take notes.
         this._cardUp = false;
         // What the offer says, until it is answered or has been up long enough.
@@ -277,6 +307,9 @@ export class Bar {
         this._offerUp = false;
         this._cardTimer = 0;
         this._heights = new Array(LEVEL_BARS).fill(0.12);
+        // Escape is taken from the apps only while Loudio listens.
+        this._escapeActions = [];
+        this._escapeId = 0;
         this._destroyed = false;
 
         this._build();
@@ -385,8 +418,17 @@ export class Bar {
         });
         this._dash = new St.Widget({
             style_class: 'loudio-dash',
+            layout_manager: new Clutter.BinLayout(),
             x_align: Clutter.ActorAlign.CENTER,
         });
+        this._ring = new St.Widget({
+            style_class: 'loudio-dash-ring',
+            visible: false,
+            x_expand: true,
+            y_expand: true,
+        });
+        this._ring.set_pivot_point(0.5, 0.5);
+        this._dash.add_child(this._ring);
         this._dashArea.add_child(this._dash);
 
         // The panel takes the dash's place, resting on the same line, so the two
@@ -611,13 +653,18 @@ export class Bar {
         this._offer = '';
         this._offerUp = false;
         this._stopCardTimer();
+        this._releaseEscape();
         this._render();
     }
 
     _set([state, locked, message, key, notes, enabled, always]) {
         this._now = {state, locked, message, key, notes, enabled, always};
-        if (state !== 'listening')
+        if (state === 'listening') {
+            this._takeEscape();
+        } else {
+            this._releaseEscape();
             this._resetLevels();
+        }
         // A new dictation, or what the card's button did, takes its place.
         if (state !== 'idle' && this._cardUp) {
             this._cardUp = false;
@@ -626,6 +673,38 @@ export class Bar {
         }
         this._render();
         this._showOffer();
+    }
+
+    /** Escape, alone or with the dictation key's own modifiers held, cancels. */
+    _takeEscape() {
+        if (this._escapeId)
+            return;
+        this._escapeId = global.display.connect('accelerator-activated', (_display, action) => {
+            if (this._escapeActions.includes(action))
+                this._call('CancelRemote');
+        });
+        for (const keys of new Set(['Escape', `${modifiersOf(this._now.key)}Escape`])) {
+            const action = global.display.grab_accelerator(keys, Meta.KeyBindingFlags.NONE);
+            // None where the desktop uses those keys itself.
+            if (action === Meta.KeyBindingAction.NONE)
+                continue;
+            Main.wm.allowKeybinding(
+                Meta.external_binding_name_for_action(action), Shell.ActionMode.ALL);
+            this._escapeActions.push(action);
+        }
+    }
+
+    _releaseEscape() {
+        if (!this._escapeId)
+            return;
+        global.display.disconnect(this._escapeId);
+        this._escapeId = 0;
+        for (const action of this._escapeActions) {
+            Main.wm.allowKeybinding(
+                Meta.external_binding_name_for_action(action), Shell.ActionMode.NONE);
+            global.display.ungrab_accelerator(action);
+        }
+        this._escapeActions = [];
     }
 
     _resetLevels() {
@@ -690,6 +769,7 @@ export class Bar {
         this._updateRoot();
 
         this._dash.style_class = now.notes ? 'loudio-dash loudio-dash-notes' : 'loudio-dash';
+        this._pulse(now.notes && showDash && !showPanel);
 
         if (showPanel) {
             const key = escapeMarkup(now.key || 'the shortcut');
@@ -756,6 +836,37 @@ export class Bar {
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             });
         }
+    }
+
+    /** A ring that grows out of the dot and fades, over and over. */
+    _pulse(on) {
+        if (on === (this._pulseTimer !== 0))
+            return;
+        this._ring.remove_all_transitions();
+        this._ring.visible = on;
+        if (!on) {
+            this._stopPulse();
+            return;
+        }
+        const ring = () => {
+            this._ring.set({opacity: 140, scale_x: 1, scale_y: 1});
+            this._ring.ease({
+                opacity: 0,
+                scale_x: 2.8,
+                scale_y: 2.8,
+                duration: PULSE_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+            return GLib.SOURCE_CONTINUE;
+        };
+        ring();
+        this._pulseTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PULSE_EVERY_MS, ring);
+    }
+
+    _stopPulse() {
+        if (this._pulseTimer)
+            GLib.source_remove(this._pulseTimer);
+        this._pulseTimer = 0;
     }
 
     /** The Bar is on screen while any part of it is, including one on its way out. */
@@ -832,9 +943,13 @@ export class Bar {
         invocation.return_value(new GLib.Variant('(b)', [secret]));
     }
 
-    /** Types into a password field without the clipboard, whose history apps would keep it. */
+    /**
+     * Types into a password field, or a terminal where Loudio has seen one asked
+     * for, without the clipboard, whose history apps would keep it.
+     */
     TypePasswordAsync([text], invocation) {
-        const typed = this._isLoudio(invocation) && inPassword();
+        const typed = this._isLoudio(invocation) && Boolean(Main.inputMethod.currentFocus) &&
+            (inPassword() || focusedTerminal() !== 0);
         if (typed)
             Main.inputMethod.commit(text);
         invocation.return_value(new GLib.Variant('(b)', [typed]));
@@ -843,6 +958,19 @@ export class Bar {
     ReplaceAsync([from, old, text], invocation) {
         const done = this._isLoudio(invocation) && replaceInField(from, old, text);
         invocation.return_value(new GLib.Variant('(b)', [done]));
+    }
+
+    TerminalAsync(_params, invocation) {
+        const terminal = this._isLoudio(invocation) ? focusedTerminal() : 0;
+        invocation.return_value(new GLib.Variant('(u)', [terminal]));
+    }
+
+    /** Most terminals paste the selection, not the clipboard, with Shift+Insert. */
+    SelectForTerminalAsync([text], invocation) {
+        const ready = this._isLoudio(invocation) && focusedTerminal() !== 0;
+        if (ready)
+            St.Clipboard.get_default().set_text(St.ClipboardType.PRIMARY, text);
+        invocation.return_value(new GLib.Variant('(b)', [ready]));
     }
 
     _watchDocks() {
@@ -902,8 +1030,10 @@ export class Bar {
         this._signalIds = [];
         this._proxy = null;
         this._cancelClose();
+        this._releaseEscape();
         this._stopCardTimer();
         this._stopDots();
+        this._stopPulse();
         if (this._placeTimer)
             GLib.source_remove(this._placeTimer);
         this._placeTimer = 0;

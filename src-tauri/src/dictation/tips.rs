@@ -27,10 +27,7 @@ const TIPS: [&str; 9] = [
 ];
 
 fn tip_text(index: usize, key: &str) -> String {
-    // Only macOS lets an app see Escape pressed in another one.
-    let tips: Vec<&str> =
-        TIPS.iter().copied().filter(|tip| cfg!(target_os = "macos") || !tip.contains("Escape")).collect();
-    tips[index % tips.len()].replace("{key}", key)
+    TIPS[index % TIPS.len()].replace("{key}", key)
 }
 
 fn enabled(app: &AppHandle) -> bool {
@@ -60,8 +57,7 @@ mod tests {
     #[test]
     fn tips_rotate_and_name_the_key() {
         assert!(tip_text(1, "right ⌥ option").contains("right ⌥ option"));
-        let shown = TIPS.len() - usize::from(cfg!(not(target_os = "macos")));
-        assert_eq!(tip_text(0, "fn"), tip_text(shown, "fn"));
+        assert_eq!(tip_text(0, "fn"), tip_text(TIPS.len(), "fn"));
         assert!(TIPS.iter().all(|tip| tip.chars().count() < 80));
     }
 }

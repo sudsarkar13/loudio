@@ -109,9 +109,8 @@ pictures and what is missing on each system, is in the
 
 On Linux, dictation uses the desktop's portals for the held key and for typing,
 so it works on Wayland without extra permissions. It is tested on GNOME 50. It
-needs `pw-record` or `parec` installed. The text is pasted with Ctrl+V, which
-terminals do not accept, and the old clipboard is put back once the app has read
-it. The Bar is drawn by a small GNOME extension, installed from **Settings →
+needs `pw-record` or `parec` installed. The text is pasted with Ctrl+V, or with
+Shift+Insert in a terminal, and the old clipboard is put back after it. The Bar is drawn by a small GNOME extension, installed from **Settings →
 Dictation**. The extension also reads the text field in use, for Loudio alone, to
 continue your sentence, learn from your fixes and edit what you select; password
 fields are never read.

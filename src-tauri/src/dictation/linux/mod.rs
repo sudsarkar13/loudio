@@ -12,6 +12,7 @@ mod extension;
 mod learn;
 mod portal;
 mod recorder;
+mod terminal;
 
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
@@ -279,6 +280,16 @@ pub fn toggle(app: &AppHandle) {
     };
 }
 
+/// Throws away what is being recorded.
+fn cancel(app: &AppHandle) {
+    let service = app.state::<Service>();
+    if let Ok(sender) = service.sender.lock() {
+        if let Some(sender) = sender.as_ref() {
+            let _ = sender.send(Msg::Key(Input::Escape, Instant::now()));
+        }
+    };
+}
+
 /// Types the last result again, for when it went to the wrong place.
 pub fn paste_last(app: &AppHandle) -> Result<(), String> {
     let service = app.state::<Service>();
@@ -295,7 +306,7 @@ pub fn paste_last(app: &AppHandle) -> Result<(), String> {
 /// after a word, a small letter in the middle of a sentence, no full stop
 /// before more words. Returns the text as it was typed, and the field as it was.
 fn paste(app: &AppHandle, text: &str) -> Result<(String, Option<bar::Field>), String> {
-    if bar::type_password(text) {
+    if bar::in_password_field() && bar::type_password(text) {
         return Ok((text.to_string(), None));
     }
     let field = bar::field();
@@ -305,7 +316,8 @@ fn paste(app: &AppHandle, text: &str) -> Result<(String, Option<bar::Field>), St
         }
         None => text.to_string(),
     };
-    app.state::<Service>().link.paste(text.clone())?;
+    let terminal = bar::select_for_terminal(&text);
+    app.state::<Service>().link.paste(text.clone(), terminal)?;
     Ok((text, field))
 }
 
@@ -314,7 +326,7 @@ fn type_edit(app: &AppHandle, edit: Edit) {
     let message = match edit {
         Edit::Unchanged(message) => message,
         Edit::Changed { text, message } => {
-            if let Err(error) = app.state::<Service>().link.paste(text.clone()) {
+            if let Err(error) = app.state::<Service>().link.paste(text.clone(), false) {
                 return show_error(error);
             }
             if let Ok(mut slot) = app.state::<Service>().last_text.lock() {

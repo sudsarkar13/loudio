@@ -38,9 +38,11 @@ const APP_ID: &str = "io.github.sudsarkar13.loudio";
 const PREFERRED_TRIGGER: &str = "Insert";
 const NOTICE_ID: &str = "loudio-dictation";
 
-/// Linux key codes for Ctrl and V.
+/// Linux key codes.
 const KEY_LEFTCTRL: i32 = 29;
+const KEY_LEFTSHIFT: i32 = 42;
 const KEY_V: i32 = 47;
+const KEY_INSERT: i32 = 110;
 
 pub type OnKey = Arc<dyn Fn(Input) + Send + Sync>;
 
@@ -109,6 +111,9 @@ pub struct Snapshot {
 
 struct Paste {
     text: String,
+    /// Terminals have their own keys for pasting, and people change them, but
+    /// seldom Shift+Insert.
+    terminal: bool,
     reply: oneshot::Sender<Result<(), String>>,
 }
 
@@ -194,7 +199,7 @@ impl Link {
     }
 
     /// Types `text` where the cursor is, by pasting it.
-    pub fn paste(&self, text: String) -> Result<(), String> {
+    pub fn paste(&self, text: String, terminal: bool) -> Result<(), String> {
         let jobs = self
             .jobs
             .lock()
@@ -202,7 +207,7 @@ impl Link {
             .and_then(|jobs| jobs.clone())
             .ok_or_else(|| "Allow typing in Settings, General, so Loudio can type for you.".to_string())?;
         let (reply, done) = oneshot::channel();
-        jobs.send(Paste { text, reply })
+        jobs.send(Paste { text, terminal, reply })
             .map_err(|_| "Typing stopped. Try again.".to_string())?;
         done.blocking_recv()
             .map_err(|_| "Typing stopped. Try again.".to_string())?
@@ -372,40 +377,42 @@ async fn serve_typing(link: &Arc<Link>, app: &AppHandle) -> Result<(), String> {
     loop {
         let job = match owed.take() {
             None => pasted.recv().await,
-            Some((mut asked, old)) => tokio::select! {
+            Some((mut asked, old, terminal)) => tokio::select! {
                 job = pasted.recv() => {
                     // Pasted over: the first dictation is not what to give back.
-                    owed = Some((asked, old));
+                    owed = Some((asked, old, terminal));
                     job
                 }
-                () = loan.give_back(&mut asked, &old) => continue,
+                () = loan.give_back(&mut asked, &old, terminal) => continue,
             },
         };
         let Some(job) = job else {
             return Ok(());
         };
         let old = match owed.take() {
-            Some((_, old)) if loan.is_ours() => old,
+            Some((_, old, _)) if loan.is_ours() => old,
             _ => loan.contents().await,
         };
-        let outcome = timeout(Duration::from_secs(10), type_paste(&remote, &loan, &session, job.text))
+        let typing = type_paste(&remote, &loan, &session, job.text, job.terminal);
+        let outcome = timeout(Duration::from_secs(10), typing)
             .await
             .unwrap_or_else(|_| Err("Typing took too long.".into()));
         let failed = outcome.is_err();
-        let _ = job.reply.send(outcome.map(|asked| owed = Some((asked, old))));
+        let _ = job.reply.send(outcome.map(|asked| owed = Some((asked, old, job.terminal))));
         if failed {
             return Err("Typing stopped working. Press Allow access to set it up again.".into());
         }
     }
 }
 
-/// Puts `text` on the clipboard and presses Ctrl+V. Returns the count of
-/// requests for it from that moment on.
+/// Puts `text` on the clipboard and presses the keys that paste it. Returns the
+/// count of requests for it from that moment on.
 async fn type_paste(
     remote: &RemoteDesktop,
     loan: &Loan,
     session: &Session<RemoteDesktop>,
     text: String,
+    terminal: bool,
 ) -> Result<watch::Receiver<u64>, String> {
     loan.put_text(text).await.map_err(describe)?;
     // Clipboard managers read a new copy at once; they are done by the time the
@@ -413,11 +420,12 @@ async fn type_paste(
     sleep(Duration::from_millis(80)).await;
 
     let asked = loan.mark();
+    let (hold, press) = if terminal { (KEY_LEFTSHIFT, KEY_INSERT) } else { (KEY_LEFTCTRL, KEY_V) };
     for (key, state) in [
-        (KEY_LEFTCTRL, KeyState::Pressed),
-        (KEY_V, KeyState::Pressed),
-        (KEY_V, KeyState::Released),
-        (KEY_LEFTCTRL, KeyState::Released),
+        (hold, KeyState::Pressed),
+        (press, KeyState::Pressed),
+        (press, KeyState::Released),
+        (hold, KeyState::Released),
     ] {
         remote
             .notify_keyboard_keycode(session, key, state, Default::default())

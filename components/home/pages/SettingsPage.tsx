@@ -617,7 +617,7 @@ export function SettingsPage(props: SettingsPageProps) {
 									</div>
 									<p className="setting-note">
 										{isLinux ?
-											"Your desktop asks once, in its own dialogs, and remembers. Dictation starts by itself after that. The text is pasted with Ctrl+V, so a terminal needs Ctrl+Shift+V instead."
+											"Your desktop asks once, in its own dialogs, and remembers. Dictation starts by itself after that. Escape while recording, and dictating into a terminal, need the Bar on GNOME."
 										:	"Dictation starts by itself once access is allowed. If another dictation app uses the same key, quit it or choose another key."}
 									</p>
 									{status.problem ?

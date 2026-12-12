@@ -83,7 +83,7 @@ or meeting.
 | Package | `.dmg` | `.deb`, snap | Installer, built in CI only, not released | Debug APK, built by hand |
 | App window | Works | Works | Built, untested | Last built 2 December, with an older screen |
 | Dictation, hold and hands-free | Works | Works | Not built | Partly: a floating button |
-| Cancel with Escape or another key | Works | Not built: the desktop does not tell | Not built | Not built |
+| Cancel with Escape or another key | Works | Escape works with the Bar on GNOME; another key is not told | Not built | Not built |
 | A second dictation key | Works | Not built (one shortcut) | Not built | Not built |
 | Continue the text around the cursor | Works | Partly: needs the GNOME extension | Not built | Partly: only a space |
 | The Bar | Works | Works | Not built | Not built |
@@ -190,7 +190,7 @@ in, so every rule has a test (20 of them).
 | Press once while hands-free | Finishes and transcribes |
 | Press any other key while holding | Cancels, so shortcuts with the key still work (macOS) |
 | Press other keys while hands-free | Nothing: you can type while it listens |
-| Press Escape while recording | Cancels (macOS) |
+| Press Escape while recording | Cancels. Linux needs the Bar on GNOME, and the app in use does not get that Escape. While a shortcut with Alt or Super in it is held, the desktop uses Escape itself |
 | Type between two taps | They are not a double tap |
 | Record for 20 minutes | Stops by itself and transcribes |
 | Press the key while the last one is still working | Ignored until it is done |
@@ -240,14 +240,16 @@ recording's own quiet fifth, and above a small fixed level
    - at the start of a sentence it becomes a capital;
    - the full stop at the end goes if more of the sentence follows the cursor, and
      a space is added before the next word.
-3. It is pasted: ⌘V on macOS, Ctrl+V on Linux.
+3. It is pasted: ⌘V on macOS, Ctrl+V on Linux, Shift+Insert in a Linux terminal. Terminals have their own
+   paste keys and people change them, but seldom Shift+Insert. It pastes the selection in most of them, so
+   the text is made the selection too.
 4. The old clipboard comes back.
 
 | Clipboard | macOS | Linux |
 | :-- | :-- | :-- |
 | What is put back | Text only. An image or file that was copied is lost | Text, HTML, RTF, file lists, one picture; up to 64 MB |
 | When | Once the dictation is seen in the field, looked for up to 3 s | Once the app has read it, waited for up to 5 s |
-| If that cannot be told | The dictation stays on the clipboard | The dictation stays on the clipboard |
+| If that cannot be told | The dictation stays on the clipboard | The same, but after a terminal the old clipboard comes back |
 | If you copied something meanwhile | Yours stays | Yours stays |
 | Clipboard history apps | Show the dictation, except in password fields | Depends on the desktop |
 
@@ -295,7 +297,7 @@ the shortcut slot and the typing permission token. No audio.
 | :-- | :-- | :-- | :-- | :-- |
 | Status | Works | Works on GNOME 50 (Wayland) | Not built: Settings says "Not available on this system yet." | Partly |
 | How | Key listener, `cpal`, ⌘V, Accessibility | Desktop portals, `pw-record`, Ctrl+V, D-Bus | | Accessibility service with a floating button |
-| Differences | | No Escape or other-key cancel: the portal reports only this shortcut. A terminal needs Ctrl+Shift+V, so nothing is pasted there. Needs a desktop with the GlobalShortcuts and RemoteDesktop portals | | Hold a 56 dp button, up to 120 s; a smaller model, no Clearer, Shorter or History |
+| Differences | | No other-key cancel: the portal reports only this shortcut. Escape and terminals need the GNOME extension. Needs a desktop with the GlobalShortcuts and RemoteDesktop portals | | Hold a 56 dp button, up to 120 s; a smaller model, no Clearer, Shorter or History |
 
 **Source.** `src-tauri/src/dictation/` (`machine.rs`, `service.rs`, `capture.rs`,
 `macos.rs`, `learn.rs`, `mod.rs`, `linux/`), `components/home/useDictationStatus.ts`,
@@ -1138,7 +1140,7 @@ tips or call offers. A learned card still shows, and on Linux the call offer too
 One after each dictation, in turn: new line and new paragraph; hands-free; Escape; fixing a
 misheard word; Clearer; the Dictionary; snippets; pausing between languages; the Bar's
 microphone. The order starts over when Loudio does. Settings → General → **Show tips after
-dictating**. Linux leaves out the one about Escape.
+dictating**.
 
 ### On GNOME
 
@@ -1159,19 +1161,21 @@ Loudio and the extension talk over the session D-Bus:
 | Loudio → extension | Signal `Learned` | heard, intended, noted, the text, what is left. Sent to the extension alone |
 | Loudio → extension | Signal `Tip` | The text |
 | Loudio → extension | Signal `Offer` | The offer to take notes, or nothing to take it away |
-| Extension → Loudio | `GetState`, `ToggleDictation`, `ToggleNotes`, `PasteLast`, `FixLearned`, `TakeNotes`, `Attach`, `Detach` | |
+| Extension → Loudio | `GetState`, `ToggleDictation`, `ToggleNotes`, `PasteLast`, `FixLearned`, `TakeNotes`, `Cancel`, `Attach`, `Detach` | |
 | Loudio → extension | `AroundCursor` | Whether it is known, the text before, the text after |
 | Loudio → extension | `Field` | Whether it is known, all the field's text, where the selection starts and ends |
 | Loudio → extension | `InPassword` | Whether the focused field is a password or a PIN (from extension version 5) |
-| Loudio → extension | `TypePassword` | The text. Typed without the clipboard, only into a password field (from extension version 6) |
+| Loudio → extension | `TypePassword` | The text. Typed without the clipboard, only into a password field or a terminal (from extension version 6) |
+| Loudio → extension | `Terminal` | The process of the terminal in use, or 0 (from extension version 7) |
+| Loudio → extension | `SelectForTerminal` | The text. Made the selection, only if a terminal is in use (from extension version 7) |
 | Loudio → extension | `Replace` | Where, the old text, the new text. Done only if the old text is still there |
 
-Only Loudio gets an answer to the last five, and never the text of a password or PIN. Each is waited for up to
+Only Loudio gets an answer to the last seven, and never the text of a password or PIN. Each is waited for up to
 0.4 s.
 
 | | macOS | GNOME |
 | :-- | :-- | :-- |
-| States | All above | All above; the notes dot does not pulse |
+| States | All above | All above |
 | Learned card | Shows the whole dictation, scrolling | Shows about 220 characters around the fix |
 | Long rewrites | "Working…" | "Rewriting 2 of 4…" |
 | Closes | At the next pointer check | 150 ms after the pointer leaves |
@@ -1664,9 +1668,11 @@ The folder, called "data folder" here:
 extension on Linux: before typing, for 90 s after when learning
 is on, and the selection when you give an instruction. Password fields are never read, and a dictation typed
 into one is kept out of clipboard history apps, History and training examples. Paste last dictation can
-still type it again until the next dictation or until Loudio quits. A field that does not say it is a
-password (`sudo` in a terminal) cannot be told apart, so that dictation is saved. On Linux this needs
-version 6 of the GNOME extension, which types the password itself: clipboard history apps there keep
+still type it again until the next dictation or until Loudio quits. On GNOME a
+terminal counts as one while a program in any of its tabs asks for a password, as `sudo` and `ssh` do:
+Loudio looks at whether the terminal shows what is typed. What cannot be told apart is saved: a password
+asked for on another computer over `ssh`, or inside `tmux`, and on macOS any in a terminal. On Linux this needs
+version 7 of the GNOME extension, which types the password itself: clipboard history apps there keep
 everything copied. Chrome, GTK 4 apps and GNOME's own prompts say which field is a password.
 
 **Reading keys.** The listener can only listen, and passes on three things: the dictation key, Escape, or
@@ -1761,7 +1767,7 @@ Easing names: **out** = `cubic-bezier(0.2, 0.8, 0.2, 1)`, quick then gentle. **s
 | Button pointed at | Colour and border | 140 ms | ease | At once |
 | Button pressed | Shrinks to 92% | 120 ms | ease | Darker |
 | Dots while working or learning | Opacity 30% → 100% → 30%, each dot 150 ms after the one before | 1 s, repeats | ease-in-out | One lit at a time, 170 ms each |
-| Notes dot pulses | A ring from 0 to 10 px, 55% → 0% | 1.6 s, repeats | ease-out | Does not pulse |
+| Notes dot pulses | A ring from 0 to 10 px, 55% → 0% | 1.6 s, repeats | ease-out | 1.2 s, then 2.4 s of rest: without it the shell took 8% of a processor core for the whole call, with it 2.5% |
 | Page opens | Invisible, 6 lower → in place | 220 ms | out | The same page |
 | Settings opens | Page dims | 180 ms | out | |
 | | Panel: invisible, 8 lower, 97% → in place | 240 ms | spring | |
@@ -1939,6 +1945,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `dictation/linux/mod.rs` | The same worker as `service.rs` | Notices on the desktop when the extension is not there |
 | `dictation/linux/learn.rs` | Notices a fix and repairs what is left, through the extension | Finds the dictation by the words beside it |
 | `dictation/linux/portal.rs` | The shortcut and the typing, through the desktop's portals | Asks once and remembers. Only starts what was allowed before, so no dialog comes out of the blue. A refused token is thrown away |
+| `dictation/linux/terminal.rs` | Says whether a terminal is asking for a password | Reads `/proc` and the terminal's modes, in about 10 ms. Ubuntu's `sudo` is known by name, as it reads key by key like many other programs |
 | `dictation/linux/recorder.rs` | `pw-record` or `parec`, with an 80 Hz filter | Neither there: "Recording needs pw-record (package pipewire-bin) or parec (package pulseaudio-utils)." |
 | `dictation/linux/clipboard.rs` | Lends the clipboard for a paste and gives it back | Keeps formats and one picture. An app that does not hand over its copy in 0.7 s is not waited for |
 | `dictation/linux/bar.rs` | The D-Bus service the extension talks to | If the extension leaves the bus, notices take over |
@@ -2081,10 +2088,8 @@ what is still to be tried.
 
 | Missing | What is there to build on |
 | :-- | :-- |
-| Escape to cancel | The portal reports only its own shortcut. Binding Escape as a second shortcut while recording is one way |
-| A pulsing notes dot | `bar.js` |
-| Desktops other than GNOME | KDE has the same portals; it needs its own Bar and its own way to read a field |
-| Terminals | They tell nothing about their text, and paste with Ctrl+Shift+V |
+| Desktops other than GNOME | KDE has the same portals; it needs its own Bar and its own way to read a field. `BarOverlay.tsx` can be the Bar, in a layer-shell window; the accessibility bus (AT-SPI) tells about fields. KWin has to be installed to test it |
+| The text in a terminal | Dictation works there, but a terminal tells nothing about its text, so there is no space before a second dictation, no learning and no editing |
 
 **Windows**
 

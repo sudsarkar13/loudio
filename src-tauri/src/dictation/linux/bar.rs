@@ -101,6 +101,11 @@ impl Service {
         super::toggle(&self.app);
     }
 
+    /// Escape, pressed while Loudio listens.
+    fn cancel(&self) {
+        super::cancel(&self.app);
+    }
+
     fn toggle_notes(&self) {
         let app = self.app.clone();
         tauri::async_runtime::spawn(async move {
@@ -284,13 +289,26 @@ pub fn around_cursor() -> Option<AroundCursor> {
     known.then_some(AroundCursor { before, after })
 }
 
-/// Whether the focused field is a password or a PIN. `false` where that cannot
-/// be told: terminals, and an extension older than version 5.
-pub fn in_password_field() -> bool {
-    ask("InPassword", &()).unwrap_or(false)
+/// The process of the terminal in use. `None` in any other app, and with an
+/// extension older than version 7.
+pub fn terminal() -> Option<u32> {
+    ask("Terminal", &()).filter(|pid| *pid != 0)
 }
 
-/// Types `text` if the focused field is a password, without the clipboard:
+/// Makes `text` the selection if a terminal is in use, for it to paste. Whether
+/// one is.
+pub fn select_for_terminal(text: &str) -> bool {
+    ask("SelectForTerminal", &(text,)).unwrap_or(false)
+}
+
+/// Whether the focused field is a password or a PIN, or a terminal is asking for
+/// one. `false` where that cannot be told, as with an extension older than
+/// version 5.
+pub fn in_password_field() -> bool {
+    ask("InPassword", &()).unwrap_or(false) || terminal().is_some_and(super::terminal::asks_password)
+}
+
+/// Types `text` into a password field or a terminal, without the clipboard:
 /// clipboard history apps would keep it. Whether it was typed.
 pub fn type_password(text: &str) -> bool {
     ask("TypePassword", &(text,)).unwrap_or(false)

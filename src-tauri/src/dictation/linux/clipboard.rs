@@ -191,10 +191,15 @@ impl Loan {
     }
 
     /// Puts `old` back once the app pasted into has read the dictation. If no
-    /// app does, the dictation stays, for the person to paste; and if something
-    /// was copied meanwhile, that stays.
-    pub async fn give_back(&self, asked: &mut watch::Receiver<u64>, old: &Contents) {
-        if old.is_empty() || !matches!(timeout(ASKED_WITHIN, asked.changed()).await, Ok(Ok(()))) {
+    /// app does, the dictation stays, for the person to paste, except after a
+    /// `terminal`, which can have read the selection instead. If something was
+    /// copied meanwhile, that stays.
+    pub async fn give_back(&self, asked: &mut watch::Receiver<u64>, old: &Contents, terminal: bool) {
+        if old.is_empty() {
+            return;
+        }
+        let read = matches!(timeout(ASKED_WITHIN, asked.changed()).await, Ok(Ok(())));
+        if !read && !terminal {
             return;
         }
         while matches!(timeout(QUIET_FOR, asked.changed()).await, Ok(Ok(()))) {}

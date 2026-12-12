@@ -179,13 +179,13 @@ Select text, hold the dictation key and say what to do with it:
 
 Everything above is built for macOS, and Linux has it on GNOME. Learning from fixes
 and editing by voice work there in apps that tell the desktop about their text, as
-GTK apps, Chrome and Electron apps do; terminals do not. On Windows holding a key to dictate into other apps does nothing yet.
+GTK apps, Chrome and Electron apps do. Terminals do not: there the words are typed, and nothing more. On Windows holding a key to dictate into other apps does nothing yet.
 
 | | macOS (Apple Silicon) | Linux (Ubuntu, GNOME) | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
 | Builds | Yes | Yes (.deb, snap) | CI build only | Debug APK only |
 | App window, History, file transcription | Works | Works | Built, untested | Last built with an older screen |
-| Dictation in any app, the Bar, learning from fixes, editing by voice | Works | Works on GNOME 50 (Wayland), not in terminals | **Not built** | Floating button, experimental |
+| Dictation in any app, the Bar, learning from fixes, editing by voice | Works | Works on GNOME 50 (Wayland). In terminals, dictation only | **Not built** | Floating button, experimental |
 | Notes for calls | Works | Built, untested | Built, untested | Not built |
 | Call offer | Works | Works on GNOME | **Not built** | Not built |
 | Updates | Works | Built, untested | Built, untested | Not built |
