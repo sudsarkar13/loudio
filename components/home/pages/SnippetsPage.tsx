@@ -2,6 +2,7 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 
 import { EmptyState, IntroBanner, IntroInfo, PageHeader } from "@/components/home/parts";
+import { WordFileButtons } from "@/components/home/WordFileButtons";
 import type { AppSettings, Snippet } from "@/lib/types";
 
 interface SnippetsPageProps {
@@ -52,6 +53,12 @@ export function SnippetsPage({ settings, setSettings }: SnippetsPageProps) {
 	return (
 		<div className="app-page">
 			<PageHeader title="Snippets">
+				<WordFileButtons
+					kind="snippets"
+					isEmpty={snippets.length === 0}
+					settings={settings}
+					setSettings={setSettings}
+				/>
 				<IntroInfo storageKey="loudio:ui:intro:snippets:v2" label="About snippets" />
 			</PageHeader>
 

@@ -258,6 +258,7 @@ async fn finish_response(
     // could change the trigger ("my work email address" to "my work email")
     // and the snippet would never be typed. It is still punctuated.
     let tone_started = std::time::Instant::now();
+    response.text = crate::speech::without_sounds(&response.text);
     let says_snippet = crate::vocabulary::has_snippet_trigger(&response.text, &settings.snippets);
     let rewritten = match crate::rewrite::Style::from_level(&settings.cleanup_level) {
         Some(style) if !says_snippet => crate::rewrite::rewrite(app, &response.text, style, context_before).await,

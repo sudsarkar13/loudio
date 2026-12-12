@@ -1,8 +1,8 @@
 "use client";
 
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 
 import { isTauriRuntime } from "@/lib/tauri/runtime";
 
@@ -19,16 +19,29 @@ export async function copyToClipboard(text: string): Promise<void> {
 	}
 }
 
+interface FileType {
+	name: string;
+	extensions: string[];
+}
+
+/** The text of a file the person picks; null when they pick none. */
+export async function importTextFile(type: FileType): Promise<string | null> {
+	if (!isTauriRuntime()) return null;
+	const path = await open({ multiple: false, filters: [type] });
+	return typeof path === "string" ? readTextFile(path) : null;
+}
+
 export async function exportTextFile(
 	defaultName: string,
 	content: string,
+	type: FileType = { name: "Text", extensions: ["txt"] },
 ): Promise<boolean> {
 	if (!content.trim()) return false;
 
 	if (isTauriRuntime()) {
 		const path = await save({
 			defaultPath: defaultName,
-			filters: [{ name: "Text", extensions: ["txt"] }],
+			filters: [type],
 		});
 
 		if (!path) return false;

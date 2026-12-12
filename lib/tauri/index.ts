@@ -94,7 +94,7 @@ export type {
 	LegacyRecordingDir,
 } from "@/lib/tauri/commands";
 
-export { copyToClipboard, exportTextFile } from "@/lib/tauri/clipboard";
+export { copyToClipboard, exportTextFile, importTextFile } from "@/lib/tauri/clipboard";
 
 export {
 	closeDesktopApp,

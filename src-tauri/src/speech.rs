@@ -106,9 +106,74 @@ pub fn only_a_label(text: &str) -> bool {
     !text.is_empty() && !outside && (text.starts_with('[') || text.starts_with('('))
 }
 
+/// Words that make a bracket a caption of a sound, not something said.
+const SOUNDS: [&str; 52] = [
+    "applause", "audio", "background", "barking", "beep", "beeping", "birds", "blank", "breathing",
+    "buzzing", "chatter", "chirping", "chuckles", "clapping", "clears", "clicking", "coughing", "coughs",
+    "crickets", "crying", "footsteps", "gasps", "groans", "humming", "inaudible", "indistinct", "instrumental",
+    "keyboard", "laughing", "laughs", "laughter", "music", "noise", "pause", "ringing", "rustling", "screaming",
+    "sighs", "silence", "singing", "sniffing", "sniffs", "sound", "sounds", "static", "tapping", "thunder",
+    "typing", "unintelligible", "whistling", "whooshing", "yawns",
+];
+
+/// `text` without the sounds Whisper captions between the words, as a film's
+/// subtitles do: "Look at my screen. (crickets chirping)". Only brackets that
+/// name a sound, or come in square ones; "sign it (PoA)" is left.
+pub fn without_sounds(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(['(', '[', '♪']) {
+        let close = match rest[start..].chars().next() {
+            Some('(') => ')',
+            Some('[') => ']',
+            _ => '♪',
+        };
+        let inside_at = start + rest[start..].chars().next().map_or(1, char::len_utf8);
+        let Some(length) = rest[inside_at..].find(close) else {
+            break;
+        };
+        let inside = &rest[inside_at..inside_at + length];
+        let after = &rest[inside_at + length + close.len_utf8()..];
+        let is_sound = inside.split_whitespace().count() <= 6
+            && bare(&inside.replace('_', " ")).split(' ').any(|word| SOUNDS.contains(&word));
+        if is_sound {
+            out.push_str(rest[..start].trim_end());
+            // Its own full stop goes with it, unless the sentence needs one.
+            let after = after.strip_prefix('.').filter(|_| out.is_empty() || out.ends_with(['.', '!', '?'])).unwrap_or(after);
+            let after = after.trim_start_matches(' ');
+            if !out.is_empty() && after.starts_with(|c: char| c.is_alphanumeric() || matches!(c, '(' | '[' | '"' | '“')) {
+                out.push(' ');
+            }
+            rest = after;
+        } else {
+            let kept = inside_at + length + close.len_utf8();
+            out.push_str(&rest[..kept]);
+            rest = &rest[kept..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn captions_of_sounds_are_not_words() {
+        for (heard, said) in [
+            ("Look at my screen. (crickets chirping)", "Look at my screen."),
+            ("I wanted a small model for (eerie music). Having vision", "I wanted a small model for. Having vision"),
+            ("So (upbeat music) the next one", "So the next one"),
+            ("[BLANK_AUDIO] Hello there.", "Hello there."),
+            ("(music).", ""),
+            ("Sign it (PoA) today, then (see page 4) call.", "Sign it (PoA) today, then (see page 4) call."),
+            ("An open (bracket stays", "An open (bracket stays"),
+            ("नमस्ते (music) ठीक", "नमस्ते ठीक"),
+        ] {
+            assert_eq!(without_sounds(heard), said);
+        }
+    }
 
     fn noise(seconds: f32, level: f32, seed: u32) -> Vec<f32> {
         // A small repeatable noise: a linear congruential generator.

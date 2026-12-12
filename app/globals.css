@@ -5053,3 +5053,12 @@ mark.bar-learned-left {
 	background: rgba(47, 129, 247, 0.12);
 	color: #8fc2ff;
 }
+
+/* What an import or export came to, beside its buttons. */
+.word-file-result {
+	font-size: 0.82rem;
+}
+
+.word-file-result:not(.model-error) {
+	color: var(--text-muted);
+}

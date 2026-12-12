@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from
 import { Search, Trash2, Pencil } from "lucide-react";
 
 import { EmptyState, IntroBanner, IntroInfo, PageHeader } from "@/components/home/parts";
+import { WordFileButtons } from "@/components/home/WordFileButtons";
 import { getLearnedTermStatuses, isTauriRuntime } from "@/lib/tauri";
 import type { AppSettings, LearnedTerm, LearnedTermStatus } from "@/lib/types";
+import { parseWords } from "@/lib/word-files";
 
 interface DictionaryPageProps {
 	settings: AppSettings;
@@ -50,20 +52,6 @@ function TermStatusChip({ status }: { status: LearnedTermStatus | undefined }) {
 		);
 	}
 	return null;
-}
-
-/** The saved word list is one name per line, or separated by commas. */
-function parseWords(raw: string): string[] {
-	const seen = new Set<string>();
-	const words: string[] = [];
-	for (const part of raw.split(/[\n,]/)) {
-		const word = part.trim();
-		if (word && !seen.has(word.toLowerCase())) {
-			seen.add(word.toLowerCase());
-			words.push(word);
-		}
-	}
-	return words;
 }
 
 type Entry =
@@ -171,6 +159,12 @@ export function DictionaryPage({ settings, setSettings }: DictionaryPageProps) {
 	return (
 		<div className="app-page">
 			<PageHeader title="Dictionary">
+				<WordFileButtons
+					kind="dictionary"
+					isEmpty={entries.length === 0}
+					settings={settings}
+					setSettings={setSettings}
+				/>
 				<IntroInfo storageKey="loudio:ui:intro:dictionary:v2" label="About the Dictionary" />
 			</PageHeader>
 
