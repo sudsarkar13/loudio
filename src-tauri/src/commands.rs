@@ -273,7 +273,12 @@ async fn finish_response(
         // The rewrite punctuates, but leaves out quotation and exclamation
         // marks; the marks-only pass adds them, without touching words. It is
         // a second model call, so only when the words suggest it.
-        Some(text) if settings.smart_punctuation && crate::vocabulary::may_need_marks(&text) => {
+        // A long dictation has been waited for once already.
+        Some(text)
+            if settings.smart_punctuation
+                && crate::vocabulary::may_need_marks(&text)
+                && !crate::rewrite::is_long(&text) =>
+        {
             marks_pass = true;
             let punctuated = crate::rewrite::punctuate(&text).await.unwrap_or(text);
             response.text = crate::vocabulary::finish_sentences(&punctuated);

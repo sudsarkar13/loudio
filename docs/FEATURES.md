@@ -4,8 +4,8 @@ What Loudio does today (v1.1.0-alpha.1, December 2026). Everything runs on the
 computer it is installed on: no account, nothing uploaded. Dictation audio is never kept.
 
 Platform status is at the end. In short: everything below is built and tested on
-macOS. On Linux and Windows the app window works but dictation into other apps is
-not built yet. Android is an early experiment (see
+macOS, and nearly all of it on Ubuntu with GNOME. On Windows the app window works
+but dictation into other apps is not built yet. Android is an early experiment (see
 [ANDROID_PLAN.md](ANDROID_PLAN.md)).
 
 ## Dictation, in any app
@@ -49,6 +49,8 @@ not built yet. Android is an early experiment (see
 - Compare all four on your own last dictation on the Tone page.
 - Every rewrite is checked against what you said: if the rewriting model drops
   or invents meaning, your own words are typed instead.
+- A long dictation is rewritten in parts, divided where a thought ends, and the
+  Bar says how far it is. After a minute the rest is typed as it was said.
 
 ## Editing by voice
 
@@ -163,18 +165,20 @@ Select text, hold the dictation key and say what to do with it:
 
 ## Platform status
 
-Dictation in any app, the Bar, learning from fixes, editing by voice and the
-call offer are built for macOS only so far. On Linux and Windows the app's
-window works (History, file transcription, Dictionary, Snippets, Tone, Models,
-Help, Settings), but holding a key to dictate into other apps does nothing yet.
+Everything above is built for macOS. Linux has it on GNOME, except the offer to
+take notes in a call. Learning from fixes and editing by voice work there in apps
+that tell the desktop about their text, as GTK apps, Chrome and Electron apps do;
+terminals do not. On Windows the app's window works (History, file transcription,
+Dictionary, Snippets, Tone, Models, Help, Settings), but holding a key to dictate
+into other apps does nothing yet.
 
 | | macOS (Apple Silicon) | Linux (Ubuntu) | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
 | Builds | Yes | Yes (.deb, snap) | CI build only | Debug APK only |
-| App window, History, file transcription | Tested | Not yet tested | Not yet tested | Older studio screen |
-| Dictation in any app, Bar, editing by voice, learning | Tested | **Not built** | **Not built** | Floating button, experimental |
+| App window, History, file transcription | Tested | Tested | Not yet tested | Older studio screen |
+| Dictation in any app, Bar, editing by voice, learning | Tested | Tested on GNOME 50 (Wayland) | **Not built** | Floating button, experimental |
 | Notes for calls | Tested (with system audio) | Not yet tested | Not yet tested | Not built |
 | Updates | Tested | Not yet tested | Not yet tested | Not built |
 
-The order is: macOS (done), then Linux (test the window, then build dictation
-for X11 and Wayland), then Windows, then back to Android.
+The order is: macOS (done), Linux (done on GNOME), then Windows, then back to
+Android.

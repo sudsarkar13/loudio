@@ -13,8 +13,23 @@ graphics, 16 GB of memory, Ubuntu, llama.cpp b13132 (Vulkan).
    before any training (2026-12-12).
 2. How many corrected examples does that take?
 3. Does Gemma 4 E2B run well on an 8 GB Mac M1? It needs about 1.8 GB here.
-4. A long dictation cannot be rewritten in the 10 seconds allowed: at about 16
-   tokens a second that is some 110 words. Split it, wait longer, or leave it?
+4. A rewrite in parts takes about 10 seconds for every 100 words. Can it start
+   while the person is still speaking?
+
+## 2026-12-12: long dictations, in parts
+
+At about 16 tokens a second, Gemma 4 E2B rewrites some 110 words in the 10
+seconds allowed. A longer dictation is now given to it 70 words at a time.
+
+Where it is divided matters. Whisper wrote a rambling 461-word dictation as one
+sentence. Divided before "and", "... image generation | and video generation is
+not part of this" came out as if images were included: the opposite of what was
+said. Dividing first at a sentence's end, then after "okay", then before "so",
+"but", "because" and "then", and before "and" only as a last resort, fixed that.
+461 words took 31 to 42 seconds, and 150 words 21.
+
+It still misreads some of a ramble: from "vision also but image generation and
+video generation is not part of this" it made all three excluded.
 
 ## 2026-12-12: a 358 MB model, before training
 

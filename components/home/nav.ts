@@ -2,6 +2,7 @@ import {
 	BookText,
 	Boxes,
 	CircleHelp,
+	GraduationCap,
 	History,
 	House,
 	NotebookPen,
@@ -21,7 +22,6 @@ export type PageId =
 	| "models"
 	| "help"
 	| "settings"
-	/** Training examples: reached from Settings. */
 	| "examples"
 	/** System setup: reached from "Action needed", Settings and the menu. */
 	| "setup";
@@ -49,6 +49,7 @@ export const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
 			{ id: "dictionary", label: "Dictionary", icon: BookText },
 			{ id: "snippets", label: "Snippets", icon: Scissors },
 			{ id: "tone", label: "Tone", icon: Type },
+			{ id: "examples", label: "Training", icon: GraduationCap },
 		],
 	},
 	{

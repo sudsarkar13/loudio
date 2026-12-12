@@ -19,7 +19,7 @@ const INTERFACE: &str = "io.github.sudsarkar13.Loudio.Bar";
 /// What the Bar shows, as it is sent to the extension.
 #[derive(Clone, Default)]
 struct Now {
-    /// idle, listening, working, done or error.
+    /// idle, listening, working, learning, done or error.
     state: String,
     locked: bool,
     message: String,
@@ -50,6 +50,20 @@ impl Now {
 enum Update {
     Changed(Now),
     Level(f64),
+    Learned(LearnedCard),
+    Tip(String),
+}
+
+/// A fix just learned, for the card above the Bar.
+pub struct LearnedCard {
+    pub heard: String,
+    pub intended: String,
+    /// Fixed once more before it is used ("Noted"), or learned.
+    pub noted: bool,
+    /// The dictation as it reads now, after the fix.
+    pub text: String,
+    /// The same mistake, or a close spelling, still in that text.
+    pub leftovers: Vec<crate::spelling::Fix>,
 }
 
 static NOW: Mutex<Now> = Mutex::new(Now {
@@ -97,6 +111,17 @@ impl Service {
         let app = self.app.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let _ = super::paste_last(&app);
+        });
+    }
+
+    /// The learned card's button: the same mistake fixed wherever it is left.
+    fn fix_learned(&self) {
+        tauri::async_runtime::spawn_blocking(|| match super::learn::fix_leftovers() {
+            Ok(message) => {
+                let generation = super::show("done", false, Some(message));
+                hide_after(generation, super::MESSAGE_PAUSE);
+            }
+            Err(message) => super::show_error(message),
         });
     }
 
@@ -167,6 +192,17 @@ pub fn start(app: &AppHandle) {
                 Update::Level(level) => {
                     connection.emit_signal(None::<&str>, PATH, INTERFACE, "Level", &(level,)).await
                 }
+                Update::Learned(card) => {
+                    let left: Vec<(String, u32)> =
+                        card.leftovers.into_iter().map(|fix| (fix.from, fix.count as u32)).collect();
+                    let card = (card.heard, card.intended, card.noted, card.text, left);
+                    // To the extension alone: it holds what someone wrote.
+                    let extension = EXTENSION.lock().ok().and_then(|extension| extension.clone());
+                    connection.emit_signal(extension.as_deref(), PATH, INTERFACE, "Learned", &card).await
+                }
+                Update::Tip(text) => {
+                    connection.emit_signal(None::<&str>, PATH, INTERFACE, "Tip", &(text,)).await
+                }
             };
             if let Err(error) = sent {
                 eprintln!("The Bar could not be told: {error}");
@@ -194,38 +230,102 @@ pub fn attached() -> bool {
     ATTACHED.load(Ordering::SeqCst)
 }
 
+/// Asks the extension something about the app in use: apps tell the shell about
+/// their text for input methods, and nothing outside it can read another app's.
+/// `None` without the extension, or with one too old to know the question.
+fn ask<B, R>(method: &str, body: &B) -> Option<R>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+    R: serde::de::DeserializeOwned + zbus::zvariant::Type,
+{
+    if !attached() {
+        return None;
+    }
+    let extension = EXTENSION.lock().ok()?.clone()?;
+    let connection = CONNECTION.get()?;
+    let asked = connection.call_method(
+        Some(extension.as_str()),
+        "/io/github/sudsarkar13/LoudioBar",
+        Some("io.github.sudsarkar13.LoudioBar"),
+        method,
+        body,
+    );
+    let reply = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(std::time::Duration::from_millis(400), asked).await.ok()?.ok()
+    })?;
+    reply.body().deserialize().ok()
+}
+
 /// The text around the cursor in the app being dictated into.
 pub struct AroundCursor {
     pub before: String,
     pub after: String,
 }
 
-/// Asked of the extension: apps tell the shell this for input methods, and
-/// nothing outside it can read another app's text. `None` where the app does
-/// not say (terminals), for a password, or without the extension.
+/// `None` where the app does not say (terminals), and for a password.
 pub fn around_cursor() -> Option<AroundCursor> {
-    if !attached() {
+    let (known, before, after): (bool, String, String) = ask("AroundCursor", &())?;
+    known.then_some(AroundCursor { before, after })
+}
+
+/// The field in use, or as much of a long one as its app tells: its text
+/// before the cursor, what is selected, and the text after.
+pub struct Field {
+    pub before: String,
+    pub selected: String,
+    pub after: String,
+}
+
+impl Field {
+    pub fn text(&self) -> String {
+        [self.before.as_str(), &self.selected, &self.after].concat()
+    }
+}
+
+/// `None` where the app does not say (terminals), and for a password.
+pub fn field() -> Option<Field> {
+    let (known, text, start, end): (bool, String, u32, u32) = ask("Field", &())?;
+    if !known {
         return None;
     }
-    let extension = EXTENSION.lock().ok()?.clone()?;
-    let connection = CONNECTION.get()?;
-    let asked = async {
-        let reply = connection
-            .call_method(
-                Some(extension.as_str()),
-                "/io/github/sudsarkar13/LoudioBar",
-                Some("io.github.sudsarkar13.LoudioBar"),
-                "AroundCursor",
-                &(),
-            )
-            .await
-            .ok()?;
-        let (known, before, after): (bool, String, String) = reply.body().deserialize().ok()?;
-        known.then_some(AroundCursor { before, after })
-    };
-    tauri::async_runtime::block_on(async {
-        tokio::time::timeout(std::time::Duration::from_millis(400), asked).await.ok().flatten()
-    })
+    let mut chars = text.chars();
+    let before = chars.by_ref().take(start as usize).collect();
+    let selected = chars.by_ref().take(end.saturating_sub(start) as usize).collect();
+    Some(Field { before, selected, after: chars.collect() })
+}
+
+/// Puts `new` in place of `old`, which starts `start` characters into the field.
+/// Only if it is still there, and nothing is selected.
+pub fn replace(start: usize, old: &str, new: &str) -> bool {
+    ask("Replace", &(start as u32, old, new)).unwrap_or(false)
+}
+
+/// Shows a fix just learned above the Bar; it goes by itself after a while.
+pub fn show_learned(card: LearnedCard) {
+    send(Update::Learned(card));
+}
+
+/// Shows a tip above the Bar, where it stays on screen at rest.
+pub fn show_tip(text: String) {
+    send(Update::Tip(text));
+}
+
+/// Whether the Bar still shows what `state` returned `generation` for.
+pub fn is_current(generation: u64) -> bool {
+    GENERATION.load(Ordering::SeqCst) == generation
+}
+
+pub fn at_rest() -> bool {
+    NOW.lock().is_ok_and(|now| now.state.is_empty() || now.state == "idle")
+}
+
+/// The key to hold, as the desktop writes it.
+pub fn key() -> String {
+    NOW.lock()
+        .ok()
+        .map(|now| now.key.clone())
+        .filter(|key| !key.is_empty())
+        .unwrap_or_else(|| "the shortcut".into())
 }
 
 /// Dictation switched on or off, and whether the dash stays while idle.
@@ -254,6 +354,15 @@ pub fn state(state: &'static str, locked: bool, message: Option<String>) -> u64 
         now.message = message.unwrap_or_default();
     });
     generation
+}
+
+/// The message while working, if a dictation is being worked on.
+pub fn working(message: String) {
+    change(|now| {
+        if now.state == "working" {
+            now.message = message;
+        }
+    });
 }
 
 /// Back to rest after `pause`, unless something newer was shown meanwhile.

@@ -5,6 +5,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -24,24 +25,38 @@ const INTERFACE_XML = `
     <method name="ToggleDictation"/>
     <method name="ToggleNotes"/>
     <method name="PasteLast"/>
+    <method name="FixLearned"/>
     <method name="Attach"/>
     <method name="Detach"/>
     <signal name="Changed">
       <arg type="s"/><arg type="b"/><arg type="s"/><arg type="s"/><arg type="b"/><arg type="b"/><arg type="b"/>
     </signal>
     <signal name="Level"><arg type="d"/></signal>
+    <signal name="Learned">
+      <arg type="s"/><arg type="s"/><arg type="b"/><arg type="s"/><arg type="a(su)"/>
+    </signal>
+    <signal name="Tip"><arg type="s"/></signal>
   </interface>
 </node>`;
 
 const BarProxy = Gio.DBusProxy.makeProxyWrapper(INTERFACE_XML);
 
-// What Loudio asks the shell in return: the text around the cursor.
+// What Loudio asks the shell in return: the text around the cursor, all of it
+// with what is selected, and to put a fixed word in place.
 const CONTEXT_PATH = '/io/github/sudsarkar13/LoudioBar';
 const CONTEXT_XML = `
 <node>
   <interface name="io.github.sudsarkar13.LoudioBar">
     <method name="AroundCursor">
       <arg type="b" direction="out"/><arg type="s" direction="out"/><arg type="s" direction="out"/>
+    </method>
+    <method name="Field">
+      <arg type="b" direction="out"/><arg type="s" direction="out"/>
+      <arg type="u" direction="out"/><arg type="u" direction="out"/>
+    </method>
+    <method name="Replace">
+      <arg type="u" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
+      <arg type="b" direction="out"/>
     </method>
   </interface>
 </node>`;
@@ -54,6 +69,11 @@ const LEVEL_BARS = 9;
 // bring up a hidden dock instead.
 const LIFT = 12;
 const CLOSE_DELAY_MS = 150;
+// How long a card above the Bar stays unless closed; longer while pointed at.
+const LEARNED_FOR_MS = 15000;
+const TIP_FOR_MS = 8000;
+// Of the dictation, the card shows about this much around the fix.
+const CARD_CHARS = 220;
 // The Bar's motion, as on macOS: the panel pops in with a little give, and goes
 // back more quickly than it came; the dash grows back in.
 const POP_MS = 200;
@@ -120,26 +140,89 @@ function escapeMarkup(text) {
 }
 
 /**
- * The text around the cursor, as the focused app tells input methods: whether
- * it is known, what is before and what is after. Never a password field's.
+ * The focused field, as its app tells input methods: its characters and where
+ * the selection starts and ends. Null if unknown, and for a password.
  */
-function aroundCursor() {
+function focusedField() {
     const method = Main.inputMethod;
     const text = method._surroundingText;
     if (text === null || text === undefined ||
         method.content_purpose === Clutter.InputContentPurpose.PASSWORD ||
         method.content_purpose === Clutter.InputContentPurpose.PIN ||
         method.content_hints & Clutter.InputContentHintFlags.HIDDEN_TEXT)
+        return null;
+    return {
+        // Positions count characters, not the units of a JavaScript string.
+        chars: Array.from(text),
+        start: Math.min(method._surroundingTextCursor, method._surroundingTextAnchor),
+        end: Math.max(method._surroundingTextCursor, method._surroundingTextAnchor),
+    };
+}
+
+/** Whether it is known, what is before the cursor and what is after. */
+function aroundCursor() {
+    const field = focusedField();
+    if (!field)
         return [false, '', ''];
-    // Positions count characters, not the units of a JavaScript string.
-    const chars = Array.from(text);
-    const start = Math.min(method._surroundingTextCursor, method._surroundingTextAnchor);
-    const end = Math.max(method._surroundingTextCursor, method._surroundingTextAnchor);
+    const {chars, start, end} = field;
     return [
         true,
         chars.slice(Math.max(0, start - BEFORE_CHARS), start).join(''),
         chars.slice(end, end + AFTER_CHARS).join(''),
     ];
+}
+
+/** Whether it is known, the field's text, and where its selection starts and ends. */
+function wholeField() {
+    const field = focusedField();
+    return field ? [true, field.chars.join(''), field.start, field.end] : [false, '', 0, 0];
+}
+
+/**
+ * Puts `text` in place of `old`, `from` characters into the field, if it is
+ * still there. An app only lets the text touching the cursor be replaced, so
+ * what lies between is put back as it was.
+ */
+function replaceInField(from, old, text) {
+    const field = focusedField();
+    if (!field || field.start !== field.end)
+        return false;
+    const {chars, start: cursor} = field;
+    const to = from + Array.from(old).length;
+    if (chars.slice(from, to).join('') !== old)
+        return false;
+    const before = cursor < from ? chars.slice(cursor, from).join('') : '';
+    const after = cursor > to ? chars.slice(to, cursor).join('') : '';
+    // Taking out a line break could join two paragraphs for good.
+    if ((before + old + after).includes('\n'))
+        return false;
+    const first = Math.min(from, cursor);
+    Main.inputMethod.delete_surrounding(first - cursor, Math.max(to, cursor) - first);
+    Main.inputMethod.commit(before + text + after);
+    return true;
+}
+
+const GOOD_COLOUR = '#1c4a2b';
+const LEFT_COLOUR = '#5a4416';
+
+/** The dictation around the fix, as markup with the fixed word and what is left marked. */
+function markFixes(text, intended, left) {
+    const chars = Array.from(text);
+    const at = Array.from(text.slice(0, Math.max(0, text.indexOf(intended)))).length;
+    const first = chars.length <= CARD_CHARS ? 0 : Math.max(0, Math.min(at - 60, chars.length - CARD_CHARS));
+    const shown = chars.slice(first, first + CARD_CHARS).join('');
+    const words = [intended, ...left]
+        .filter(word => word.trim())
+        .sort((a, b) => b.length - a.length)
+        .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(${words.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+    const marked = shown.split(pattern).map((part, index) => {
+        if (index % 2 === 0)
+            return escapeMarkup(part);
+        const colour = part.toLowerCase() === intended.toLowerCase() ? GOOD_COLOUR : LEFT_COLOUR;
+        return `<span bgcolor="${colour}">${escapeMarkup(part)}</span>`;
+    }).join('');
+    return `${first > 0 ? '…' : ''}${marked}${first + CARD_CHARS < chars.length ? '…' : ''}`;
 }
 
 /** The dock's actors, if there is one: it sits where the Bar does. */
@@ -166,6 +249,9 @@ export class Bar {
         this._placeTimer = 0;
         this._dotsTimer = 0;
         this._dotStep = 0;
+        // Above the Bar: a fix just learned, or a tip.
+        this._cardUp = false;
+        this._cardTimer = 0;
         this._heights = new Array(LEVEL_BARS).fill(0.12);
         this._destroyed = false;
 
@@ -285,6 +371,13 @@ export class Bar {
         this._rest.add_child(this._dashArea);
         this._rest.add_child(this._panel);
 
+        this._card = new St.BoxLayout({
+            vertical: true,
+            style_class: 'loudio-card',
+            x_align: Clutter.ActorAlign.CENTER,
+        });
+
+        this._root.add_child(this._card);
         this._root.add_child(this._pill);
         this._root.add_child(this._rest);
     }
@@ -297,6 +390,115 @@ export class Bar {
             reactive: true,
             track_hover: true,
         });
+    }
+
+    /** A line of a card; long ones wrap. */
+    _line(styleClass, markup) {
+        const label = new St.Label({style_class: styleClass, x_expand: true});
+        label.clutter_text.set_markup(markup);
+        label.clutter_text.line_wrap = true;
+        label.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+        label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        return label;
+    }
+
+    /** A card's first line, with the button that closes it. */
+    _cardHead(children, name) {
+        const head = new St.BoxLayout({style_class: 'loudio-card-head'});
+        children.forEach(child => head.add_child(child));
+        const close = new St.Button({
+            style_class: 'loudio-card-close',
+            child: icon('window-close-symbolic', 11),
+            accessible_name: name,
+            can_focus: false,
+            y_align: Clutter.ActorAlign.START,
+        });
+        close.connect('clicked', () => this._closeCard());
+        head.add_child(close);
+        return head;
+    }
+
+    /** What was learned, the text it was learned in, and what is left to fix. */
+    _showLearned([heard, intended, noted, text, left]) {
+        const count = left.reduce((sum, [, times]) => sum + times, 0);
+        const title = new St.Label({
+            text: noted ? 'Noted' : 'Learned',
+            style_class: noted ? 'loudio-card-title loudio-card-title-noted' : 'loudio-card-title',
+        });
+        const fix = this._line('loudio-card-fix',
+            `<s>${escapeMarkup(heard)}</s> → <b>${escapeMarkup(intended)}</b>`);
+        this._card.destroy_all_children();
+        this._card.add_child(this._cardHead([title, fix], 'Close fix'));
+        this._card.add_child(this._line('loudio-card-text',
+            markFixes(text, intended, left.map(([from]) => from))));
+        if (count > 0) {
+            const words = left.map(([from, times]) =>
+                `<span bgcolor="${LEFT_COLOUR}">${escapeMarkup(from)}</span>${times > 1 ? ` ×${times}` : ''}`);
+            this._card.add_child(this._line('loudio-card-note', `Still here: ${words.join(', ')}`));
+        }
+        const again = noted ? 'Fix it once more and Loudio will use it. ' : '';
+        this._card.add_child(this._line('loudio-card-note', escapeMarkup(
+            `${again}Select any text and say “fix ${intended}”, or “fix spelling” for every learned word.`)));
+        if (count > 0) {
+            const button = new St.Button({
+                label: count === 1 ? 'Fix it' : `Fix all ${count}`,
+                style_class: 'loudio-card-action',
+                can_focus: false,
+                x_align: Clutter.ActorAlign.START,
+            });
+            button.connect('clicked', () => {
+                this._closeCard();
+                this._call('FixLearnedRemote');
+            });
+            this._card.add_child(button);
+        }
+        this._openCard('loudio-card loudio-card-learned', LEARNED_FOR_MS);
+    }
+
+    /** Only where the Bar stays on screen, and never over a fix or a dictation. */
+    _showTip(text) {
+        if (!this._now.always || this._now.state !== 'idle' || this._cardUp)
+            return;
+        this._card.destroy_all_children();
+        this._card.add_child(this._cardHead([this._line('loudio-card-fix', escapeMarkup(text))], 'Close tip'));
+        this._openCard('loudio-card loudio-card-tip', TIP_FOR_MS);
+    }
+
+    _openCard(styleClass, stay) {
+        this._card.style_class = styleClass;
+        this._cardUp = true;
+        this._stopCardTimer();
+        this._cardTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, stay, () => {
+            if (this._root.hover) {
+                // Looked at: ask again in a second.
+                this._cardTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
+                    if (this._root.hover)
+                        return GLib.SOURCE_CONTINUE;
+                    this._cardTimer = 0;
+                    this._closeCard();
+                    return GLib.SOURCE_REMOVE;
+                });
+                return GLib.SOURCE_REMOVE;
+            }
+            this._cardTimer = 0;
+            this._closeCard();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._render();
+    }
+
+    _closeCard() {
+        this._stopCardTimer();
+        this._cardUp = false;
+        // The pointer is on it still: the buttons must not jump up under it.
+        this._open = false;
+        this._render();
+    }
+
+    _stopCardTimer() {
+        if (this._cardTimer)
+            GLib.source_remove(this._cardTimer);
+        this._cardTimer = 0;
     }
 
     _call(method) {
@@ -321,6 +523,12 @@ export class Bar {
             this._signalIds.push(proxy.connectSignal('Level', (_proxy, _sender, [value]) => {
                 this._onLevel(value);
             }));
+            this._signalIds.push(proxy.connectSignal('Learned', (_proxy, _sender, args) => {
+                this._showLearned(args);
+            }));
+            this._signalIds.push(proxy.connectSignal('Tip', (_proxy, _sender, [text]) => {
+                this._showTip(text);
+            }));
             proxy.AttachRemote(() => {});
             proxy.GetStateRemote((result, failure) => {
                 if (!failure && result)
@@ -337,6 +545,8 @@ export class Bar {
         this._signalIds = [];
         this._proxy = null;
         this._open = false;
+        this._cardUp = false;
+        this._stopCardTimer();
         this._render();
     }
 
@@ -344,6 +554,11 @@ export class Bar {
         this._now = {state, locked, message, key, notes, enabled, always};
         if (state !== 'listening')
             this._resetLevels();
+        // A new dictation, or what the card's button did, takes its place.
+        if (state !== 'idle' && this._cardUp) {
+            this._cardUp = false;
+            this._stopCardTimer();
+        }
         this._render();
     }
 
@@ -393,11 +608,13 @@ export class Bar {
     _render() {
         const now = this._now;
         const connected = this._proxy !== null && now.enabled;
-        const active = ['listening', 'working', 'done', 'error'].includes(now.state);
+        const active = ['listening', 'working', 'learning', 'done', 'error'].includes(now.state);
         const showPill = connected && active;
-        const showPanel = connected && !active && now.always && this._open;
+        const showCard = connected && !active && this._cardUp;
+        const showPanel = connected && !active && now.always && this._open && !showCard;
         const showDash = connected && !active && now.always;
 
+        this._show(this._card, showCard);
         this._show(this._pill, showPill);
         this._show(this._panel, showPanel);
         // The dash's area stays, so the pointer never leaves it; only the dash
@@ -420,7 +637,7 @@ export class Bar {
 
         if (showPill) {
             const listening = now.state === 'listening';
-            const working = now.state === 'working';
+            const working = now.state === 'working' || now.state === 'learning';
             this._pill.style_class = `loudio-pill loudio-pill-${now.state}`;
             this._pill.reactive = listening && now.locked;
             this._levels.visible = listening;
@@ -428,7 +645,7 @@ export class Bar {
             this._text.text = this._label(now);
         }
 
-        if (showPill && now.state === 'working')
+        if (showPill && (now.state === 'working' || now.state === 'learning'))
             this._startDots();
         else
             this._stopDots();
@@ -479,7 +696,8 @@ export class Bar {
     _updateRoot() {
         if (this._destroyed || !this._root)
             return;
-        this._root.visible = this._pill.visible || this._panel.visible || this._dashArea.visible;
+        this._root.visible = this._card.visible || this._pill.visible || this._panel.visible ||
+            this._dashArea.visible;
         this._place();
         this._placeSoon();
     }
@@ -502,6 +720,8 @@ export class Bar {
             return now.message || 'Something went wrong';
         case 'working':
             return now.message || 'Working…';
+        case 'learning':
+            return now.message || 'Learning your fix…';
         default:
             return now.locked ? 'Listening · click to finish' : 'Listening';
         }
@@ -526,11 +746,24 @@ export class Bar {
         }
     }
 
-    /** Asked by Loudio as it types; no one else is told. */
+    /** Whether Loudio is asking; no one else is told, or may change anything. */
+    _isLoudio(invocation) {
+        return invocation.get_sender() === this._proxy?.g_name_owner;
+    }
+
     AroundCursorAsync(_params, invocation) {
-        const around = invocation.get_sender() === this._proxy?.g_name_owner ?
-            aroundCursor() : [false, '', ''];
+        const around = this._isLoudio(invocation) ? aroundCursor() : [false, '', ''];
         invocation.return_value(new GLib.Variant('(bss)', around));
+    }
+
+    FieldAsync(_params, invocation) {
+        const field = this._isLoudio(invocation) ? wholeField() : [false, '', 0, 0];
+        invocation.return_value(new GLib.Variant('(bsuu)', field));
+    }
+
+    ReplaceAsync([from, old, text], invocation) {
+        const done = this._isLoudio(invocation) && replaceInField(from, old, text);
+        invocation.return_value(new GLib.Variant('(b)', [done]));
     }
 
     _watchDocks() {
@@ -590,6 +823,7 @@ export class Bar {
         this._signalIds = [];
         this._proxy = null;
         this._cancelClose();
+        this._stopCardTimer();
         this._stopDots();
         if (this._placeTimer)
             GLib.source_remove(this._placeTimer);

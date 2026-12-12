@@ -358,6 +358,13 @@ pub fn remove_files(app: &AppHandle, model: &RewriteModel) -> Result<()> {
 
 /// Longest a dictation waits for a rewrite before the rules-only text goes out.
 const REWRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// For one part of a long dictation, which is waited for anyway.
+const PART_TIMEOUT: Duration = Duration::from_secs(20);
+/// A long dictation is typed after this, with the rest of it not rewritten.
+const LONG_LIMIT: Duration = Duration::from_secs(60);
+/// Words the model is given at once: about what it writes in a few seconds on
+/// a laptop, and few enough that it leaves nothing out.
+const PART_WORDS: usize = 70;
 /// Loading reads a gigabyte from disk; measured at 3 to 42 s.
 const LOAD_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -896,7 +903,84 @@ pub async fn rewrite(app: &AppHandle, text: &str, style: Style, before: Option<&
         });
         return None;
     };
-    run(port, text, style, before).await.ok().flatten()
+    rewrite_on(port, text, style, before).await
+}
+
+async fn rewrite_on(port: u16, text: &str, style: Style, before: Option<&str>) -> Option<String> {
+    let parts = in_parts(text);
+    if parts.len() == 1 {
+        return run(port, text, style, before, REWRITE_TIMEOUT).await.ok().flatten();
+    }
+    let started = std::time::Instant::now();
+    let mut written = String::new();
+    let mut rewrote = false;
+    for (index, (part, gap)) in parts.iter().enumerate() {
+        crate::dictation::working(format!("Rewriting {} of {}…", index + 1, parts.len()));
+        let before = before.filter(|_| index == 0);
+        let done = if started.elapsed() < LONG_LIMIT {
+            run(port, part, style, before, PART_TIMEOUT).await.ok().flatten()
+        } else {
+            None
+        };
+        rewrote |= done.is_some();
+        written.push_str(done.as_deref().unwrap_or(part));
+        written.push_str(gap);
+    }
+    rewrote.then_some(written)
+}
+
+/// Whether `text` is too long for the model to take at once.
+pub fn is_long(text: &str) -> bool {
+    in_parts(text).len() > 1
+}
+
+/// Words that start a correction: the text before them has to stay with them.
+const CORRECTING: [&str; 7] = ["no", "sorry", "wait", "actually", "i", "rather", "correction"];
+/// Words said to end a thought: what follows can stand alone.
+const ENDING: [&str; 2] = ["okay", "ok"];
+/// Words that start a new one.
+const STARTING: [&str; 4] = ["so", "but", "because", "then"];
+
+/// `text` divided into parts the model can take, each with the space after it.
+/// After a sentence where there is one. A long dictation often has none, and is
+/// then divided where a thought seems to end, best guess first. "And" is the
+/// last of them: in "images and video are not part of this" it joins two halves
+/// of one thought, and the first half alone says the opposite.
+fn in_parts(text: &str) -> Vec<(&str, &str)> {
+    let mut words: Vec<(usize, usize)> = Vec::new();
+    for word in text.split_whitespace() {
+        let start = word.as_ptr() as usize - text.as_ptr() as usize;
+        words.push((start, start + word.len()));
+    }
+    let word = |index: usize| &text[words[index].0..words[index].1];
+    let bare = |index: usize| word(index).trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+
+    let mut parts = Vec::new();
+    let mut first = 0;
+    // A few words over are taken along, rather than left as a tiny part.
+    while words.len() - first > PART_WORDS + PART_WORDS / 4 {
+        let ends: [&dyn Fn(usize) -> bool; 5] = [
+            &|next| word(next - 1).ends_with(['.', '?', '!', '।']),
+            &|next| ENDING.contains(&bare(next - 1).as_str()),
+            &|next| STARTING.contains(&bare(next).as_str()),
+            &|next| word(next - 1).ends_with([',', ';', ':']),
+            &|next| bare(next) == "and",
+        ];
+        let next = ends
+            .iter()
+            .find_map(|is_end| {
+                (first + PART_WORDS / 2..=first + PART_WORDS)
+                    .rev()
+                    .find(|&next| is_end(next) && !CORRECTING.contains(&bare(next).as_str()))
+            })
+            .unwrap_or(first + PART_WORDS);
+        let end = words[next - 1].1;
+        parts.push((&text[words[first].0..end], &text[end..words[next].0]));
+        first = next;
+    }
+    let start = words.get(first).map_or(0, |word| word.0);
+    parts.push((&text[start..], ""));
+    parts
 }
 
 const PUNCTUATE_PROMPT: &str = "You add punctuation to dictated text given inside <text> \
@@ -930,6 +1014,24 @@ pub async fn punctuate(text: &str) -> Option<String> {
         let slot = SERVER.lock().await;
         slot.as_ref().filter(|server| server.ready).map(|server| server.port)?
     };
+    let parts = in_parts(text);
+    if parts.len() == 1 {
+        return punctuate_part(port, text, REWRITE_TIMEOUT).await;
+    }
+    let started = std::time::Instant::now();
+    let mut written = String::new();
+    let mut changed = false;
+    for (index, (part, gap)) in parts.iter().enumerate() {
+        crate::dictation::working(format!("Punctuating {} of {}…", index + 1, parts.len()));
+        let done = if started.elapsed() < LONG_LIMIT { punctuate_part(port, part, PART_TIMEOUT).await } else { None };
+        changed |= done.is_some();
+        written.push_str(done.as_deref().unwrap_or(part));
+        written.push_str(gap);
+    }
+    changed.then_some(written)
+}
+
+async fn punctuate_part(port: u16, text: &str, timeout: Duration) -> Option<String> {
     let words = text.split_whitespace().count();
     let reply = chat_on(
         port,
@@ -937,7 +1039,7 @@ pub async fn punctuate(text: &str) -> Option<String> {
         &PUNCTUATE_EXAMPLES,
         &format!("<text>{text}</text>"),
         (words * 3).clamp(64, 768),
-        REWRITE_TIMEOUT,
+        timeout,
     )
     .await
     .ok()?;
@@ -1099,7 +1201,7 @@ pub async fn preview(app: &AppHandle, text: &str, style: Style) -> Attempt {
         return Attempt { outcome: "unavailable", text: None, millis: 0 };
     };
     let started = std::time::Instant::now();
-    let result = run(port, text, style, None).await;
+    let result = run(port, text, style, None, REWRITE_TIMEOUT).await;
     let millis = started.elapsed().as_millis() as u64;
     match result {
         Ok(Some(text)) => Attempt { outcome: "ok", text: Some(text), millis },
@@ -1264,7 +1366,13 @@ pub fn is_installed(app: &AppHandle) -> bool {
 
 /// One request to a running server. `Ok(None)`: answered, but refused by the
 /// checks.
-async fn run(port: u16, text: &str, style: Style, before: Option<&str>) -> Result<Option<String>> {
+async fn run(
+    port: u16,
+    text: &str,
+    style: Style,
+    before: Option<&str>,
+    timeout: Duration,
+) -> Result<Option<String>> {
     let words = text.split_whitespace().count();
     let (system, user) = match context_tail(before) {
         Some(tail) => (
@@ -1274,7 +1382,7 @@ async fn run(port: u16, text: &str, style: Style, before: Option<&str>) -> Resul
         None => (style.instructions().to_string(), format!("<text>{text}</text>")),
     };
     let max_tokens = (words * 3).clamp(64, 768);
-    let content = chat_on(port, &system, &[], &user, max_tokens, REWRITE_TIMEOUT).await?;
+    let content = chat_on(port, &system, &[], &user, max_tokens, timeout).await?;
     let content = match context_tail(before) {
         Some(tail) => match continuation(&content, &tail) {
             Some(new_words) => new_words,
@@ -1502,6 +1610,40 @@ mod tests {
         assert!(worth_rewriting(SAID));
     }
 
+    #[test]
+    fn a_long_dictation_is_divided_where_it_can_be() {
+        let joined = |parts: &[(&str, &str)]| parts.iter().map(|(part, gap)| format!("{part}{gap}")).collect::<String>();
+        assert_eq!(in_parts(SAID), [(SAID, "")]);
+        assert_eq!(in_parts(""), [("", "")]);
+
+        // At the end of a sentence, with the new line kept between the parts.
+        let sentence = "We looked at every page of the report again today. ";
+        let text = format!("{}\n{}", sentence.repeat(6).trim_end(), sentence.repeat(6).trim_end());
+        let parts = in_parts(&text);
+        assert_eq!(joined(&parts), text);
+        assert!(parts.len() > 1 && parts.iter().all(|(part, _)| part.ends_with('.')));
+
+        // With no sentences, before a joining word.
+        let text = "we looked at the page again today and it was still broken ".repeat(15);
+        let parts = in_parts(text.trim_end());
+        assert_eq!(joined(&parts), text.trim_end());
+        assert!(parts[1..].iter().all(|(part, _)| part.starts_with("and ")));
+
+        // "And" only when nothing better is near: here it joins one thought.
+        let text = "we want the new pages okay but images and video are not part of this ".repeat(10);
+        assert!(in_parts(text.trim_end()).iter().all(|(part, _)| !part.starts_with("and ")));
+
+        // Never between a slip and its correction.
+        let text = format!("{}The call is on Tuesday. No, sorry, Wednesday at three. {}", sentence.repeat(6), sentence.repeat(6));
+        assert!(in_parts(text.trim_end()).iter().all(|(part, _)| !part.starts_with("No,")));
+
+        // Nothing to divide at: still never more than the model can take.
+        let text = "word ".repeat(400);
+        let parts = in_parts(text.trim_end());
+        assert_eq!(joined(&parts), text.trim_end());
+        assert!(parts.iter().all(|(part, _)| part.split_whitespace().count() <= PART_WORDS + PART_WORDS / 4));
+    }
+
     /// Not a check of Loudio but of a model, for the scoreboard: prints what one
     /// writes, for scripts/model-tests/rewriting.py to score. Needs PORT, the port
     /// of a running llama-server.
@@ -1519,7 +1661,7 @@ mod tests {
         for style in [Style::Clearer, Style::Shorter] {
             for text in said {
                 let started = std::time::Instant::now();
-                let reply = run(port, text, style, None).await;
+                let reply = run(port, text, style, None, REWRITE_TIMEOUT).await;
                 println!("[{}] {:.1}s {:?}", if matches!(style, Style::Clearer) {"clearer"} else {"shorter"}, started.elapsed().as_secs_f32(), reply.map_err(|e| e.to_string()));
             }
         }

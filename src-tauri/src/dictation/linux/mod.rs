@@ -9,6 +9,7 @@
 mod bar;
 mod clipboard;
 mod extension;
+mod learn;
 mod portal;
 mod recorder;
 
@@ -28,8 +29,9 @@ use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 use super::{
+    fixes::{edit_selection, Edit},
     machine::{Action, Input, Machine},
-    Status,
+    tips, Status,
 };
 use crate::{
     models::{AppSettings, TranscriptionRequest},
@@ -45,6 +47,8 @@ const KEY_EVENT: &str = "dictation://key";
 /// How long a result or an error stays on the Bar.
 const RESULT_PAUSE: Duration = Duration::from_millis(1400);
 const ERROR_PAUSE: Duration = Duration::from_millis(3500);
+/// Long enough to read what was changed.
+const MESSAGE_PAUSE: Duration = Duration::from_secs(4);
 /// Shorter than this is a slip of the key, not speech.
 const MIN_SAMPLES: usize = 16_000 / 4;
 /// How often the worker looks at the clock.
@@ -67,6 +71,12 @@ fn show(state: &'static str, locked: bool, message: Option<String>) -> u64 {
         });
     }
     generation
+}
+
+/// Says what a dictation being worked on is doing. Notes and files are written
+/// by the same code, and have no place on the Bar.
+pub fn working(message: String) {
+    bar::working(message);
 }
 
 fn show_error(message: String) {
@@ -265,20 +275,41 @@ pub fn paste_last(app: &AppHandle) -> Result<(), String> {
         .ok()
         .and_then(|slot| slot.clone())
         .ok_or_else(|| "There is nothing to paste yet.".to_string())?;
-    paste(app, &text)
+    paste(app, &text).map(|_| ())
 }
 
 /// Types `text` where the cursor is, continuing what is already there: a space
 /// after a word, a small letter in the middle of a sentence, no full stop
-/// before more words.
-fn paste(app: &AppHandle, text: &str) -> Result<(), String> {
+/// before more words. Returns the text as it was typed, and the field as it was.
+fn paste(app: &AppHandle, text: &str) -> Result<(String, Option<bar::Field>), String> {
+    let field = bar::field();
     let text = match bar::around_cursor() {
         Some(around) => {
             crate::vocabulary::fit_to_context(text, &around.before, &around.after, &known_names(app))
         }
         None => text.to_string(),
     };
-    app.state::<Service>().link.paste(text)
+    app.state::<Service>().link.paste(text.clone())?;
+    Ok((text, field))
+}
+
+/// Types an edit over the selection it was made from.
+fn type_edit(app: &AppHandle, edit: Edit) {
+    let message = match edit {
+        Edit::Unchanged(message) => message,
+        Edit::Changed { text, message } => {
+            if let Err(error) = app.state::<Service>().link.paste(text.clone()) {
+                return show_error(error);
+            }
+            if let Ok(mut slot) = app.state::<Service>().last_text.lock() {
+                *slot = Some(text);
+            }
+            message
+        }
+    };
+    log(app, "info", "Edited the selection".into());
+    let generation = show("done", false, Some(message));
+    bar::hide_after(generation, MESSAGE_PAUSE);
 }
 
 /// What the worker and the delivery threads share.
@@ -422,6 +453,19 @@ fn deliver(
         return;
     }
 
+    // With text selected, a spoken instruction edits it instead.
+    let selected = || bar::field().map(|field| field.selected).filter(|text| !text.trim().is_empty());
+    let editing = || {
+        show("working", false, Some("Editing…".into()));
+    };
+    if let Some(edit) = outcome.as_ref().ok().and_then(|text| edit_selection(app, text, selected, editing)) {
+        match edit {
+            Ok(edit) => type_edit(app, edit),
+            Err(message) => show_error(message),
+        }
+        return;
+    }
+
     match outcome {
         Ok(text) => {
             if let Ok(mut slot) = last_text.lock() {
@@ -430,18 +474,20 @@ fn deliver(
             crate::history::record_dictation(app, &text);
             let words = text.split_whitespace().count();
             let pasted = paste(app, &text);
-            match &pasted {
-                Ok(()) => {
+            match pasted {
+                Ok((typed, field)) => {
                     let generation = show("done", false, None);
                     bar::hide_after(generation, RESULT_PAUSE);
+                    learn::watch(app, &typed, field);
+                    tips::after_dictation(app, RESULT_PAUSE, bar::key, |_, text| bar::show_tip(text));
                     log(app, "info", format!("Typed {words} words"));
                 }
-                Err(message) => log(app, "error", format!("Could not type: {message}")),
-            }
-            if let Err(message) = pasted {
-                show_error(format!(
-                    "{message} Use Paste last dictation in Loudio's menu to try again."
-                ));
+                Err(message) => {
+                    log(app, "error", format!("Could not type: {message}"));
+                    show_error(format!(
+                        "{message} Use Paste last dictation in Loudio's menu to try again."
+                    ));
+                }
             }
         }
         Err(message) => {

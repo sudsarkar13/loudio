@@ -23,11 +23,12 @@ use core_foundation::{
     base::{CFGetTypeID, CFRelease, CFTypeRef, TCFType},
     string::{CFString, CFStringGetTypeID, CFStringRef},
 };
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
-use super::bar;
-
-pub const LEARNED_EVENT: &str = "dictation://learned";
+use super::{
+    bar,
+    fixes::{describe, enabled, leftovers, mostly_kept, remember, seen_before},
+};
 
 /// How long after typing a correction is still looked for.
 const WATCH_FOR: Duration = Duration::from_secs(90);
@@ -249,73 +250,6 @@ pub fn text_around_cursor() -> Option<AroundCursor> {
     })
 }
 
-/// The payload of `LEARNED_EVENT`: the fix, and the Dictionary as now saved.
-#[derive(serde::Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-struct Learned {
-    heard: String,
-    intended: String,
-    learned_terms: Vec<crate::models::LearnedTerm>,
-}
-
-/// Saves the fix to the Dictionary right away. The window may be closed to
-/// the menu bar, so it only takes the saved list; it no longer does the saving.
-fn remember(app: &AppHandle, candidate: &crate::vocabulary::CorrectionCandidate) -> Option<Vec<crate::models::LearnedTerm>> {
-    let path = crate::paths::settings_path(app).ok()?;
-    let mut settings = crate::models::AppSettings::load_or_default(&path).ok()?;
-    crate::vocabulary::merge_learned(&mut settings.learned_terms, &candidate.heard, &candidate.intended);
-    let terms = settings.learned_terms.clone();
-    let hits = terms
-        .iter()
-        .find(|term| term.heard.eq_ignore_ascii_case(&candidate.heard))
-        .map_or(0, |term| term.hits);
-    let saved = crate::commands::save_settings(app.clone(), settings);
-    crate::diagnostics::record(
-        app,
-        &crate::diagnostics::DiagnosticEvent {
-            level: if saved.is_ok() { "info" } else { "warn" }.into(),
-            scope: "learn".into(),
-            message: if saved.is_ok() { "Saved a fix to the Dictionary" } else { "Could not save a fix" }.into(),
-            fields: serde_json::json!({
-                "heard": candidate.heard,
-                "intended": candidate.intended,
-                "hits": hits,
-                "error": saved.as_ref().err(),
-            }),
-        },
-    );
-    saved.ok().map(|()| terms)
-}
-
-/// Whether at least half of the dictation's words are still there: a fix
-/// changes a word or two, deleting the text is not a fix.
-fn mostly_kept(before: &str, now: &str) -> bool {
-    let words = |text: &str| -> Vec<String> {
-        text.split_whitespace()
-            .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
-            .filter(|word| !word.is_empty())
-            .collect()
-    };
-    let (before, now) = (words(before), words(now));
-    if before.is_empty() {
-        return false;
-    }
-    let kept = before.iter().filter(|word| now.contains(word)).count();
-    kept * 2 >= before.len()
-}
-
-/// Whether the same fix was made before, so this one confirms it.
-fn seen_before(app: &AppHandle, candidate: &crate::vocabulary::CorrectionCandidate) -> bool {
-    crate::paths::settings_path(app)
-        .and_then(|path| crate::models::AppSettings::load_or_default(&path))
-        .is_ok_and(|settings| {
-            settings.learned_terms.iter().any(|term| {
-                term.heard.eq_ignore_ascii_case(&candidate.heard)
-                    && term.intended.eq_ignore_ascii_case(&candidate.intended)
-            })
-        })
-}
-
 /// Where the last learned fix was made, to fix the same word again there
 /// from the Bar: the text around the dictation as a length and fingerprint,
 /// never the text itself.
@@ -338,17 +272,6 @@ fn fingerprint(units: &[u16]) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     units.hash(&mut hasher);
     hasher.finish()
-}
-
-/// The same mistake, and close spellings of the fixed word, in `text`.
-fn leftovers(text: &str, heard: &str, intended: &str) -> (String, Vec<crate::spelling::Fix>) {
-    let targets = if crate::spelling::can_match_close() { vec![intended.to_string()] } else { Vec::new() };
-    crate::spelling::fix(
-        text,
-        &[(heard.to_string(), intended.to_string())],
-        &targets,
-        &crate::spelling::is_english_word,
-    )
 }
 
 /// Fixes, in the field the last fix was made in, every other copy of that
@@ -400,17 +323,10 @@ pub fn fix_leftovers() -> Result<String, String> {
         *typed = Some(fixed.clone());
     }
     match super::macos::paste_as_is(&fixed) {
-        Ok(super::macos::Typed::Pasted) => Ok(super::service::describe_fixes(&fixes)),
+        Ok(super::macos::Typed::Pasted) => Ok(describe(&fixes)),
         Ok(super::macos::Typed::CopiedOnly(reason)) => Err(reason),
         Err(error) => Err(format!("Could not type it: {error}")),
     }
-}
-
-fn enabled(app: &AppHandle) -> bool {
-    crate::paths::settings_path(app)
-        .and_then(|path| crate::models::AppSettings::load_or_default(&path))
-        .map(|settings| settings.learn_from_corrections)
-        .unwrap_or(false)
 }
 
 /// Watches the field `typed` was just typed into, on its own thread.
@@ -520,16 +436,7 @@ pub fn watch(app: &AppHandle, typed: &str) {
             // Read before saving: whether this fix confirms an earlier one.
             let confirms = learned.first().is_some_and(|first| seen_before(&app, first));
             for candidate in &learned {
-                if let Some(learned_terms) = remember(&app, candidate) {
-                    let _ = app.emit(
-                        LEARNED_EVENT,
-                        Learned {
-                            heard: candidate.heard.clone(),
-                            intended: candidate.intended.clone(),
-                            learned_terms,
-                        },
-                    );
-                }
+                remember(&app, candidate);
             }
             // A dictation started meanwhile keeps the Bar.
             let bar_free = learning.map_or(true, bar::is_current);
@@ -568,16 +475,4 @@ pub fn watch(app: &AppHandle, typed: &str) {
         }
         stop_learning(&app, &mut learning);
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn deleting_the_dictation_is_not_a_fix() {
-        assert!(mostly_kept("Ship the Towery build today.", "Ship the Tauri build today."));
-        assert!(!mostly_kept("Ship the Towery build today.", "Ship"));
-        assert!(!mostly_kept("Ship the Towery build today.", "Something else entirely"));
-    }
 }

@@ -15,7 +15,9 @@ mod bar;
 mod capture;
 #[cfg(target_os = "macos")]
 mod learn;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod fixes;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod tips;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -120,6 +122,15 @@ pub fn say(app: &tauri::AppHandle, text: String) {
 
 #[cfg(not(target_os = "macos"))]
 pub fn say(_app: &tauri::AppHandle, _text: String) {}
+
+/// What a dictation being worked on is doing, on the Bar.
+#[cfg(target_os = "linux")]
+pub fn working(text: String) {
+    linux::working(text);
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn working(_text: String) {}
 
 /// Clicking the Bar makes Loudio the active app; this makes the app that was
 /// in front active again. Called by each Bar button before it acts.

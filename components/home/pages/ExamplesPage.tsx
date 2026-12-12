@@ -9,7 +9,7 @@ import { useExamples } from "@/components/home/useExamples";
 import type { AppSettings, Example } from "@/lib/types";
 
 /** Training examples: what was said beside how it should be written, to fix,
- *  approve and export. Reached from Settings. */
+ *  approve and export. */
 export function ExamplesPage({
 	settings,
 	onOpenSettings,

@@ -90,6 +90,10 @@
     border-color: rgba(248, 81, 73, 0.6);
 }
 
+.loudio-pill-learning {
+    border-color: rgba(88, 166, 255, 0.6);
+}
+
 .loudio-pill-done {
     border-color: rgba(46, 160, 67, 0.6);
 }
@@ -115,4 +119,71 @@
     height: 6px;
     border-radius: 999px;
     background-color: #9da7b3;
+}
+
+/* Above the Bar: a fix just learned, or a tip. */
+.loudio-card {
+    spacing: 7px;
+    margin-bottom: 8px;
+    border: 1px solid rgba(88, 166, 255, 0.35);
+    border-radius: 12px;
+    background-color: rgba(10, 14, 20, 0.96);
+    color: #e6edf3;
+    font-size: 12.5px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.loudio-card-learned {
+    width: 340px;
+    padding: 9px 10px 10px 13px;
+}
+
+.loudio-card-tip {
+    width: 250px;
+    padding: 8px 9px 8px 13px;
+}
+
+.loudio-card-head {
+    spacing: 8px;
+}
+
+.loudio-card-title {
+    color: #3fb950;
+    font-weight: bold;
+}
+
+.loudio-card-title-noted,
+.loudio-card-note {
+    color: #9da7b3;
+}
+
+.loudio-card-text {
+    padding: 7px 9px;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.loudio-card-action {
+    padding: 5px 13px;
+    border: 1px solid rgba(88, 166, 255, 0.55);
+    border-radius: 999px;
+    background-color: rgba(47, 129, 247, 0.18);
+    color: #e6edf3;
+}
+
+.loudio-card-action:hover {
+    background-color: rgba(47, 129, 247, 0.32);
+}
+
+.loudio-card-close {
+    width: 19px;
+    height: 19px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #9da7b3;
+}
+
+.loudio-card-close:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
 }

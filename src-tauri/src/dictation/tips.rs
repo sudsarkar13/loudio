@@ -10,8 +10,6 @@ use std::{
 
 use tauri::AppHandle;
 
-use super::{bar, macos};
-
 /// Which tip comes next; they rotate so each one is seen.
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -29,7 +27,10 @@ const TIPS: [&str; 9] = [
 ];
 
 fn tip_text(index: usize, key: &str) -> String {
-    TIPS[index % TIPS.len()].replace("{key}", key)
+    // Only macOS lets an app see Escape pressed in another one.
+    let tips: Vec<&str> =
+        TIPS.iter().copied().filter(|tip| cfg!(target_os = "macos") || !tip.contains("Escape")).collect();
+    tips[index % tips.len()].replace("{key}", key)
 }
 
 fn enabled(app: &AppHandle) -> bool {
@@ -40,7 +41,7 @@ fn enabled(app: &AppHandle) -> bool {
 }
 
 /// Shows the next tip once the result has left the Bar.
-pub fn after_dictation(app: &AppHandle, wait: Duration) {
+pub fn after_dictation(app: &AppHandle, wait: Duration, key: fn() -> String, show: fn(&AppHandle, String)) {
     let app = app.clone();
     thread::spawn(move || {
         thread::sleep(wait + Duration::from_millis(300));
@@ -48,7 +49,7 @@ pub fn after_dictation(app: &AppHandle, wait: Duration) {
             return;
         }
         let index = NEXT.fetch_add(1, Ordering::SeqCst);
-        bar::show_tip(&app, tip_text(index, &macos::keys_label()));
+        show(&app, tip_text(index, &key()));
     });
 }
 
@@ -59,7 +60,8 @@ mod tests {
     #[test]
     fn tips_rotate_and_name_the_key() {
         assert!(tip_text(1, "right ⌥ option").contains("right ⌥ option"));
-        assert_eq!(tip_text(0, "fn"), tip_text(TIPS.len(), "fn"));
+        let shown = TIPS.len() - usize::from(cfg!(not(target_os = "macos")));
+        assert_eq!(tip_text(0, "fn"), tip_text(shown, "fn"));
         assert!(TIPS.iter().all(|tip| tip.chars().count() < 80));
     }
 }
