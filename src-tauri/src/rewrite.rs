@@ -29,8 +29,7 @@ use crate::{model_info::Capability, models::AppSettings, paths::runtime_dir};
 #[cfg(target_os = "linux")]
 mod linux_engine;
 
-/// A model the engine can run: for rewriting, one of which is used at a time,
-/// or only for reading pictures.
+/// A rewriting model Loudio can run. One is used at a time.
 pub struct RewriteModel {
     pub id: &'static str,
     pub name: &'static str,
@@ -48,8 +47,6 @@ pub struct RewriteModel {
     /// The second file of a model that reads pictures, which turns them into
     /// what the model understands. Rewriting does not load it.
     pub pictures: Option<PicturePart>,
-    /// Good enough to rewrite with. The smallest that read pictures well are not.
-    pub rewrites: bool,
 }
 
 pub struct PicturePart {
@@ -75,9 +72,11 @@ impl RewriteModel {
     }
 
     pub fn capabilities(&self) -> Vec<Capability> {
-        let text = self.rewrites.then_some(Capability::Text);
-        let vision = self.pictures.is_some().then_some(Capability::Vision);
-        text.into_iter().chain(vision).collect()
+        if self.pictures.is_some() {
+            vec![Capability::Text, Capability::Vision]
+        } else {
+            vec![Capability::Text]
+        }
     }
 }
 
@@ -98,7 +97,6 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
         licence: "Apache 2.0",
         page: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
         pictures: None,
-        rewrites: true,
     },
     RewriteModel {
         id: "qwen2.5-3b",
@@ -112,7 +110,6 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
         licence: "Qwen Research License: personal and research use, not commercial",
         page: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF",
         pictures: None,
-        rewrites: true,
     },
     RewriteModel {
         id: "llama3.2-3b",
@@ -126,7 +123,6 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
         licence: "Llama 3.2 Community License",
         page: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
         pictures: None,
-        rewrites: true,
     },
     RewriteModel {
         id: "phi3.5-mini",
@@ -140,7 +136,6 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
         licence: "MIT",
         page: "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF",
         pictures: None,
-        rewrites: true,
     },
     RewriteModel {
         id: "visionpsy2-850m",
@@ -158,7 +153,6 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
             url: "https://huggingface.co/qvac/VisionPsy2-850M-GGUF/resolve/main/mmproj-VisionPsy2-850M-q8.gguf",
             bytes: 113_564_288,
         }),
-        rewrites: true,
     },
     RewriteModel {
         id: "qwen3-vl-2b",
@@ -176,7 +170,6 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
             url: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
             bytes: 445_053_216,
         }),
-        rewrites: true,
     },
     RewriteModel {
         id: "qwen3-vl-4b",
@@ -194,41 +187,8 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
             url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
             bytes: 453_974_304,
         }),
-        rewrites: true,
     },
 ];
-
-/// Models for pictures alone. With Loudio's own rewriting prompts this one
-/// answered or garbled the text (2026-12-12), so it cannot be chosen for that.
-pub static VISION_MODELS: [RewriteModel; 1] = [RewriteModel {
-    id: "visionpsy2-490m",
-    name: "VisionPsy2 490M",
-    file: "VisionPsy2-490M-q4_k_m-imat.gguf",
-    url: "https://huggingface.co/qvac/VisionPsy2-490M-GGUF/resolve/main/VisionPsy2-490M-q4_k_m-imat.gguf",
-    bytes: 244_321_248,
-    detail: "Reads screenshots, documents and photos in a second or two.",
-    parameters: "490 M",
-    languages: "Mostly English",
-    licence: "Apache 2.0; its maker means it for research and education",
-    page: "https://huggingface.co/qvac/VisionPsy2-490M-GGUF",
-    pictures: Some(PicturePart {
-        file: "mmproj-VisionPsy2-490M-q8.gguf",
-        url: "https://huggingface.co/qvac/VisionPsy2-490M-GGUF/resolve/main/mmproj-VisionPsy2-490M-q8.gguf",
-        bytes: 113_564_288,
-    }),
-    rewrites: false,
-}];
-
-/// Every model the engine runs, by the id the Models page uses.
-pub fn every_model() -> impl Iterator<Item = (String, &'static RewriteModel)> {
-    let rewriting = REWRITE_MODELS.iter().map(|model| (format!("rewrite:{}", model.id), model));
-    let vision = VISION_MODELS.iter().map(|model| (format!("vision:{}", model.id), model));
-    rewriting.chain(vision)
-}
-
-pub fn model_by_id(id: &str) -> Option<&'static RewriteModel> {
-    every_model().find(|(known, _)| known == id).map(|(_, model)| model)
-}
 
 /// The model chosen in Settings, or the default.
 pub fn chosen_model(app: &AppHandle) -> &'static RewriteModel {

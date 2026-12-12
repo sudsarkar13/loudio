@@ -356,7 +356,7 @@ function ModelRow({
 				<td>{formatBytes(model.bytes) || "—"}</td>
 				<td>{formatMemory(model.memoryNeeded) || "—"}</td>
 				<td>
-					{fit && model.memoryNeeded ?
+					{fit && model.canUse ?
 						<span className={`model-fit model-fit-${model.fit}`}>{fit}</span>
 					:	<span className="muted">—</span>}
 				</td>
@@ -477,11 +477,6 @@ const GROUPS: Array<{ kind: ModelInfo["kind"][]; title: string; note: string }> 
 		kind: ["rewrite"],
 		title: "Rewriting",
 		note: "One is used at a time, for Clearer, Shorter, punctuation, editing by voice and summaries. Those with Vision can read pictures as well; nothing in Loudio uses that yet.",
-	},
-	{
-		kind: ["vision"],
-		title: "Pictures",
-		note: "For reading pictures only, so it cannot be chosen for rewriting. Nothing in Loudio uses it yet.",
 	},
 	{ kind: ["speakers", "translation"], title: "Other models", note: "Used only by the features named." },
 ];

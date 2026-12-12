@@ -175,7 +175,7 @@ export interface ModelInfo {
 	location: string | null;
 	/** Loudio can download it from the Models page. */
 	canInstall: boolean;
-	kind: "speech" | "rewrite" | "vision" | "speakers" | "translation";
+	kind: "speech" | "rewrite" | "speakers" | "translation";
 	/** Can be chosen as the one model of its kind. */
 	canUse: boolean;
 	/** How it suits this computer. */

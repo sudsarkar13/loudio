@@ -32,7 +32,7 @@ pub struct ModelInfo {
     /// Loudio can download it from this page; translation models come with the
     /// Python engine when first used.
     pub can_install: bool,
-    /// "speech", "rewrite", "vision", "speakers" or "translation".
+    /// "speech", "rewrite", "speakers" or "translation".
     pub kind: String,
     /// Can be chosen as the one model of its kind.
     pub can_use: bool,
@@ -152,7 +152,7 @@ fn memory_needed(bytes: u64) -> u64 {
 pub fn is_model_page(url: &str) -> bool {
     url == WHISPER_PAGE
         || url == SPEAKERS_PAGE
-        || crate::rewrite::every_model().any(|(_, model)| model.page == url)
+        || crate::rewrite::REWRITE_MODELS.iter().any(|model| model.page == url)
         || [crate::translation::NLLB_SMALL, crate::translation::NLLB_LARGE]
             .iter()
             .any(|model| url == format!("https://huggingface.co/{}", model.id))
@@ -295,17 +295,16 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
         });
     }
 
-    // Every rewriting model on offer, one of which is chosen, and those for
-    // pictures.
+    // Every rewriting model on offer; one is chosen.
     let chosen = crate::rewrite::chosen_model(app);
     let rewrite_dir = crate::rewrite::models_dir(app).ok();
-    for (id, model) in crate::rewrite::every_model() {
+    for model in crate::rewrite::REWRITE_MODELS.iter() {
         let installed = crate::rewrite::is_downloaded(app, model);
         list.push(ModelInfo {
-            id,
-            kind: if model.rewrites { "rewrite" } else { "vision" }.into(),
+            id: format!("rewrite:{}", model.id),
+            kind: "rewrite".into(),
             can_install: true,
-            can_use: model.rewrites,
+            can_use: true,
             // With its picture part, as it is when reading pictures.
             fit: fit(model.total_bytes(), installed, memory, free_disk).into(),
             memory_needed: Some(memory_needed(model.total_bytes())),
@@ -319,18 +318,14 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
                 capabilities: model.capabilities(),
             },
             name: model.name.into(),
-            role: if model.rewrites { "Rewriting" } else { "Pictures" }.into(),
-            detail: if model.rewrites {
-                format!(
-                    "{} Used by Clearer, Shorter, punctuation, editing by voice and note summaries.",
-                    model.detail
-                )
-            } else {
-                model.detail.into()
-            },
+            role: "Rewriting".into(),
+            detail: format!(
+                "{} Used by Clearer, Shorter, punctuation, editing by voice and note summaries.",
+                model.detail
+            ),
             bytes: Some(model.total_bytes()),
             installed,
-            in_use: model.rewrites && model.id == chosen.id,
+            in_use: model.id == chosen.id,
             location: rewrite_dir
                 .as_ref()
                 .filter(|_| installed)
@@ -473,7 +468,8 @@ pub fn downloads(app: &AppHandle) -> Vec<Download> {
         }
     }
     // A rewriting model can be two files, followed as one.
-    for (id, model) in crate::rewrite::every_model() {
+    for model in crate::rewrite::REWRITE_MODELS.iter() {
+        let id = format!("rewrite:{}", model.id);
         let (finished, partway) = crate::rewrite::received(app, model);
         let total = model.total_bytes();
         if let Some(download) = list.iter_mut().find(|download| download.id == id) {
@@ -492,8 +488,9 @@ pub fn discard_partial(app: &AppHandle, id: &str) {
     let Ok(models) = runtime_dir(app).map(|dir| dir.join("models")) else {
         return;
     };
-    if let Some(model) = crate::rewrite::model_by_id(id) {
-        if !crate::rewrite::is_downloaded(app, model) {
+    if let Some(model_id) = id.strip_prefix("rewrite:") {
+        let model = crate::rewrite::REWRITE_MODELS.iter().find(|model| model.id == model_id);
+        if let Some(model) = model.filter(|model| !crate::rewrite::is_downloaded(app, model)) {
             let _ = crate::rewrite::remove_files(app, model);
         }
         return;
@@ -512,11 +509,12 @@ pub async fn install(app: &AppHandle, id: &str) -> anyhow::Result<()> {
         crate::transcription::ensure_ggml_model(app, size, |_| {}).await?;
         return Ok(());
     }
-    if let Some(model) = crate::rewrite::model_by_id(id) {
+    if let Some(model_id) = id.strip_prefix("rewrite:") {
+        let model = crate::rewrite::REWRITE_MODELS
+            .iter()
+            .find(|model| model.id == model_id)
+            .ok_or_else(|| anyhow::anyhow!("Unknown rewriting model."))?;
         crate::rewrite::download_model_named(app, model).await?;
-        if !model.rewrites {
-            return Ok(());
-        }
         let settings = settings_path(app)
             .and_then(|path| AppSettings::load_or_default(&path))
             .unwrap_or_else(|_| AppSettings::defaults());
@@ -564,7 +562,11 @@ pub async fn delete(app: &AppHandle, id: &str) -> anyhow::Result<()> {
         }
         return Ok(());
     }
-    if let Some(model) = crate::rewrite::model_by_id(id) {
+    if let Some(model_id) = id.strip_prefix("rewrite:") {
+        let model = crate::rewrite::REWRITE_MODELS
+            .iter()
+            .find(|model| model.id == model_id)
+            .ok_or_else(|| anyhow::anyhow!("Unknown rewriting model."))?;
         // Not while it is loaded and reading the file.
         if model.id == crate::rewrite::chosen_model(app).id {
             crate::rewrite::stop_now();
@@ -595,13 +597,6 @@ mod tests {
         assert_eq!(recommended_speech(gb(16)), "large-v3-turbo-q5_0");
         assert_eq!(recommended_rewrite(gb(8)), "qwen2.5-1.5b");
         assert_eq!(recommended_rewrite(gb(32)), "llama3.2-3b");
-        // An id names one model, across both lists, and so do its files.
-        let ids: Vec<String> = crate::rewrite::every_model().map(|(id, _)| id).collect();
-        let files: Vec<&str> =
-            crate::rewrite::every_model().flat_map(|(_, model)| [Some(model.file), model.pictures.as_ref().map(|part| part.file)]).flatten().collect();
-        for names in [ids.iter().map(String::as_str).collect::<Vec<_>>(), files] {
-            assert_eq!(names.iter().collect::<std::collections::HashSet<_>>().len(), names.len());
-        }
         // Every suggestion is a model on offer.
         for memory in [gb(4), gb(8), gb(16)] {
             assert!(speech_model(recommended_speech(memory)).is_some());
