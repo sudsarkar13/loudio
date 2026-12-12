@@ -1,7 +1,7 @@
 # Loudio features
 
 What Loudio does today (v1.1.0-alpha.1, December 2026). Everything runs on the
-computer it is installed on: no account, nothing uploaded, audio never kept.
+computer it is installed on: no account, nothing uploaded. Dictation audio is never kept.
 
 Platform status is at the end. In short: everything below is built and tested on
 macOS. On Linux and Windows the app window works but dictation into other apps is
@@ -96,6 +96,9 @@ Select text, hold the dictation key and say what to do with it:
   by sherpa-onnx).
 - Adds a summary, decisions and action items, checked against what was said.
 - Offered on the Bar when a call starts; stops with the call.
+- Makes a note from an audio or video file recorded elsewhere, such as a phone's
+  voice memo or a saved call.
+- Keeps each meeting's recording, with a player, until you delete it.
 - Select several notes to delete them at once.
 
 ## History

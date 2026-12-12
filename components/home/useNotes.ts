@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
+	chooseRecording,
 	getNotesRecording,
+	importNote,
 	listNotes,
 	listenNotesChanged,
 	listenNotesRecording,
@@ -16,11 +18,15 @@ export interface UseNotesResult {
 	notes: NoteListing[];
 	recording: NoteRecording | null;
 	isStarting: boolean;
+	/** A chosen file is being read, before its note opens. */
+	isImporting: boolean;
 	error: string;
 	/** Bumps whenever any note changes, so an open note can reload. */
 	changedId: { id: string; at: number } | null;
 	start: () => Promise<string | null>;
 	stop: () => Promise<void>;
+	/** Asks for a recording and makes a note from it; its id, or null. */
+	importRecording: () => Promise<string | null>;
 	refresh: () => Promise<void>;
 }
 
@@ -29,6 +35,7 @@ export function useNotes(): UseNotesResult {
 	const [notes, setNotes] = useState<NoteListing[]>([]);
 	const [recording, setRecording] = useState<NoteRecording | null>(null);
 	const [isStarting, setIsStarting] = useState<boolean>(false);
+	const [isImporting, setIsImporting] = useState<boolean>(false);
 	const [error, setError] = useState<string>("");
 	const [changedId, setChangedId] = useState<{ id: string; at: number } | null>(null);
 
@@ -80,5 +87,33 @@ export function useNotes(): UseNotesResult {
 		await refresh();
 	}, [refresh]);
 
-	return { notes, recording, isStarting, error, changedId, start, stop, refresh };
+	const importRecording = useCallback(async (): Promise<string | null> => {
+		setError("");
+		try {
+			const path = await chooseRecording();
+			if (!path) return null;
+			setIsImporting(true);
+			const note = await importNote(path);
+			await refresh();
+			return note.id;
+		} catch (failure) {
+			setError(String(failure));
+			return null;
+		} finally {
+			setIsImporting(false);
+		}
+	}, [refresh]);
+
+	return {
+		notes,
+		recording,
+		isStarting,
+		isImporting,
+		error,
+		changedId,
+		start,
+		stop,
+		importRecording,
+		refresh,
+	};
 }

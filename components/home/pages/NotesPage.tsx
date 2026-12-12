@@ -39,6 +39,7 @@ function when(ms: number): string {
 
 const STATUS: Record<Note["status"], string> = {
 	recording: "Recording",
+	transcribing: "Transcribing",
 	labelling: "Telling speakers apart",
 	summarizing: "Writing notes",
 	done: "Done",
@@ -47,7 +48,7 @@ const STATUS: Record<Note["status"], string> = {
 /** "You", a speaker's name, "Speaker 2", or "Others" before speakers are told apart. */
 function speakerLabel(note: Note, segment: NoteSegment): string {
 	if (segment.source === "you") return "You";
-	if (!segment.speaker) return "Others";
+	if (!segment.speaker) return note.imported ? "Speaker" : "Others";
 	const name = note.speakerNames?.[segment.speaker - 1]?.trim();
 	return name || `Speaker ${segment.speaker}`;
 }
@@ -70,6 +71,14 @@ function asMarkdown(note: Note): string {
 		lines.push(`**${speakerLabel(note, segment)}** (${clock(segment.startMs)}): ${segment.text}`);
 	}
 	return lines.join("\n");
+}
+
+/** How much of an imported recording is written down, from 0 to 100. */
+function importedPercent(note: Note): number {
+	const length = (note.endedAtMs ?? note.createdAtMs) - note.createdAtMs;
+	const last = note.segments.at(-1);
+	if (length <= 0 || !last) return 0;
+	return Math.min(100, Math.round(((last.endMs ?? last.startMs) / length) * 100));
 }
 
 function useTicker(active: boolean): number {
@@ -95,6 +104,11 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 		if (id) setOpenId(id);
 	};
 
+	const importAndOpen = async () => {
+		const id = await notes.importRecording();
+		if (id) setOpenId(id);
+	};
+
 	if (openId) {
 		return (
 			<NoteView
@@ -109,6 +123,13 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 		<div className="app-page">
 			<PageHeader title="Notes">
 				<IntroInfo storageKey="loudio:ui:intro:notes:v2" label="About notes" />
+				<button
+					type="button"
+					className="btn btn-ghost"
+					disabled={notes.isImporting}
+					onClick={() => void importAndOpen()}>
+					{notes.isImporting ? "Reading the file…" : "Import a recording"}
+				</button>
 				{notes.recording ?
 					<button type="button" className="btn btn-danger" onClick={() => void notes.stop()}>
 						<Square size={13} aria-hidden="true" /> Stop · {clock(now - notes.recording.startedMs)}
@@ -126,7 +147,8 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 			<IntroBanner storageKey="loudio:ui:intro:notes:v2" title="Notes from your calls and meetings">
 				Loudio writes down what you say and what the others on a call say, as it
 				happens, and adds a title, summary, decisions and action items when you stop.
-				Everything stays on this computer; only the text is kept.
+				Forgot to start it? Import an audio or video recording instead. Everything stays on
+				this computer, and each meeting&rsquo;s recording is kept until you delete it.
 			</IntroBanner>
 
 			<SpeakerLabelsCard />
@@ -148,7 +170,8 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 
 			{notes.notes.length === 0 ?
 				<EmptyState title="No notes yet">
-					Start taking notes before a call or meeting, and stop when it ends.
+					Start taking notes before a call or meeting, and stop when it ends, or import a
+					recording you already have.
 				</EmptyState>
 			:	<>
 				<div className="list-tools">
@@ -284,7 +307,12 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 			{note.problem ? <p className="app-status app-status-error">{note.problem}</p> : null}
 			{message ? <p className="app-status">{message}</p> : null}
 
-			{note.status === "labelling" ?
+			{note.status === "transcribing" ?
+				<p className="app-status" role="status">
+					Transcribing the recording… {importedPercent(note)}%. You can leave this page;
+					deleting the note stops it.
+				</p>
+			: note.status === "labelling" ?
 				<p className="app-status" role="status">
 					Telling the speakers apart…
 				</p>
@@ -330,7 +358,12 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 			<section className="setting-group">
 				<h3>Transcript</h3>
 				{note.segments.length === 0 ?
-					<EmptyState title={isLive ? "Listening…" : "Nothing was said"}>
+					<EmptyState
+						title={
+							isLive ? "Listening…"
+							: note.status === "transcribing" ? "Transcribing…"
+							: "Nothing was said"
+						}>
 						{isLive ? "Lines appear here a few seconds after each pause." : null}
 					</EmptyState>
 				:	<ol className="list notes-transcript">
@@ -422,8 +455,9 @@ function NoteRecording({ id, note }: { id: string; note: Note }) {
 			<div className="setting-card notes-block">
 				<audio className="notes-audio" controls preload="metadata" src={audio.src} />
 				<p className="muted">
-					{audio.bytes < 1e6 ? "Under 1 MB" : `${Math.round(audio.bytes / 1e6)} MB`} · Your voice plays on the left, the
-					call on the right. The transcript stays if you delete it.
+					{audio.bytes < 1e6 ? "Under 1 MB" : `${Math.round(audio.bytes / 1e6)} MB`}{" "}
+					· {note.imported ? "" : "Your voice plays on the left, the call on the right. "}
+					The transcript stays if you delete it.
 				</p>
 				{problem ? <p className="app-status app-status-error">{problem}</p> : null}
 				<div className="notes-actions">
@@ -459,7 +493,7 @@ function SpeakerLabelsCard() {
 					hint={
 						(isInstalling || failed) && progress ?
 							progress.message
-						:	"Label the others on a call Speaker 1, Speaker 2 and so on, and name them afterwards. Downloads 55 MB. While notes are taken, the call's sound is kept on this computer until the labels are done, then deleted."
+						:	"Label the others on a call Speaker 1, Speaker 2 and so on, and name them afterwards. Downloads 55 MB. Everything runs on this computer."
 					}>
 					<button
 						type="button"

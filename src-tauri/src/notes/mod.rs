@@ -12,6 +12,7 @@
 //! are used to tell the voices apart, then kept as one compressed file next
 //! to the note (your voice left, the call right) until the person deletes it.
 
+mod import;
 pub mod meetings;
 mod segmenter;
 pub mod speakers;
@@ -471,13 +472,11 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
             continue;
         }
         let Ok(mut note) = store::load(app, note_id) else {
-            // Deleted while recording: stop writing to it.
-            if let Some(id) = current().map(|r| r.note_id) {
-                if id == note_id {
-                    stop(app);
-                }
+            // Deleted while recording or importing: nothing more to write.
+            if current().is_some_and(|recording| recording.note_id == note_id) {
+                stop(app);
             }
-            continue;
+            break;
         };
         let start_ms = (piece.start as u64 * 1000) / RATE as u64;
         if source == Source::You && store::is_echo(&text, start_ms, &note.segments) {
@@ -506,11 +505,20 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
 
     // Recording has ended and every piece is written.
     let Ok(mut note) = store::load(app, note_id) else {
+        discard_sound(app, note_id);
         return;
     };
-    note.ended_at_ms = Some(store::now_ms());
+    // An imported recording's length was known from the start.
+    if !note.imported {
+        note.ended_at_ms = Some(store::now_ms());
+    }
     label_speakers(app, &mut note).await;
     save_recording(app, &note.id).await;
+    if !store::exists(app, note_id) {
+        discard_sound(app, note_id);
+        let _ = store::delete_recording(app, note_id);
+        return;
+    }
     for segment in &mut note.segments {
         segment.words.clear();
     }
@@ -520,16 +528,25 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
         note.problem = Some(format!("{error:#}"));
     }
     note.status = "done".into();
-    let _ = store::save(app, &note);
+    let _ = store::save_if_kept(app, &note);
 }
 
-/// Tells the others on the call apart in the kept sound, labels their lines,
-/// and deletes the sound.
+/// Deletes the sound written for a note that is gone.
+fn discard_sound(app: &AppHandle, note_id: &str) {
+    for source in [Source::You, Source::Others] {
+        if let Ok(path) = audio_path(app, note_id, source) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// Tells the others on the call apart in the kept sound and labels their
+/// lines, if speaker labels are downloaded.
 async fn label_speakers(app: &AppHandle, note: &mut Note) {
     let Ok(path) = others_audio_path(app, &note.id) else {
         return;
     };
-    if !path.exists() {
+    if !path.exists() || !speakers::is_installed(app) {
         return;
     }
     note.status = "labelling".into();
@@ -581,10 +598,13 @@ async fn save_recording(app: &AppHandle, note_id: &str) {
         log(app, "warn", "The recording was not saved: ffmpeg is missing".into(), serde_json::Value::Null);
         return;
     };
+    // An imported recording has one track, played in both ears.
+    let imported = store::load(app, note_id).is_ok_and(|note| note.imported);
+    let sides = if imported { vec![&others] } else { vec![&you, &others] };
     let mut args: Vec<String> = vec!["-y".into(), "-nostdin".into(), "-loglevel".into(), "error".into()];
     // A side that was not recorded is silence, so left and right always mean
     // the same thing.
-    for side in [&you, &others] {
+    for side in sides {
         if side.exists() {
             args.extend(["-i".into(), side.to_string_lossy().to_string()]);
         } else {
@@ -597,17 +617,21 @@ async fn save_recording(app: &AppHandle, note_id: &str) {
         }
     }
     let part = target.with_extension("m4a.part");
+    if !imported {
+        args.extend([
+            "-filter_complex".into(),
+            "[0:a]apad[l];[1:a]apad[r];[l][r]amerge=inputs=2[out]".into(),
+            "-map".into(),
+            "[out]".into(),
+            "-t".into(),
+            format!("{seconds:.2}"),
+        ]);
+    }
     args.extend([
-        "-filter_complex".into(),
-        "[0:a]apad[l];[1:a]apad[r];[l][r]amerge=inputs=2[out]".into(),
-        "-map".into(),
-        "[out]".into(),
-        "-t".into(),
-        format!("{seconds:.2}"),
         "-c:a".into(),
         "aac".into(),
         "-b:a".into(),
-        "48k".into(),
+        if imported { "32k".into() } else { "48k".into() },
         "-movflags".into(),
         "+faststart".into(),
         "-f".into(),
@@ -713,7 +737,11 @@ pub fn recover(app: &AppHandle) {
             segment.words.clear();
         }
         note.status = "done".into();
-        note.problem = Some("Loudio closed while taking these notes. What was heard is kept.".into());
+        note.problem = Some(if note.imported {
+            "Loudio closed before this recording was written up. Import the file again for all of it.".into()
+        } else {
+            "Loudio closed while taking these notes. What was heard is kept.".into()
+        });
         let _ = store::save(app, &note);
     }
 }
@@ -729,7 +757,7 @@ pub async fn resummarize(app: &AppHandle, note_id: &str) -> Result<Note> {
         note.problem = Some(format!("{error:#}"));
     }
     note.status = "done".into();
-    store::save(app, &note)?;
+    store::save_if_kept(app, &note)?;
     Ok(note)
 }
 
@@ -856,6 +884,12 @@ pub fn notes_rename_speaker(app: AppHandle, id: String, speaker: u32, name: Stri
     }
     note.speaker_names[index] = name;
     store::save(&app, &note).map_err(text_error)
+}
+
+/// Makes a note from an audio or video file.
+#[tauri::command]
+pub async fn notes_import(app: AppHandle, path: String) -> Result<Note, String> {
+    import::import(&app, std::path::Path::new(&path)).await.map_err(text_error)
 }
 
 /// The note's kept recording, if it has one.

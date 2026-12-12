@@ -40,8 +40,12 @@ pub struct Note {
     pub created_at_ms: u64,
     #[serde(default)]
     pub ended_at_ms: Option<u64>,
-    /// "recording", "labelling", "summarizing" or "done".
+    /// "recording", "transcribing" (an imported file), "labelling",
+    /// "summarizing" or "done".
     pub status: String,
+    /// Made from a recording file, with everyone on one track.
+    #[serde(default)]
+    pub imported: bool,
     #[serde(default)]
     pub segments: Vec<Segment>,
     #[serde(default)]
@@ -128,6 +132,7 @@ pub fn speaker_label(note: &Note, segment: &Segment) -> String {
             .map(|name| name.trim())
             .filter(|name| !name.is_empty())
             .map_or_else(|| format!("Speaker {number}"), str::to_string),
+        None if note.imported => "Speaker".into(),
         None => "Others".into(),
     }
 }
@@ -139,22 +144,49 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-pub fn create(app: &AppHandle, title: String) -> Result<Note> {
-    let note = Note {
+fn new_note(title: String, status: &str) -> Note {
+    Note {
         id: Uuid::new_v4().to_string(),
         title,
         created_at_ms: now_ms(),
         ended_at_ms: None,
-        status: "recording".into(),
+        status: status.into(),
+        imported: false,
         segments: Vec::new(),
         summary: None,
         decisions: Vec::new(),
         action_items: Vec::new(),
         speaker_names: Vec::new(),
         problem: None,
-    };
+    }
+}
+
+pub fn create(app: &AppHandle, title: String) -> Result<Note> {
+    let note = new_note(title, "recording");
     save(app, &note)?;
     Ok(note)
+}
+
+/// A note for a recording file that lasts `length_ms`.
+pub fn create_imported(app: &AppHandle, title: String, length_ms: u64) -> Result<Note> {
+    let mut note = new_note(title, "transcribing");
+    note.imported = true;
+    note.ended_at_ms = Some(note.created_at_ms + length_ms);
+    save(app, &note)?;
+    Ok(note)
+}
+
+pub fn exists(app: &AppHandle, id: &str) -> bool {
+    note_path(app, id).is_ok_and(|path| path.exists())
+}
+
+/// Saves a note unless it was deleted while it was being written up, which
+/// would bring it back.
+pub fn save_if_kept(app: &AppHandle, note: &Note) -> Result<()> {
+    if exists(app, &note.id) {
+        save(app, note)?;
+    }
+    Ok(())
 }
 
 pub fn save(app: &AppHandle, note: &Note) -> Result<()> {

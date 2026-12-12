@@ -232,7 +232,11 @@ export function TranscriptionStudio() {
 		[profiles, settings.profileId],
 	);
 
-	const isRestartBlocked = isBootstrapping || history.isTranscribing;
+	const isRestartBlocked =
+		isBootstrapping ||
+		history.isTranscribing ||
+		notes.isImporting ||
+		notes.notes.some((note) => note.status !== "done");
 	// A ref as well, so an install in progress sees work started after the click.
 	const isRestartBlockedRef = useRef<boolean>(isRestartBlocked);
 	isRestartBlockedRef.current = isRestartBlocked;

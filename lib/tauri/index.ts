@@ -42,6 +42,8 @@ export {
 	getSpeakersStatus,
 	listMicrophones,
 	getNoteAudio,
+	importNote,
+	chooseRecording,
 	deleteNoteAudio,
 	installSpeakers,
 	renameSpeaker,

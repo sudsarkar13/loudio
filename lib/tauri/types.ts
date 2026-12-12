@@ -206,7 +206,9 @@ export interface Note {
 	title: string;
 	createdAtMs: number;
 	endedAtMs: number | null;
-	status: "recording" | "labelling" | "summarizing" | "done";
+	status: "recording" | "transcribing" | "labelling" | "summarizing" | "done";
+	/** Made from a recording file, with everyone on one track. */
+	imported?: boolean;
 	segments: NoteSegment[];
 	summary: string | null;
 	decisions: string[];

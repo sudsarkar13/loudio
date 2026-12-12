@@ -89,7 +89,8 @@ app is developed ([plan](docs/ANDROID_PLAN.md)).
   a summary with decisions and action items. Offered when a call starts.
 - 🧠 **Choose your models.** Every Whisper and rewriting model Loudio can run,
   with how each fits your computer and a suggestion for it.
-- 🔒 **Private by design.** Everything runs locally; audio is never kept.
+- 🔒 **Private by design.** Everything runs locally. Dictation audio is never
+  kept; a meeting's recording stays on your computer until you delete it.
 - 🔄 **Updates itself**, signed, with separate feeds for stable and test builds.
 
 The complete list is in **[docs/FEATURES.md](docs/FEATURES.md)**.

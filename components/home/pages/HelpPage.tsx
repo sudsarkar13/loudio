@@ -20,8 +20,9 @@ function WhereThingsAre() {
 			<h3>Where Loudio keeps things</h3>
 			<div className="setting-card help-commands">
 				<p className="muted">
-					Everything stays on this computer, in these places. Nothing is kept anywhere else, and
-					audio is deleted as soon as it is turned into text.
+					Everything stays on this computer, in these places. Nothing is kept anywhere else.
+					Dictation audio is deleted as soon as it is turned into text; a note&rsquo;s recording
+					is kept until you delete it.
 				</p>
 				{locations === null ?
 					<p className="muted">Looking…</p>
@@ -174,6 +175,8 @@ const FEATURES: Feature[] = [
 		how: [
 			"Press Take notes, or the notes button on the Bar. Let the others know.",
 			"When a call app starts using the microphone, the Bar offers to take notes.",
+			"Have a recording already? Press Import a recording and choose an audio or video file.",
+			"Play a note's recording, or delete it and keep the text, in the note.",
 			"Select notes on the Notes page to delete several at once.",
 		],
 	},
@@ -208,7 +211,7 @@ const FEATURES: Feature[] = [
 	{
 		id: "privacy",
 		title: "Private by design",
-		what: "Everything runs on this computer. Audio is never kept; only the text is saved, and nothing is uploaded.",
+		what: "Everything runs on this computer and nothing is uploaded. Dictation audio is never kept; a note's recording is kept until you delete it.",
 		how: ["Choose what is kept in Settings → Privacy."],
 	},
 ];
@@ -229,6 +232,8 @@ const WITHOUT_DICTATION: Partial<Record<keyof typeof ART, Partial<Feature>>> = {
 	notes: {
 		how: [
 			"Press Take notes. Let the others know.",
+			"Have a recording already? Press Import a recording and choose an audio or video file.",
+			"Play a note's recording, or delete it and keep the text, in the note.",
 			"Select notes on the Notes page to delete several at once.",
 		],
 	},

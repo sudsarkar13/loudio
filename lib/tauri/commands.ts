@@ -149,6 +149,24 @@ export async function chooseAudioFile(): Promise<string | null> {
 	return selected;
 }
 
+/** Picks a meeting's recording, audio or video, to make a note from. */
+export async function chooseRecording(): Promise<string | null> {
+	if (!isTauriRuntime()) return null;
+	const selected = await open({
+		multiple: false,
+		filters: [
+			{
+				name: "Audio or video",
+				extensions: [
+					"mp3", "wav", "m4a", "flac", "aac", "ogg", "opus", "wma", "aiff", "aif", "caf", "amr",
+					"mp4", "mov", "m4v", "mkv", "webm", "avi", "3gp",
+				],
+			},
+		],
+	});
+	return Array.isArray(selected) ? (selected[0] ?? null) : selected;
+}
+
 export async function startTranscription(
 	audioPath: string,
 	settings: AppSettings,
@@ -445,6 +463,11 @@ export async function useModel(id: string): Promise<void> {
 /** Deletes a model from this computer to free space. */
 export async function deleteModel(id: string): Promise<void> {
 	await invokeCommand<void>("models_delete", { id });
+}
+
+/** Makes a note from a recording file. Resolves once the file could be read. */
+export async function importNote(path: string): Promise<Note> {
+	return invokeCommand<Note>("notes_import", { path });
 }
 
 /** The note's kept recording, or null when it has none. */
