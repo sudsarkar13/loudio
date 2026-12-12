@@ -47,6 +47,24 @@ pub struct RewriteModel {
     /// The second file of a model that reads pictures, which turns them into
     /// what the model understands. Rewriting does not load it.
     pub pictures: Option<PicturePart>,
+    /// Lookup tables that stay on disk and are read as needed, not held in
+    /// memory.
+    pub on_disk_bytes: u64,
+    /// How it did in Loudio's tests, or nothing until it has taken them.
+    pub scores: Option<Scores>,
+}
+
+/// Tests passed, for the scoreboard on the Models page, which says how many
+/// there were of each.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scores {
+    pub rewriting: u8,
+    pub code: u8,
+    pub automations: u8,
+    pub reasoning: u8,
+    pub memory: u8,
+    pub pictures: Option<u8>,
 }
 
 pub struct PicturePart {
@@ -71,6 +89,20 @@ impl RewriteModel {
         self.files().map(|(_, _, bytes)| bytes).sum()
     }
 
+    /// What is held in memory while it runs, its picture part included.
+    pub fn loaded_bytes(&self) -> u64 {
+        self.total_bytes() - self.on_disk_bytes
+    }
+
+    /// How its numbers are stored, which its file's name says.
+    pub fn quantization(&self) -> &'static str {
+        if self.file.contains("Q4_0") {
+            "4-bit (Q4_0)"
+        } else {
+            "4-bit (Q4_K_M)"
+        }
+    }
+
     pub fn capabilities(&self) -> Vec<Capability> {
         if self.pictures.is_some() {
             vec![Capability::Text, Capability::Vision]
@@ -84,7 +116,7 @@ impl RewriteModel {
 /// the files on Hugging Face (2026-12-09; Qwen3-VL and VisionPsy2 2026-12-12).
 /// The tone prompts were tuned on the first; with the others the checks on
 /// every rewrite still apply.
-pub static REWRITE_MODELS: [RewriteModel; 7] = [
+pub static REWRITE_MODELS: [RewriteModel; 8] = [
     RewriteModel {
         id: "qwen2.5-1.5b",
         name: "Qwen2.5 1.5B Instruct",
@@ -97,6 +129,15 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
         licence: "Apache 2.0",
         page: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
         pictures: None,
+        on_disk_bytes: 0,
+        scores: Some(Scores {
+            rewriting: 9,
+            code: 2,
+            automations: 4,
+            reasoning: 5,
+            memory: 3,
+            pictures: None,
+        }),
     },
     RewriteModel {
         id: "qwen2.5-3b",
@@ -110,6 +151,15 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
         licence: "Qwen Research License: personal and research use, not commercial",
         page: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF",
         pictures: None,
+        on_disk_bytes: 0,
+        scores: Some(Scores {
+            rewriting: 14,
+            code: 4,
+            automations: 5,
+            reasoning: 4,
+            memory: 3,
+            pictures: None,
+        }),
     },
     RewriteModel {
         id: "llama3.2-3b",
@@ -123,6 +173,8 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
         licence: "Llama 3.2 Community License",
         page: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
         pictures: None,
+        on_disk_bytes: 0,
+        scores: None,
     },
     RewriteModel {
         id: "phi3.5-mini",
@@ -136,6 +188,8 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
         licence: "MIT",
         page: "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF",
         pictures: None,
+        on_disk_bytes: 0,
+        scores: None,
     },
     RewriteModel {
         id: "visionpsy2-850m",
@@ -152,6 +206,15 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
             file: "mmproj-VisionPsy2-850M-q8.gguf",
             url: "https://huggingface.co/qvac/VisionPsy2-850M-GGUF/resolve/main/mmproj-VisionPsy2-850M-q8.gguf",
             bytes: 113_564_288,
+        }),
+        on_disk_bytes: 0,
+        scores: Some(Scores {
+            rewriting: 7,
+            code: 0,
+            automations: 1,
+            reasoning: 5,
+            memory: 2,
+            pictures: Some(10),
         }),
     },
     RewriteModel {
@@ -170,6 +233,41 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
             url: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
             bytes: 445_053_216,
         }),
+        on_disk_bytes: 0,
+        scores: Some(Scores {
+            rewriting: 12,
+            code: 3,
+            automations: 5,
+            reasoning: 5,
+            memory: 3,
+            pictures: Some(8),
+        }),
+    },
+    RewriteModel {
+        id: "gemma4-e2b",
+        name: "Gemma 4 E2B Instruct",
+        file: "gemma-4-E2B-it-Q4_0.gguf",
+        url: "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_0.gguf",
+        bytes: 2_841_481_184,
+        detail: "The best in Loudio's tests: careful with what was said, good in Hindi, and able to read pictures and write code. Half of it stays on disk, so it needs less memory than its size.",
+        parameters: "2.3 B in use, 5.1 B in all",
+        languages: "35+ languages",
+        licence: "Apache 2.0",
+        page: "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF",
+        pictures: Some(PicturePart {
+            file: "mmproj-gemma-4-E2B-it-Q8_0.gguf",
+            url: "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/mmproj-gemma-4-E2B-it-Q8_0.gguf",
+            bytes: 557_368_096,
+        }),
+        on_disk_bytes: 1_749_000_000,
+        scores: Some(Scores {
+            rewriting: 16,
+            code: 5,
+            automations: 5,
+            reasoning: 5,
+            memory: 3,
+            pictures: Some(9),
+        }),
     },
     RewriteModel {
         id: "qwen3-vl-4b",
@@ -187,6 +285,8 @@ pub static REWRITE_MODELS: [RewriteModel; 7] = [
             url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
             bytes: 453_974_304,
         }),
+        on_disk_bytes: 0,
+        scores: None,
     },
 ];
 
@@ -305,6 +405,7 @@ pub struct RewriteStatus {
     /// Found, but it fails to start: a reinstall usually fixes it.
     pub engine_broken: bool,
     pub model_ready: bool,
+    pub model_name: &'static str,
     pub model_bytes: u64,
     /// Loaded and answering, so a rewrite adds only a second or two.
     pub loaded: bool,
@@ -394,6 +495,7 @@ pub async fn status(app: &AppHandle) -> RewriteStatus {
         engine_ready: engine.is_some(),
         engine_broken: engine.is_none() && broken,
         model_ready: model_ready(app),
+        model_name: chosen_model(app).name,
         model_bytes: chosen_model(app).total_bytes(),
         loaded: SERVER.lock().await.as_ref().is_some_and(|server| server.ready),
         can_install_engine,
@@ -637,6 +739,11 @@ async fn ensure_started(app: &AppHandle) -> Result<u16> {
             "-ngl",
             "99",
         ])
+        // Lookup tables are read from disk as needed, not copied to memory:
+        // Gemma 4 E2B takes 1.8 GB instead of 3.4, at the same speed. Set here
+        // and not as arguments, which an older engine would refuse to start on.
+        .env("LLAMA_ARG_NO_HOST", "1")
+        .env("LLAMA_ARG_LOAD_MODE", "mmap")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -1056,6 +1163,8 @@ async fn chat_request(
         "temperature": 0.2,
         "max_tokens": max_tokens,
         "cache_prompt": true,
+        // A model that can think first would spend the time allowed on it.
+        "chat_template_kwargs": { "enable_thinking": false },
     });
     if let Some(schema) = schema {
         request["response_format"] = json!({

@@ -221,11 +221,11 @@ function RewriteSetup({ rewrite }: { rewrite: UseRewriteResult }) {
 			<RewriteEngineRow rewrite={rewrite} />
 			<div className="setting-row">
 				<div>
-					<strong>Rewrite model (Qwen2.5 1.5B)</strong>
+					<strong>Rewrite model ({status.modelName})</strong>
 					<p className="muted">
 						{status.modelReady ?
 							"Downloaded."
-						:	`A one-time ${sizeGb} GB download. It adds one to three seconds to a dictation and uses about 1.2 GB of memory while a rewriting tone is chosen.`}
+						:	`A one-time ${sizeGb} GB download. It adds a few seconds to a dictation and stays in memory while a rewriting tone is chosen.`}
 					</p>
 					<ProgressLine progress={rewrite.modelProgress} />
 				</div>

@@ -1,7 +1,8 @@
 # Loudio's own model: plan
 
-Status: **on hold** (decided 2026-12-05). Improving the app comes first. This file
-records the goal and the steps so the work can start later without re-deciding.
+Status: **wanted** (2026-12-12; on hold from 2026-12-05). The way chosen is to
+start from an existing open model and teach it, not to build one from nothing.
+Not started: each stage is agreed before it is built.
 
 ## Goal
 
@@ -13,10 +14,10 @@ One small model of Loudio's own, shipped as a download link, that:
   tone, which is the most wanted);
 - can keep being trained on new data.
 
-Until it exists, Loudio keeps **exactly two models**: one for speech to text
-(Whisper small, via whisper.cpp) and one for rewriting (Qwen2.5 1.5B Instruct,
-via llama.cpp). No feature may add a third. A stronger rewriting model replaces
-Qwen; it is never added beside it.
+Until it exists, Loudio uses **two models at a time**: one for speech to text
+(through whisper.cpp) and one for text and pictures (through llama.cpp), which
+does the rewriting and, later, automations. People may choose any model listed
+on the Models page for each job.
 
 ## What exists today
 
@@ -73,7 +74,10 @@ Loudio deliberately keeps no audio today. Training needs pairs, so:
 
 - Pick a base that fits an 8 GB Mac alongside Whisper (1.5B–4B, Q4). Candidates
   to compare at the time: Qwen 2.5/3 small instruct (Apache-2.0), Phi mini (MIT),
-  Gemma small (Gemma terms, check before shipping).
+  Gemma small. On 2026-12-12 Gemma 4 E2B (Apache-2.0) did best by far in the
+  tests behind the Models page's scoreboard, so it is the base to start from; it
+  takes about 1.8 GB of memory, as half of it stays on disk. Not yet tried on
+  an 8 GB Mac.
 - Train on tone pairs (LoRA), with the agentic tone as the main target:
   ramble → points and bullets; "change X to Y" → full rewritten prompt.
 - Convert to GGUF for llama.cpp.

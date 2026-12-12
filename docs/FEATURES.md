@@ -114,8 +114,11 @@ Select text, hold the dictation key and say what to do with it:
 - One speech model (Whisper, through whisper.cpp) and one rewriting model
   (through llama.cpp) are used at a time.
 - The Models page lists every model Loudio can run, as tables: 10 Whisper
-  models (including English-only and compressed large-v3-turbo) and 4
-  rewriting models (Qwen2.5 1.5B and 3B, Llama 3.2 3B, Phi-3.5 mini).
+  models (including English-only and compressed large-v3-turbo) and 8
+  rewriting models, 4 of which also read pictures (Gemma 4 E2B, Qwen3-VL 2B
+  and 4B, VisionPsy2 850M).
+- A scoreboard shows how each rewriting model did in the same tests: rewriting,
+  code, automations, reasoning, memory and pictures.
 - For each: size, memory needed, whether it fits this computer, and, on click,
   parameters, languages, licence, its Hugging Face page and where it is stored.
 - One of each kind is suggested from this computer's memory.

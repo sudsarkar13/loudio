@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ChevronRight, Eye, Mic, Trash2, Type, type LucideIcon } from "lucide-react";
 
 import { openAllowedLink } from "@/components/home/AboutLoudio";
+import { ModelScoreboard } from "@/components/home/ModelScoreboard";
 import { ProgressLine, RewriteEngineRow } from "@/components/home/RewriteEngine";
 import { useDownloads } from "@/components/home/useDownloads";
 import { useRewrite } from "@/components/home/useRewrite";
@@ -459,9 +460,10 @@ function DeviceSummary({ device, models }: { device: DeviceInfo | null; models: 
 			</p>
 			<p className="muted">
 				Suggestions go by memory. Speech: base below 6 GB, small up to 16 GB, compressed
-				large-v3-turbo from 16 GB. Rewriting: Qwen2.5 1.5B below 16 GB, Llama 3.2 3B from 16
-				GB. A model in use takes about its size again in memory, compared here with this
-				computer’s memory and free disk. Click a model for its details, and to use it.
+				large-v3-turbo from 16 GB. Rewriting: Qwen2.5 1.5B below 12 GB, Gemma 4 E2B from 12
+				GB. A model in use takes about its size again in memory, except Gemma, half of which
+				stays on disk. That is compared here with this computer’s memory and free disk. Click
+				a model for its details, and to use it.
 			</p>
 		</div>
 	);
@@ -536,15 +538,20 @@ export function ModelsHelp() {
 					const shown = models.filter((model) => group.kind.includes(model.kind));
 					if (shown.length === 0) return null;
 					return (
-						<section key={group.title} className="setting-group">
-							<h3>{group.title}</h3>
-							<p className="page-note">{group.note}</p>
-							{/* Not on a Mac, where the engine is installed from Tone. */}
-							{group.kind.includes("rewrite") && !/mac/i.test(navigator.userAgent) ?
-								<MissingEngine />
+						<Fragment key={group.title}>
+							<section className="setting-group">
+								<h3>{group.title}</h3>
+								<p className="page-note">{group.note}</p>
+								{/* Not on a Mac, where the engine is installed from Tone. */}
+								{group.kind.includes("rewrite") && !/mac/i.test(navigator.userAgent) ?
+									<MissingEngine />
+								:	null}
+								<ModelTable models={shown} downloads={downloads} onChanged={refresh} />
+							</section>
+							{group.kind.includes("rewrite") ?
+								<ModelScoreboard models={shown} />
 							:	null}
-							<ModelTable models={shown} downloads={downloads} onChanged={refresh} />
-						</section>
+						</Fragment>
 					);
 				})
 			}

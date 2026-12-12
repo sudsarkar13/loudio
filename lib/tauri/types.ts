@@ -120,6 +120,7 @@ export interface RewriteStatus {
 	/** Installed but fails to start; reinstalling usually fixes it. */
 	engineBroken: boolean;
 	modelReady: boolean;
+	modelName: string;
 	modelBytes: number;
 	/** Loaded and answering. */
 	loaded: boolean;
@@ -193,7 +194,20 @@ export interface ModelInfo {
 		source: string | null;
 		/** What it can take in. */
 		capabilities: ModelCapability[];
+		/** How a rewriting model did in Loudio's tests. */
+		scores: ModelScores | null;
 	};
+}
+
+/** Tests a model passed, of each kind. */
+export interface ModelScores {
+	rewriting: number;
+	code: number;
+	automations: number;
+	reasoning: number;
+	memory: number;
+	/** Nothing for a model that cannot read pictures. */
+	pictures: number | null;
 }
 
 /** What a model can take in: speech, text or images. */

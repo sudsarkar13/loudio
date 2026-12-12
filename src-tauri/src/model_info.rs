@@ -73,6 +73,8 @@ pub struct Facts {
     pub source: Option<String>,
     /// What it can take in.
     pub capabilities: Vec<Capability>,
+    /// How a rewriting model did in Loudio's tests.
+    pub scores: Option<crate::rewrite::Scores>,
 }
 
 /// This computer's memory and free disk, for the Models page.
@@ -131,12 +133,11 @@ pub fn recommended_speech(memory: Option<u64>) -> &'static str {
     }
 }
 
-/// The rewriting model suggested: Qwen2.5 1.5B (what the tones were tuned
-/// on) below 16 GB; from 16 GB, Llama 3.2 3B, the larger model whose licence
-/// allows work use (Qwen2.5 3B's does not).
+/// The rewriting model suggested: Gemma 4 E2B, the best on the scoreboard, from
+/// 12 GB; below that Qwen2.5 1.5B, until Gemma has been tried on 8 GB.
 pub fn recommended_rewrite(memory: Option<u64>) -> &'static str {
     match memory {
-        Some(memory) if memory >= 16 * GIB => "llama3.2-3b",
+        Some(memory) if memory >= 12 * GIB => "gemma4-e2b",
         _ => "qwen2.5-1.5b",
     }
 }
@@ -182,18 +183,18 @@ fn memory_bytes() -> Option<u64> {
     None
 }
 
-/// How a model of `bytes` suits a computer with `memory` and `free_disk`: a
-/// loaded model takes about its size again in memory, a rewriting model a
-/// little more for its working space. A quarter of memory or less runs well
+/// How a model of `bytes`, `loaded` of them held in memory, suits a computer
+/// with `memory` and `free_disk`: a loaded model takes about its size again in
+/// memory, a rewriting model a little more for its working space. A quarter of memory or less runs well
 /// beside everything else; up to two fifths, slowly; more is too much.
-pub fn fit(bytes: u64, installed: bool, memory: Option<u64>, free_disk: Option<u64>) -> &'static str {
+pub fn fit(bytes: u64, loaded: u64, installed: bool, memory: Option<u64>, free_disk: Option<u64>) -> &'static str {
     if !installed && free_disk.is_some_and(|free| free < bytes + 500_000_000) {
         return "no-space";
     }
     let Some(memory) = memory.filter(|&memory| memory > 0) else {
         return "unknown";
     };
-    let share = memory_needed(bytes) as f64 / memory as f64;
+    let share = memory_needed(loaded) as f64 / memory as f64;
     if share <= 0.25 {
         "good"
     } else if share <= 0.4 {
@@ -272,7 +273,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
             kind: "speech".into(),
             can_install: known.is_some(),
             can_use: true,
-            fit: fit(bytes.unwrap_or(0), installed, memory, free_disk).into(),
+            fit: fit(bytes.unwrap_or(0), bytes.unwrap_or(0), installed, memory, free_disk).into(),
             memory_needed: bytes.map(memory_needed),
             recommended: size == recommended_speech(memory),
             facts: Facts {
@@ -284,6 +285,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
                 licence: Some("MIT".into()),
                 source: Some(WHISPER_PAGE.into()),
                 capabilities: vec![Capability::Audio],
+                scores: None,
             },
             name: format!("Whisper {size}"),
             role: "Speech to text".into(),
@@ -306,16 +308,17 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
             can_install: true,
             can_use: true,
             // With its picture part, as it is when reading pictures.
-            fit: fit(model.total_bytes(), installed, memory, free_disk).into(),
-            memory_needed: Some(memory_needed(model.total_bytes())),
+            fit: fit(model.total_bytes(), model.loaded_bytes(), installed, memory, free_disk).into(),
+            memory_needed: Some(memory_needed(model.loaded_bytes())),
             recommended: model.id == recommended_rewrite(memory),
             facts: Facts {
                 parameters: Some(model.parameters.into()),
-                quantization: Some("4-bit (Q4_K_M)".into()),
+                quantization: Some(model.quantization().into()),
                 languages: Some(model.languages.into()),
                 licence: Some(model.licence.into()),
                 source: Some(model.page.into()),
                 capabilities: model.capabilities(),
+                scores: model.scores,
             },
             name: model.name.into(),
             role: "Rewriting".into(),
@@ -596,7 +599,7 @@ mod tests {
         assert_eq!(recommended_speech(None), "small");
         assert_eq!(recommended_speech(gb(16)), "large-v3-turbo-q5_0");
         assert_eq!(recommended_rewrite(gb(8)), "qwen2.5-1.5b");
-        assert_eq!(recommended_rewrite(gb(32)), "llama3.2-3b");
+        assert_eq!(recommended_rewrite(gb(14)), "gemma4-e2b");
         // Every suggestion is a model on offer.
         for memory in [gb(4), gb(8), gb(16)] {
             assert!(speech_model(recommended_speech(memory)).is_some());
@@ -608,12 +611,15 @@ mod tests {
     fn models_are_sized_up_for_this_computer() {
         let eight_gb = Some(8 * 1024 * 1024 * 1024);
         let plenty = Some(50_000_000_000);
-        assert_eq!(fit(574_041_195, false, eight_gb, plenty), "good");
-        assert_eq!(fit(1_117_320_736, true, eight_gb, plenty), "good");
-        assert_eq!(fit(2_104_932_768, false, eight_gb, plenty), "slow");
-        assert_eq!(fit(3_095_033_483, false, eight_gb, plenty), "too-big");
-        assert_eq!(fit(2_104_932_768, false, eight_gb, Some(1_000_000_000)), "no-space");
-        assert_eq!(fit(2_104_932_768, true, eight_gb, Some(1_000_000_000)), "slow");
+        assert_eq!(fit(574_041_195, 574_041_195, false, eight_gb, plenty), "good");
+        assert_eq!(fit(1_117_320_736, 1_117_320_736, true, eight_gb, plenty), "good");
+        assert_eq!(fit(2_104_932_768, 2_104_932_768, false, eight_gb, plenty), "slow");
+        assert_eq!(fit(3_095_033_483, 3_095_033_483, false, eight_gb, plenty), "too-big");
+        assert_eq!(fit(2_104_932_768, 2_104_932_768, false, eight_gb, Some(1_000_000_000)), "no-space");
+        assert_eq!(fit(2_104_932_768, 2_104_932_768, true, eight_gb, Some(1_000_000_000)), "slow");
+        // Partly left on disk: needs the room there, and less memory.
+        assert_eq!(fit(3_398_849_280, 1_649_849_280, false, eight_gb, plenty), "slow");
+        assert_eq!(fit(3_398_849_280, 1_649_849_280, false, eight_gb, Some(2_000_000_000)), "no-space");
     }
 
     #[test]
