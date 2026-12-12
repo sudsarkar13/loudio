@@ -1,0 +1,119 @@
+/* The Bar, drawn to match the one on macOS. */
+
+.loudio-dash-area {
+    padding: 10px 47px 0 47px;
+}
+
+.loudio-dash {
+    width: 44px;
+    height: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 999px;
+    background-color: rgba(20, 26, 35, 0.72);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+.loudio-dash-notes {
+    width: 12px;
+    height: 12px;
+    border-color: rgba(248, 81, 73, 0.8);
+    background-color: #f85149;
+}
+
+.loudio-panel {
+    spacing: 8px;
+    padding-bottom: 8px;
+}
+
+.loudio-hint {
+    padding: 7px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    background-color: rgba(10, 14, 20, 0.94);
+    color: #e6edf3;
+    font-size: 12.5px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.loudio-actions {
+    spacing: 6px;
+}
+
+.loudio-button {
+    width: 40px;
+    height: 40px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    background-color: rgba(14, 19, 28, 0.94);
+    color: #e6edf3;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.loudio-button:hover,
+.loudio-button:focus {
+    border-color: rgba(88, 166, 255, 0.6);
+    background-color: rgba(31, 58, 87, 0.96);
+}
+
+.loudio-button:active {
+    background-color: rgba(31, 58, 87, 1);
+}
+
+.loudio-button-mic {
+    width: 56px;
+}
+
+.loudio-button-notes-on {
+    border-color: rgba(248, 81, 73, 0.7);
+    color: #ff938a;
+}
+
+.loudio-pill {
+    spacing: 10px;
+    padding: 8px 17px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    background-color: rgba(14, 19, 28, 0.94);
+    color: #e6edf3;
+    font-size: 13px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.4);
+}
+
+.loudio-pill-inside {
+    spacing: 10px;
+}
+
+.loudio-pill-listening {
+    border-color: rgba(47, 129, 247, 0.6);
+}
+
+.loudio-pill-error {
+    border-color: rgba(248, 81, 73, 0.6);
+}
+
+.loudio-pill-done {
+    border-color: rgba(46, 160, 67, 0.6);
+}
+
+.loudio-levels {
+    spacing: 3px;
+    height: 22px;
+}
+
+.loudio-level {
+    width: 3px;
+    height: 22px;
+    border-radius: 2px;
+    background-color: #58a6ff;
+}
+
+.loudio-dots {
+    spacing: 4px;
+}
+
+.loudio-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background-color: #9da7b3;
+}

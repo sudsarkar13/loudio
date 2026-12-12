@@ -8,7 +8,7 @@
 use std::{
     io::Write,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
 
@@ -37,6 +37,7 @@ const APP_ID: &str = "io.github.sudsarkar13.loudio";
 /// lets the person pick another. One key that few apps use and the desktop does
 /// not.
 const PREFERRED_TRIGGER: &str = "Insert";
+const NOTICE_ID: &str = "loudio-dictation";
 const TEXT_TYPES: &[&str] = &["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"];
 
 /// Linux key codes for Ctrl and V.
@@ -283,6 +284,7 @@ async fn watch_shortcut(link: &Arc<Link>, app: &AppHandle, on_key: OnKey) -> Res
         .map_err(describe)?;
     let trigger = trigger_of(bound.shortcuts(), &id).ok_or("No shortcut was chosen.")?;
     Saved::update(app, |saved| saved.shortcut_bound = true);
+    super::bar::set_key(&trigger);
     link.change(|state| state.shortcut = Some(trigger));
 
     loop {
@@ -299,6 +301,7 @@ async fn watch_shortcut(link: &Arc<Link>, app: &AppHandle, on_key: OnKey) -> Res
             }
             Some(event) = changed.next() => {
                 if let Some(trigger) = trigger_of(event.shortcuts(), &id) {
+                    super::bar::set_key(&trigger);
                     link.change(|state| state.shortcut = Some(trigger));
                 }
             }
@@ -447,24 +450,41 @@ async fn type_paste(
     Ok(())
 }
 
-/// A message from Loudio on the desktop, for what the person has to know while
-/// Loudio's window is closed.
-pub fn notify(message: String) {
-    tauri::async_runtime::spawn(async move {
-        register(APP_ID).await;
-        let Ok(proxy) = NotificationProxy::new().await else {
-            return;
-        };
-        if let Err(error) = proxy
-            .add_notification(
-                "loudio-dictation",
-                Notification::new("Loudio").body(message.as_str()),
-            )
-            .await
-        {
-            eprintln!("Could not show a notification: {error}");
-        }
+/// What the one dictation notice should say, or `None` to take it away. One
+/// task sends them in order, so a late "listening" cannot cover a result.
+static NOTICES: OnceLock<mpsc::UnboundedSender<Option<String>>> = OnceLock::new();
+
+/// Loudio's notice on the desktop, in place of the Bar: GNOME lets no app keep a
+/// window above the others, but it does show a notice. The same notice is
+/// updated as dictation goes from listening to typing, and removed when done.
+pub fn show(message: Option<String>) {
+    let notices = NOTICES.get_or_init(|| {
+        let (sender, mut received) = mpsc::unbounded_channel::<Option<String>>();
+        tauri::async_runtime::spawn(async move {
+            register(APP_ID).await;
+            let Ok(proxy) = NotificationProxy::new().await else {
+                return;
+            };
+            while let Some(message) = received.recv().await {
+                let result = match message {
+                    Some(message) => {
+                        proxy
+                            .add_notification(
+                                NOTICE_ID,
+                                Notification::new("Loudio").body(message.as_str()),
+                            )
+                            .await
+                    }
+                    None => proxy.remove_notification(NOTICE_ID).await,
+                };
+                if let Err(error) = result {
+                    eprintln!("Could not update the dictation notice: {error}");
+                }
+            }
+        });
+        sender
     });
+    let _ = notices.send(message);
 }
 
 #[cfg(test)]

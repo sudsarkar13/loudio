@@ -2444,6 +2444,7 @@ dependencies = [
  "uuid",
  "webkit2gtk",
  "whisper-rs",
+ "zbus 5.19.0",
 ]
 
 [[package]]

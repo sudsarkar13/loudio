@@ -74,6 +74,8 @@ export {
 	openKeyboardSettings,
 	openPrivacySettings,
 	changeDictationShortcut,
+	getBarExtensionStatus,
+	installBarExtension,
 	requestDictationAccess,
 	readFullLicense,
 	readinessManualCommand,

@@ -283,6 +283,8 @@ pub fn init(app: &AppHandle, settings: &AppSettings) -> tauri::Result<()> {
 
 /// The menu and icon follow whether notes are being taken.
 pub fn notes_changed(app: &AppHandle, recording: bool) {
+    #[cfg(target_os = "linux")]
+    crate::dictation::notes_changed(recording);
     let Some(tray) = app.try_state::<Tray>() else {
         return;
     };

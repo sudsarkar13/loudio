@@ -30,7 +30,8 @@ pub use service::{
 mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::{
-    apply_settings, change_shortcut, init, open_keyboard_settings, open_privacy_settings, paste_last,
+    apply_settings, bar_extension_status, change_shortcut, init, install_bar_extension,
+    notes_changed, BarExtensionStatus, open_keyboard_settings, open_privacy_settings, paste_last,
     request_access, status, toggle,
 };
 

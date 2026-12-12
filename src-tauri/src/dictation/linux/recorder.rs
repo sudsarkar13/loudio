@@ -6,7 +6,10 @@ use std::{
     io::Read,
     path::Path,
     process::{Child, ChildStdout, Command, Stdio},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        Arc, Mutex,
+    },
     thread::{self, JoinHandle},
     time::Duration,
 };
@@ -35,6 +38,8 @@ pub struct Clip {
 pub struct Recorder {
     child: Child,
     samples: Arc<Mutex<Vec<f32>>>,
+    /// Loudest sample since the last read, as the bits of an `f32`.
+    level: Arc<AtomicU32>,
     reader: Option<JoinHandle<()>>,
 }
 
@@ -46,11 +51,17 @@ impl Recorder {
             .take()
             .ok_or_else(|| anyhow!("The recorder gave no sound."))?;
         let samples = Arc::new(Mutex::new(Vec::new()));
+        let level = Arc::new(AtomicU32::new(0));
         let reader = {
-            let samples = Arc::clone(&samples);
-            thread::spawn(move || read(stdout, &samples))
+            let (samples, level) = (Arc::clone(&samples), Arc::clone(&level));
+            thread::spawn(move || read(stdout, &samples, &level))
         };
-        Ok(Self { child, samples, reader: Some(reader) })
+        Ok(Self { child, samples, level, reader: Some(reader) })
+    }
+
+    /// How loud it has been since the last call, from 0 to 1.
+    pub fn level(&self) -> f32 {
+        f32::from_bits(self.level.swap(0, Ordering::Relaxed)).clamp(0.0, 1.0)
     }
 
     pub fn finish(mut self) -> Result<Clip> {
@@ -99,7 +110,7 @@ fn spawn() -> Result<Child> {
 }
 
 /// Reads the recorder's floats into `samples` until it ends.
-fn read(mut stdout: ChildStdout, samples: &Mutex<Vec<f32>>) {
+fn read(mut stdout: ChildStdout, samples: &Mutex<Vec<f32>>, level: &AtomicU32) {
     let mut buffer = [0u8; 4096];
     // A float can be split between two reads.
     let mut carry: Vec<u8> = Vec::new();
@@ -112,11 +123,15 @@ fn read(mut stdout: ChildStdout, samples: &Mutex<Vec<f32>>) {
         let Ok(mut samples) = samples.lock() else {
             break;
         };
+        let start = samples.len();
         samples.extend(
             carry[..whole]
                 .chunks_exact(4)
                 .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
         );
+        let loudest = samples[start..].iter().fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+        // Non-negative floats order the same as their bits.
+        level.fetch_max(loudest.to_bits(), Ordering::Relaxed);
         carry.drain(..whole);
     }
 }

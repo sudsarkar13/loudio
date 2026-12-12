@@ -232,6 +232,10 @@ pub fn run() {
             commands::dictation_request_access,
             #[cfg(target_os = "linux")]
             commands::dictation_change_shortcut,
+            #[cfg(target_os = "linux")]
+            commands::bar_extension_status,
+            #[cfg(target_os = "linux")]
+            commands::install_bar_extension,
             commands::open_privacy_settings,
             commands::paste_last_dictation,
             commands::open_keyboard_settings,

@@ -84,6 +84,8 @@ gtk = "0.18"
 # already uses.
 ashpd = { version = "0.14", default-features = false, features = ["async-io", "global_shortcuts", "remote_desktop", "screencast", "clipboard", "notification"] }
 futures-util = "0.3"
+# The Bar's own service on the session bus; the same zbus the portals use.
+zbus = "5"
 
 # One copy at a time: starting Loudio again shows the one already running. Two
 # would share, and overwrite, the same settings and history. macOS already does

@@ -104,6 +104,16 @@ export interface DictationStatus {
 	fnKeyConflict: boolean;
 }
 
+/** Linux: the GNOME extension that draws the Bar. */
+export interface BarExtensionStatus {
+	/** Its files are in the extensions folder. */
+	installed: boolean;
+	/** What is there is what this Loudio carries. */
+	current: boolean;
+	/** It is showing the Bar right now. */
+	attached: boolean;
+}
+
 /** Whether Clearer and Shorter can run here. */
 export interface RewriteStatus {
 	engineReady: boolean;

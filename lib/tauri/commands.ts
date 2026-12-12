@@ -16,6 +16,7 @@ import type {
 } from "@/lib/types";
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
 import type {
+	BarExtensionStatus,
 	DictationStatus,
 	InstallInfo,
 	MicrophoneTranscriptionPayload,
@@ -354,6 +355,17 @@ export async function requestDictationAccess(): Promise<DictationStatus> {
 export async function changeDictationShortcut(): Promise<void> {
 	if (!isTauriRuntime()) return;
 	await invokeCommand<void>("dictation_change_shortcut");
+}
+
+/** Linux: whether the GNOME extension that draws the Bar is installed and showing it. */
+export async function getBarExtensionStatus(): Promise<BarExtensionStatus> {
+	if (!isTauriRuntime()) return { installed: false, current: false, attached: false };
+	return invokeCommand<BarExtensionStatus>("bar_extension_status");
+}
+
+/** Linux: copies the Bar's GNOME extension in and turns it on, for the next login. */
+export async function installBarExtension(): Promise<BarExtensionStatus> {
+	return invokeCommand<BarExtensionStatus>("install_bar_extension");
 }
 
 /** Set when Loudio runs from its disk image rather than Applications. */

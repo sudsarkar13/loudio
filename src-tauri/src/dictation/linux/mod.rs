@@ -6,6 +6,8 @@
 //! One worker thread owns the recorder and the machine; the shortcut and the
 //! transcription threads talk to it through a channel.
 
+mod bar;
+mod extension;
 mod portal;
 mod recorder;
 
@@ -32,12 +34,16 @@ use crate::{
     models::{AppSettings, TranscriptionRequest},
     paths::{settings_path, work_dir},
 };
+pub use extension::Status as BarExtensionStatus;
 use portal::{Link, OnKey};
 use recorder::{Clip, Recorder};
 
 /// Sent to the window with `true` when the shortcut goes down and `false` when
 /// it comes up.
 const KEY_EVENT: &str = "dictation://key";
+/// How long a result or an error stays on the Bar.
+const RESULT_PAUSE: Duration = Duration::from_millis(1400);
+const ERROR_PAUSE: Duration = Duration::from_millis(3500);
 /// Shorter than this is a slip of the key, not speech.
 const MIN_SAMPLES: usize = 16_000 / 4;
 /// How often the worker looks at the clock.
@@ -45,6 +51,27 @@ const TICK: Duration = Duration::from_millis(60);
 /// A dictation that takes longer than this is given up on, so one stuck job can
 /// never block every later one.
 const PROCESSING_LIMIT_MS: u64 = 3 * 60 * 1000;
+
+/// What the Bar says. Without the extension that draws it, a notice on the
+/// desktop says it instead.
+fn show(state: &'static str, locked: bool, message: Option<String>) -> u64 {
+    let generation = bar::state(state, locked, message.clone());
+    if !bar::attached() {
+        portal::show(match state {
+            "listening" if locked => Some("Listening. Press the key again to finish.".into()),
+            "listening" => Some("Listening. Let go of the key to finish.".into()),
+            "working" => Some("Transcribing…".into()),
+            "error" => message,
+            _ => None,
+        });
+    }
+    generation
+}
+
+fn show_error(message: String) {
+    let generation = show("error", false, Some(message));
+    bar::hide_after(generation, ERROR_PAUSE);
+}
 
 /// Written to the diagnostic log, where Settings can open it.
 fn log(app: &AppHandle, level: &str, message: String) {
@@ -130,6 +157,7 @@ impl Service {
 /// Registers the service. Called once, as the app starts.
 pub fn init(app: &AppHandle, settings: &AppSettings) {
     app.manage(Service::new());
+    bar::start(app);
     apply_settings(app, settings);
 }
 
@@ -139,6 +167,7 @@ pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
     service
         .enabled
         .store(settings.dictation_enabled, Ordering::SeqCst);
+    bar::configure(settings.dictation_enabled, settings.show_bar_always);
 
     if settings.dictation_enabled {
         service.start_if_needed(app);
@@ -175,6 +204,21 @@ pub fn request_access(app: &AppHandle) -> Status {
     service.start_if_needed(app);
     service.connect(app, true);
     status(app)
+}
+
+/// Notes started or stopped: the Bar's dash turns red while they are taken.
+pub fn notes_changed(recording: bool) {
+    bar::set_notes(recording);
+}
+
+/// Whether the Bar's GNOME extension is installed and showing the Bar.
+pub fn bar_extension_status() -> BarExtensionStatus {
+    extension::status()
+}
+
+/// Copies the extension in and turns it on, for the next login.
+pub fn install_bar_extension() -> Result<BarExtensionStatus, String> {
+    extension::install()
 }
 
 /// The person wants another key: the desktop shows its dialog again.
@@ -258,6 +302,7 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
                 // A result still on its way is now stale and will be dropped.
                 shared.current_job.fetch_add(1, Ordering::SeqCst);
                 crate::tray::dictation_listening(app, false);
+                show("idle", false, None);
             }
             Ok(Msg::Delivered(job)) => {
                 if job == shared.current_job.load(Ordering::SeqCst) {
@@ -275,37 +320,44 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
             next_tick = now + TICK;
             actions.extend(machine.handle(Input::Tick, millis(now)));
 
+            if let Some(active) = recorder.as_ref() {
+                bar::level(active.level());
+            }
+
             if let Some(since) = processing_since {
                 if millis(now).saturating_sub(since) > PROCESSING_LIMIT_MS {
                     shared.current_job.fetch_add(1, Ordering::SeqCst);
                     machine.reset();
                     processing_since = None;
-                    portal::notify("That took too long and was given up on.".into());
+                    show_error("That took too long and was given up on.".into());
                 }
             }
         }
 
         for action in actions {
             match action {
-                Action::Start { .. } => match Recorder::start() {
+                Action::Start { locked } => match Recorder::start() {
                     Ok(active) => {
                         recorder = Some(active);
                         crate::tray::dictation_listening(app, true);
+                        show("listening", locked, None);
                         log(app, "info", "Listening".into());
                     }
                     Err(error) => {
                         machine.reset();
                         log(app, "error", format!("The microphone could not be opened: {error:#}"));
-                        portal::notify(format!("{error}"));
+                        show_error(format!("{error}"));
                     }
                 },
                 Action::Cancel(_) => {
                     recorder = None;
                     crate::tray::dictation_listening(app, false);
+                    show("idle", false, None);
                 }
                 Action::Stop => {
                     let clip = recorder.take().map(Recorder::finish);
                     crate::tray::dictation_listening(app, false);
+                    show("working", false, None);
                     let job = shared.current_job.fetch_add(1, Ordering::SeqCst) + 1;
                     processing_since = Some(millis(Instant::now()));
 
@@ -319,7 +371,7 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
                             deliver(&app, clip, &last_text, job, &current_job);
                         }));
                         if outcome.is_err() {
-                            portal::notify("Something went wrong. Try again.".into());
+                            show_error("Something went wrong. Try again.".into());
                         }
                         let _ = tx.send(Msg::Delivered(job));
                     });
@@ -365,18 +417,22 @@ fn deliver(
             let words = text.split_whitespace().count();
             let pasted = app.state::<Service>().link.paste(text);
             match &pasted {
-                Ok(()) => log(app, "info", format!("Typed {words} words")),
+                Ok(()) => {
+                    let generation = show("done", false, None);
+                    bar::hide_after(generation, RESULT_PAUSE);
+                    log(app, "info", format!("Typed {words} words"));
+                }
                 Err(message) => log(app, "error", format!("Could not type: {message}")),
             }
             if let Err(message) = pasted {
-                portal::notify(format!(
+                show_error(format!(
                     "{message} Use Paste last dictation in Loudio's menu to try again."
                 ));
             }
         }
         Err(message) => {
             log(app, "warn", format!("Nothing typed: {message}"));
-            portal::notify(message);
+            show_error(message);
         }
     }
 }

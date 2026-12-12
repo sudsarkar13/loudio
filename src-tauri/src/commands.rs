@@ -322,6 +322,20 @@ pub fn dictation_change_shortcut(app: tauri::AppHandle) {
     crate::dictation::change_shortcut(&app);
 }
 
+/// Linux: whether the GNOME extension that draws the Bar is installed and showing it.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub fn bar_extension_status() -> crate::dictation::BarExtensionStatus {
+    crate::dictation::bar_extension_status()
+}
+
+/// Linux: copies the Bar's GNOME extension in and turns it on.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub fn install_bar_extension() -> Result<crate::dictation::BarExtensionStatus, String> {
+    crate::dictation::install_bar_extension()
+}
+
 #[tauri::command]
 pub fn open_privacy_settings() {
     crate::dictation::open_privacy_settings();

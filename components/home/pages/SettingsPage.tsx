@@ -11,6 +11,7 @@ import { Check, Info, X } from "lucide-react";
 import { AboutLoudio } from "@/components/home/AboutLoudio";
 import { GlassSelect } from "@/components/home/GlassSelect";
 import { KeyChip, SettingRow, Switch } from "@/components/home/parts";
+import { useBarExtension } from "@/components/home/useBarExtension";
 import { revealDiagnosticsLogs } from "@/lib/diagnostics";
 import {
 	getOpenAtLogin,
@@ -342,6 +343,7 @@ export function SettingsPage(props: SettingsPageProps) {
 	const needsTranslationModel =
 		translateTarget !== "auto" && translateTarget !== "en" && translateTarget !== "";
 	const status = dictation.status;
+	const barExtension = useBarExtension();
 	// Whether the dictation shortcut is down right now, for checking the key.
 	const [keyDown, setKeyDown] = useState(false);
 	useEffect(() => {
@@ -726,7 +728,7 @@ export function SettingsPage(props: SettingsPageProps) {
 										onChange={(dictationEnabled) => patch({ dictationEnabled })}
 									/>
 								</SettingRow>
-								{status?.supported && !isLinux ?
+								{status?.supported ?
 									<SettingRow
 										title="Show the Bar at all times"
 										hint="A thin line at the bottom of the screen. Point at it to dictate with a click or paste your last dictation.">
@@ -735,6 +737,25 @@ export function SettingsPage(props: SettingsPageProps) {
 											checked={settings.showBarAlways}
 											onChange={(showBarAlways) => patch({ showBarAlways })}
 										/>
+									</SettingRow>
+								:	null}
+								{status?.supported && isLinux ?
+									<SettingRow
+										title="Bar on GNOME"
+										hint={
+											barExtension.error ? barExtension.error
+											: barExtension.status?.attached ? "Showing at the bottom of the screen."
+											: barExtension.status?.installed ?
+												barExtension.status.current ?
+													"Installed. Log out and back in once, so GNOME loads it."
+												:	"An older version is installed. Update it, then log out and back in once."
+											:	"GNOME lets no app keep a window above the others, so a small GNOME Shell extension draws the Bar. Install it, then log out and back in once."
+										}>
+										{barExtension.status?.attached ? null : (
+											<button type="button" className="btn btn-primary" onClick={barExtension.install}>
+												{barExtension.status?.installed ? "Update" : "Install"}
+											</button>
+										)}
 									</SettingRow>
 								:	null}
 								{status?.supported ?
