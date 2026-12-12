@@ -810,7 +810,49 @@ pub async fn punctuate(text: &str) -> Option<String> {
     )
     .await
     .ok()?;
-    same_words(text, &reply)
+    same_words(text, &without_dashes(text, &reply))
+}
+
+/// The reply with the long dashes the model put between words made commas: no
+/// one says a dash, and some models write them everywhere. Ranges such as 3–4
+/// stay, and so do dashes the text came with.
+fn without_dashes(text: &str, reply: &str) -> String {
+    let is_dash = |c: char| matches!(c, '—' | '–');
+    if text.contains(is_dash) {
+        return reply.to_string();
+    }
+    let chars: Vec<char> = reply.chars().collect();
+    let mut out = String::with_capacity(reply.len());
+    let mut after_dash = false;
+    for (index, &c) in chars.iter().enumerate() {
+        let digit = |at: Option<&char>| at.is_some_and(char::is_ascii_digit);
+        let in_range = c == '–' && digit(chars.get(index + 1)) && index > 0 && digit(chars.get(index - 1));
+        if !is_dash(c) || in_range {
+            // What replaced the dash brought its own space.
+            if !(after_dash && c == ' ') {
+                out.push(c);
+                after_dash = false;
+            }
+            continue;
+        }
+        let kept = out.trim_end_matches([' ', ',']).len();
+        // At the start of a line it is a bullet or a signature, not a pause.
+        if kept == 0 || out[..kept].ends_with('\n') {
+            out.push('-');
+            continue;
+        }
+        after_dash = true;
+        out.truncate(kept);
+        let ends = chars[index + 1..].iter().all(|c| c.is_whitespace());
+        out.push_str(if ends {
+            ""
+        } else if out.ends_with(['.', '!', '?', ':', ';']) {
+            " "
+        } else {
+            ", "
+        });
+    }
+    out
 }
 
 /// The reply, if it has exactly the words of `text`, in order: only marks
@@ -1063,7 +1105,7 @@ pub async fn edit(app: &AppHandle, instruction: &str, text: &str) -> Result<Stri
         None,
     )
     .await?;
-    let reply = strip_wrapping(&reply);
+    let reply = without_dashes(&format!("{instruction} {text}"), &strip_wrapping(&reply));
     if reply.is_empty() {
         return Err(anyhow!("The model sent back nothing."));
     }
@@ -1125,7 +1167,7 @@ async fn run(port: u16, text: &str, style: Style, before: Option<&str>) -> Resul
         },
         None => content.to_string(),
     };
-    Ok(accept(text, &content, style))
+    Ok(accept(text, &without_dashes(text, &content), style))
 }
 
 /// Rewriting a handful of words gains nothing, and the model is weak outside
@@ -1205,6 +1247,20 @@ pub fn accept(input: &str, output: &str, style: Style) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dashes_nobody_said_become_commas() {
+        let said = "maybe ask meera she fixed it on pages 3 to 4";
+        let fix = |reply: &str| without_dashes(said, reply);
+        assert_eq!(fix("Maybe ask Meera—she fixed it."), "Maybe ask Meera, she fixed it.");
+        assert_eq!(fix("Maybe ask Meera — she fixed it."), "Maybe ask Meera, she fixed it.");
+        assert_eq!(fix("One thing for sure –there is"), "One thing for sure, there is");
+        assert_eq!(fix("Really? — Yes."), "Really? Yes.");
+        assert_eq!(fix("Wait —"), "Wait");
+        assert_eq!(fix("Pages 3–4, well-known"), "Pages 3–4, well-known");
+        assert_eq!(fix("— first\n— second"), "- first\n- second");
+        assert_eq!(without_dashes("a — b", "A — b."), "A — b.");
+    }
 
     const SAID: &str = "um so can you send me the the report by friday afternoon, \
         no wait, thursday morning at 10, and copy Priya on it thanks";

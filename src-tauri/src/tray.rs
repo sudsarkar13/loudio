@@ -61,10 +61,29 @@ fn notes_label(recording: bool) -> &'static str {
 pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN) {
         let _ = window.unminimize();
+        // Wayland lets no app bring its own window forward: asking only shows a
+        // "Loudio is ready" notice. A window just opened does come in front.
+        #[cfg(target_os = "linux")]
+        if on_wayland() && window.is_visible().unwrap_or(false) {
+            if window.is_focused().unwrap_or(false) {
+                return;
+            }
+            let _ = window.hide();
+        }
         let _ = window.show();
+        #[cfg(target_os = "linux")]
+        if on_wayland() {
+            return;
+        }
         let _ = window.set_focus();
     }
     activate(app);
+}
+
+#[cfg(target_os = "linux")]
+fn on_wayland() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some()
+        && std::env::var_os("GDK_BACKEND").is_none_or(|backend| backend != "x11")
 }
 
 /// Makes Loudio the active app. Without a Dock icon macOS does not do this when

@@ -67,6 +67,10 @@ static ATTACHED: AtomicBool = AtomicBool::new(false);
 /// Each change gets a number, so a delayed hide never hides a newer state.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
+/// The extension's name on the bus, while it is showing the Bar.
+static EXTENSION: Mutex<Option<String>> = Mutex::new(None);
+static CONNECTION: OnceLock<Connection> = OnceLock::new();
+
 struct Service {
     app: AppHandle,
 }
@@ -103,6 +107,9 @@ impl Service {
         let Some(sender) = header.sender().map(|sender| sender.to_string()) else {
             return;
         };
+        if let Ok(mut extension) = EXTENSION.lock() {
+            *extension = Some(sender.clone());
+        }
         let connection = connection.clone();
         tauri::async_runtime::spawn(async move {
             let Ok(bus) = zbus::fdo::DBusProxy::new(&connection).await else {
@@ -151,6 +158,7 @@ pub fn start(app: &AppHandle) {
                 return;
             }
         };
+        let _ = CONNECTION.set(connection.clone());
         while let Some(update) = updates.recv().await {
             let sent = match update {
                 Update::Changed(now) => {
@@ -184,6 +192,40 @@ fn change(change: impl FnOnce(&mut Now)) {
 /// Whether the extension is showing the Bar right now.
 pub fn attached() -> bool {
     ATTACHED.load(Ordering::SeqCst)
+}
+
+/// The text around the cursor in the app being dictated into.
+pub struct AroundCursor {
+    pub before: String,
+    pub after: String,
+}
+
+/// Asked of the extension: apps tell the shell this for input methods, and
+/// nothing outside it can read another app's text. `None` where the app does
+/// not say (terminals), for a password, or without the extension.
+pub fn around_cursor() -> Option<AroundCursor> {
+    if !attached() {
+        return None;
+    }
+    let extension = EXTENSION.lock().ok()?.clone()?;
+    let connection = CONNECTION.get()?;
+    let asked = async {
+        let reply = connection
+            .call_method(
+                Some(extension.as_str()),
+                "/io/github/sudsarkar13/LoudioBar",
+                Some("io.github.sudsarkar13.LoudioBar"),
+                "AroundCursor",
+                &(),
+            )
+            .await
+            .ok()?;
+        let (known, before, after): (bool, String, String) = reply.body().deserialize().ok()?;
+        known.then_some(AroundCursor { before, after })
+    };
+    tauri::async_runtime::block_on(async {
+        tokio::time::timeout(std::time::Duration::from_millis(400), asked).await.ok().flatten()
+    })
 }
 
 /// Dictation switched on or off, and whether the dash stays while idle.

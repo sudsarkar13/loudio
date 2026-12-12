@@ -265,7 +265,20 @@ pub fn paste_last(app: &AppHandle) -> Result<(), String> {
         .ok()
         .and_then(|slot| slot.clone())
         .ok_or_else(|| "There is nothing to paste yet.".to_string())?;
-    service.link.paste(text)
+    paste(app, &text)
+}
+
+/// Types `text` where the cursor is, continuing what is already there: a space
+/// after a word, a small letter in the middle of a sentence, no full stop
+/// before more words.
+fn paste(app: &AppHandle, text: &str) -> Result<(), String> {
+    let text = match bar::around_cursor() {
+        Some(around) => {
+            crate::vocabulary::fit_to_context(text, &around.before, &around.after, &known_names(app))
+        }
+        None => text.to_string(),
+    };
+    app.state::<Service>().link.paste(text)
 }
 
 /// What the worker and the delivery threads share.
@@ -416,7 +429,7 @@ fn deliver(
             }
             crate::history::record_dictation(app, &text);
             let words = text.split_whitespace().count();
-            let pasted = app.state::<Service>().link.paste(text);
+            let pasted = paste(app, &text);
             match &pasted {
                 Ok(()) => {
                     let generation = show("done", false, None);
@@ -475,8 +488,8 @@ fn transcribe(app: &AppHandle, clip: &Clip) -> Result<String, String> {
         let request = TranscriptionRequest {
             audio_path: path.to_string_lossy().to_string(),
             settings,
-            // Another app's text field cannot be read from here.
-            context_before: None,
+            // Read now, while the field being dictated into has the focus.
+            context_before: bar::around_cursor().map(|around| around.before),
         };
         tauri::async_runtime::block_on(crate::commands::transcribe_audio(app.clone(), request))
     });

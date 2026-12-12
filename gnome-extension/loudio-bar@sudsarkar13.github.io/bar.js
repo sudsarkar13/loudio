@@ -35,6 +35,20 @@ const INTERFACE_XML = `
 
 const BarProxy = Gio.DBusProxy.makeProxyWrapper(INTERFACE_XML);
 
+// What Loudio asks the shell in return: the text around the cursor.
+const CONTEXT_PATH = '/io/github/sudsarkar13/LoudioBar';
+const CONTEXT_XML = `
+<node>
+  <interface name="io.github.sudsarkar13.LoudioBar">
+    <method name="AroundCursor">
+      <arg type="b" direction="out"/><arg type="s" direction="out"/><arg type="s" direction="out"/>
+    </method>
+  </interface>
+</node>`;
+// Enough to tell how the sentence goes on, and no more.
+const BEFORE_CHARS = 400;
+const AFTER_CHARS = 40;
+
 const LEVEL_BARS = 9;
 // The Bar sits this far above the bottom edge, so pointing at it does not
 // bring up a hidden dock instead.
@@ -105,6 +119,35 @@ function escapeMarkup(text) {
     return GLib.markup_escape_text(text, -1);
 }
 
+/**
+ * The text around the cursor, as the focused app tells input methods: whether
+ * it is known, what is before and what is after. Never a password field's.
+ */
+function aroundCursor() {
+    const method = Main.inputMethod;
+    const text = method._surroundingText;
+    if (text === null || text === undefined ||
+        method.content_purpose === Clutter.InputContentPurpose.PASSWORD ||
+        method.content_purpose === Clutter.InputContentPurpose.PIN ||
+        method.content_hints & Clutter.InputContentHintFlags.HIDDEN_TEXT)
+        return [false, '', ''];
+    // Positions count characters, not the units of a JavaScript string.
+    const chars = Array.from(text);
+    const start = Math.min(method._surroundingTextCursor, method._surroundingTextAnchor);
+    const end = Math.max(method._surroundingTextCursor, method._surroundingTextAnchor);
+    return [
+        true,
+        chars.slice(Math.max(0, start - BEFORE_CHARS), start).join(''),
+        chars.slice(end, end + AFTER_CHARS).join(''),
+    ];
+}
+
+/** The dock's actors, if there is one: it sits where the Bar does. */
+function docks() {
+    return Main.layoutManager.uiGroup.get_children()
+        .filter(actor => actor.name === 'dashtodockContainer');
+}
+
 export class Bar {
     constructor() {
         this._now = {
@@ -129,6 +172,12 @@ export class Bar {
         this._build();
         Main.layoutManager.addChrome(this._root, {trackFullscreen: true});
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._place());
+        this._context = Gio.DBusExportedObject.wrapJSObject(CONTEXT_XML, this);
+        this._context.export(Gio.DBus.session, CONTEXT_PATH);
+        this._dockIds = [];
+        this._watchDocks();
+        // The dock is made again when its settings change.
+        this._groupId = Main.layoutManager.uiGroup.connect('child-added', () => this._watchDocks());
         this._render();
 
         this._watchId = Gio.bus_watch_name(
@@ -477,6 +526,43 @@ export class Bar {
         }
     }
 
+    /** Asked by Loudio as it types; no one else is told. */
+    AroundCursorAsync(_params, invocation) {
+        const around = invocation.get_sender() === this._proxy?.g_name_owner ?
+            aroundCursor() : [false, '', ''];
+        invocation.return_value(new GLib.Variant('(bss)', around));
+    }
+
+    _watchDocks() {
+        for (const [dock, id] of this._dockIds)
+            dock.disconnect(id);
+        this._dockIds = docks().map(dock =>
+            [dock, dock.connect('notify::allocation', () => this._place())]);
+        for (const entry of this._dockIds) {
+            const [dock] = entry;
+            dock.connectObject('destroy', () => {
+                this._dockIds = this._dockIds.filter(other => other !== entry);
+            }, this);
+        }
+    }
+
+    /** How far the dock reaches up from the bottom of `monitor` now; it slides in and out. */
+    _dockHeight(monitor) {
+        const bottom = monitor.y + monitor.height;
+        const middle = monitor.x + monitor.width / 2;
+        let height = 0;
+        for (const dock of docks()) {
+            if (!dock.visible)
+                continue;
+            const [x, y] = dock.get_transformed_position();
+            const [width, tall] = dock.get_transformed_size();
+            const atBottom = y > monitor.y + monitor.height / 2 && y < bottom && y + tall >= bottom - 1;
+            if (atBottom && x < middle && x + width > middle)
+                height = Math.max(height, bottom - y);
+        }
+        return height;
+    }
+
     _place() {
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor || !this._root.visible)
@@ -484,7 +570,7 @@ export class Bar {
         const [, width] = this._root.get_preferred_width(-1);
         const [, height] = this._root.get_preferred_height(width);
         const x = Math.round(monitor.x + (monitor.width - width) / 2);
-        const y = Math.round(monitor.y + monitor.height - height - LIFT);
+        const y = Math.round(monitor.y + monitor.height - this._dockHeight(monitor) - height - LIFT);
         // Moving changes the allocation, which asks to be placed again.
         if (x !== this._root.x || y !== this._root.y)
             this._root.set_position(x, y);
@@ -508,6 +594,17 @@ export class Bar {
         if (this._placeTimer)
             GLib.source_remove(this._placeTimer);
         this._placeTimer = 0;
+        this._context.unexport();
+        try {
+            Main.layoutManager.uiGroup.disconnect(this._groupId);
+            for (const [dock, id] of this._dockIds) {
+                dock.disconnect(id);
+                dock.disconnectObject(this);
+            }
+        } catch (_error) {
+            // The shell has already taken its widgets down.
+        }
+        this._dockIds = [];
         try {
             if (this._monitorsId)
                 Main.layoutManager.disconnect(this._monitorsId);
