@@ -55,6 +55,7 @@ export function useAudioPreviewPlayer({
 
 			audio.pause();
 			if (clearSource) {
+				URL.revokeObjectURL(audio.src);
 				audio.removeAttribute("src");
 				audio.load();
 			}
@@ -156,7 +157,10 @@ export function useAudioPreviewPlayer({
 
 	useEffect(() => {
 		return () => {
-			audioRef.current?.pause();
+			if (audioRef.current) {
+				audioRef.current.pause();
+				URL.revokeObjectURL(audioRef.current.src);
+			}
 			audioRef.current = null;
 		};
 	}, []);

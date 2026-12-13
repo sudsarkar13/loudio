@@ -267,8 +267,7 @@ export interface Note {
 
 /** A note's kept recording: your voice on the left, the call on the right. */
 export interface NoteAudio {
-	/** Playable in the webview. */
-	src: string;
+	path: string;
 	bytes: number;
 }
 

@@ -13,6 +13,7 @@ import {
 	deleteNoteAudio,
 	getNamesHelp,
 	getNote,
+	getAudioUrl,
 	getNoteAudio,
 	renameNote,
 	renameSpeaker,
@@ -449,6 +450,7 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 /** The meeting's sound, kept until the person deletes it. */
 function NoteRecording({ id, note }: { id: string; note: Note }) {
 	const [audio, setAudio] = useState<NoteAudio | null>(null);
+	const [src, setSrc] = useState<string>("");
 	const [confirming, setConfirming] = useState<boolean>(false);
 	const [problem, setProblem] = useState<string>("");
 
@@ -459,6 +461,25 @@ function NoteRecording({ id, note }: { id: string; note: Note }) {
 			.then(setAudio)
 			.catch(() => setAudio(null));
 	}, [id, note]);
+
+	// By path, so that editing the note does not start the sound over.
+	const path = audio?.path;
+	useEffect(() => {
+		if (!path) return;
+		let disposed = false;
+		let url = "";
+		void getAudioUrl(path)
+			.then((found) => {
+				url = found;
+				if (disposed) URL.revokeObjectURL(url);
+				else setSrc(url);
+			})
+			.catch((failure) => setProblem(String(failure)));
+		return () => {
+			disposed = true;
+			URL.revokeObjectURL(url);
+		};
+	}, [path]);
 
 	if (!audio) return null;
 
@@ -477,7 +498,7 @@ function NoteRecording({ id, note }: { id: string; note: Note }) {
 		<section className="setting-group">
 			<h3>Recording</h3>
 			<div className="setting-card notes-block">
-				<audio className="notes-audio" controls preload="metadata" src={audio.src} />
+				<audio className="notes-audio" controls preload="metadata" src={src || undefined} />
 				<p className="muted">
 					{audio.bytes < 1e6 ? "Under 1 MB" : `${Math.round(audio.bytes / 1e6)} MB`}{" "}
 					· {note.imported ? "" : "Your voice plays on the left, the call on the right. "}

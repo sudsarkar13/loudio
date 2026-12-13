@@ -348,9 +348,15 @@ export function useRecordingHistoryController({
 		resetProgress();
 		setPlayingRecordingPath(item.absolutePath);
 
-		const convertedUrl: string = await getMicrophoneRecordingPlaybackUrl(
-			item.absolutePath,
-		);
+		let convertedUrl: string;
+		try {
+			convertedUrl = await getMicrophoneRecordingPlaybackUrl(item.absolutePath);
+		} catch (error) {
+			stopPreviewPlayback();
+			setStatus(`Failed to play recording: ${String(error)}`);
+			return;
+		}
+		URL.revokeObjectURL(audio.src);
 		const decodedConvertedUrl: string = (() => {
 			try {
 				return decodeURI(convertedUrl);

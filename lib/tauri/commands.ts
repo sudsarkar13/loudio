@@ -16,6 +16,7 @@ import type {
 	TranscriptionResponse,
 } from "@/lib/types";
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
+import { isLinuxDesktop } from "@/lib/tauri/window";
 import type {
 	BarExtensionStatus,
 	DictationStatus,
@@ -274,7 +275,22 @@ export async function deleteMicrophoneRecording(
 }
 
 /**
- * Resolves a recording to an asset URL the webview can actually play.
+ * An address the webview can play a file from. The Linux webview cannot play
+ * `asset:` addresses, so there the file is read into memory: release the
+ * address with `URL.revokeObjectURL` when it is no longer played.
+ */
+export async function getAudioUrl(path: string): Promise<string> {
+	const url = convertFileSrc(path);
+	if (!isLinuxDesktop()) return url;
+	const response = await fetch(url);
+	if (!response.ok) {
+		throw new Error(`The recording could not be read (${response.status}).`);
+	}
+	return URL.createObjectURL(await response.blob());
+}
+
+/**
+ * Resolves a recording to an address the webview can actually play.
  *
  * A capture is stored in whatever container MediaRecorder produced, and a
  * WebM/Opus one will not play back reliably in an `<audio>` element — it also
@@ -299,7 +315,7 @@ export async function getMicrophoneRecordingPlaybackUrl(
 		// original file so a format the webview *can* handle still plays.
 	}
 
-	return convertFileSrc(playablePath);
+	return getAudioUrl(playablePath);
 }
 
 /**
@@ -514,8 +530,7 @@ export async function showMeetExtension(): Promise<string> {
 
 /** The note's kept recording, or null when it has none. */
 export async function getNoteAudio(id: string): Promise<NoteAudio | null> {
-	const found = await invokeCommand<{ path: string; bytes: number } | null>("notes_recording", { id });
-	return found ? { src: convertFileSrc(found.path), bytes: found.bytes } : null;
+	return invokeCommand<NoteAudio | null>("notes_recording", { id });
 }
 
 /** Deletes a note's recording; its text stays. */

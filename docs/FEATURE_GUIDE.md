@@ -93,7 +93,7 @@ or meeting.
 | Tones: Exact, Light | Works | Works | Built, untested | Partly: the shared rules run; untested |
 | Tones: Clearer, Shorter | Works | Works | Built, untested | Not built |
 | Transcribe a file | Partly: [format limits](#7-transcribe-a-file-in-history) | Partly: same limits | Built, untested | Not built |
-| Notes: microphone and call sound | Works | Built, untested | Built, untested | Not built |
+| Notes: microphone and call sound | Works | Works, tried on a short live call | Built, untested | Not built |
 | Import a recording | Works | Built, untested | Built, untested | Not built |
 | Speaker labels | Works | Built, untested (64-bit Intel and AMD only) | Built, untested (64-bit Intel and AMD) | Not built |
 | Names from Google Meet | Works, tried on a short live call | Built, untested | Built, untested | Not built |

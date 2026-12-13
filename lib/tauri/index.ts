@@ -48,6 +48,7 @@ export {
 	resummarizeNote,
 	getSpeakersStatus,
 	listMicrophones,
+	getAudioUrl,
 	getNoteAudio,
 	importNote,
 	showMeetExtension,
