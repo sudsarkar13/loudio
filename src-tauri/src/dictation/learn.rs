@@ -14,7 +14,10 @@
 use std::{
     ffi::c_void,
     hash::{Hash, Hasher},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -182,6 +185,7 @@ pub struct AroundCursor {
     /// Up to `AFTER_UNITS` of the text after the cursor, or after the
     /// selection that the dictation will replace.
     pub after: String,
+    pub selecting: bool,
 }
 
 /// How much is read, in UTF-16 units. Enough to see the sentence the cursor is
@@ -247,6 +251,7 @@ pub fn text_around_cursor() -> Option<AroundCursor> {
         after: String::from_utf16_lossy(
             &units[selection_end..(selection_end + AFTER_UNITS).min(units.len())],
         ),
+        selecting: range.length > 0,
     })
 }
 
@@ -267,6 +272,15 @@ struct FixContext {
 static FIX_CONTEXT: Mutex<Option<FixContext>> = Mutex::new(None);
 /// Text this module typed into the field itself, which is not a fix to learn.
 static TYPED_BY_US: Mutex<Option<String>> = Mutex::new(None);
+
+/// How many dictations were joined to the one before.
+static JOINED: AtomicU64 = AtomicU64::new(0);
+
+/// A dictation is about to join the last one: losing its full stop is not a fix
+/// to learn, and both are watched together from here on.
+pub fn joining() {
+    JOINED.fetch_add(1, Ordering::SeqCst);
+}
 
 fn fingerprint(units: &[u16]) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -336,6 +350,7 @@ pub fn watch(app: &AppHandle, typed: &str) {
     if typed.split_whitespace().count() < 2 {
         return;
     }
+    let joined = JOINED.load(Ordering::SeqCst);
     thread::spawn(move || {
         if !enabled(&app) {
             return;
@@ -382,6 +397,10 @@ pub fn watch(app: &AppHandle, typed: &str) {
                 stop_learning(&app, &mut learning);
                 return;
             };
+            if JOINED.load(Ordering::SeqCst) != joined {
+                stop_learning(&app, &mut learning);
+                return;
+            }
             // Text around the dictation edited too: its words can no longer be
             // told apart reliably, so stop rather than guess.
             let Some(region) = now

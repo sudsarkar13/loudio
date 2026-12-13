@@ -319,7 +319,7 @@ const ABBREVIATIONS: &[&str] = &["etc", "inc", "ltd", "co", "jr", "sr", "mr", "m
 /// with its sentence: every dictation ends with a full stop, also one that
 /// stopped halfway. `None` when it starts a sentence of its own. Where that is
 /// not clear, it does.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 pub fn marks_to_join<'a>(last: &'a str, text: &str) -> Option<&'a str> {
     let core = |word: &str| word.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase().replace('’', "'");
     let body = last.trim_end_matches(['.', '…']);

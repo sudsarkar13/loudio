@@ -426,12 +426,12 @@ fn deliver(
                 crate::history::record_dictation(app, &text);
             }
             match macos::paste(&text, &known_names(app)) {
-                Ok(Typed::Pasted) => {
-                    super::learn::watch(app, &text);
+                Ok((Typed::Pasted, typed)) => {
+                    super::learn::watch(app, &typed);
                     super::tips::after_dictation(app, RESULT_PAUSE, macos::keys_label, bar::show_tip);
                     ("done", None, RESULT_PAUSE)
                 }
-                Ok(Typed::CopiedOnly(reason)) => ("error", Some(reason), ERROR_PAUSE),
+                Ok((Typed::CopiedOnly(reason), _)) => ("error", Some(reason), ERROR_PAUSE),
                 Err(error) => (
                     "error",
                     Some(format!(

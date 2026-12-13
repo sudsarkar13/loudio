@@ -244,10 +244,12 @@ recording's own quiet fifth, and above a small fixed level
    - at the start of a sentence it becomes a capital;
    - the full stop at the end goes if more of the sentence follows the cursor, and
      a space is added before the next word;
-   - on GNOME, a dictation that goes on with the last one's sentence joins it: "The
-     meeting is on Monday." and then "because the office is closed" become one
-     sentence. Loudio presses Backspace to take off the full stop, only straight after
-     its own dictation and in the same window. It joins when the last one stopped
+   - a dictation that goes on with the last one's sentence joins it: "The meeting is on
+     Monday." and then "because the office is closed" become one sentence. Loudio
+     presses Backspace to take off the full stop, within 3 minutes and only after its own
+     dictation: macOS reads that it is still what is before the cursor, and joins nothing
+     in an app that does not show its text; GNOME goes by the window and that nothing was
+     pressed since. It joins when the last one stopped
      halfway ("… and.", "…"), or the new one starts with a word such as "because",
      "and", "which", "when" or "at" and is no sentence of its own ("When you get there,
      call me" is). Where that is not clear, nothing is joined (`marks_to_join` in
