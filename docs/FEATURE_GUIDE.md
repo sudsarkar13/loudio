@@ -103,8 +103,8 @@ or meeting.
 | The window's own top row, back and forward | Built, untested | Works, tested on GNOME | The system's title bar; the icons are there | Not built |
 | Chat, with documents | Built, untested | Works, with Gemma 4 E2B | Built, untested | Not built |
 | Code: projects, files, changes with your OK, undo | Built, untested | Works, with Gemma 4 E2B | Built, untested; no Recycle Bin | Not built |
-| Browser in Code, with notes on pages | Built, untested | Opens a page you type; the rest untested | Built, untested | Not built |
-| Dev servers | Built, untested | Built, untested | Built, untested | Not built |
+| Browser in Code, with notes on pages | Built, untested | Works by hand; Loudio using it works on a small site, [not yet on large ones](#still-open) | Built, untested | Not built |
+| Dev servers | Built, untested | Works | Built, untested | Not built |
 | Models page | Works (no Pause) | Works, with Pause | Built, untested; memory unknown | Not built |
 | Tray icon and menu | Works | Works | Built, untested | Not built |
 | Open at login | Works | Works (not the snap) | Not built | Not built |
@@ -2249,7 +2249,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `Info.plist`, `Entitlements.plist` | What macOS shows when it asks for the microphone and the call's sound |
 | `capabilities/*.json` | What each window may do. The Bar may only listen |
 | `snap/`, `flatpak/`, `src-tauri/appstream/` | Store packages |
-| `.github/workflows/` | CI on Linux and Windows; releases for macOS and Linux |
+| `.github/workflows/` | CI on Linux, macOS and Windows, for `main` and `feat/` branches; releases for macOS and Linux |
 | `scripts/version.mjs`, `tray-icons.py`, `logo-mono.py`, `build-android.sh` | Versions, icons, the APK |
 | `src-tauri/android/res/values/dictation.xml`, `res/xml/dictation_service.xml` | The name and the rights of the Android service |
 | `scripts/android/arm64.toolchain.cmake` | Build settings for 64-bit ARM phones |
