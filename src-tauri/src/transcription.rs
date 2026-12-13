@@ -413,43 +413,11 @@ async fn whisper_cpp(
 
     let started = Instant::now();
 
-    // With Auto Detect, each phrase is heard in its own language; see
-    // `phrases`. Translation always produces English, so it gains nothing.
-    let per_phrase = if request.settings.language == "auto" && request.settings.task != "translate" {
-        let work = workspace
-            .output_root
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(std::env::temp_dir);
-        transcribe_per_phrase(&whisper_cli, &args, &workspace.audio, &work, &request.settings.spoken_languages)
-            .await
-            .unwrap_or_else(|error| {
-                eprintln!("Phrase-by-phrase transcription failed, using one pass: {error:#}");
-                None
-            })
-    } else {
-        None
-    };
-
-    let heard = match per_phrase {
-        Some(heard) => heard,
-        None => {
-            let mut whole_args: Vec<String> = vec![
-                "-f".into(),
-                workspace.audio.to_string_lossy().to_string(),
-                "-of".into(),
-                workspace.output_root.to_string_lossy().to_string(),
-            ];
-            whole_args.extend(args);
-            let spoken: &[String] =
-                if request.settings.language == "auto" { &request.settings.spoken_languages } else { &[] };
-            let mut heard = transcribe_whole(&whisper_cli, &whole_args, &workspace.output_root, spoken).await?;
-            if request.settings.language != "auto" {
-                heard.language = Some(request.settings.language.clone());
-            }
-            heard
-        }
-    };
+    let mut heard = hear(&whisper_cli, &args, &workspace, &request.settings).await?;
+    #[cfg(desktop)]
+    if let Some(again) = hear_again(app, &whisper_cli, &args, &workspace, &request.settings, &heard).await {
+        heard = again;
+    }
     if !heard.corrected.is_empty() {
         crate::diagnostics::record(
             app,
@@ -481,6 +449,91 @@ async fn whisper_cpp(
         said: String::new(),
     };
     Ok((response, words))
+}
+
+/// Runs the engine over the recording once.
+async fn hear(
+    whisper_cli: &str,
+    args: &[String],
+    workspace: &EngineWorkspace,
+    settings: &AppSettings,
+) -> Result<Heard> {
+    // With Auto Detect, each phrase is heard in its own language; see
+    // `phrases`. Translation always produces English, so it gains nothing.
+    if settings.language == "auto" && settings.task != "translate" {
+        let work = workspace
+            .output_root
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(std::env::temp_dir);
+        match transcribe_per_phrase(whisper_cli, args, &workspace.audio, &work, &settings.spoken_languages).await {
+            Ok(Some(heard)) => return Ok(heard),
+            Ok(None) => {}
+            Err(error) => eprintln!("Phrase-by-phrase transcription failed, using one pass: {error:#}"),
+        }
+    }
+
+    let mut whole_args: Vec<String> = vec![
+        "-f".into(),
+        workspace.audio.to_string_lossy().to_string(),
+        "-of".into(),
+        workspace.output_root.to_string_lossy().to_string(),
+    ];
+    whole_args.extend_from_slice(args);
+    let spoken: &[String] = if settings.language == "auto" { &settings.spoken_languages } else { &[] };
+    let mut heard = transcribe_whole(whisper_cli, &whole_args, &workspace.output_root, spoken).await?;
+    if settings.language != "auto" {
+        heard.language = Some(settings.language.clone());
+    }
+    Ok(heard)
+}
+
+/// Runs the engine a second time without the Dictionary, when somebody spoke
+/// and hardly any text came back. Given a vocabulary, Whisper sometimes writes
+/// one entry ("(PoA)") in place of 18 s of speech, which is then dropped as
+/// made up and the words are lost. `None` when the first try stands.
+#[cfg(desktop)]
+async fn hear_again(
+    app: &tauri::AppHandle,
+    whisper_cli: &str,
+    args: &[String],
+    workspace: &EngineWorkspace,
+    settings: &AppSettings,
+    first: &Heard,
+) -> Option<Heard> {
+    use crate::speech::{is_too_little, letters_said};
+
+    let plain = without_prompt(args)?;
+    let samples = crate::wav::read_mono_16k(&workspace.audio).ok()?;
+    // The sound's whole length first: it costs nothing, and is nearly always
+    // enough to see that all is well.
+    if !is_too_little(&first.text, samples.len() as f32 / 16_000.0) {
+        return None;
+    }
+    let spoken = tauri::async_runtime::spawn_blocking(move || crate::notes::spoken_seconds(&samples)).await.ok()?;
+    if !is_too_little(&first.text, spoken) {
+        return None;
+    }
+    let again = hear(whisper_cli, &plain, workspace, settings).await.ok()?;
+    let (before, after) = (letters_said(&first.text), letters_said(&again.text));
+    crate::diagnostics::record(
+        app,
+        &crate::diagnostics::DiagnosticEvent {
+            level: "info".into(),
+            scope: "transcribe".into(),
+            message: "Little text came back for the speech there was; heard again without the Dictionary".into(),
+            fields: serde_json::json!({ "spokenSeconds": spoken, "lettersBefore": before, "lettersAfter": after }),
+        },
+    );
+    (after > before).then_some(again)
+}
+
+/// `args` without the Dictionary, or `None` when it was not given.
+#[cfg(desktop)]
+fn without_prompt(args: &[String]) -> Option<Vec<String>> {
+    let at = args.iter().position(|arg| arg == "--prompt")?;
+    let rest = args.iter().skip(at + 2).filter(|arg| *arg != "--carry-initial-prompt");
+    Some(args[..at].iter().chain(rest).cloned().collect())
 }
 
 /// Transcribes the recording in one run (`args` names the input and output),
@@ -912,6 +965,14 @@ mod tests {
     }
 
     #[test]
+    fn the_second_try_leaves_out_only_the_dictionary() {
+        let args = |words: &[&str]| words.iter().map(|word| word.to_string()).collect::<Vec<String>>();
+        let given = args(&["-l", "en", "--prompt", "Technical vocabulary: PoA.", "--carry-initial-prompt", "-ojf"]);
+        assert_eq!(without_prompt(&given), Some(args(&["-l", "en", "-ojf"])));
+        assert_eq!(without_prompt(&args(&["-l", "en"])), None);
+    }
+
+    #[test]
     fn whisper_tokens_are_joined_into_timed_words() {
         // Trimmed from whisper-cli -ojf output.
         let json = r#"{"transcription":[{"tokens":[
@@ -1032,7 +1093,7 @@ mod tests {
         assert!(std::fs::read_dir(&work).unwrap().next().is_none(), "pieces are cleaned up");
         std::fs::remove_dir_all(&work).ok();
     }
-    use super::parse_detected_language;
+    use super::{parse_detected_language, without_prompt};
 
     #[test]
     fn reads_the_code_from_whispers_auto_detect_line() {

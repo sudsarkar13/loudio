@@ -89,6 +89,27 @@ pub fn made_up(text: &str, voiced: f32, terms: &[String]) -> bool {
     })
 }
 
+/// Letters in what was said: none for a sound label or a video sign-off.
+pub fn letters_said(text: &str) -> usize {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if only_a_label(&text) {
+        return 0;
+    }
+    // A Chinese, Japanese or Korean character holds about what 3 letters do.
+    let weight = |c: char| if c >= '\u{2E80}' { 3 } else { 1 };
+    crate::vocabulary::drop_sign_offs(&text).chars().filter(|c| c.is_alphanumeric()).map(weight).sum()
+}
+
+/// Whether the text is far too short for this much speech. On a real call 95%
+/// of the stretches had 7 letters a second or more, and all but two of the 12
+/// below 6 had lost words.
+pub fn is_too_little(text: &str, spoken_seconds: f32) -> bool {
+    const SHORTEST: f32 = 2.0;
+    const LETTERS_A_SECOND: f32 = 6.0;
+
+    spoken_seconds >= SHORTEST && (letters_said(text) as f32) < spoken_seconds * LETTERS_A_SECOND
+}
+
 /// Whether a transcript is only a sound label, which Whisper writes in
 /// brackets when it hears no words: "[PoA]", "(water running)", "[BLANK_AUDIO]".
 pub fn only_a_label(text: &str) -> bool {
@@ -158,6 +179,26 @@ pub fn without_sounds(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn too_little_text_for_the_speech_is_noticed() {
+        // From a real call, 2026-12-09: what came back, and for how long a speech.
+        assert!(is_too_little("(PoA)\n", 17.0));
+        assert!(is_too_little("Thanks for watching.", 6.0));
+        assert!(is_too_little("I am saying only when they click yearly.", 13.0));
+        assert!(is_too_little("", 3.0));
+        // Only the end of it came back.
+        assert!(is_too_little("It is also going in that day, but there is no WhatsApp updates regarding this.", 16.4));
+        for (text, spoken) in [
+            ("If you have technical queries, our legal team will join on the call.", 5.0),
+            ("Okay, let them have the account.", 3.0),
+            ("(PoA)", 0.6),
+            ("", 1.0),
+            ("我们下周再开会讨论这个问题。", 3.5),
+        ] {
+            assert!(!is_too_little(text, spoken), "{text}");
+        }
+    }
 
     #[test]
     fn captions_of_sounds_are_not_words() {

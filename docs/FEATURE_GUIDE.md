@@ -334,6 +334,7 @@ one before.
 | 2 | Split at pauses | With Auto Detect only. A pause of about 0.36 s cuts; pieces shorter than 1.5 s join a neighbour | `phrases.rs` |
 | 3 | Speech to text | `whisper-cli`, all pieces in one run, with your Dictionary as a hint | `transcription.rs` |
 | 4 | Wrong language? | A guess you do not speak, or an unsure one (under 0.5), is heard again in your main language | `transcription.rs` |
+| 4b | Too little text? | With a Dictionary: 2 s of speech or more with under 6 letters a second is heard again without the Dictionary, and the longer text is kept | `speech.rs`, `transcription.rs` |
 | 5 | Remove what Whisper adds | `[BLANK_AUDIO]`, `(music)`, `*sighs*`, ♪, "Thanks for watching" at the end, the hint itself read back | `vocabulary.rs`, `speech.rs` |
 | 6 | Remove loops | Up to three words repeated four or more times become one copy; a sentence of four words or more written twice in a row becomes one | `vocabulary.rs` |
 | 7 | Calm capitals | Text that is nearly all capitals goes back to normal | `vocabulary.rs` |
@@ -349,6 +350,14 @@ one before.
 **The hint to Whisper** reads "Technical vocabulary: Supabase, Flatpak, …." and is
 at most 600 characters. The words fixed most often come first, so they are never
 the ones left out. It is repeated for every 30 s of audio.
+
+**The hint can swallow speech.** The small model sometimes writes one entry, "(PoA)", in
+place of 17 s of talking, or only the end of what was said; step 5 then drops it as made up.
+Step 4b hears such a stretch again. On a real 20-minute call that was 12 of 149 stretches:
+10 had lost words and got them back, the other 2 kept their text, for about 13% more time.
+Seconds of speech are counted by the voice detector, so a pause is not mistaken for it. A
+Chinese, Japanese or Korean character counts as 3 letters. It is written to the log, without
+the words.
 
 **If whisper.cpp fails**, the Python engine is tried. If both fail the message is
 "Primary transcription failed: … Fallback failed: …".
@@ -1884,6 +1893,7 @@ this guide.
 | The rewrite changes a number or adds things | Types Light's text |
 | You say a snippet in the middle of a sentence | No rewording; the snippet is typed exactly |
 | You speak a language you did not choose | Heard again in your main language |
+| Hardly any text comes back for what you said | Heard again without the Dictionary |
 | You change language without a pause | That phrase stays in one language |
 | Text is selected, and you say ordinary words | They replace the selection |
 | Text is selected, and you give an instruction | The selection is edited. In a Linux terminal the words are typed |

@@ -46,6 +46,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use segmenter::{Piece, Segmenter, RATE};
+pub use voice::spoken_seconds;
 use store::{Note, Segment};
 
 pub const RECORDING_EVENT: &str = "notes://recording";

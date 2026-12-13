@@ -246,11 +246,22 @@ fn stretches(likelihoods: &[f32]) -> Vec<std::ops::Range<usize>> {
     found
 }
 
+fn network() -> Option<&'static Network> {
+    static NETWORK: OnceLock<Option<Network>> = OnceLock::new();
+    NETWORK.get_or_init(|| Network::read(MODEL)).as_ref()
+}
+
+/// Seconds of 16 kHz mono sound in which somebody speaks.
+pub fn spoken_seconds(samples: &[f32]) -> f32 {
+    let windows: usize = network()
+        .map_or(0, |network| stretches(&likelihoods(network, samples)).iter().map(std::ops::Range::len).sum());
+    (windows * WINDOW) as f32 / RATE as f32
+}
+
 /// The parts of a piece in which somebody speaks, each with its true start.
 /// Empty when nobody does.
 pub fn spoken_parts(piece: Piece) -> Vec<Piece> {
-    static NETWORK: OnceLock<Option<Network>> = OnceLock::new();
-    let Some(network) = NETWORK.get_or_init(|| Network::read(MODEL)) else {
+    let Some(network) = network() else {
         // Never in practice, and better a made-up line than a lost one.
         return vec![piece];
     };
