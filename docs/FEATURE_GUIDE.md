@@ -93,8 +93,8 @@ or meeting.
 | Transcribe a file | Partly: [format limits](#7-transcribe-a-file-in-history) | Partly: same limits | Built, untested | Not built |
 | Notes: microphone and call sound | Works | Works, tried on a short live call | Built, untested | Not built |
 | Import a recording | Works | Built, untested | Built, untested | Not built |
-| Correct a note's lines, learn from them | Works | Built, untested | Built, untested | Not built |
-| Correct a note's lines by voice | Works | Built, untested | Not built (needs dictation) | Not built |
+| Correct a note's lines, learn from them | Works | Works | Built, untested | Not built |
+| Correct a note's lines by voice | Works | Works | Not built (needs dictation) | Not built |
 | Speaker labels | Works | Built, untested (64-bit Intel and AMD only) | Built, untested (64-bit Intel and AMD) | Not built |
 | Names from Google Meet | Works, tried on a short live call | Built, untested | Built, untested | Not built |
 | Offer to take notes in a call | Works (macOS 14 or later) | Works, with the GNOME extension | Not built | Not built |
@@ -630,6 +630,9 @@ the word at the same time.
 - The Bar does not watch for fixes in Loudio's own window. The line is compared when it is saved.
 - **Change N more in this note** changes whole words only, in any capitals, and does not count as
   another fix.
+- With the **Clearer** tone, words added in the middle of a sentence sometimes start a new one: "at ten" and
+  "with all the managers" became "at ten. With all the managers in the big room." One of three phrases of four
+  words or more did. Shorter ones are not rewritten, so it does not happen to them.
 - A name said again can be misheard again. Type it once: from then on the Dictionary helps
   the speech model.
 - Esc closes the box only if nothing was changed, because Esc also cancels a dictation.
@@ -648,8 +651,8 @@ of a corrected line to read it.
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Typing, learning, change the rest | Works | Built, untested | Built, untested | Not built |
-| By voice | Works: saying a word again, adding words at the cursor, and "make this shorter" were tried | Built, untested. The GNOME extension is not needed for it | Not built: comes with dictation | Not built |
+| Typing, learning, change the rest | Works | Works | Built, untested | Not built |
+| By voice | Works: saying a word again, adding words at the cursor, and "make this shorter" were tried | Works: the same three were tried, hands-free with a computer voice. The GNOME extension is not needed for it | Not built: comes with dictation | Not built |
 
 **To build on Windows:** correcting by typing needs nothing. For voice, the code that reads a field asks
 `own_field::now()` first, as `dictation/learn.rs` and `dictation/linux/bar.rs` do. The hint under the box then
