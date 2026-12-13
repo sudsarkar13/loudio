@@ -1269,7 +1269,16 @@ pub fn transfer_punctuation(exact: &str, punctuated: &str) -> Option<String> {
         out.push(word);
         next += 1;
     }
-    (next == marked.len()).then(|| finish_sentences(&out.join(" ")))
+    if next != marked.len() {
+        return None;
+    }
+    // One word out for each word in, so the line breaks go back where they were.
+    let mut words = out.into_iter();
+    let lines: Vec<String> = exact
+        .split('\n')
+        .map(|line| words.by_ref().take(line.split_whitespace().count()).collect::<Vec<_>>().join(" "))
+        .collect();
+    Some(finish_sentences(&lines.join("\n")))
 }
 
 const WEEKDAYS_AND_MONTHS: &[&str] = &[
@@ -1327,6 +1336,8 @@ pub fn finish_sentences(text: &str) -> String {
     if out.chars().last().is_some_and(|c| c.is_alphanumeric()) {
         out.push('.');
     }
+    // A "new line" said last moves the cursor down for what comes next.
+    out.extend(text[trimmed.len()..].chars().filter(|&c| c == '\n'));
     out
 }
 
@@ -2123,6 +2134,7 @@ mod tests {
         assert_eq!(finish_sentences("Done. then we go,"), "Done. Then we go.");
         assert_eq!(finish_sentences("Is it ready?"), "Is it ready?");
         assert_eq!(finish_sentences("Thanks\nsee you"), "Thanks\nSee you.");
+        assert_eq!(finish_sentences("first point\n"), "First point.\n");
         assert_eq!(finish_sentences("\"This is final\""), "\"This is final\"");
         assert_eq!(finish_sentences("you may go in march"), "You may go in march.");
         // Lines made up over silence go; the same words said earlier stay.

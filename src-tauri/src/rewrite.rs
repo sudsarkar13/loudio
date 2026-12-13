@@ -365,6 +365,8 @@ const LONG_LIMIT: Duration = Duration::from_secs(60);
 /// Words the model is given at once: about what it writes in a few seconds on
 /// a laptop, and few enough that it leaves nothing out.
 const PART_WORDS: usize = 70;
+/// A few words over are taken along, rather than left as a tiny part.
+const MAX_PART_WORDS: usize = PART_WORDS + PART_WORDS / 4;
 /// Loading reads a gigabyte from disk; measured at 3 to 42 s.
 const LOAD_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -903,35 +905,59 @@ pub async fn rewrite(app: &AppHandle, text: &str, style: Style, before: Option<&
         });
         return None;
     };
-    rewrite_on(port, text, style, before).await
+    rewrite_on(port, text, style, before).await.ok().flatten()
 }
 
-async fn rewrite_on(port: u16, text: &str, style: Style, before: Option<&str>) -> Option<String> {
+/// `Ok(None)`: nothing was rewritten. An error only when that was the cause.
+async fn rewrite_on(port: u16, text: &str, style: Style, before: Option<&str>) -> Result<Option<String>> {
     let parts = in_parts(text);
-    if parts.len() == 1 {
-        return run(port, text, style, before, REWRITE_TIMEOUT).await.ok().flatten();
-    }
+    let long = is_long(text);
     let started = std::time::Instant::now();
-    let mut written = String::new();
+    let mut written = leading_space(text).to_string();
     let mut rewrote = false;
+    let mut failed = None;
     for (index, (part, gap)) in parts.iter().enumerate() {
-        crate::dictation::working(format!("Rewriting {} of {}…", index + 1, parts.len()));
+        if long {
+            crate::dictation::working(format!("Rewriting {} of {}…", index + 1, parts.len()));
+        }
         let before = before.filter(|_| index == 0);
-        let done = if started.elapsed() < LONG_LIMIT {
-            run(port, part, style, before, PART_TIMEOUT).await.ok().flatten()
-        } else {
-            None
+        let done = match part_timeout(long, started.elapsed()) {
+            Some(timeout) if worth_rewriting(part) => {
+                run(port, part, style, before, timeout).await.unwrap_or_else(|error| {
+                    failed = Some(error);
+                    None
+                })
+            }
+            _ => None,
         };
         rewrote |= done.is_some();
         written.push_str(done.as_deref().unwrap_or(part));
         written.push_str(gap);
     }
-    rewrote.then_some(written)
+    match failed {
+        Some(error) if !rewrote => Err(error),
+        _ => Ok(rewrote.then_some(written)),
+    }
 }
 
 /// Whether `text` is too long for the model to take at once.
 pub fn is_long(text: &str) -> bool {
-    in_parts(text).len() > 1
+    text.split_whitespace().count() > MAX_PART_WORDS
+}
+
+/// How long the next part may take, or `None` when the time is used up. Lines
+/// of a short dictation share the time one request would have had.
+fn part_timeout(long: bool, spent: Duration) -> Option<Duration> {
+    if long {
+        (spent < LONG_LIMIT).then_some(PART_TIMEOUT)
+    } else {
+        REWRITE_TIMEOUT.checked_sub(spent)
+    }
+}
+
+/// The line breaks said before the first word, which no part holds.
+fn leading_space(text: &str) -> &str {
+    &text[..text.len() - text.trim_start().len()]
 }
 
 /// Words that start a correction: the text before them has to stay with them.
@@ -942,10 +968,11 @@ const ENDING: [&str; 2] = ["okay", "ok"];
 const STARTING: [&str; 4] = ["so", "but", "because", "then"];
 
 /// `text` divided into parts the model can take, each with the space after it.
-/// After a sentence where there is one. A long dictation often has none, and is
-/// then divided where a thought seems to end, best guess first. "And" is the
-/// last of them: in "images and video are not part of this" it joins two halves
-/// of one thought, and the first half alone says the opposite.
+/// Always at a line break, because the model joins the lines it is given. In a
+/// long line, after a sentence where there is one. A long dictation often has
+/// none, and is then divided where a thought seems to end, best guess first.
+/// "And" is the last of them: in "images and video are not part of this" it
+/// joins two halves of one thought, and the first half alone says the opposite.
 fn in_parts(text: &str) -> Vec<(&str, &str)> {
     let mut words: Vec<(usize, usize)> = Vec::new();
     for word in text.split_whitespace() {
@@ -957,8 +984,10 @@ fn in_parts(text: &str) -> Vec<(&str, &str)> {
 
     let mut parts = Vec::new();
     let mut first = 0;
-    // A few words over are taken along, rather than left as a tiny part.
-    while words.len() - first > PART_WORDS + PART_WORDS / 4 {
+    while first < words.len() {
+        let line_end = (first + 1..words.len())
+            .find(|&next| text[words[next - 1].1..words[next].0].contains('\n'))
+            .unwrap_or(words.len());
         let ends: [&dyn Fn(usize) -> bool; 5] = [
             &|next| word(next - 1).ends_with(['.', '?', '!', '।']),
             &|next| ENDING.contains(&bare(next - 1).as_str()),
@@ -966,20 +995,22 @@ fn in_parts(text: &str) -> Vec<(&str, &str)> {
             &|next| word(next - 1).ends_with([',', ';', ':']),
             &|next| bare(next) == "and",
         ];
-        let next = ends
-            .iter()
-            .find_map(|is_end| {
-                (first + PART_WORDS / 2..=first + PART_WORDS)
-                    .rev()
-                    .find(|&next| is_end(next) && !CORRECTING.contains(&bare(next).as_str()))
-            })
-            .unwrap_or(first + PART_WORDS);
+        let next = if line_end - first <= MAX_PART_WORDS {
+            line_end
+        } else {
+            ends.iter()
+                .find_map(|is_end| {
+                    (first + PART_WORDS / 2..=first + PART_WORDS)
+                        .rev()
+                        .find(|&next| is_end(next) && !CORRECTING.contains(&bare(next).as_str()))
+                })
+                .unwrap_or(first + PART_WORDS)
+        };
         let end = words[next - 1].1;
-        parts.push((&text[words[first].0..end], &text[end..words[next].0]));
+        let gap_end = words.get(next).map_or(text.len(), |word| word.0);
+        parts.push((&text[words[first].0..end], &text[end..gap_end]));
         first = next;
     }
-    let start = words.get(first).map_or(0, |word| word.0);
-    parts.push((&text[start..], ""));
     parts
 }
 
@@ -1015,15 +1046,18 @@ pub async fn punctuate(text: &str) -> Option<String> {
         slot.as_ref().filter(|server| server.ready).map(|server| server.port)?
     };
     let parts = in_parts(text);
-    if parts.len() == 1 {
-        return punctuate_part(port, text, REWRITE_TIMEOUT).await;
-    }
+    let long = is_long(text);
     let started = std::time::Instant::now();
-    let mut written = String::new();
+    let mut written = leading_space(text).to_string();
     let mut changed = false;
     for (index, (part, gap)) in parts.iter().enumerate() {
-        crate::dictation::working(format!("Punctuating {} of {}…", index + 1, parts.len()));
-        let done = if started.elapsed() < LONG_LIMIT { punctuate_part(port, part, PART_TIMEOUT).await } else { None };
+        if long {
+            crate::dictation::working(format!("Punctuating {} of {}…", index + 1, parts.len()));
+        }
+        let done = match part_timeout(long, started.elapsed()) {
+            Some(timeout) if worth_rewriting(part) => punctuate_part(port, part, timeout).await,
+            _ => None,
+        };
         changed |= done.is_some();
         written.push_str(done.as_deref().unwrap_or(part));
         written.push_str(gap);
@@ -1201,7 +1235,7 @@ pub async fn preview(app: &AppHandle, text: &str, style: Style) -> Attempt {
         return Attempt { outcome: "unavailable", text: None, millis: 0 };
     };
     let started = std::time::Instant::now();
-    let result = run(port, text, style, None, REWRITE_TIMEOUT).await;
+    let result = rewrite_on(port, text, style, None).await;
     let millis = started.elapsed().as_millis() as u64;
     match result {
         Ok(Some(text)) => Attempt { outcome: "ok", text: Some(text), millis },
@@ -1614,7 +1648,13 @@ mod tests {
     fn a_long_dictation_is_divided_where_it_can_be() {
         let joined = |parts: &[(&str, &str)]| parts.iter().map(|(part, gap)| format!("{part}{gap}")).collect::<String>();
         assert_eq!(in_parts(SAID), [(SAID, "")]);
-        assert_eq!(in_parts(""), [("", "")]);
+        assert_eq!(in_parts(""), []);
+
+        // At every line break, however short the lines are.
+        assert_eq!(
+            in_parts("\nHi Priya,\n\nThe report is ready.\nThanks\n"),
+            [("Hi Priya,", "\n\n"), ("The report is ready.", "\n"), ("Thanks", "\n")]
+        );
 
         // At the end of a sentence, with the new line kept between the parts.
         let sentence = "We looked at every page of the report again today. ";

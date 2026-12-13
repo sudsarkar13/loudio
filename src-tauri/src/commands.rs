@@ -235,7 +235,7 @@ pub async fn preview_tones(app: tauri::AppHandle, text: String) -> Result<TonePr
 /// are carried back onto the Exact words.
 async fn punctuate_tone(text: &str, level: &str) -> Option<String> {
     if level == "exact" {
-        let light = crate::vocabulary::tidy_light(text);
+        let light = text.split('\n').map(crate::vocabulary::tidy_light).collect::<Vec<_>>().join("\n");
         let punctuated = crate::rewrite::punctuate(&light).await?;
         crate::vocabulary::transfer_punctuation(text, &punctuated)
     } else {
