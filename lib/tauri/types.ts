@@ -230,6 +230,9 @@ export interface NoteSegment {
 	speaker?: number | null;
 }
 
+/** What to do when a browser call is being noted without names. */
+export type NamesHelp = "setUp" | "reload";
+
 /** Someone on the call, named by the meeting page. */
 export interface Participant {
 	name: string;

@@ -51,6 +51,7 @@ export {
 	getNoteAudio,
 	importNote,
 	showMeetExtension,
+	getNamesHelp,
 	chooseRecording,
 	deleteNoteAudio,
 	installSpeakers,

@@ -31,6 +31,7 @@ import type {
 	ReadinessReport,
 	RewriteStatus,
 	Microphone,
+	NamesHelp,
 	NoteAudio,
 	SpeakersStatus,
 	StorageLocation,
@@ -499,6 +500,11 @@ export async function deleteModel(id: string): Promise<void> {
 /** Makes a note from a recording file. Resolves once the file could be read. */
 export async function importNote(path: string): Promise<Note> {
 	return invokeCommand<Note>("notes_import", { path });
+}
+
+/** What to do when the call being noted has no names; null when all is well. */
+export async function getNamesHelp(): Promise<NamesHelp | null> {
+	return invokeCommand<NamesHelp | null>("notes_names_help");
 }
 
 /** Puts the Google Meet extension in a folder and shows it. Resolves to its path. */

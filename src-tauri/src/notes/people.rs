@@ -32,7 +32,7 @@ use tokio::{
 use super::{
     log,
     speakers::Turn,
-    store::{self, Note, Participant},
+    store::{self, Note, Participant, Segment},
 };
 
 /// Also in `browser-extension/background.js`.
@@ -94,6 +94,9 @@ pub struct Roster {
     started_ms: u64,
     call: Option<String>,
     people: Vec<Person>,
+    /// When the extension last sent something, since the note started.
+    #[serde(default)]
+    heard_ms: Option<u64>,
 }
 
 static ROSTER: Mutex<Option<Roster>> = Mutex::new(None);
@@ -120,6 +123,9 @@ impl Roster {
             return false;
         }
         let now = now_ms.saturating_sub(self.started_ms);
+        // Those there when the extension is first heard from did not join then.
+        let joined = if self.heard_ms.is_some() { now } else { 0 };
+        self.heard_ms = Some(now);
         let here: Vec<String> = seen.people.iter().map(|one| one.name.trim().to_string()).collect();
         for one in seen.people.iter().take(MAX_PEOPLE) {
             let name = self.owner(&one.name, &here);
@@ -130,7 +136,7 @@ impl Roster {
                 Some(index) => &mut self.people[index],
                 None if self.people.len() >= MAX_PEOPLE || !one.here => continue,
                 None => {
-                    self.people.push(Person { name: name.into(), first_ms: now, ..Person::default() });
+                    self.people.push(Person { name: name.into(), first_ms: joined, ..Person::default() });
                     self.people.last_mut().expect("just added")
                 }
             };
@@ -161,6 +167,33 @@ impl Roster {
         true
     }
 
+    /// Works out who is taking the notes when the page does not say: the one
+    /// lit while the microphone, and not the call, carried a voice.
+    pub fn find_you(&mut self, segments: &[Segment]) {
+        /// Seconds lit that are needed to tell.
+        const ENOUGH: f32 = 1.0;
+
+        if self.people.iter().any(|person| person.you) {
+            return;
+        }
+        let lit_with = |person: &Person, source: &str| -> f32 {
+            segments
+                .iter()
+                .filter(|segment| segment.source == source)
+                .map(|segment| {
+                    let end = segment.end_ms.unwrap_or(segment.start_ms);
+                    lit_during(person, &Turn { start: segment.start_ms as f32 / 1000.0, end: end as f32 / 1000.0, speaker: 0 })
+                })
+                .sum()
+        };
+        let yours: Vec<(f32, f32)> =
+            self.people.iter().map(|person| (lit_with(person, "you"), lit_with(person, "others"))).collect();
+        let best = (0..yours.len()).max_by(|&a, &b| (yours[a].0 - yours[a].1).total_cmp(&(yours[b].0 - yours[b].1)));
+        if let Some(index) = best.filter(|&index| yours[index].0 >= ENOUGH && yours[index].0 > yours[index].1 * 2.0) {
+            self.people[index].you = true;
+        }
+    }
+
     fn others(&self) -> Vec<&Person> {
         self.people.iter().filter(|person| !person.you).collect()
     }
@@ -180,8 +213,9 @@ fn lit_during(person: &Person, turn: &Turn) -> f32 {
 /// are first heard, empty for a voice no name fits. Without the engine
 /// (`turns` empty) the names' own times are used.
 pub fn name_turns(turns: Vec<Turn>, roster: &Roster) -> (Vec<Turn>, Vec<String>) {
-    /// A name must be lit for this much of a voice's speech...
-    const COVERS: f32 = 0.25;
+    /// A name must be lit for this much of a voice's speech: Meet shows a soft
+    /// voice only now and then...
+    const COVERS: f32 = 0.15;
     /// ...and make up this much of all the names lit during it.
     const STANDS_OUT: f32 = 0.5;
     /// A turn this long (seconds) can go against its voice's name, when one
@@ -334,6 +368,41 @@ pub fn sound_started(note_id: &str, at_ms: u64) {
     }
 }
 
+/// What to do when a browser call is being noted without names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NamesHelp {
+    /// The extension was never set up.
+    SetUp,
+    /// It was, but nothing comes from it.
+    Reload,
+}
+
+/// Whether the note being taken is missing the names it could have.
+pub fn names_help(app: &AppHandle) -> Option<NamesHelp> {
+    const FIRST_WITHIN: u64 = 20_000;
+    /// Chrome lets a hidden tab report only once a minute.
+    const AGAIN_WITHIN: u64 = 90_000;
+
+    {
+        let slot = ROSTER.lock().ok()?;
+        let roster = slot.as_ref()?;
+        let now = store::now_ms().saturating_sub(roster.started_ms);
+        let is_fine = match roster.heard_ms {
+            Some(heard) => now.saturating_sub(heard) < AGAIN_WITHIN,
+            None => now < FIRST_WITHIN,
+        };
+        if is_fine {
+            return None;
+        }
+    }
+    if !super::meetings::is_browser_call() {
+        return None;
+    }
+    let is_set_up = extension_dir(app).is_ok_and(|dir| dir.join(FILES[0].0).exists());
+    Some(if is_set_up { NamesHelp::Reload } else { NamesHelp::SetUp })
+}
+
 /// Listens for the extension until the note's recording stops.
 pub fn listen(app: &AppHandle, note_id: &str, started_ms: u64, stop: Arc<AtomicBool>) {
     if let Ok(mut slot) = ROSTER.lock() {
@@ -356,7 +425,16 @@ pub fn listen(app: &AppHandle, note_id: &str, started_ms: u64, stop: Arc<AtomicB
             return;
         };
         let mut saved = Instant::now();
+        let (mut checked, mut told) = (Instant::now(), false);
         while !stop.load(Ordering::SeqCst) {
+            // Said once, on the Bar: the person is looking at their call.
+            if !told && checked.elapsed() >= Duration::from_secs(5) {
+                checked = Instant::now();
+                if names_help(&app) == Some(NamesHelp::Reload) {
+                    told = true;
+                    crate::dictation::say(&app, "No names from Google Meet. Reload the Meet tab and rejoin.".into());
+                }
+            }
             let Ok(Ok((mut stream, _))) = timeout(Duration::from_millis(500), listener.accept()).await else {
                 continue;
             };
@@ -555,7 +633,59 @@ mod tests {
         assert!(!roster.add(seen("xyz", r#"{"name":"Eve","you":false,"here":true}"#, ""), 106_000));
         assert_eq!(roster.people.len(), 1);
         assert_eq!(roster.people[0].lit, [(1000, 3000)]);
-        assert_eq!((roster.people[0].first_ms, roster.people[0].last_ms), (2000, 5000));
+        assert_eq!((roster.people[0].first_ms, roster.people[0].last_ms), (0, 5000));
+        assert!(roster.add(seen("abc", &format!(r#"{asha},{{"name":"Ben","you":false,"here":true}}"#), ""), 200_000));
+        assert_eq!(roster.people[1].first_ms, 100_000);
+    }
+
+    #[test]
+    fn the_note_taker_is_known_by_the_microphone() {
+        let said = |source: &str, start: u64, end: u64| -> Segment {
+            serde_json::from_value(serde_json::json!({
+                "source": source, "startMs": start * 1000, "endMs": end * 1000, "text": "Hello."
+            }))
+            .expect("segment")
+        };
+        let segments = [said("you", 10, 14), said("others", 20, 26), said("you", 30, 33), said("others", 40, 44)];
+        let you = |people: &[(&str, bool, &[(u64, u64)])]| {
+            let mut roster = roster(people);
+            roster.find_you(&segments);
+            roster.people.iter().find(|person| person.you).map(|person| person.name.clone())
+        };
+        // As Meet showed it on 2026-12-13: neither marked as the note-taker.
+        let seen: &[(&str, bool, &[(u64, u64)])] = &[("Asha", false, &[(21, 25), (41, 43)]), ("Me", false, &[(11, 13), (30, 32)])];
+        assert_eq!(you(seen).as_deref(), Some("Me"));
+        // The page's own word stands.
+        assert_eq!(you(&[("Asha", true, &[(11, 13)]), ("Me", false, &[(30, 33)])]).as_deref(), Some("Asha"));
+        // Too little, or as much with the call: nobody is guessed.
+        assert_eq!(you(&[("Asha", false, &[(21, 25)]), ("Me", false, &[])]), None);
+        assert_eq!(you(&[("Asha", false, &[(11, 13), (21, 25)])]), None);
+    }
+
+    /// `MEET_CALL=<folder>` with `people.json` and `note.json` saved from a
+    /// live call: who is who, without the speaker engine.
+    #[test]
+    #[ignore]
+    fn people_of_a_live_call() {
+        let folder = std::env::var("MEET_CALL").expect("MEET_CALL");
+        let read = |name: &str| std::fs::read(format!("{folder}/{name}")).expect("file");
+        let mut roster: Roster = serde_json::from_slice(&read("people.json")).expect("people");
+        let mut note: Note = serde_json::from_slice(&read("note.json")).expect("note");
+        roster.find_you(&note.segments);
+        let (turns, names) = name_turns(Vec::new(), &roster);
+        note.speaker_names = names;
+        for segment in note.segments.iter_mut().filter(|segment| segment.source == "others") {
+            segment.speaker = super::super::speakers::speaker_for(
+                &turns,
+                segment.start_ms,
+                segment.end_ms.unwrap_or(segment.start_ms),
+            );
+        }
+        add_participants(&mut note, &roster);
+        for segment in &note.segments {
+            println!("{}s {}: {}", segment.start_ms / 1000, store::speaker_label(&note, segment), segment.text);
+        }
+        println!("{:#?}", note.participants);
     }
 
     #[test]

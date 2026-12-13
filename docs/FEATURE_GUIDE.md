@@ -96,7 +96,7 @@ or meeting.
 | Notes: microphone and call sound | Works | Built, untested | Built, untested | Not built |
 | Import a recording | Works | Built, untested | Built, untested | Not built |
 | Speaker labels | Works | Built, untested (64-bit Intel and AMD only) | Built, untested (64-bit Intel and AMD) | Not built |
-| Names from Google Meet | Built, untested on a live call | Built, untested | Built, untested | Not built |
+| Names from Google Meet | Works, tried on a short live call | Built, untested | Built, untested | Not built |
 | Offer to take notes in a call | Works (macOS 14 or later) | Works, with the GNOME extension | Not built | Not built |
 | Summaries | Works | Built, untested | Built, untested | Not built |
 | Models page | Works (no Pause) | Works, with Pause | Built, untested; memory unknown | Not built |
@@ -558,8 +558,12 @@ the new files the next time it starts.
 
 **What the extension reads.** The name on each `[data-participant-id]` tile, and which tile
 is yours (`data-self-name`). Meet's class names are scrambled and change, so they are not
-used: a part of a tile without words whose class or style changes 3 times within 0.9 s is
-the voice-level indicator, and that person is speaking until it has been still for 0.8 s.
+used: a part of a tile without words whose class or style changes twice within 1.2 s is
+the voice-level indicator, and that person is speaking until it has been still for 1.2 s.
+
+**Who is you.** Meet no longer always marks your tile. Then you are the one lit while the
+microphone, and not the call, carried a voice: at least 1 s, and twice as long as with the
+call.
 
 **How it reaches Loudio.** Once a second, or every 3 s while Loudio is not taking notes, it
 posts to `127.0.0.1:47823`. Loudio listens there only while a note is being taken, and only
@@ -568,7 +572,7 @@ A note follows the first call it hears from; a second Meet tab is refused.
 
 **Matching names to voices.** Moments are unreliable, so a whole voice gets a name:
 
-- The name lit for at least a quarter of that voice's speech, and for at least half of all
+- The name lit for at least 15% of that voice's speech, and for at least half of all
   the names lit during it. Two voices with one name become one person.
 - A turn of 1.5 s or more goes to somebody else when only they were lit for 80% of it and
   the voice's own name for less than 20%: two people had been taken for one voice.
@@ -586,6 +590,10 @@ person, the longest speaker first, with "Spoke for 1:02" or "Did not speak", and
 5:30" for anybody first seen after a minute. While recording it shows who is there. If the
 page did not show who was speaking, only the names are listed. Renaming a speaker renames
 the person. The summary and **Copy notes** use the names.
+
+**When no names come.** 20 s into a note of a browser call, or 90 s after the extension was
+last heard from, the Notes page says what to do: set it up, or reload the Meet tab. If it is
+set up, the Bar says once "No names from Google Meet. Reload the Meet tab and rejoin."
 
 **Limits.** Names only, as typed when joining; no email addresses. People Meet is not
 showing are not seen until Meet's People panel is opened. Two people at one computer are one

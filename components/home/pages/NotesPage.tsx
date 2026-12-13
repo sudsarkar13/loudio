@@ -11,13 +11,14 @@ import {
 	copyToClipboard,
 	deleteNote,
 	deleteNoteAudio,
+	getNamesHelp,
 	getNote,
 	getNoteAudio,
 	renameNote,
 	renameSpeaker,
 	resummarizeNote,
 } from "@/lib/tauri";
-import type { Note, NoteAudio, NoteSegment } from "@/lib/tauri/types";
+import type { NamesHelp, Note, NoteAudio, NoteSegment } from "@/lib/tauri/types";
 
 function clock(ms: number): string {
 	const total = Math.max(0, Math.floor(ms / 1000));
@@ -180,6 +181,7 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 					</button>
 				</p>
 			:	null}
+			{notes.recording ? <NoNames /> : null}
 			{notes.error ?
 				<p className="app-status app-status-error" role="alert">
 					{notes.error}
@@ -371,6 +373,8 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 
 			{note.status === "done" ? <NoteRecording id={id} note={note} /> : null}
 
+			{isLive ? <NoNames /> : null}
+
 			<People note={note} />
 
 			<SpeakerNames note={note} onRenamed={() => void load()} />
@@ -532,6 +536,34 @@ function SpeakerLabelsCard() {
 			</div>
 		</section>
 	);
+}
+
+const NAMES_HELP: Record<NamesHelp, string> = {
+	setUp:
+		"On a Google Meet call? To have people's names in the note, set up Names from Google Meet in Settings → General.",
+	reload:
+		"No names are coming from Google Meet. Reload the Meet tab and rejoin; the Loudio extension's icon should then show ON.",
+};
+
+/** Says so while a browser call is being noted without names. */
+function NoNames() {
+	const [help, setHelp] = useState<NamesHelp | null>(null);
+
+	useEffect(() => {
+		const look = () =>
+			void getNamesHelp()
+				.then(setHelp)
+				.catch(() => setHelp(null));
+		look();
+		const timer = window.setInterval(look, 5000);
+		return () => window.clearInterval(timer);
+	}, []);
+
+	return help ?
+			<p className="app-status" role="status">
+				{NAMES_HELP[help]}
+			</p>
+		:	null;
 }
 
 /** Who was on the call: those who spoke, longest first, then the silent ones. */

@@ -585,7 +585,10 @@ fn discard_sound(app: &AppHandle, note_id: &str) {
 /// Tells the others on the call apart in the kept sound and labels their
 /// lines, if speaker labels are downloaded.
 async fn label_speakers(app: &AppHandle, note: &mut Note) {
-    let roster = people::take(app, &note.id);
+    let mut roster = people::take(app, &note.id);
+    if let Some(roster) = &mut roster {
+        roster.find_you(&note.segments);
+    }
     let mut turns = Vec::new();
     let sound = others_audio_path(app, &note.id).ok().filter(|path| path.exists());
     if let Some(path) = sound.filter(|_| speakers::is_installed(app)) {
@@ -779,7 +782,8 @@ pub fn recover(app: &AppHandle) {
         let Ok(mut note) = store::load(app, &listing.id) else {
             continue;
         };
-        if let Some(roster) = people::take(app, &note.id) {
+        if let Some(mut roster) = people::take(app, &note.id) {
+            roster.find_you(&note.segments);
             people::add_participants(&mut note, &roster);
         }
         let last_heard = note.segments.last().map_or(0, |segment| segment.start_ms);
@@ -967,6 +971,12 @@ pub fn notes_meet_extension(app: AppHandle) -> Result<String, String> {
         .spawn()
         .map_err(|error| format!("The folder could not be opened: {error}"))?;
     Ok(dir.to_string_lossy().to_string())
+}
+
+/// What to do when the call being noted has no names, or nothing.
+#[tauri::command]
+pub async fn notes_names_help(app: AppHandle) -> Option<people::NamesHelp> {
+    tauri::async_runtime::spawn_blocking(move || people::names_help(&app)).await.ok().flatten()
 }
 
 /// The note's kept recording, if it has one.

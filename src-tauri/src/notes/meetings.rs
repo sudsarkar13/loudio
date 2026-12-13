@@ -163,6 +163,11 @@ fn call_on_microphone() -> Option<&'static str> {
     None
 }
 
+/// Whether a browser is using the microphone: Google Meet has no app of its own.
+pub fn is_browser_call() -> bool {
+    matches!(call_on_microphone(), Some("Chrome" | "Edge" | "Brave" | "Arc"))
+}
+
 fn offering_wanted(app: &AppHandle) -> bool {
     crate::paths::settings_path(app)
         .and_then(|path| crate::models::AppSettings::load_or_default(&path))

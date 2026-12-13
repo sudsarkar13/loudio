@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Loudio for Google Meet",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"description": "Puts people's names in your Loudio notes. Names go only to Loudio on this computer, and only while it is taking notes.",
 	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmt5aEiMITN2kKBUfHfaB6OzqzFQt4BvCZ9o1CRg6UW7p/4IJIXXvVIBhiVSDm/Dca9fAnMbHIyYKPsa95dAmAzPVWnY2gLQtancwpNk7t2yufxbeasIEc7tcJ3ITbB/u7Sb/RoSg8mNObasNDEPM1FGVBfYeUnhBapb+eBKYZsYgqJkefaCM++SJj85Ay6fBXWwGVJtv70SIvR4Ovhw33iLTa0RvS4kI0ZAj92JmQK1YQPOEriNoHyRAMmJ8/Cqbfwp2yHB/n0Q04ZUVeOFT5dtqX2MXDY0DeAvwH77Opgxq0WhlwEaqom69TlIvqFZlwQWE3hJtZPBj+gdoa2N8SQIDAQAB",
 	"minimum_chrome_version": "116",

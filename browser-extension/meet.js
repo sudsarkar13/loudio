@@ -7,11 +7,12 @@
 // Loudio matches names to voices over the whole call.
 
 /** This many changes to one element... */
-const CHANGES = 3;
-/** ...within this long (ms) is a moving indicator. */
-const WITHIN = 900;
+const CHANGES = 2;
+/** ...within this long (ms) is a moving indicator. Meet moves it gently: with
+ *  3 changes in 0.9 s, a real sentence of 2 s was seen for only 0.4 s. */
+const WITHIN = 1200;
 /** Speech goes on until the indicator has been still for this long (ms). */
-const STILL_AFTER = 800;
+const STILL_AFTER = 1200;
 const TILE = "[data-participant-id]";
 
 /** Everyone seen on this call, by name. */
