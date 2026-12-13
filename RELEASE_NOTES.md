@@ -1,7 +1,8 @@
-# v1.1.0-alpha.3 — Alpha
+# v1.1.0-alpha.4 — Alpha
 
-**For developers and testers.** Faster, resumable model downloads, a tidier
-Linux tray, and fixes to notes and the dictionary.
+**For developers and testers.** Dictation into any app and the Bar come to
+Linux, and notes gain imported recordings, people's names and better speaker
+labels.
 
 Stable installs (v1.0.7) are not offered this build. Alpha installs get the next
 alpha, beta and finally the stable 1.1 automatically.
@@ -10,32 +11,45 @@ alpha, beta and finally the stable 1.1 automatically.
 
 ### 🚀 Highlights & Features
 
-- **Faster downloads you can pause (Linux, Windows).** Models download over
-  several connections at once. **Pause** keeps what has arrived, even if you quit
-  Loudio, and **Resume download** carries on from there.
-- **Meeting recordings are kept.** Notes save both sides of a call (about 22 MB
-  an hour) until you delete them, so a meeting can be transcribed again or its
-  speakers relabelled. The note shows a player and **Delete recording**.
+- **Dictation into other apps (Linux).** Hold a shortcut (Insert by default),
+  speak and let go; the text is pasted where the cursor is, terminals included.
+  Escape cancels.
+- **The Bar (Linux, GNOME).** Install its small GNOME extension from **Settings**,
+  then log out and in once.
+- **Edit by voice, learning from fixes, and an offer to take notes when a call
+  starts** now work on Linux as well as macOS.
+- **A dictation goes on with the last one's sentence (macOS, Linux).** Stop after
+  "The meeting is on Monday", add "because the office is closed", and it becomes
+  one sentence.
+- **Import a recording** on the Notes page: an audio or video file becomes a note
+  with a transcript, speakers and a summary.
+- **People's names from Google Meet calls**, through a Chrome extension that only
+  talks to Loudio on your computer. You can also say how many people spoke, and
+  the lines are labelled again.
+- **Models page:** a separate Download button, a scoreboard of the rewriting
+  models, and Gemma 4 E2B, suggested from 12 GB of memory.
+- **Training examples**, off by default: keep dictations to fix, approve and
+  export.
+- **Import and export** the Dictionary and the Snippets.
 
 ### 🐛 Fixed Bugs & Issues
 
-- **Quit really quits (Linux).** File > Quit and Ctrl+Q no longer just hide
-  Loudio in the tray.
-- **One tray icon, with its menu (Linux).** The duplicate icon is gone and the
-  menu no longer comes up empty.
-- **Notes survive a device change.** Connecting Bluetooth headphones mid-call no
-  longer loses minutes of a meeting. Your voice is recorded from this computer's
-  microphone by default; change it in **Settings → General**.
-- **Summaries of long meetings** no longer fail.
-- **Dictionary:** no doubled word endings, and file names are not learned.
+- **Note recordings play on Linux**, where the player only showed "Error".
+- **Notes keep up over a fan or hum.** Text came up to 28 seconds late; and a
+  note's length is now the recording's.
+- **Fewer made-up lines in notes**, such as "Thanks for watching" over typing.
+- **Passwords:** a dictation into a password field is never saved in History.
+- A spoken **"new line"** is kept in every tone.
+- **Transcribe a file** reads `.m4a`, `.aac` and Opus recordings of any length.
+- A model chosen on the Models page stays chosen.
 
 ### 🧪 Platforms in this alpha
 
-- **macOS (Apple Silicon):** dictation in any app, the Bar, notes and file
-  transcription.
-- **Linux (.deb):** file transcription, notes, History, Dictionary, Snippets,
-  Tone and Models. Dictation into other apps and the Bar are not built for Linux
-  yet.
+- **macOS (Apple Silicon):** everything above except what is marked Linux.
+  Joining sentences is new here and has had little real use yet.
+- **Linux (.deb):** dictation needs a desktop with the GlobalShortcuts and
+  RemoteDesktop portals, and is tested on GNOME. The Bar is for GNOME only.
+  Importing recordings, speaker labels and summaries have had little testing.
 - **Windows and Android:** not part of these downloads.
 
 ### 🔐 First run on macOS

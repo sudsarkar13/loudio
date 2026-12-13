@@ -6,7 +6,48 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+## [v1.1.0-alpha.4] - 2026-12-13
+
+An alpha for developers and testers: dictation into any app and the Bar come to
+Linux, and notes gain imported recordings, people's names and better speaker
+labels.
+
+### 🚀 Highlights & Features
+- **Dictation into other apps on Linux.** Hold a shortcut (Insert by default),
+  speak and let go; the text is pasted where the cursor is, terminals included.
+  Escape cancels, and the old clipboard comes back afterwards.
+- **The Bar on Linux (GNOME).** A small GNOME Shell extension, installed from
+  Settings, draws the same Bar as on macOS.
+- **Linux learns from fixes and edits by voice**, as macOS does, and offers to
+  take notes when a call starts.
+- **A dictation goes on with the last one's sentence (macOS, Linux).** Stop after
+  "The meeting is on Monday", add "because the office is closed", and the full
+  stop and capital between them go.
+- **Import a recording** on the Notes page: an audio or video file becomes a note
+  with a transcript, speakers and a summary.
+- **People's names from Google Meet calls**, through a Chrome extension that only
+  talks to Loudio on the same computer.
+- **Say how many people spoke** in a note, and its lines are labelled again.
+- **Models page:** Download is its own button with Cancel and Remove download,
+  each model says what it understands, and a scoreboard shows how the rewriting
+  models did. Gemma 4 E2B is new, and suggested from 12 GB of memory.
+- **Training examples**, off by default: keep dictations to fix, approve and
+  export for training a model.
+- The Dictionary and the Snippets can be imported and exported.
+- On Linux the window buttons follow the desktop theme and the menu bar is gone.
+
 ### 🐛 Fixed Bugs & Issues
+- A note's recording plays on Linux, where the player only showed "Error".
+- Notes find the pauses over a fan or hum, so text no longer comes up to 28 s
+  late, and a note's length no longer counts the time spent writing it.
+- Notes no longer gain made-up lines such as "Thanks for watching" over typing
+  and breathing.
+- Notes on Linux record on PipeWire systems where no sound arrived before.
+- A spoken "new line" is kept in every tone, and long dictations are rewritten.
+- Clearer and Shorter work with Gemma, and the rewrite engine needs about half
+  the memory for it.
+- A note deleted while its summary was being written stays deleted, and an update
+  no longer restarts Loudio while a note is being taken.
 - A model chosen on the Models page stays chosen. Changing any setting
   afterwards used to bring the old one back.
 - Transcribe a file reads `.m4a`, `.aac` and Opus recordings of any length, in

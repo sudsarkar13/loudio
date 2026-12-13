@@ -4,9 +4,7 @@ Everything Loudio does, how each part behaves, how it looks and moves, and which
 code does it. It is the reference for building the same feature the same way on
 macOS, Linux, Windows and Android.
 
-- **Describes:** the `main` branch on 12 December 2026 (after commit `9a3d2e0`). The
-  newest release, v1.1.0-alpha.3, is older and lacks some of it (Import a
-  recording, the voice detector in notes, all dictation on Linux, training examples).
+- **Describes:** the `main` branch on 13 December 2026, released as v1.1.0-alpha.4.
 - **Short list:** [FEATURES.md](FEATURES.md) is the checklist. This is the detail.
 - **Source of truth:** the code. Times, limits and messages below were read from
   it. If the two disagree, the code is right and this guide needs a fix.

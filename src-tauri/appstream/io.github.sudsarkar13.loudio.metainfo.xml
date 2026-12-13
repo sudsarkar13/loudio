@@ -113,6 +113,21 @@
   </screenshots>
 
   <releases>
+    <release version="1.1.0-alpha.4" date="2026-12-13" type="development">
+      <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.4</url>
+      <description>
+        <p>
+          An alpha for developers and testers: dictation into other apps comes to
+          Linux, and notes can be made from a recording.
+        </p>
+        <ul>
+          <li>Hold a shortcut, speak, and the text is typed where the cursor is</li>
+          <li>The Bar, drawn by a GNOME extension that Loudio installs from Settings</li>
+          <li>Make a note from an audio or video file, and say how many people spoke</li>
+          <li>Note recordings play, and text no longer lags behind over a fan or hum</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.0-alpha.3" date="2026-12-12" type="development">
       <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.3</url>
       <description>
