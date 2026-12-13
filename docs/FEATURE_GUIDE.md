@@ -2176,7 +2176,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `browser/mod.rs` | The browser in the window, and what Loudio asks of a page | Not a web view of Tauri's: see [The browser](#the-browser) |
 | `browser/rules.rs` | What is free, what is asked, what only the person does | Pure |
 | `browser/page.js`, `annotate.js` | Read and use a page, with the blue cursor; the bar to draw and write | Run in the page, and never trusted |
-| `browser/linux.rs` | Puts the browser over Loudio's page on Linux | Linux only. Type-checked, not run yet |
+| `browser/linux.rs` | Puts the browser over Loudio's page on Linux | Linux only |
 | `work/projects.rs` | The folders the person opened | Not a whole home folder, nor Loudio's own |
 | `work/chats.rs` | Chats on disk, and files as they were before a change | |
 | `work/diff.rs` | What a change does, line by line | Pure |
@@ -2504,6 +2504,9 @@ then still has only these tools, in this folder, and a change still waits.
 
 - What a button is, is decided from the page by `rules.rs`, never by the model. A form with a card in it, or a password,
   is yours whatever its button is called.
+- At a page that asks for a card, Loudio hands over by itself: "check the booking, and pay yourself". Left to the model,
+  it asked for the card number in the chat.
+- A link to another site with more than 40 letters is a headline, so "Book" in it is not asked about. The new site is.
 - The OK is for what was shown. If the page puts another button there, nothing is pressed.
 - Text on the page that cannot be seen is not told to the model.
 - It does not get around robot checks, and does not hide that it is a program.
@@ -2519,7 +2522,7 @@ is not touched. Nothing glides where the system asks for less motion.
 
 **Your notes on a page.** The pencil at the foot of every page opens a bar: select an element, pen, box, text, undo, clear,
 **Add**, hide. Each note can have words. **Add** puts them in the message as text: "1. About button “Search” (#f > button):
-make this blue". Look at them, then send. The model is told where a drawing is, not how it looks.
+make this blue". A line drawn under words is about those words. Look at them, then send. The model is told where a drawing is, not how it looks.
 
 | ⋯ | |
 | :-- | :-- |
@@ -2528,6 +2531,9 @@ make this blue". Look at them, then send. The model is told where a drawing is, 
 | Open in your own browser | The page that is open |
 | Sign out everywhere and clear | Deletes its cookies and cache |
 | Close the browser | Frees its memory |
+
+You stay signed in after Loudio is closed, where the site allows it: some sign-ins end with the browser, as in any
+other. On Linux the cookies are in `browser` in the app's data folder, which only you can open.
 
 Beside it: **Phone width**, 390 px. Files a site gives are saved in Downloads, never over another. One page at a time:
 what wants a new window opens in its place.
@@ -2587,6 +2593,8 @@ file as asked. A long story was tried with the model only, not in the app.
 | A short answer, with the model not loaded yet | 7 s |
 | A change of one line, until it is shown | 5 to 9 s |
 | A flyer | 50 to 80 s |
+| A booking up to the payment, on a small test site | 22 to 36 s |
+| One step on a large site | 6 to 41 s |
 | Writing | 10 to 20 tokens a second |
 
 One chat is answered at a time. A dictation meanwhile has its own room beside it and is typed as usual, but not as
@@ -2615,13 +2623,20 @@ from 1,900 to 200 MHz. Holding the chat while speech is turned into text saved 1
 | Status | Built, untested | Works on GNOME, tested on 13 December 2026 | Built, untested | Not built |
 | Window buttons | The system's, moved into the row | Drawn by the page | The system's title bar stays | |
 | Bin | `/usr/bin/trash`, macOS 15 or later | `gio trash`: works, and the file can be restored | Says it cannot | |
-| Browser | Child web view | `GtkOverlay`: opens a page and moves with the window; Loudio using it is untested | Child web view | |
+| Browser | Child web view | `GtkOverlay`: works by hand. Loudio using it works on a small site, not yet on large ones | Child web view | |
 | Missing | | A menu for the list in section 18 | Undecorated window, Recycle Bin | All of it |
 
 **Tried on Linux:** moving, resizing, filling the screen, the three buttons and the corners; questions; Stop; a
 flyer and a letter; opening a project; refusing, allowing and undoing a change, also after a change by hand; Plan first;
-the Bin; a website opened by hand; and dictating in another app while a chat is answered. The rest is in
-[Still open](#still-open).
+the Bin; and dictating in another app while a chat is answered. In the browser: a site keeps its place when the window
+is resized or filled and when the sidebar is hidden, and steps aside for a menu; phone width; all four tools for notes,
+and Add; plain pages and a `dev` script, which end with Loudio; staying signed in after a restart, and signing out
+everywhere. The rest is in [Still open](#still-open).
+
+**Loudio using the browser, on Linux with Gemma 4 E2B.** On a small test site made for it, 9 of 10 bookings had the right
+train, day and passenger, and all 10 stopped at Your turn. None paid. On real sites (RailYatri, MakeMyTrip,
+DuckDuckGo) it found the trains and their times in 1 of 8 searches, and called a fare the number of seats. The others went
+round in circles or stopped early. Check what it says against the page beside it.
 
 ### Still open
 
@@ -2630,8 +2645,9 @@ To do before this branch goes into `main`.
 | # | What | What is known | Done when |
 | :-- | :-- | :-- | :-- |
 | 1 | A dictation beside a chat is slow on Linux | 11 to 19 s instead of 5 to 7 s, on a laptop that reaches 100 °C and slows its graphics. Holding the chat saved 1 s; fewer processor threads saved nothing | It takes at most 8 s beside a chat, or what was tried is written here |
-| 2 | Not tried on Linux | Loudio using the browser, notes on a page, dev servers, the new menus and shortcuts, questions about meeting notes, Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, correcting a document beside the chat | Each is tried in the app, what fails is fixed, and the Linux column says so |
-| 3 | macOS and Windows | CI runs for `main` only, so the fixes made on Linux were never built there | All three systems build in CI from this branch, and the steps under "Check it" are done on a Mac and a Windows computer |
+| 2 | Loudio goes in circles on large sites | When the model says "I will open the link" and opens it, its template puts those words after the page. It then reads them last, and opens it again. `conversation` in `work/engine.rs` has to tell the words first, then the step. Not changed yet: it changes what every chat is told, and the test was stopped because the laptop was too hot | The same searches end with an answer in 8 of 10 tries, and the tests of Chat and Code still pass |
+| 3 | Not tried on Linux | The new menus and shortcuts, questions about meeting notes, Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, correcting a document beside the chat | Each is tried in the app, what fails is fixed, and the Linux column says so |
+| 4 | macOS and Windows | CI runs for `main` only, so the fixes made on Linux were never built there | All three systems build in CI from this branch, and the steps under "Check it" are done on a Mac and a Windows computer |
 
 ### What comes next
 

@@ -65,7 +65,9 @@
 		return null;
 	};
 
-	const isPart = (text) => /card.?(number|no\b)|cardnumber|\bcvv\b|\bcvc\b|security code|expiry|mm ?\/ ?yy/i.test(text);
+	// A card's MM/YY is in the DD/MM/YYYY of a journey too.
+	const isPart = (text) =>
+		/card.?(number|no\b)|cardnumber|\bcvv\b|\bcvc\b|security code|expiry|mm ?\/ ?yy/i.test(text.replace(/dd ?\/ ?mm ?\/ ?yy/gi, ""));
 	const facts = (element) => {
 		const form = element.form || element.closest?.("form");
 		const fields = form ? [...form.querySelectorAll("input")] : [];
@@ -83,12 +85,24 @@
 			form_password: fields.some((field) => field.type === "password"),
 			form_card: fields.some((field) => /^cc-/.test(field.autocomplete || "") || isPart(`${field.name} ${field.id} ${field.placeholder}`)),
 			href: tag === "A" ? cut(element.href || "", 300) : "",
+			leaves: tag === "A" && /^https?:$/.test(element.protocol) && element.host !== location.host,
 		};
 	};
 
 	const isRobotCheck = () =>
 		[...document.querySelectorAll("iframe, [class*=captcha], [id*=captcha], img[alt*=captcha i], input[name*=captcha i], input[placeholder*=captcha i]")].some(
 			(element) => ROBOT.test(`${element.src || ""} ${element.className} ${element.id} ${element.alt || ""} ${element.name || ""} ${element.placeholder || ""}`) && element.getClientRects().length > 0 && element.getBoundingClientRect().height > 20,
+		);
+
+	// Where a card is asked for, here or in the frame of a payment service.
+	const isPaying = () =>
+		[...document.querySelectorAll("input, iframe")].some(
+			(element) =>
+				(element.autocomplete === "cc-number" ||
+					/\bcvv\b|\bcvc\b|card (payment|number) input|payment input/i.test(
+						`${labelOf(element)} ${element.name} ${element.id} ${element.placeholder || ""} ${element.title}`,
+					)) &&
+				element.getBoundingClientRect().height > 10,
 		);
 
 	const look = () => {
@@ -107,7 +121,11 @@
 			if (kind === "text box") {
 				const isSecret = element.type === "password";
 				const value = isSecret ? (element.value ? "•••" : "") : clean(element.value ?? element.innerText);
-				state = value && value !== label ? ` = "${cut(value, 60)}"` : "";
+				const wanted = element.type === "date" ? "YYYY-MM-DD" : clean(element.placeholder);
+				state =
+					value && value !== label ? ` = "${cut(value, 60)}"`
+					: wanted && wanted !== label ? ` like ${cut(wanted, 40)}`
+					: "";
 			} else if (kind === "list") {
 				const options = [...element.options].map((option) => clean(option.text)).filter(Boolean);
 				state = ` = "${cut(clean(element.selectedOptions[0]?.text), 40)}" of ${cut(options.slice(0, 12).join(" / "), 220)}`;
@@ -150,7 +168,7 @@
 		walk(top || document.body);
 		flush();
 		window.__loudioThings = things;
-		return { text: out.join("\n"), dialog: !!top, robot: isRobotCheck() };
+		return { text: out.join("\n"), dialog: !!top, robot: isRobotCheck(), pays: isPaying() };
 	};
 
 	const thing = (number) => {

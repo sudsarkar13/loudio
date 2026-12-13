@@ -25,6 +25,8 @@ pub struct Facts {
     pub form_password: bool,
     pub form_card: bool,
     pub href: String,
+    /// A link to another site.
+    pub leaves: bool,
     /// The page wants proof of not being a robot.
     pub robot: bool,
 }
@@ -92,7 +94,10 @@ pub fn click(thing: &Facts) -> Verdict {
     if matches!(thing.kind.as_str(), "file") {
         return person("choose the file yourself");
     }
-    if has(label, WEIGHTY) && !has(label, &["reject", "decline", "necessary only", "only necessary"]) {
+    // "Book from 114 trains, timetable…" in search results is a headline, and
+    // the site it leads to is asked about.
+    let is_headline = thing.leaves && label.chars().count() > 40;
+    if has(label, WEIGHTY) && !is_headline && !has(label, &["reject", "decline", "necessary only", "only necessary"]) {
         return Verdict::Ask;
     }
     if thing.submits && !thing.form_gets && !has(label, LOOKS) {
@@ -221,6 +226,9 @@ mod tests {
             assert_eq!(click(&button(label)), Verdict::Free, "{label}");
         }
         assert_eq!(click(&Facts { submits: true, form_gets: false, ..button("Find trains") }), Verdict::Free);
+        let headline = |leaves| Facts { kind: "link".into(), leaves, ..button("Delhi to Agra trains | Book from 114 trains, timetable, fare") };
+        assert_eq!(click(&headline(true)), Verdict::Free);
+        assert_eq!(click(&headline(false)), Verdict::Ask);
     }
 
     #[test]

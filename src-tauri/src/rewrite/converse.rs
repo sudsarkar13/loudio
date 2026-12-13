@@ -165,6 +165,10 @@ async fn read_answer<R: AsyncRead + Unpin>(
             turn.text.clear();
             turn.calls = calls;
         }
+        // Gemma's own way to write one, when it has no tools to call.
+        if let Some(at) = turn.text.find("<|tool_call") {
+            turn.text.truncate(at);
+        }
     }
     for (index, call) in turn.calls.iter_mut().enumerate() {
         if call.id.is_empty() {
@@ -356,6 +360,12 @@ mod tests {
         let body = "{\"error\":{\"message\":\"the request exceeds the available context size\"}}";
         let (turn, _) = read(format!("HTTP/1.1 400 Bad Request\r\nContent-Length: {}\r\n\r\n{body}", body.len()).into_bytes());
         assert!(turn.unwrap_err().to_string().contains("too long"));
+    }
+
+    #[test]
+    fn a_call_it_has_no_tool_for_is_not_shown_as_an_answer() {
+        let piece = "data: {\"choices\":[{\"delta\":{\"content\":\"I look. <|tool_call>call:open_page{}<tool_call|>\"}}]}\n\n";
+        assert_eq!(read(chunks(&[piece, "data: [DONE]\n\n"])).0.unwrap().text, "I look.");
     }
 
     #[test]

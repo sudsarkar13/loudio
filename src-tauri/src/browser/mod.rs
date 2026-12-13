@@ -129,6 +129,9 @@ async fn with_view<T: Send + 'static>(app: &AppHandle, doing: impl FnOnce(&Open)
 fn data_dir(app: &AppHandle) -> Result<PathBuf> {
     let dir = crate::paths::app_data_dir(app)?.join("browser");
     std::fs::create_dir_all(&dir)?;
+    // The cookies in it are the person's sign-ins.
+    #[cfg(unix)]
+    std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
     Ok(dir)
 }
 
@@ -324,9 +327,15 @@ pub async fn open(app: &AppHandle, address: &str) -> Result<()> {
     Ok(())
 }
 
-/// What is on the page, as text with a number before each thing that can be
-/// used. `part` counts from 1; a part is `most` characters.
-pub async fn look(app: &AppHandle, part: usize, most: usize) -> Result<String> {
+/// What is on a page, as text with a number before each thing that can be used.
+pub struct Page {
+    pub text: String,
+    /// It asks for a card.
+    pub pays: bool,
+}
+
+/// Reads the page. `part` counts from 1; a part is `most` characters.
+pub async fn look(app: &AppHandle, part: usize, most: usize) -> Result<Page> {
     let page = ask(app, json!({ "do": "look" })).await?;
     let text = page["text"].as_str().unwrap_or_default();
     let (shown, parts) = part_of(text, part, most);
@@ -337,11 +346,14 @@ pub async fn look(app: &AppHandle, part: usize, most: usize) -> Result<String> {
     if page["robot"] == true {
         told.push_str("The page wants proof of not being a robot. Only the person can do that: use your_turn.\n");
     }
+    if page["pays"] == true {
+        told.push_str("The page takes the payment. Only the person does that, in the page: never ask them for a card.\n");
+    }
     told.push_str(&shown);
     if part < parts {
         told.push_str(&format!("\n[Part {part} of {parts}. read_page with part {} shows more.]", part + 1));
     }
-    Ok(told)
+    Ok(Page { text: told, pays: page["pays"] == true })
 }
 
 /// The `part`th piece, cut between lines, and how many there are.
@@ -371,26 +383,31 @@ pub enum Act {
     Choose(String),
 }
 
-/// A thing on the page, its name there, and what the rules say of it.
+/// A thing on the page, its name there, what will be done to it, and what the
+/// rules say of that.
 pub struct Thing {
     pub label: String,
+    pub act: Act,
     pub verdict: Verdict,
 }
 
 const GONE: &str = "That is not on the page any more. Use read_page and take a number from it.";
 
-pub async fn consider(app: &AppHandle, number: u64, act: &Act) -> Result<Thing> {
+/// `None` if there is no such number on the page now.
+pub async fn consider(app: &AppHandle, number: u64, act: Act) -> Result<Option<Thing>> {
     let facts = ask(app, json!({ "do": "facts", "number": number })).await?;
     if facts["gone"] == true {
-        return Err(anyhow!(GONE));
+        return Ok(None);
     }
     let facts: Facts = serde_json::from_value(facts).map_err(|_| anyhow!("The page cannot be read."))?;
-    let verdict = match act {
+    // Models also "choose" a link or a button, and mean a press.
+    let act = if matches!(act, Act::Choose(_)) && facts.kind != "list" { Act::Click } else { act };
+    let verdict = match &act {
         Act::Click => rules::click(&facts),
         Act::Fill(text) => rules::fill(&facts, text),
         Act::Choose(_) => Verdict::Free,
     };
-    Ok(Thing { label: facts.label, verdict })
+    Ok(Some(Thing { label: facts.label, act, verdict }))
 }
 
 /// Does it, if the thing still has the name it was considered by.

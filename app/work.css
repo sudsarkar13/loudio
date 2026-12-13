@@ -278,8 +278,11 @@
 	transform: translateX(-50%);
 }
 
+/* Below the browser's bar is the website, which covers all of Loudio's page. */
 .composer [data-tip]:hover::after,
-.composer [data-tip]:focus-visible::after {
+.composer [data-tip]:focus-visible::after,
+.browser-bar [data-tip]:hover::after,
+.browser-bar [data-tip]:focus-visible::after {
 	top: auto;
 	bottom: calc(100% + 6px);
 }

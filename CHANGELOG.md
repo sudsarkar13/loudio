@@ -18,6 +18,7 @@ publish a tag with no matching section.
 - Point, draw and write on a page, and add the notes to your message. Start a
   project's dev server from the same place.
 - The Mac's menu bar has File, Edit, View, Go, Developer, Window and Help.
+- At a page that asks for a card, Loudio stops and hands over to you by itself.
 
 ### 🐛 Fixed Bugs & Issues
 - Loudio no longer asks huggingface.co about the speech model before every

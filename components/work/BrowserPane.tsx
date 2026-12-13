@@ -59,6 +59,7 @@ export function BrowserPane({
 	const [typed, setTyped] = useState<string | null>(null);
 	const [problem, setProblem] = useState<string>("");
 	const frame = useRef<HTMLDivElement>(null);
+	const field = useRef<HTMLInputElement>(null);
 	const isCovered = useIsCovered();
 	const [isPhone, setIsPhone] = useState<boolean>(false);
 	const [zoom, setZoom] = useState<number>(1);
@@ -148,6 +149,7 @@ export function BrowserPane({
 					const address = (typed ?? state.url).trim();
 					if (!address) return;
 					setTyped(null);
+					field.current?.blur();
 					run(() => openInBrowser(address));
 				}}>
 				<button
@@ -180,12 +182,19 @@ export function BrowserPane({
 					:	<RotateCw size={15} aria-hidden="true" />}
 				</button>
 				<input
+					ref={field}
 					className="browser-address"
 					aria-label="Address"
 					placeholder="Address, or words to search for"
 					spellCheck={false}
 					value={typed ?? state.url}
 					onChange={(event) => setTyped(event.target.value)}
+					// A press would put the cursor in the middle of the old address.
+					onMouseDown={(event) => {
+						if (document.activeElement === event.currentTarget) return;
+						event.preventDefault();
+						event.currentTarget.focus();
+					}}
 					onFocus={(event) => event.target.select()}
 					onBlur={() => setTyped(null)}
 				/>

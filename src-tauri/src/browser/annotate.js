@@ -16,7 +16,7 @@
 		.words{position:absolute;width:max-content;max-width:260px;padding:3px 8px;border-radius:7px;background:#fff6bf;color:#3b3208;border:1px solid #e2cf6a;white-space:pre-wrap}
 		.box{position:absolute;border:2px solid #2f81f7;background:rgba(47,129,247,.12);border-radius:3px}
 		.name{position:absolute;padding:2px 7px;border-radius:5px;background:#1f6feb;color:#fff;font-size:11px;white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis}
-		.bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:5px;border:1px solid #39465a;border-radius:13px;background:#161b22;box-shadow:0 8px 26px rgba(0,0,0,.35);pointer-events:auto}
+		.bar{position:absolute;left:50%;bottom:14px;width:max-content;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:5px;border:1px solid #39465a;border-radius:13px;background:#161b22;box-shadow:0 8px 26px rgba(0,0,0,.35);pointer-events:auto}
 		.bar button,.ask button{display:grid;place-items:center;min-width:32px;height:32px;padding:0 7px;border:0;border-radius:9px;background:none;color:#c6d0db;cursor:pointer}
 		.bar button:hover{background:#263140;color:#fff}.bar button[aria-pressed=true]{background:#24405f;color:#cfe5ff}.bar button:disabled{color:#4d5967;cursor:default;background:none}
 		.bar button:focus-visible,.ask :focus-visible{outline:2px solid #2f81f7}
@@ -224,8 +224,11 @@
 		const [x, y] = [Math.min(...xs), Math.min(...ys)];
 		const [width, height] = [Math.max(...xs) - x, Math.max(...ys) - y];
 		if (width + height < 8) return;
-		const middle = under(x + width / 2 - scrollX, y + height / 2 - scrollY);
-		add({ kind: now.tool, path: shapeOf(now), x, y, width, height, about: nameOf(middle), at: where(middle) });
+		const things = [0, 14].map((up) => under(x + width / 2 - scrollX, y + height / 2 - scrollY - up));
+		// A line under words is about the words above it.
+		const isLine = now.tool === "pen" && height < 24;
+		const about = (isLine && things.find((element) => nameOf(element).includes("“"))) || things[0];
+		add({ kind: now.tool, path: shapeOf(now), x, y, width, height, about: nameOf(about), at: where(about) });
 	});
 	const shapeOf = ({ tool, points }) => {
 		if (tool !== "box") return points.map(([x, y], index) => `${index ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");

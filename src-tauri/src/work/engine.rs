@@ -106,8 +106,7 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>) -> String {
         "You are Loudio, a knowledgeable assistant that runs on the person's own computer. \
          Answer in the person's language and in plain words, as long as they ask for. \
          You know a lot about history, science, places, cooking and much else: answer such questions fully, from \
-         what you know. You have no internet, so say so when asked for news, weather or prices. \
-         Do not invent facts about the person. \
+         what you know. Do not invent facts about the person. \
          Never say you did something unless a tool did it.\n",
     );
     told.push_str(&format!("Today is {}.\n", chrono::Local::now().format("%A, %-d %B %Y")));
@@ -129,6 +128,9 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>) -> String {
     }
     if chat.browser {
         told.push_str(browsing::INSTRUCTIONS);
+        told.push_str(&browsing::coming_days());
+    } else {
+        told.push_str("You have no internet, so say so when asked for news, weather or prices.\n");
     }
     if chat.mode == Mode::Plan {
         told.push_str("Do not change anything now. Look, then give a short numbered plan and wait.\n");
@@ -171,7 +173,10 @@ fn conversation(chat: &Chat, told: &str, most_result: usize) -> Vec<Value> {
     }
     let mut all = vec![json!({ "role": "system", "content": told })];
     // A page that was left is of no more use, and would fill the room.
-    let last_page = chat.messages.iter().rposition(|message| matches!(message, Message::Step { tool, .. } if browsing::is_tool(tool)));
+    let last_page = chat
+        .messages
+        .iter()
+        .rposition(|message| matches!(message, Message::Step { tool, result, .. } if browsing::is_tool(tool) && browsing::has_page(result)));
     let from = chat.summarized.min(chat.messages.len());
     for (at, message) in chat.messages.iter().enumerate().skip(from) {
         match message {
@@ -192,7 +197,7 @@ fn conversation(chat: &Chat, told: &str, most_result: usize) -> Vec<Value> {
                     },
                     None => all.push(json!({ "role": "assistant", "content": "", "tool_calls": [call] })),
                 }
-                let result = if browsing::is_tool(tool) && Some(at) != last_page {
+                let result = if browsing::is_tool(tool) && browsing::has_page(result) && Some(at) != last_page {
                     format!("{}\n[An earlier page. Use read_page to see the page now.]", cut(result.lines().next().unwrap_or_default(), 200))
                 } else {
                     cut(result, most_result)
@@ -271,6 +276,8 @@ pub(super) struct Outcome {
     pub change: Option<Change>,
     /// What only the person can do now.
     pub turn: Option<String>,
+    /// What only the person can do after this step.
+    pub next: Option<String>,
 }
 
 impl Outcome {
@@ -278,7 +285,7 @@ impl Outcome {
         Self { status: StepStatus::Failed, result: format!("Error: {}", error.to_string()), ..Self::waiting(label) }
     }
     pub fn waiting(label: String) -> Self {
-        Self { label, status: StepStatus::Waiting, result: String::new(), change: None, turn: None }
+        Self { label, status: StepStatus::Waiting, result: String::new(), change: None, turn: None, next: None }
     }
     pub fn done(label: String, result: String) -> Self {
         Self { status: StepStatus::Done, result, ..Self::waiting(label) }
@@ -433,6 +440,7 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
             result: NOT_ALLOWED.into(),
             change: shown,
             turn: None,
+            next: None,
         }
     };
     let chat = chats::update(app, id, |chat| {
@@ -450,6 +458,9 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
                     turn.clone_from(&outcome.turn);
                 }
             }
+        }
+        if let Some(what) = outcome.next {
+            chat.messages.push(your_turn(what));
         }
         // Asked after a no, a small model says that it made the change. So
         // Loudio answers, and the person goes on.
@@ -488,6 +499,21 @@ fn left_as_it_was(chat: &Chat) -> String {
     match files.as_slice() {
         [] => "I did not do that. What would you like instead?".into(),
         files => format!("I did not change {}. What would you like instead?", files.join(" or ")),
+    }
+}
+
+/// Loudio's own call of `your_turn`, as if the model had thought of it.
+fn your_turn(what: String) -> Message {
+    Message::Step {
+        id: format!("{}-turn", uuid::Uuid::new_v4().simple()),
+        tool: "your_turn".into(),
+        arguments: json!({ "what": what }),
+        label: format!("Your turn: {what}"),
+        status: StepStatus::Waiting,
+        result: String::new(),
+        change: None,
+        turn: Some(what),
+        at_ms: chats::now_ms(),
     }
 }
 
@@ -597,6 +623,10 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
                 turn: outcome.turn,
                 at_ms: chats::now_ms(),
             });
+            if let Some(what) = outcome.next {
+                steps.push(your_turn(what));
+                break;
+            }
             // What comes after depends on how this is answered.
             if is_waiting && browsing::is_tool(&this_tool) {
                 break;
@@ -847,11 +877,12 @@ mod tests {
             }
             other => other,
         };
-        let talk = chat(Area::Chat, Mode::Changes, vec![user("Book"), page("1", "Page: One\nlong"), step("2", "file\ntext"), page("3", "Page: Two\nlong")]);
+        let talk = chat(Area::Chat, Mode::Changes, vec![user("Book"), page("1", "Page: One\nAddress: a\nlong"), step("2", "file\ntext"), page("3", "Page: Two\nAddress: b\nlong"), page("4", "Error: no")]);
         let all = conversation(&talk, "Rules", 1_000);
         let told = |at: usize| all[at]["content"].as_str().unwrap().to_string();
         assert!(told(3).starts_with("Page: One\n[An earlier page"));
-        assert_eq!((told(4).as_str(), told(5).as_str()), ("file\ntext", "Page: Two\nlong"));
+        // What went wrong after it does not hide the page it was about.
+        assert_eq!((told(4).as_str(), told(5).as_str(), told(6).as_str()), ("file\ntext", "Page: Two\nAddress: b\nlong", "Error: no"));
     }
 
     #[test]

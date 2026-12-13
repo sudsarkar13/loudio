@@ -7,17 +7,31 @@ use serde_json::{json, Value};
 use tauri::AppHandle;
 
 use super::{
-    chats::{self, Chat, Mode},
+    chats::{self, Chat, Message, Mode, StepStatus},
     engine::{argument, tool, Outcome},
 };
-use crate::browser::{self, Act, Verdict};
+use crate::browser::{self, Act, Page, Verdict};
 use crate::rewrite::converse::room;
 
 pub const INSTRUCTIONS: &str = "You can use a web browser that the person sees too. Pages are given as text; each thing \
     that can be used has a number, like [7 button \"Search\"]. Do one small step, then look at what came of it. After filling a \
-    field, a list to choose from may appear: click the right one. Use only facts the person gave you; ask for what is missing, \
-    such as names and dates. Signing in, passwords, codes, robot checks, cards and paying are the person's: use your_turn. \
+    field, a list to choose from may appear: click the right one. Fill in all you were told, the date too, before you press \
+    a search button. Use only facts the person gave you; ask for what is missing, \
+    such as a name. Go on by yourself until the task is done or only the person can go on: do not ask them what to \
+    press. Signing in, passwords, codes, robot checks, cards and paying are the person's: use your_turn. \
+    If a page shows another day than asked, choose the right day on it first. Tell only what the page says, and leave out a \
+    number if you are not sure what it counts. \
     Before the last step, tell the person what will be booked, when and at what price.\n";
+
+/// Asked by Loudio, not by the model: that one asked for the card in the chat.
+const PAY: &str = "check the booking, and pay yourself";
+
+/// "Friday" as a date: a small model counts days badly.
+pub fn coming_days() -> String {
+    let today = chrono::Local::now().date_naive();
+    let days: Vec<String> = today.iter_days().skip(1).take(7).map(|day| day.format("%A = %d/%m/%Y").to_string()).collect();
+    format!("Dates: tomorrow = {}; {}. Write a date the way its box wants it.\n", today.iter_days().nth(1).unwrap_or(today).format("%d/%m/%Y"), days.join("; "))
+}
 
 const NAMES: &[&str] = &["open_page", "read_page", "click", "fill", "choose", "your_turn"];
 
@@ -32,7 +46,7 @@ pub fn tools(only_looks: bool) -> Vec<Value> {
         tool(
             "open_page",
             "Open a website, or search the web.",
-            json!({ "address": text("An address such as irctc.co.in, or words to search for") }),
+            json!({ "address": text("An address such as irctc.co.in, or words to search for, with the places and names: trains Howrah to Pune") }),
             &["address"],
         ),
         tool(
@@ -66,6 +80,11 @@ pub fn tools(only_looks: bool) -> Vec<Value> {
         ]);
     }
     tools
+}
+
+/// Whether a step's result tells a page, and not only what went wrong.
+pub fn has_page(result: &str) -> bool {
+    result.contains("\nAddress: ")
 }
 
 /// Characters of a page told at once.
@@ -105,8 +124,13 @@ async fn try_tool(app: &AppHandle, chat: &Chat, name: &str, arguments: &Value, s
             }
             allow(app, chat, site)?;
         }
+        // Small models open a page again instead of using it.
+        if was_just_opened(chat, arguments) {
+            let page = look(app, chat, 1).await?.text;
+            return Ok(Outcome::done(label, format!("It is open already. Use what is on it: fill, choose or click.\n{page}")));
+        }
         browser::open(app, &address).await?;
-        return Ok(Outcome::done(label, look(app, chat, 1).await?));
+        return Ok(came_to(label, look(app, chat, 1).await?));
     }
 
     // A link or a sign-in can lead to another site than the one allowed.
@@ -118,7 +142,7 @@ async fn try_tool(app: &AppHandle, chat: &Chat, name: &str, arguments: &Value, s
         }
         allow(app, chat, site)?;
         // What was asked for was meant for the page before.
-        return Ok(Outcome::done(label, browser::look(app, 1, most()).await?));
+        return Ok(came_to(label, browser::look(app, 1, most()).await?));
     }
 
     match name {
@@ -128,7 +152,7 @@ async fn try_tool(app: &AppHandle, chat: &Chat, name: &str, arguments: &Value, s
             if chat.mode == Mode::Every && !is_ok(&label) {
                 return Ok(Outcome::waiting(label));
             }
-            Ok(Outcome::done(label, look(app, chat, part).await?))
+            Ok(Outcome::done(label, look(app, chat, part).await?.text))
         }
         "your_turn" => {
             let what = short(argument(arguments, "what")?);
@@ -141,9 +165,13 @@ async fn try_tool(app: &AppHandle, chat: &Chat, name: &str, arguments: &Value, s
                 "fill" => Act::Fill(argument(arguments, "text")?.to_string()),
                 _ => Act::Choose(argument(arguments, "choice")?.to_string()),
             };
-            let thing = browser::consider(app, number, &act).await?;
+            let Some(thing) = browser::consider(app, number, act).await? else {
+                // A wrong number is followed by the next wrong one, unless it sees the page.
+                let page = look(app, chat, 1).await?.text;
+                return Ok(Outcome::failed(format!("Tried to {name}"), format!("{number} is not on the page. The page now:\n{page}")));
+            };
             let called = short(&thing.label);
-            let label = match &act {
+            let label = match &thing.act {
                 Act::Click => format!("Press “{called}” at {site}"),
                 Act::Fill(text) => format!("Type “{}” in “{called}” at {site}", short(text)),
                 Act::Choose(choice) => format!("Choose “{}” in “{called}” at {site}", short(choice)),
@@ -154,10 +182,20 @@ async fn try_tool(app: &AppHandle, chat: &Chat, name: &str, arguments: &Value, s
                 Verdict::Free if chat.mode == Mode::Every && !is_ok(&label) => return Ok(Outcome::waiting(label)),
                 _ => {}
             }
-            browser::act(app, number, &thing.label, &act).await?;
-            Ok(Outcome::done(label, look(app, chat, 1).await?))
+            browser::act(app, number, &thing.label, &thing.act).await?;
+            Ok(came_to(label, look(app, chat, 1).await?))
         }
     }
+}
+
+fn was_just_opened(chat: &Chat, arguments: &Value) -> bool {
+    matches!(chat.messages.last(), Some(Message::Step { tool, status: StepStatus::Done, arguments: before, .. })
+        if tool == "open_page" && before == arguments)
+}
+
+/// A step that led to `page`. Where it wants a card, the person goes on.
+fn came_to(label: String, page: Page) -> Outcome {
+    Outcome { next: page.pays.then(|| PAY.to_string()), ..Outcome::done(label, page.text) }
 }
 
 /// Models write 7, "7" and 7.0.
@@ -172,13 +210,14 @@ fn number_of(arguments: &Value) -> Result<u64> {
 }
 
 /// The page, unless it is at a site that was not allowed yet.
-async fn look(app: &AppHandle, chat: &Chat, part: usize) -> Result<String> {
+async fn look(app: &AppHandle, chat: &Chat, part: usize) -> Result<Page> {
     // Allowed since this chat was read, perhaps by this very step.
     let sites = chats::load(app, &chat.id)?.sites;
     match browser::current_site() {
-        Some(site) if !browser::covers(&sites, &site) => {
-            Ok(format!("The page led to another site, {site}. Use read_page: the person is asked first."))
-        }
+        Some(site) if !browser::covers(&sites, &site) => Ok(Page {
+            text: format!("The page led to another site, {site}. Use read_page: the person is asked first."),
+            pays: false,
+        }),
         _ => browser::look(app, part, most()).await,
     }
 }
@@ -197,7 +236,7 @@ fn allow(app: &AppHandle, chat: &Chat, site: String) -> Result<()> {
 async fn hand_over(app: &AppHandle, chat: &Chat, what: String, shown: Option<&str>) -> Result<Outcome> {
     let label = format!("Your turn: {what}");
     if shown == Some(label.as_str()) {
-        let page = look(app, chat, 1).await?;
+        let page = look(app, chat, 1).await?.text;
         return Ok(Outcome::done(label, format!("The person says it is done. The page now:\n{page}")));
     }
     browser::rest(app).await;
@@ -216,6 +255,13 @@ mod tests {
         for given in [json!({}), json!({ "number": 0 }), json!({ "number": "seven" }), json!({ "number": -2 })] {
             assert!(number_of(&given).is_err(), "{given}");
         }
+    }
+
+    #[test]
+    fn a_page_that_takes_a_card_is_the_persons() {
+        let page = |pays| Page { text: "Pay".into(), pays };
+        assert_eq!(came_to("Press “Continue”".into(), page(true)).next.as_deref(), Some(PAY));
+        assert_eq!(came_to("Press “Continue”".into(), page(false)).next, None);
     }
 
     #[test]
