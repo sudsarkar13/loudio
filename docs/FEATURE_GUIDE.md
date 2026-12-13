@@ -2620,10 +2620,18 @@ from 1,900 to 200 MHz. Holding the chat while speech is turned into text saved 1
 
 **Tried on Linux:** moving, resizing, filling the screen, the three buttons and the corners; questions; Stop; a
 flyer and a letter; opening a project; refusing, allowing and undoing a change, also after a change by hand; Plan first;
-the Bin; a website opened by hand; and dictating in another app while a chat is answered. **Not tried there:** Loudio
-using the browser, notes on a page, dev servers, questions about meeting notes,
-Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, and
-correcting a document beside the chat.
+the Bin; a website opened by hand; and dictating in another app while a chat is answered. The rest is in
+[Still open](#still-open).
+
+### Still open
+
+To do before this branch goes into `main`.
+
+| # | What | What is known | Done when |
+| :-- | :-- | :-- | :-- |
+| 1 | A dictation beside a chat is slow on Linux | 11 to 19 s instead of 5 to 7 s, on a laptop that reaches 100 °C and slows its graphics. Holding the chat saved 1 s; fewer processor threads saved nothing | It takes at most 8 s beside a chat, or what was tried is written here |
+| 2 | Not tried on Linux | Loudio using the browser, notes on a page, dev servers, the new menus and shortcuts, questions about meeting notes, Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, correcting a document beside the chat | Each is tried in the app, what fails is fixed, and the Linux column says so |
+| 3 | macOS and Windows | CI runs for `main` only, so the fixes made on Linux were never built there | All three systems build in CI from this branch, and the steps under "Check it" are done on a Mac and a Windows computer |
 
 ### What comes next
 
