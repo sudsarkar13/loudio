@@ -6,13 +6,26 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+## [v1.1.0-alpha.5] - 2026-12-13
+
+An alpha for developers and testers: correct a note's transcript by voice, the
+same dictation keys and Bar on Linux as on macOS, and fixes for lost words.
+
 ### 🚀 Highlights & Features
+- **Correct a note's transcript (by voice on macOS and Linux).**
+  Double-click a line, then type, dictate at the cursor, or select words and say
+  them again or say what to change. Loudio learns the fix and offers to change
+  the same mistake in the rest of the note.
 - Linux has a second dictation key, and Settings calls both what macOS does: Key
   to hold and Second key. A laptop's fn is shown as fn, not WakeUp.
 - The Bar on GNOME moves and looks as on macOS: the same timing, curves, sizes
   and icons. Press Update for its extension in Settings.
 
 ### 🐛 Fixed Bugs & Issues
+- Words are no longer lost to the Dictionary. The small speech model sometimes
+  wrote one Dictionary entry in place of a long stretch of speech; that stretch
+  is now heard again without the Dictionary. It covers dictation, notes and files.
+- A changed day, month, time or number is no longer learned as a misheard word.
 - On Linux you can switch apps while holding the key. Let go during Alt+Tab, in
   the overview or with Ctrl down, Loudio never heard it and kept listening.
 - The key also works in GNOME's overview and menus.

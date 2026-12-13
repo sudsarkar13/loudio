@@ -113,6 +113,21 @@
   </screenshots>
 
   <releases>
+    <release version="1.1.0-alpha.5" date="2026-12-13" type="development">
+      <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.5</url>
+      <description>
+        <p>
+          An alpha for developers and testers: correct a note's transcript by
+          voice, and fixes to dictation on Linux.
+        </p>
+        <ul>
+          <li>Correct a line of a note by typing or by voice, and Loudio learns from it</li>
+          <li>A second dictation key, and a Bar that looks and moves as on macOS</li>
+          <li>Switch apps while holding the key, and dictate after the screen was locked</li>
+          <li>Long stretches of speech are no longer lost to a Dictionary word</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.0-alpha.4" date="2026-12-13" type="development">
       <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.4</url>
       <description>
