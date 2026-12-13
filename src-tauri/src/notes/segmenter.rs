@@ -4,6 +4,8 @@
 //! Pure: samples go in, finished pieces come out. Silence is never handed on,
 //! because Whisper invents words ("Thank you.") on silence and noise.
 
+use std::collections::VecDeque;
+
 /// 16 kHz mono, as the speech engine wants it.
 pub const RATE: usize = 16_000;
 /// Loudness is judged 50 ms at a time.
@@ -17,6 +19,13 @@ const MAX_PIECE: usize = RATE * 28;
 const PAUSE_FRAMES: usize = 12;
 /// Quieter than this is silence.
 const SILENCE_RMS: f32 = 0.006;
+/// A fan or hum never goes that quiet, so a pause is judged against the
+/// quietest tenth of this many frames (10 s)...
+const BACKGROUND_FRAMES: usize = 200;
+/// ...and is anything up to this much louder than that...
+const ABOVE_BACKGROUND: f32 = 1.5;
+/// ...but never as loud as this, which is somebody talking.
+const LOUDEST_PAUSE: f32 = 0.04;
 /// A piece needs this many frames of speech to be worth transcribing.
 const MIN_SPEECH_FRAMES: usize = 6;
 
@@ -37,6 +46,8 @@ pub struct Segmenter {
     total: usize,
     /// Loudness of each whole frame of `pending`.
     levels: Vec<f32>,
+    /// Loudness of the last frames, across pieces.
+    recent: VecDeque<f32>,
     /// Samples short of a whole frame, kept until the next push: the system
     /// hands audio over in blocks of any size.
     carry: Vec<f32>,
@@ -59,7 +70,12 @@ impl Segmenter {
             }
             self.pending.extend_from_slice(chunk);
             self.total += chunk.len();
-            self.levels.push(rms(chunk));
+            let level = rms(chunk);
+            self.levels.push(level);
+            if self.recent.len() == BACKGROUND_FRAMES {
+                self.recent.pop_front();
+            }
+            self.recent.push_back(level);
             if let Some(piece) = self.cut_if_ready() {
                 done.extend(piece);
             }
@@ -78,13 +94,22 @@ impl Segmenter {
         self.take(self.pending.len())
     }
 
+    /// Quieter than this is a pause.
+    fn pause_level(&self) -> f32 {
+        let mut levels: Vec<f32> = self.recent.iter().copied().collect();
+        levels.sort_by(f32::total_cmp);
+        let background = levels.get(levels.len() / 10).copied().unwrap_or(0.0);
+        (background * ABOVE_BACKGROUND).clamp(SILENCE_RMS, LOUDEST_PAUSE)
+    }
+
     fn cut_if_ready(&mut self) -> Option<Option<Piece>> {
         let len = self.pending.len();
         if len >= MIN_PIECE {
+            let pause_level = self.pause_level();
             let paused = self.levels.len() >= PAUSE_FRAMES
                 && self.levels[self.levels.len() - PAUSE_FRAMES..]
                     .iter()
-                    .all(|&level| level < SILENCE_RMS);
+                    .all(|&level| level < pause_level);
             if paused {
                 return Some(self.take(len));
             }
@@ -166,6 +191,20 @@ mod tests {
         assert_eq!(pieces[0].start, 0);
         let last = segmenter.finish().expect("the second sentence");
         assert!(last.start >= RATE * 5);
+    }
+
+    #[test]
+    fn a_pause_is_found_over_a_steady_hum() {
+        let hum = |audio: Vec<f32>| -> Vec<f32> {
+            audio.iter().enumerate().map(|(i, s)| s + 0.028 * (i as f32 * 0.13).sin()).collect()
+        };
+        let mut segmenter = Segmenter::default();
+        let audio = hum([silence(2.0), speech(5.0), silence(1.0), speech(5.0), silence(1.0)].concat());
+        let pieces = feed(&mut segmenter, &audio);
+        assert_eq!(pieces.len(), 2);
+        assert!((RATE * 7..RATE * 8).contains(&pieces[1].start), "start {}", pieces[1].start);
+        // Nothing is left out: the voice is found later, in the piece itself.
+        assert_eq!(pieces[0].samples.len(), pieces[1].start);
     }
 
     #[test]

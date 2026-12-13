@@ -8,7 +8,7 @@
 use std::{
     path::Path,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     thread,
@@ -104,7 +104,8 @@ pub async fn import(app: &AppHandle, file: &Path) -> Result<Note> {
     let note_id = note.id.clone();
     tauri::async_runtime::spawn(async move {
         let _busy = busy;
-        transcribe_all(&app, &note_id, pieces_rx).await;
+        // Its length is already known.
+        transcribe_all(&app, &note_id, pieces_rx, &AtomicU64::new(0)).await;
     });
     Ok(note)
 }

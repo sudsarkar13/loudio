@@ -27,7 +27,7 @@ mod linux_capture;
 
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc, Arc, Mutex,
     },
     thread,
@@ -71,6 +71,8 @@ struct Session {
     note_id: String,
     started_ms: u64,
     stop: Arc<AtomicBool>,
+    /// When recording was stopped; 0 until then.
+    stopped_ms: Arc<AtomicU64>,
 }
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
@@ -270,15 +272,16 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
         return Err(anyhow!(note.problem.unwrap_or_else(|| "Nothing could be recorded.".into())));
     }
 
+    let stopped_ms = Arc::new(AtomicU64::new(0));
     if let Ok(mut slot) = SESSION.lock() {
-        *slot = Some(Session { note_id: note.id.clone(), started_ms, stop });
+        *slot = Some(Session { note_id: note.id.clone(), started_ms, stop, stopped_ms: Arc::clone(&stopped_ms) });
     }
     announce(app);
 
     let app_for_worker = app.clone();
     let note_id = note.id.clone();
     tauri::async_runtime::spawn(async move {
-        transcribe_all(&app_for_worker, &note_id, pieces_rx).await;
+        transcribe_all(&app_for_worker, &note_id, pieces_rx, &stopped_ms).await;
     });
     Ok(note)
 }
@@ -288,6 +291,7 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
 pub fn stop(app: &AppHandle) -> Option<String> {
     meetings::forget_offer();
     let session = SESSION.lock().ok()?.take()?;
+    session.stopped_ms.store(store::now_ms(), Ordering::SeqCst);
     session.stop.store(true, Ordering::SeqCst);
     announce(app);
     Some(session.note_id)
@@ -473,7 +477,12 @@ fn keep_samples(app: &AppHandle, keep: &mut Option<AudioFile>, samples: &[f32]) 
 }
 
 /// Transcribes pieces as they come, then writes the notes when recording ends.
-async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(Source, Piece)>) {
+async fn transcribe_all(
+    app: &AppHandle,
+    note_id: &str,
+    pieces: mpsc::Receiver<(Source, Piece)>,
+    stopped_ms: &AtomicU64,
+) {
     let pieces = Arc::new(Mutex::new(pieces));
     'pieces: loop {
         // The receiver blocks, so it is read off the async runtime.
@@ -551,7 +560,11 @@ async fn transcribe_all(app: &AppHandle, note_id: &str, pieces: mpsc::Receiver<(
     };
     // An imported recording's length was known from the start.
     if !note.imported {
-        note.ended_at_ms = Some(store::now_ms());
+        // Not now: the last pieces can take a while to transcribe.
+        note.ended_at_ms = Some(match stopped_ms.load(Ordering::SeqCst) {
+            0 => store::now_ms(),
+            stopped => stopped,
+        });
     }
     label_speakers(app, &mut note).await;
     save_recording(app, &note.id).await;

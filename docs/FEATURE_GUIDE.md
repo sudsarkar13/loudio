@@ -481,8 +481,10 @@ menu.
 
 ### Cutting and transcribing
 
-- Pieces are at least 4 s long and end at a pause of 0.6 s. Without a pause a piece is
-  cut at its quietest point by 28 s, so one long speech never waits.
+- Pieces are at least 4 s long and end at a pause of 0.6 s. A pause is judged against the
+  room: up to 1.5 times as loud as the quietest tenth of the last 10 s, so a fan or hum
+  does not hide it. Without a pause a piece is cut at its quietest point by 28 s, so one
+  long speech never waits.
 - A piece needs 0.3 s of sound above silence, then 0.12 s that sounds like a voice.
 - Then the **voice detector** (Silero VAD, built into Loudio, 32 ms at a time) keeps
   only the parts where somebody speaks. It starts at a likelihood of 0.35, goes on
