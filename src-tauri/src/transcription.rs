@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     binaries::{
-        detect_whisper_cli, ensure_python_whisper_runtime, snap_name_for, snap_staging_dir,
+        ensure_python_whisper_runtime, forget_whisper_cli, known_whisper_cli, snap_name_for, snap_staging_dir,
         stage_file,
     },
     models::{AppSettings, RuntimeProfile, TranscriptionRequest, TranscriptionResponse},
@@ -65,6 +65,12 @@ async fn remote_content_length(url: &str) -> Option<u64> {
         .next_back()
 }
 
+/// Whether a model file of `len` bytes can be used as it is. One of unknown size
+/// can: a download gets its name only when it is finished.
+fn is_whole(len: u64, known: Option<u64>) -> bool {
+    known.is_none_or(|known| len == known)
+}
+
 /// Downloads the ggml weights for `model` if they are not already present and
 /// complete.
 ///
@@ -86,6 +92,11 @@ pub async fn ensure_ggml_model(
     let url = format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{model}.bin");
 
     let local_len = fs::metadata(&model_path).ok().map(|meta| meta.len());
+    // Every dictation comes through here: the server is asked only about a file
+    // that is missing or not the size it should be.
+    if local_len.is_some_and(|len| is_whole(len, crate::model_info::whisper_download_bytes(model))) {
+        return Ok(model_path);
+    }
     let expected_len = remote_content_length(&url).await;
 
     match (local_len, expected_len) {
@@ -348,7 +359,7 @@ async fn whisper_cpp(
     })
     .await?;
 
-    let whisper_cli = detect_whisper_cli(request.settings.manual_engine_path.as_deref())
+    let whisper_cli = known_whisper_cli(request.settings.manual_engine_path.as_deref())
         .await
         .ok_or_else(|| {
             anyhow!("whisper-cli not found. Bootstrap runtime first or set manual engine path.")
@@ -413,7 +424,7 @@ async fn whisper_cpp(
 
     let started = Instant::now();
 
-    let mut heard = hear(&whisper_cli, &args, &workspace, &request.settings).await?;
+    let mut heard = hear(&whisper_cli, &args, &workspace, &request.settings).await.inspect_err(|_| forget_whisper_cli())?;
     #[cfg(desktop)]
     if let Some(again) = hear_again(app, &whisper_cli, &args, &workspace, &request.settings, &heard).await {
         heard = again;
@@ -1093,7 +1104,15 @@ mod tests {
         assert!(std::fs::read_dir(&work).unwrap().next().is_none(), "pieces are cleaned up");
         std::fs::remove_dir_all(&work).ok();
     }
-    use super::{parse_detected_language, without_prompt};
+    use super::{is_whole, parse_detected_language, without_prompt};
+
+    #[test]
+    fn a_complete_model_needs_no_internet() {
+        let small = crate::model_info::whisper_download_bytes("small");
+        assert!(is_whole(487_601_967, small));
+        assert!(!is_whole(1_000_000, small), "cut off, so the server is asked");
+        assert!(is_whole(1_000_000, crate::model_info::whisper_download_bytes("my-own")));
+    }
 
     #[test]
     fn reads_the_code_from_whispers_auto_detect_line() {

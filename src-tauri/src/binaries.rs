@@ -452,6 +452,31 @@ pub async fn ensure_python_whisper_runtime(app: &tauri::AppHandle) -> Result<Str
     Ok(venv_python.to_string_lossy().to_string())
 }
 
+/// The engine found last, and the path in Settings it was found with.
+static WHISPER_CLI: std::sync::Mutex<Option<(Option<String>, String)>> = std::sync::Mutex::new(None);
+
+/// As `detect_whisper_cli`, but looked for only once: finding it means starting
+/// it, which as a snap takes up to 2 s, and every dictation needs it.
+pub async fn known_whisper_cli(manual_engine_path: Option<&str>) -> Option<String> {
+    let asked = manual_engine_path.map(str::to_string);
+    let known = WHISPER_CLI.lock().ok().and_then(|known| known.clone());
+    if let Some((_, engine)) = known.filter(|(with, _)| *with == asked) {
+        return Some(engine);
+    }
+    let engine = detect_whisper_cli(manual_engine_path).await?;
+    if let Ok(mut known) = WHISPER_CLI.lock() {
+        *known = Some((asked, engine.clone()));
+    }
+    Some(engine)
+}
+
+/// It did not run: it may have been removed or moved, so it is looked for again.
+pub fn forget_whisper_cli() {
+    if let Ok(mut known) = WHISPER_CLI.lock() {
+        *known = None;
+    }
+}
+
 pub async fn detect_whisper_cli(manual_engine_path: Option<&str>) -> Option<String> {
     if let Some(path) = manual_engine_path {
         let trimmed = path.trim();

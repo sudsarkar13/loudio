@@ -117,7 +117,7 @@ fn speech_model(size: &str) -> Option<&'static SpeechModel> {
     SPEECH_MODELS.iter().find(|model| model.name == size)
 }
 
-fn whisper_download_bytes(size: &str) -> Option<u64> {
+pub(crate) fn whisper_download_bytes(size: &str) -> Option<u64> {
     speech_model(size).map(|model| model.bytes)
 }
 
