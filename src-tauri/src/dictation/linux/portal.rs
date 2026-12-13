@@ -301,7 +301,7 @@ async fn register(app_id: &'static str) {
 }
 
 /// How the person reads a key: "<Control><Alt>d" and "Press d" come out as
-/// "Ctrl+Alt+D" and "D". Laptops that report their fn key send it as WakeUp.
+/// "Ctrl+Alt+D" and "D". Some laptops, Lenovo's among them, send fn as WakeUp.
 fn written(trigger: &str) -> String {
     trigger
         .trim_start_matches("Press ")
@@ -311,7 +311,7 @@ fn written(trigger: &str) -> String {
         .filter(|key| !key.is_empty())
         .map(|key| match key {
             "Control" => "Ctrl".to_string(),
-            "WakeUp" | "XF86WakeUp" => "fn".to_string(),
+            "WakeUp" | "XF86WakeUp" | "Fn" | "XF86Fn" => "fn".to_string(),
             key => key[..1].to_uppercase() + &key[1..],
         })
         .collect::<Vec<_>>()
@@ -574,6 +574,7 @@ mod tests {
         assert_eq!(written("<Control><Alt>space"), "Ctrl+Alt+Space");
         assert_eq!(written("<Control><Shift>d"), "Ctrl+Shift+D");
         assert_eq!(written("Press WakeUp"), "fn");
+        assert_eq!(written("Press Fn"), "fn");
         assert_eq!(written("Ctrl+Alt+Space"), "Ctrl+Alt+Space");
         assert_eq!(either("fn", None), "fn");
         assert_eq!(either("fn", Some("F9")), "fn or F9");
