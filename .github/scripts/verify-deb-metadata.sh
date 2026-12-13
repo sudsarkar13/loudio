@@ -44,28 +44,29 @@ else
 fi
 
 # --- desktop entry ---------------------------------------------------------
-DESK=$(find "$WORK/usr/share/applications" -name '*.desktop' 2>/dev/null | head -1 || true)
-if [ -z "$DESK" ]; then
-  bad "no .desktop file packaged"
+# The package also carries a hidden entry named after the app id, which the
+# desktop portals need. The one to check is the one the MetaInfo names first:
+# stores only bind to the app if launchable names a file that is there.
+want=Loudio.desktop
+if [ -n "${META:-}" ]; then
+  want=$(python3 -c "
+import sys,xml.etree.ElementTree as ET
+print((ET.parse('$META').getroot().findtext('launchable') or '').strip())")
+fi
+DESK="$WORK/usr/share/applications/$want"
+if [ ! -f "$DESK" ]; then
+  bad "MetaInfo launchable is '$want' but the package ships no such desktop file"
 else
-  echo "  ok  desktop entry packaged at ${DESK#$WORK}"
+  echo "  ok  desktop entry packaged at ${DESK#$WORK}, as launchable says"
   OUT=$(desktop-file-validate "$DESK" 2>&1 || true)
   [ -z "$OUT" ] && echo "  ok  packaged desktop entry is clean" \
                 || { printf '%s\n' "$OUT"; bad "packaged desktop entry has errors or hints"; }
   grep -q '^Categories=..*' "$DESK" \
     && echo "  ok  Categories is populated" \
     || bad "Categories is empty — the app will not appear under any menu section"
-
-  # The MetaInfo only binds to the app if launchable names this exact file.
-  if [ -n "${META:-}" ]; then
-    want=$(python3 -c "
-import sys,xml.etree.ElementTree as ET
-print((ET.parse('$META').getroot().findtext('launchable') or '').strip())")
-    got=$(basename "$DESK")
-    [ "$want" = "$got" ] \
-      && echo "  ok  launchable '$want' matches the packaged desktop file" \
-      || bad "MetaInfo launchable is '$want' but the package ships '$got'"
-  fi
+  grep -q '^NoDisplay=true' "$DESK" \
+    && bad "'$want' is hidden — the app will not appear in the menu" \
+    || echo "  ok  desktop entry is shown in the menu"
 fi
 
 # --- copyright -------------------------------------------------------------
