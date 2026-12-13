@@ -148,8 +148,12 @@ pub fn fix_leftovers() -> Result<String, String> {
 }
 
 /// Watches the field `typed` was just typed into, on its own thread. `field` is
-/// how it was before.
+/// how it was before. Not one of Loudio's own: a note learns from its lines
+/// when they are saved.
 pub fn watch(app: &AppHandle, typed: &str, field: Option<bar::Field>) {
+    if crate::dictation::own_field::now().is_some() {
+        return;
+    }
     let app = app.clone();
     let expected = field.as_ref().map(|field| Edges::pasting(field, typed));
     let mut latest = 0;

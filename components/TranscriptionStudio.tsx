@@ -27,6 +27,7 @@ import { TonePage } from "@/components/home/pages/TonePage";
 import { ModelsPage } from "@/components/home/pages/ModelsPage";
 import { HelpPage } from "@/components/home/pages/HelpPage";
 import { useDictationStatus } from "@/components/home/useDictationStatus";
+import { useOwnField } from "@/components/home/useOwnField";
 import { useHistory } from "@/components/home/useHistory";
 import { UpdateReadyBanner } from "@/components/transcription-studio/components/UpdateReadyBanner";
 import { useAutoUpdate } from "@/components/transcription-studio/hooks/useAutoUpdate";
@@ -127,6 +128,7 @@ export function TranscriptionStudio() {
 	// Pages word themselves for a system Loudio cannot type into other apps on.
 	const hasDictation = dictation.status?.supported !== false;
 	const notes = useNotes();
+	useOwnField();
 
 	// A word fixed right after dictating is saved to the dictionary by Loudio
 	// itself, even with this window closed; the window takes the saved list.
@@ -331,7 +333,7 @@ export function TranscriptionStudio() {
 							onOpenSettings={openSettings}
 						/>
 					: page === "notes" ?
-					<NotesPage notes={notes} />
+					<NotesPage notes={notes} dictation={dictation.status} />
 				: page === "dictionary" ?
 						<DictionaryPage settings={settings} setSettings={setSettings} />
 					: page === "snippets" ?

@@ -29,7 +29,7 @@ use core_foundation::{
 use tauri::AppHandle;
 
 use super::{
-    bar,
+    bar, own_field,
     fixes::{describe, enabled, leftovers, mostly_kept, remember, seen_before},
 };
 
@@ -196,6 +196,9 @@ const AFTER_UNITS: usize = 40;
 /// The selected text in the focused field, if the app exposes it. Password
 /// fields are never read.
 pub fn selected_text() -> Option<String> {
+    if let Some(own) = own_field::now() {
+        return Some(own.selected).filter(|text| !text.trim().is_empty());
+    }
     let field = focused_element()?;
     if [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
         .iter()
@@ -220,6 +223,14 @@ pub fn in_password_field() -> bool {
 /// The text around the cursor in the focused text field, if it can be read.
 /// Password fields are never read.
 pub fn text_around_cursor() -> Option<AroundCursor> {
+    if let Some(own) = own_field::now() {
+        let long = own.before.chars().count().saturating_sub(BEFORE_UNITS);
+        return Some(AroundCursor {
+            before: own.before.chars().skip(long).collect(),
+            after: own.after.chars().take(AFTER_UNITS).collect(),
+            selecting: !own.selected.is_empty(),
+        });
+    }
     let field = focused_element()?;
     if [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
         .iter()
@@ -343,8 +354,12 @@ pub fn fix_leftovers() -> Result<String, String> {
     }
 }
 
-/// Watches the field `typed` was just typed into, on its own thread.
+/// Watches the field `typed` was just typed into, on its own thread. Not one of
+/// Loudio's own: a note learns from its lines when they are saved.
 pub fn watch(app: &AppHandle, typed: &str) {
+    if own_field::now().is_some() {
+        return;
+    }
     let app = app.clone();
     let typed = typed.trim().to_string();
     if typed.split_whitespace().count() < 2 {

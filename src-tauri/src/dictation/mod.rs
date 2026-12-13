@@ -8,6 +8,9 @@
 use serde::Serialize;
 
 pub mod machine;
+// Windows has no dictation to use it yet.
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
+pub mod own_field;
 
 #[cfg(target_os = "macos")]
 mod bar;

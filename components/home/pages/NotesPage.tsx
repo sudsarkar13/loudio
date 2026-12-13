@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Copy, Square, Trash2 } from "lucide-react";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { ArrowLeft, Copy, Square, Trash2, X } from "lucide-react";
 
 import { EmptyState, IntroBanner, IntroInfo, PageHeader, Select, SettingRow } from "@/components/home/parts";
 import { SelectBox, SelectionTools, SelectSpace, useSelection } from "@/components/home/Selection";
+import { TranscriptLine } from "@/components/home/TranscriptLine";
 import type { UseNotesResult } from "@/components/home/useNotes";
 import { useSpeakerLabels } from "@/components/home/useSpeakerLabels";
 import {
+	changeNoteWord,
 	copyToClipboard,
 	deleteNote,
 	deleteNoteAudio,
@@ -20,7 +22,7 @@ import {
 	renameSpeaker,
 	resummarizeNote,
 } from "@/lib/tauri";
-import type { NamesHelp, Note, NoteAudio, NoteSegment } from "@/lib/tauri/types";
+import type { DictationStatus, LineFix, NamesHelp, Note, NoteAudio, NoteSegment } from "@/lib/tauri/types";
 
 function clock(ms: number): string {
 	const total = Math.max(0, Math.floor(ms / 1000));
@@ -112,7 +114,7 @@ function useTicker(active: boolean): number {
 	return now;
 }
 
-export function NotesPage({ notes }: { notes: UseNotesResult }) {
+export function NotesPage({ notes, dictation }: { notes: UseNotesResult; dictation: DictationStatus | null }) {
 	const [openId, setOpenId] = useState<string | null>(null);
 	// The note being taken now is not chosen for deleting.
 	const recordingId = notes.recording?.noteId ?? null;
@@ -135,6 +137,7 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 			<NoteView
 				id={openId}
 				notes={notes}
+				dictation={dictation}
 				onBack={() => setOpenId(null)}
 			/>
 		);
@@ -254,11 +257,23 @@ export function NotesPage({ notes }: { notes: UseNotesResult }) {
 	);
 }
 
-function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; onBack: () => void }) {
+function NoteView({
+	id,
+	notes,
+	dictation,
+	onBack,
+}: {
+	id: string;
+	notes: UseNotesResult;
+	dictation: DictationStatus | null;
+	onBack: () => void;
+}) {
 	const [note, setNote] = useState<Note | null>(null);
 	const [title, setTitle] = useState<string>("");
 	const [confirmingDelete, setConfirmingDelete] = useState<boolean>(false);
 	const [message, setMessage] = useState<string>("");
+	const [fixes, setFixes] = useState<LineFix[]>([]);
+	const [correctedLine, setCorrectedLine] = useState<number>(-1);
 	const isLive = notes.recording?.noteId === id;
 	const now = useTicker(isLive);
 
@@ -395,13 +410,39 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 					</EmptyState>
 				:	<ol className="list notes-transcript">
 						{note.segments.map((segment, index) => (
-							<li key={`${segment.startMs}-${index}`} className="list-row">
-								<span className={`notes-speaker ${speakerClass(segment)}`}>
-									{speakerLabel(note, segment)}
-								</span>
-								<span className="notes-time muted">{clock(segment.startMs)}</span>
-								<span className="notes-text">{segment.text}</span>
-							</li>
+							<Fragment key={`${segment.startMs}-${index}`}>
+								<TranscriptLine
+									noteId={id}
+									index={index}
+									segment={segment}
+									speaker={speakerLabel(note, segment)}
+									speakerClass={speakerClass(segment)}
+									time={clock(segment.startMs)}
+									canEdit={note.status === "done"}
+									dictation={dictation}
+									onEdited={(edited, found) => {
+										setNote(edited);
+										setFixes(found);
+										setCorrectedLine(index);
+									}}
+								/>
+								{index === correctedLine ?
+									<LessonsLearned
+										fixes={fixes}
+										onChangeAll={(fix) =>
+											void changeNoteWord(id, fix.heard, fix.intended)
+												.then((changed) => {
+													setNote(changed);
+													setFixes((all) =>
+														all.map((one) => (one === fix ? { ...one, elsewhere: 0 } : one)),
+													);
+												})
+												.catch((failure) => setMessage(String(failure)))
+										}
+										onClose={() => setFixes([])}
+									/>
+								:	null}
+							</Fragment>
 						))}
 					</ol>
 				}
@@ -416,7 +457,11 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 					}>
 					<Copy size={14} aria-hidden="true" /> Copy notes
 				</button>
-				{note.status === "done" && !note.summary && note.segments.length > 0 ?
+				{(
+					note.status === "done" &&
+					note.segments.length > 0 &&
+					(!note.summary || note.segments.some((segment) => segment.heard))
+				) ?
 					<button
 						type="button"
 						className="btn btn-ghost"
@@ -558,6 +603,51 @@ function SpeakerLabelsCard() {
 				</SettingRow>
 			</div>
 		</section>
+	);
+}
+
+/** What a correction taught Loudio, and the same mistake elsewhere in the note. */
+function LessonsLearned({
+	fixes,
+	onChangeAll,
+	onClose,
+}: {
+	fixes: LineFix[];
+	onChangeAll: (fix: LineFix) => void;
+	onClose: () => void;
+}) {
+	const shown = fixes.filter(
+		(fix) => fix.status === "active" || fix.status === "learning" || fix.elsewhere > 0,
+	);
+	if (shown.length === 0) return null;
+	return (
+		<li className="list-row notes-lessons">
+			<ul className="notes-people" aria-live="polite">
+				{shown.map((fix) => (
+					<li key={`${fix.heard} ${fix.intended}`}>
+						<span>
+							<strong>
+								{fix.heard} → {fix.intended}
+							</strong>{" "}
+							<span className="muted">
+								{fix.status === "active" ? "Learned, and in your Dictionary."
+								: fix.status === "learning" ?
+									"Noted in your Dictionary. Make the same fix once more and Loudio uses it."
+								:	null}
+							</span>
+						</span>
+						{fix.elsewhere > 0 ?
+							<button type="button" className="btn btn-ghost" onClick={() => onChangeAll(fix)}>
+								Change {fix.elsewhere} more in this note
+							</button>
+						:	null}
+					</li>
+				))}
+			</ul>
+			<button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+				<X size={14} aria-hidden="true" />
+			</button>
+		</li>
 	);
 }
 

@@ -177,6 +177,8 @@ const FEATURES: Feature[] = [
 			"When a call app starts using the microphone, the Bar offers to take notes.",
 			"Have a recording already? Press Import a recording and choose an audio or video file.",
 			"Play a note's recording, or delete it and keep the text, in the note.",
+			"A word is wrong? Double-click the line, or press its pencil. Put the cursor there, or select the words, then hold the dictation key and say it right. You can also type, or say “fix spelling”. Enter saves.",
+			"Loudio learns the words you correct in a note, adds them to your Dictionary, and offers to change the same mistake in the rest of that note.",
 			"Too many speakers? Say how many people spoke, under their names in the note, and press Label again.",
 			"For people's names on Google Meet calls, set up Names from Google Meet in Settings → General.",
 			"Select notes on the Notes page to delete several at once.",
@@ -194,7 +196,7 @@ const FEATURES: Feature[] = [
 	{
 		id: "dictionary",
 		title: "Dictionary",
-		what: "Names and words spelled your way. Fix a misheard word right after dictating and Loudio learns it.",
+		what: "Names and words spelled your way. Fix a misheard word right after dictating, or in a note's transcript, and Loudio learns it.",
 		how: [
 			"Add a word, or what it is often misheard as, on the Dictionary page.",
 			"The Bar shows “Learning your fix…”, then a card with what it learned, your text with the fix marked, and the same mistake or near-spellings still in it. Its Fix button fixes those.",
@@ -236,6 +238,7 @@ const WITHOUT_DICTATION: Partial<Record<keyof typeof ART, Partial<Feature>>> = {
 			"Press Take notes. Let the others know.",
 			"Have a recording already? Press Import a recording and choose an audio or video file.",
 			"Play a note's recording, or delete it and keep the text, in the note.",
+			"A word is wrong? Double-click the line, or press its pencil, and type it right. Loudio learns it and adds it to your Dictionary.",
 			"Too many speakers? Say how many people spoke, under their names in the note, and press Label again.",
 			"For people's names on Google Meet calls, set up Names from Google Meet in Settings → General.",
 			"Select notes on the Notes page to delete several at once.",
@@ -248,7 +251,7 @@ const WITHOUT_DICTATION: Partial<Record<keyof typeof ART, Partial<Feature>>> = {
 		],
 	},
 	dictionary: {
-		what: "Names and words spelled your way.",
+		what: "Names and words spelled your way. Fix a misheard word in a note's transcript and Loudio learns it.",
 		how: ["Add a word, or what it is often misheard as, on the Dictionary page."],
 	},
 	privacy: { how: ["Delete anything kept, in History or Notes."] },
@@ -266,7 +269,7 @@ const COMMANDS: Array<{
 		title: "Edit selected text",
 		needsDictation: true,
 		intro:
-			"Select text, hold the dictation key and say what to do. Start with a word like make, fix, shorten, summarize, translate, rephrase, simplify, expand, turn, format or proofread, and point at the text (“this”, “it”, “the grammar”). “Please…” and “Can you…” work too. Anything else is typed as dictation.",
+			"Select text, hold the dictation key and say what to do. Start with a word like make, fix, shorten, summarize, translate, rephrase, simplify, expand, turn, format or proofread, and point at the text (“this”, “it”, “the grammar”). “Please…” and “Can you…” work too. Anything else is typed in its place. It works in any app, and in a line of a note you are correcting.",
 		rows: [
 			["“Make this shorter”, “shorten it”, “summarize this”", "Shorter, keeping the meaning"],
 			["“Make it more formal”, “make this friendlier”, “make it casual”", "The same words in another tone of voice"],

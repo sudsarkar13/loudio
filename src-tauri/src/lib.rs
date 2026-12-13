@@ -22,6 +22,8 @@ mod locations;
 mod model_info;
 mod models;
 #[cfg(desktop)]
+mod learned;
+#[cfg(desktop)]
 mod notes;
 mod paths;
 mod phrases;
@@ -264,6 +266,7 @@ pub fn run() {
             commands::models_device,
             commands::open_link,
             dictation::bar_snapshot,
+            dictation::own_field::dictation_own_field,
             dictation::bar_fix_learned,
             dictation::dismiss_learned,
             dictation::bar_box,
@@ -286,6 +289,10 @@ pub fn run() {
             notes::notes_names_help,
             #[cfg(desktop)]
             notes::notes_relabel,
+            #[cfg(desktop)]
+            notes::notes_edit_line,
+            #[cfg(desktop)]
+            notes::notes_change_word,
             #[cfg(desktop)]
             notes::notes_recording,
             #[cfg(desktop)]

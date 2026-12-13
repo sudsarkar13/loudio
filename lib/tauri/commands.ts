@@ -31,8 +31,10 @@ import type {
 	ReadinessCheck,
 	ReadinessReport,
 	RewriteStatus,
+	LineFix,
 	Microphone,
 	NamesHelp,
+	OwnField,
 	NoteAudio,
 	SpeakersStatus,
 	StorageLocation,
@@ -525,6 +527,22 @@ export async function importNote(path: string): Promise<Note> {
 	return invokeCommand<Note>("notes_import", { path });
 }
 
+/** Saves a corrected line, and learns from the fixes in it. `was` is the text
+ *  it had; empty `text` takes the line out. */
+export async function editNoteLine(
+	id: string,
+	line: number,
+	was: string,
+	text: string,
+): Promise<{ note: Note; fixes: LineFix[] }> {
+	return invokeCommand("notes_edit_line", { id, line, was, text });
+}
+
+/** Makes a fix wherever else the note has the same mistake. */
+export async function changeNoteWord(id: string, heard: string, intended: string): Promise<Note> {
+	return invokeCommand<Note>("notes_change_word", { id, heard, intended });
+}
+
 /** Tells a finished note's speakers apart again, as `count` people. */
 export async function relabelNote(id: string, count: number): Promise<Note> {
 	return invokeCommand<Note>("notes_relabel", { id, count });
@@ -621,4 +639,10 @@ export async function getOpenAtLogin(): Promise<boolean> {
 
 export async function setOpenAtLogin(enabled: boolean): Promise<void> {
 	await invokeCommand<void>("set_open_at_login", { enabled });
+}
+
+/** Tells dictation about it; null when none is in use. */
+export function reportOwnField(field: OwnField | null): void {
+	if (!isTauriRuntime()) return;
+	void invokeCommand("dictation_own_field", { field }).catch(() => undefined);
 }

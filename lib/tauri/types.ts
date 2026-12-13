@@ -228,8 +228,27 @@ export interface NoteSegment {
 	startMs: number;
 	endMs?: number | null;
 	text: string;
+	/** What Loudio wrote, when the person has corrected the line. */
+	heard?: string;
 	/** Which of the others spoke, from 1, once speakers are told apart. */
 	speaker?: number | null;
+}
+
+/** The text box in use in this window, with the text around its cursor. */
+export interface OwnField {
+	before: string;
+	selected: string;
+	after: string;
+}
+
+/** One fix made in a line of a transcript. */
+export interface LineFix {
+	heard: string;
+	intended: string;
+	/** What the Dictionary now does with it; null when it was not learned. */
+	status: "active" | "learning" | "ignored" | null;
+	/** How often the same mistake is in the note's other lines. */
+	elsewhere: number;
 }
 
 /** What to do when a browser call is being noted without names. */

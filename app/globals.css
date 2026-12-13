@@ -4627,6 +4627,56 @@ mark.bar-learned-left {
 	color: #79c0ff;
 }
 
+.notes-line-edit {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.notes-line-edit textarea {
+	width: 100%;
+	overflow: hidden;
+	line-height: 1.55;
+	resize: none;
+}
+
+.notes-line-tools {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.notes-line-tools > .muted {
+	flex: 1;
+	font-size: 0.8rem;
+}
+
+.notes-line-pencil {
+	flex: none;
+	/* Taller than the line it is beside. */
+	margin-block: -0.5rem;
+	opacity: 0;
+}
+
+.notes-transcript .list-row:hover .notes-line-pencil,
+.notes-line-pencil:focus-visible {
+	opacity: 1;
+}
+
+.notes-lessons .btn {
+	flex: none;
+	white-space: nowrap;
+}
+
+.notes-lessons .notes-people {
+	flex: 1;
+	margin: 0;
+}
+
+.notes-lessons .notes-people li {
+	align-items: center;
+}
+
 .notes-label-again {
 	margin-left: 0.5rem;
 	white-space: nowrap;

@@ -23,6 +23,10 @@ pub struct Segment {
     #[serde(default)]
     pub end_ms: Option<u64>,
     pub text: String,
+    /// What Loudio wrote, once the person has corrected the line: with the
+    /// recording, a pair to train a speech model on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<String>,
     /// Which of the others spoke, from 1, once speakers are told apart.
     #[serde(default)]
     pub speaker: Option<u32>,
@@ -300,7 +304,7 @@ mod tests {
     use super::*;
 
     fn others(start_ms: u64, text: &str) -> Segment {
-        Segment { source: "others".into(), start_ms, end_ms: None, text: text.into(), speaker: None, words: Vec::new() }
+        Segment { source: "others".into(), start_ms, end_ms: None, text: text.into(), heard: None, speaker: None, words: Vec::new() }
     }
 
     #[test]
@@ -316,6 +320,7 @@ mod tests {
             start_ms: 9_400,
             end_ms: None,
             text: "Thanks, the beta is ready, but we found two crashes on older phones.".into(),
+            heard: None,
             speaker: None,
             words: Vec::new(),
         };

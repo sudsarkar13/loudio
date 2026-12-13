@@ -93,6 +93,8 @@ or meeting.
 | Transcribe a file | Partly: [format limits](#7-transcribe-a-file-in-history) | Partly: same limits | Built, untested | Not built |
 | Notes: microphone and call sound | Works | Works, tried on a short live call | Built, untested | Not built |
 | Import a recording | Works | Built, untested | Built, untested | Not built |
+| Correct a note's lines, learn from them | Works | Built, untested | Built, untested | Not built |
+| Correct a note's lines by voice | Works | Built, untested | Not built (needs dictation) | Not built |
 | Speaker labels | Works | Built, untested (64-bit Intel and AMD only) | Built, untested (64-bit Intel and AMD) | Not built |
 | Names from Google Meet | Works, tried on a short live call | Built, untested | Built, untested | Not built |
 | Offer to take notes in a call | Works (macOS 14 or later) | Works, with the GNOME extension | Not built | Not built |
@@ -482,7 +484,7 @@ menu.
 2. Talk. Lines appear a few seconds after each pause.
 3. Press **Stop**. Loudio tells the speakers apart, saves the recording, and writes the
    summary.
-4. Read, rename speakers, copy, or delete.
+4. Read, [correct lines](#correcting-the-transcript), rename speakers, copy, or delete.
 
 ![A note while it is being taken](screenshots/guide/app-note-live.png)
 
@@ -550,7 +552,8 @@ menu.
   changes. When somebody cuts in without a pause, the line is split at the word where
   the voice changes.
 - **Copy notes** copies it all as Markdown: "Copied as Markdown."
-- **Write the summary again** shows if there is no summary.
+- **Write the summary again** shows if there is no summary, or once a line was corrected. The
+  title stays.
 - **Select** on the Notes page deletes several at once. The note being taken cannot be
   chosen.
 
@@ -582,6 +585,82 @@ recording and makes exactly that many voices. Lines keep their text and times.
 
 Right by speaking time, without and with the number: a real call with 4 speakers, 61% and
 96%; a mix of 6 test voices, 71% and 97%; 4 similar ones, 52% and 89%; 4 others, 76% and 75%.
+
+### Correcting the transcript
+
+**Purpose.** Put a misheard word right where you read it, by voice or by typing, and teach Loudio
+the word at the same time.
+
+![A line being corrected, and what Loudio learned from the last one](screenshots/guide/app-note-correct.png)
+
+**Steps**
+
+1. Double-click a line, or point at it and press its pencil. It becomes a text box.
+2. Correct it in any of these ways:
+
+| To | Do this |
+| :-- | :-- |
+| Add words by voice | Put the cursor there, hold the dictation key, speak, let go |
+| Say words again | Select them, hold the key, say them |
+| Change words by voice | Select them, hold the key, and say what to do: "fix spelling", "fix Supabase", "make this shorter". Every command in [section 14](#14-editing-selected-text-by-voice) works |
+| Type | Type |
+| Take the line out | Empty it. **Save** becomes **Remove line** |
+
+3. Press **Enter** or **Save**. **Cancel** leaves the line as it was.
+
+**Example.** "Maybe keerty will join, and the backend runs on super base." Correct both words and save:
+
+| Shown under the line | Why |
+| :-- | :-- |
+| **super base → Supabase** Learned, and in your Dictionary. | A term: learned at once |
+| **keerty → Keerthi** Noted in your Dictionary. Make the same fix once more and Loudio uses it. **Change 2 more in this note** | One plain word for another: needs two fixes |
+
+**Behaviour**
+
+- Only a finished note can be corrected: "This note is still being written. Correct it when it is
+  done."
+- What is learned follows [the same rules](#what-is-learned-and-what-never-is) as after a dictation, with one
+  difference: several fixes in one line are all found, because the whole line is compared at
+  once. A change of more than 4 words together, or a line with under half of its words left, teaches nothing.
+- The same fix in a second line counts as the second fix.
+- Loudio's page tells dictation what is in the box: the text before the cursor, what is selected, and the
+  text after (`useOwnField.ts`, `own_field.rs`). The system cannot be asked. macOS tells an app nothing about
+  its own focus, and on Linux the page's toolkit does not tell the desktop what is selected. It works for
+  every text box in Loudio's window, and ends when another window comes to the front.
+- The Bar does not watch for fixes in Loudio's own window. The line is compared when it is saved.
+- **Change N more in this note** changes whole words only, in any capitals, and does not count as
+  another fix.
+- A name said again can be misheard again. Type it once: from then on the Dictionary helps
+  the speech model.
+- Esc closes the box only if nothing was changed, because Esc also cancels a dictation.
+- If the line changed meanwhile, nothing is overwritten: "This line has changed since. Open the note again
+  and correct it there."
+- The summary is not rewritten by itself. Press **Write the summary again**.
+- Labelling the speakers again keeps corrected lines.
+- A line holds at most 20,000 characters, and line breaks become spaces.
+
+**Settings.** `learnFromCorrections` = on: off, lines are still corrected and nothing is learned.
+`editByVoice` = on, for the spoken commands.
+
+**Stored.** The line, in the note's JSON. What Loudio first wrote stays beside it as `heard`, until you
+put it back: with the recording and the times, that is a pair to train a speech model on. Point at the pencil
+of a corrected line to read it.
+
+| | macOS | Linux | Windows | Android |
+| :-- | :-- | :-- | :-- | :-- |
+| Typing, learning, change the rest | Works | Built, untested | Built, untested | Not built |
+| By voice | Works: saying a word again, adding words at the cursor, and "make this shorter" were tried | Built, untested. The GNOME extension is not needed for it | Not built: comes with dictation | Not built |
+
+**To build on Windows:** correcting by typing needs nothing. For voice, the code that reads a field asks
+`own_field::now()` first, as `dictation/learn.rs` and `dictation/linux/bar.rs` do. The hint under the box then
+names the key by itself.
+
+**Source.** `notes/correct.rs`, `learned.rs`, `line_corrections` in `vocabulary.rs`, `dictation/own_field.rs`,
+`TranscriptLine.tsx`, `useOwnField.ts`, `LessonsLearned` in `NotesPage.tsx`.
+
+**Check it.** `cargo test --lib -- notes::correct vocabulary::`. Then in a finished note dictate a
+word at the cursor, select a word and say another, select a misspelt Dictionary word and say "fix
+spelling", and save. Look in the Dictionary.
 
 ### Names from Google Meet
 
@@ -750,7 +829,8 @@ check the work stops.
 **Purpose.** A word Loudio hears wrong is fixed once by you, and comes out right from
 then on. Loudio also shows where else the same mistake is, and fixes those.
 
-**Where.** In any app, right after a dictation. The card appears above the Bar.
+**Where.** In any app, right after a dictation. The card appears above the Bar. In Notes, at any time: see
+[Correcting the transcript](#correcting-the-transcript).
 
 ![Learning a fix, in order](screenshots/guide/flow-learning.png)
 
@@ -819,6 +899,7 @@ like one long change, which is too long to learn.
 | **Learned at once** | super base → Supabase; CACD → CI/CD; note taker → NoteTaker | A term: capitals inside, digits or symbols, or words joined or split |
 | **Noted, learned at the second fix** | cloud → Claude; Laudio → Loudio | One plain word for another. Learned at once, it would change every later "cloud" |
 | **Never** | send → email | A change of wording: too different in letters (more than half) |
+| **Never** | Thursday → Friday; 10 → 15; June → July | Another day, month, time or number: the meaning changed. Add it in the Dictionary yourself if it is wanted |
 | **Never** | why are the → via the | Only small grammar words |
 | **Never** | app → `./app_arm64.deb`, `src/main.rs`, `notes.pdf` | File names and paths are typed once, not said |
 | **Never** | loudio → Loudio | Only the capitals changed. Add the word in the Dictionary instead |
@@ -1095,9 +1176,10 @@ login" is dictation too.
 has 90 s. Without it: "Download the rewrite model in Tone to edit text by voice."
 
 **How the selection is read.** macOS: through Accessibility; where an app does not show it, ⌘C is
-pressed and the clipboard put back. Linux: through the GNOME extension. Never in a password field.
+pressed and the clipboard put back. Linux: through the GNOME extension. In Loudio's own window, on both: from
+[its page](#correcting-the-transcript). Never in a password field.
 
-**Settings.** `editByVoice` = on. The switch is not shown on Linux yet, though it works there.
+**Settings.** `editByVoice` = on.
 
 **Platforms.** macOS works. Linux works on GNOME with the extension, not in terminals. Windows and
 Android: not built.
@@ -1712,7 +1794,7 @@ The folder, called "data folder" here:
 | :-- | :-- | :-- |
 | `settings.json` | Settings, Dictionary, Snippets | Never by Loudio |
 | `history/<id>.json` | One dictation or file, text only | By you; the oldest past 2,000 |
-| `notes/<id>.json` | A note's text | By you |
+| `notes/<id>.json` | A note's text, and what Loudio first wrote of each line you corrected | By you |
 | `notes/<id>.m4a` | A note's recording | By you. **Never by Loudio** |
 | `Loudio for Google Meet/` | The Chrome extension, once set up | By you |
 | `examples.json` | Training examples, if switched on | By you; the oldest unapproved past 5,000 |
@@ -1920,6 +2002,7 @@ this guide.
 | :-- | :-- |
 | You fix a word within 90 s | Learns or notes it |
 | You fix it after 90 s | Does not notice. Add it in the Dictionary |
+| You correct a line of a note, at any time | Learns or notes each fix in it when you save |
 | You press Enter in a chat | Stops watching; nothing learned |
 | You fix two words far apart at once | Nothing learned. Fix one, wait for the card |
 | You undo the fix before it settles | Nothing learned |
@@ -1944,6 +2027,7 @@ this guide.
 | The Meet page changed and speakers cannot be read | The names are listed; voices are Speaker 1, Speaker 2 |
 | ffmpeg is missing | The text is written; the sound stays as plain files until ffmpeg is there |
 | Too many or too few speakers were found | Say how many spoke, and **Label again** |
+| A line is wrong | Double-click it and correct it, by voice or typing |
 | The summary fails | The text stays, with **Write the summary again** |
 | An update is waiting | It waits until the note is done |
 
@@ -1991,6 +2075,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | File | What it does | On the Mac, and in each case |
 | :-- | :-- | :-- |
 | `dictation/mod.rs` | Chooses the code for the system; the Bar's commands; the key names; the status Settings shows | macOS and Linux share `machine.rs`, `fixes.rs` and `tips.rs`. Others get `unsupported.rs` |
+| `dictation/own_field.rs` | The text box in use in Loudio's own window, told by its page | Asked before the system is, on macOS and Linux |
 | `dictation/fixes.rs` | What a correction teaches, and editing a selection: shared by every system that can dictate | Does not read or type itself. Each system gives it a way to |
 | `dictation/machine.rs` | The gesture rules: hold, tap, double tap, hands-free, cancel, 20-minute limit | Pure, no system calls. The same everywhere. Never change it for one system |
 | `dictation/service.rs` | The macOS worker: starts and stops the recorder, transcribes, types or edits, shows the Bar | Looks at the clock every 60 ms. One job at a time; each job has a number, so a late result of an old one is dropped. A crash in a job is caught and shown |
@@ -2025,6 +2110,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `phrases.rs` | Splits at pauses | Compares with this recording's own quiet and loud parts, so a noisy room works |
 | `speech.rs` | Is there a voice; was the text made up | Steady noise gave 0.00 s of voice in every clip tested |
 | `vocabulary.rs` | Every rule on text: the hint, fixes, clean-up, marks, capitals, snippets, what can be learned | Pure. 48 tests. The same everywhere |
+| `learned.rs` | Saves a correction to the Dictionary and tells the window | Used after a dictation and by notes |
 | `spelling.rs` | Close spellings; the "fix spelling" commands | Uses `/usr/share/dict/words`, which macOS has |
 | `rewrite.rs` | The rewriting models, `llama-server`, the tones and their checks, editing | Starts the server when wanted and stops it when not. The model stays in memory. On 8 GB of memory Loudio suggests Qwen2.5 1.5B |
 | `rewrite/linux_engine.rs` | Downloads llama.cpp on Linux and checks it | Linux only; uses the graphics card through Vulkan where it can |
@@ -2045,6 +2131,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `notes/speakers.rs` | Downloads and runs sherpa-onnx; splits lines where the voice changes | Checked by SHA-256. Apple Silicon, Intel Mac, Linux and Windows on 64-bit Intel and AMD. Not Linux on ARM |
 | `notes/people.rs` | Hears from the Meet extension, gives voices names, lists the people | The same on every desktop. `MEET_CALL=<folder>` runs the matching on a real call |
 | `browser-extension/` | The Chrome extension: `meet.js` reads the page, `background.js` sends | Built into the app. `people.rs` checks that its id and port agree |
+| `notes/correct.rs` | Saves a corrected line, finds what it teaches, changes the same mistake elsewhere | The same on every desktop |
 | `notes/relabel.rs` | Labels a finished note again as a given number of people | Takes the right channel of the recording with ffmpeg; its file is deleted after, or at the next start |
 | `notes/summarize.rs` | Title, summary, decisions, actions; drops what was not said | Asks again once if the answer cannot be read |
 | `notes/store.rs` | Notes on disk; echo removal | Only names Loudio made can be opened, so a name cannot point outside the folder |
@@ -2087,6 +2174,8 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `components/home/SettingsDialog.tsx` | Settings over the page | Escape, ×, or a click outside |
 | `components/home/GlassSelect.tsx` | The frosted drop-down | Linux, where the system's cannot be styled |
 | `components/home/Selection.tsx`, `WordFileButtons.tsx`, `OlderRecordings.tsx`, `RewriteEngine.tsx`, `ModelsHelp.tsx`, `ModelScoreboard.tsx`, `AboutLoudio.tsx` | Parts of the pages | |
+| `components/home/TranscriptLine.tsx` | One line of a note, and the box to correct it | Every desktop. The hint names the dictation key where there is one |
+| `useOwnField.ts` | Tells dictation which text box is in use, its cursor and selection | Every desktop |
 | `useDictationStatus.ts` | Can Loudio dictate here, and what is missing | Looks again every 2 s while access is missing, and when the window comes to the front |
 | `useHistory.ts`, `useNotes.ts`, `useExamples.ts` | The lists | Read again by themselves when something changes |
 | `useRewrite.ts`, `useSpeakerLabels.ts` | Is the rewriting or speaker engine there; its download | |

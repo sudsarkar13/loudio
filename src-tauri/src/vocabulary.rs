@@ -1553,8 +1553,37 @@ fn is_file_or_path(text: &str) -> bool {
     })
 }
 
+/// Only days, months, times and numbers ("Thursday", "10", "five lakh").
+fn is_when_or_how_many(text: &str) -> bool {
+    const WORDS: &[&str] = &[
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february",
+        "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+        "today", "tomorrow", "yesterday", "tonight", "morning", "afternoon", "evening", "night", "noon",
+        "midnight", "am", "pm", "day", "days", "week", "weeks", "month", "months", "year", "years", "hour",
+        "hours", "minute", "minutes", "zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
+        "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+        "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+        "hundred", "thousand", "lakh", "lakhs", "crore", "crores", "million", "billion", "percent", "first",
+        "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+    ];
+    /// What may follow a figure: "5pm", "3rd", "10k".
+    const ENDINGS: &[&str] = &["", "am", "pm", "st", "nd", "rd", "th", "k", "m"];
+
+    let mut words = text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).peekable();
+    words.peek().is_some()
+        && words.all(|word| {
+            let word = word.to_lowercase();
+            let letters = word.trim_start_matches(|c: char| c.is_ascii_digit());
+            WORDS.contains(&word.as_str()) || (letters.len() < word.len() && ENDINGS.contains(&letters))
+        })
+}
+
 pub fn learnable(candidate: &CorrectionCandidate) -> bool {
     if is_file_or_path(&candidate.intended) {
+        return false;
+    }
+    // "Thursday" made "Friday" is another day, not a word heard wrong.
+    if is_when_or_how_many(&candidate.heard) && is_when_or_how_many(&candidate.intended) {
         return false;
     }
     let letters = |text: &str| -> Vec<char> {
@@ -1648,6 +1677,61 @@ pub fn correction_candidates(original: &str, edited: &str) -> Vec<CorrectionCand
     vec![CorrectionCandidate { heard, intended }]
 }
 
+/// Every fix in an edited line, where several words may have been put right:
+/// the words are lined up, and each run that differs is one. Empty when the
+/// line was rewritten rather than corrected.
+pub fn line_corrections(original: &str, edited: &str) -> Vec<CorrectionCandidate> {
+    const MAX_RUN_WORDS: usize = 4;
+    const MAX_WORDS: usize = 600;
+
+    let (old, new): (Vec<&str>, Vec<&str>) =
+        (original.split_whitespace().collect(), edited.split_whitespace().collect());
+    if old.is_empty() || new.is_empty() || old.len() > MAX_WORDS || new.len() > MAX_WORDS {
+        return Vec::new();
+    }
+    let same = |i: usize, j: usize| normalize(old[i]) == normalize(new[j]);
+    // The most words the rests of both lines share, from each pair of places.
+    let mut shared = vec![vec![0u16; new.len() + 1]; old.len() + 1];
+    for i in (0..old.len()).rev() {
+        for j in (0..new.len()).rev() {
+            shared[i][j] =
+                if same(i, j) { shared[i + 1][j + 1] + 1 } else { shared[i + 1][j].max(shared[i][j + 1]) };
+        }
+    }
+    if old.len() > MAX_RUN_WORDS && usize::from(shared[0][0]) * 2 < old.len() {
+        return Vec::new();
+    }
+
+    let mut found = Vec::new();
+    let mut add = |heard: &[&str], intended: &[&str]| {
+        let fits = |words: &[&str]| (1..=MAX_RUN_WORDS).contains(&words.len());
+        if fits(heard) && fits(intended) {
+            let trim = |words: &[&str]| {
+                words.join(" ").trim_matches(|c: char| !c.is_alphanumeric() && !"/@#+".contains(c)).to_string()
+            };
+            let candidate = CorrectionCandidate { heard: trim(heard), intended: trim(intended) };
+            if !candidate.heard.is_empty() && !candidate.intended.is_empty() && !found.contains(&candidate) {
+                found.push(candidate);
+            }
+        }
+    };
+    let (mut i, mut j) = (0, 0);
+    let (mut from_i, mut from_j) = (0, 0);
+    while i < old.len() && j < new.len() {
+        if same(i, j) {
+            add(&old[from_i..i], &new[from_j..j]);
+            (i, j) = (i + 1, j + 1);
+            (from_i, from_j) = (i, j);
+        } else if shared[i + 1][j] >= shared[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    add(&old[from_i..], &new[from_j..]);
+    found
+}
+
 /// Lowercased with surrounding punctuation stripped, so "Supabase," and
 /// "supabase" compare equal.
 fn normalize(word: &str) -> String {
@@ -1708,6 +1792,55 @@ mod tests {
         assert!(learns("CACD", "CI/CD"));
         assert!(learns("node js", "Node.js"));
         assert!(learns("AcmeClaud.ai", "AcmeCloud.ai"));
+    }
+
+    #[test]
+    fn another_day_or_number_is_not_a_spelling() {
+        let learns = |heard: &str, intended: &str| {
+            learnable(&CorrectionCandidate { heard: heard.into(), intended: intended.into() })
+        };
+        for (heard, intended) in [
+            ("Thursday", "Friday"),
+            ("Thursday,", "Friday."),
+            ("June", "July"),
+            ("10", "15"),
+            ("3:30", "4:30"),
+            ("5pm", "6pm"),
+            ("fifteen", "50"),
+            ("two weeks", "three weeks"),
+            ("13th", "30th"),
+        ] {
+            assert!(!learns(heard, intended), "{heard} -> {intended}");
+        }
+        // Names and terms with a number or a day in them still are.
+        for (heard, intended) in [("one plus", "OnePlus"), ("mp 3", "MP3"), ("h 264", "H.264"), ("mundey", "Monday")] {
+            assert!(learns(heard, intended), "{heard} -> {intended}");
+        }
+        // One learned before this rule is no longer used.
+        let old = LearnedTerm { heard: "Thursday".into(), intended: "Friday".into(), hits: 3, manual: false };
+        assert_eq!(term_status(&old), TermStatus::Ignored);
+    }
+
+    #[test]
+    fn every_fix_in_a_line_is_found() {
+        let fixes = |original: &str, edited: &str| -> Vec<(String, String)> {
+            line_corrections(original, edited).into_iter().map(|fix| (fix.heard, fix.intended)).collect()
+        };
+        let pair = |heard: &str, intended: &str| (heard.to_string(), intended.to_string());
+        assert_eq!(
+            fixes(
+                "Maybe keerty will join, and the backend runs on super base, right?",
+                "Maybe Keerthi will join, and the backend runs on Supabase, right?"
+            ),
+            [pair("keerty", "Keerthi"), pair("super base", "Supabase")]
+        );
+        assert_eq!(fixes("Laudio.", "Loudio."), [pair("Laudio", "Loudio")]);
+        // Words only added or taken out, marks and capitals teach nothing.
+        assert!(fixes("we meet on monday", "We meet on Monday, at ten.").is_empty());
+        assert!(fixes("um we meet on Monday", "we meet on Monday").is_empty());
+        // Another sentence altogether.
+        assert!(fixes("the plan is ready for the client today", "please call Asha about her invoice tomorrow").is_empty());
+        assert!(fixes("", "Hello").is_empty());
     }
 
     #[test]

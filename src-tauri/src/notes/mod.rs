@@ -12,6 +12,7 @@
 //! are used to tell the voices apart, then kept as one compressed file next
 //! to the note (your voice left, the call right) until the person deletes it.
 
+mod correct;
 mod import;
 pub mod meetings;
 mod people;
@@ -543,6 +544,7 @@ async fn transcribe_all(
                 start_ms,
                 end_ms: Some(end_ms),
                 text,
+                heard: None,
                 speaker: None,
                 words,
             };
@@ -753,6 +755,7 @@ fn split_by_speaker(
                 start_ms: if index == 0 { segment.start_ms } else { said[0].start_ms },
                 end_ms: if index == last { segment.end_ms } else { said.last().map(|word| word.end_ms) },
                 text,
+                heard: None,
                 speaker,
                 words: Vec::new(),
             })
@@ -820,12 +823,17 @@ pub fn recover(app: &AppHandle) {
 /// Writes the summary again, for a note whose first attempt failed.
 pub async fn resummarize(app: &AppHandle, note_id: &str) -> Result<Note> {
     let mut note = store::load(app, note_id)?;
+    // A title is given once; after that it may be the person's own.
+    let title = note.summary.is_some().then(|| note.title.clone());
     note.status = "summarizing".into();
     note.problem = None;
     store::save(app, &note)?;
     let result = summarize::summarize(app, &mut note).await;
     if let Err(error) = &result {
         note.problem = Some(format!("{error:#}"));
+    }
+    if let Some(title) = title {
+        note.title = title;
     }
     note.status = "done".into();
     store::save_if_kept(app, &note)?;
@@ -987,6 +995,18 @@ pub fn notes_meet_extension(app: AppHandle) -> Result<String, String> {
         .spawn()
         .map_err(|error| format!("The folder could not be opened: {error}"))?;
     Ok(dir.to_string_lossy().to_string())
+}
+
+/// Saves a corrected line of a finished note and learns from the fixes in it.
+#[tauri::command]
+pub async fn notes_edit_line(app: AppHandle, id: String, line: usize, was: String, text: String) -> Result<correct::Edited, String> {
+    correct::edit_line(&app, &id, line, &was, &text).map_err(text_error)
+}
+
+/// Makes a fix in every other line of the note that has the same mistake.
+#[tauri::command]
+pub async fn notes_change_word(app: AppHandle, id: String, heard: String, intended: String) -> Result<Note, String> {
+    correct::change_word(&app, &id, &heard, &intended).map_err(text_error)
 }
 
 /// Tells a finished note's speakers apart again, as `count` people.

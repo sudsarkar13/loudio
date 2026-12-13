@@ -341,6 +341,9 @@ impl Field {
 
 /// `None` where the app does not say (terminals), and for a password.
 pub fn field() -> Option<Field> {
+    if let Some(own) = crate::dictation::own_field::now() {
+        return Some(Field { before: own.before, selected: own.selected, after: own.after });
+    }
     let (known, text, start, end): (bool, String, u32, u32) = ask("Field", &())?;
     if !known {
         return None;

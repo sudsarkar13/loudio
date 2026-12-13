@@ -68,6 +68,15 @@ pub async fn relabel(app: &AppHandle, note_id: &str, count: u32) -> Result<Note>
         let title = note.title.clone();
         if summarize::summarize(app, &mut note).await.is_ok() {
             note.title = title;
+            // Lines and names can have been corrected while it was written.
+            if let Ok(now) = store::load(app, note_id) {
+                note = Note {
+                    summary: note.summary,
+                    decisions: note.decisions,
+                    action_items: note.action_items,
+                    ..now
+                };
+            }
             store::save_if_kept(app, &note)?;
         }
     }
