@@ -9,6 +9,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex, OnceLock},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -18,7 +19,7 @@ use ashpd::{
         global_shortcuts::{GlobalShortcuts, NewShortcut, Shortcut},
         notification::{Notification, NotificationProxy},
         remote_desktop::{DeviceType, KeyState, RemoteDesktop, SelectDevicesOptions},
-        PersistMode, Session,
+        PersistMode, ResponseError, Session,
     },
     AppID,
 };
@@ -39,6 +40,8 @@ const APP_ID: &str = "io.github.sudsarkar13.loudio";
 const PREFERRED_TRIGGER: &str = "Insert";
 /// A held key is told of again sooner than this; later, it was pressed anew.
 const REPEATS_WITHIN: Duration = Duration::from_millis(1000);
+/// Setting up typing again takes a moment; longer means the desktop is asking.
+const RECONNECTS_WITHIN: Duration = Duration::from_secs(5);
 const NOTICE_ID: &str = "loudio-dictation";
 
 /// Linux key codes.
@@ -125,6 +128,7 @@ struct State {
     shortcut: Option<String>,
     second: Option<String>,
     shortcut_running: bool,
+    /// Loudio may type, even if the desktop ended the connection for now.
     typing: bool,
     typing_running: bool,
     problem: Option<String>,
@@ -177,6 +181,7 @@ impl Link {
     /// pressing Allow access.
     pub fn connect(self: &Arc<Self>, app: &AppHandle, on_key: OnKey, ask: bool) {
         let saved = Saved::load(app);
+        self.start_typing(app, ask);
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
 
         if !state.shortcut_running && (ask || saved.shortcut_bound) {
@@ -205,8 +210,12 @@ impl Link {
                 });
             });
         }
+    }
 
-        if !state.typing_running && (ask || saved.remote_token.is_some()) {
+    fn start_typing(self: &Arc<Self>, app: &AppHandle, ask: bool) {
+        let allowed = Saved::load(app).remote_token.is_some();
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if !state.typing_running && (ask || allowed) {
             state.typing_running = true;
             state.problem = None;
             let (link, app) = (Arc::clone(self), app.clone());
@@ -217,8 +226,8 @@ impl Link {
                 }
                 link.change(|state| {
                     state.typing_running = false;
-                    state.typing = false;
                     if let Err(problem) = ended {
+                        state.typing = false;
                         state.problem = Some(problem);
                     }
                 });
@@ -257,13 +266,32 @@ impl Link {
         }
     }
 
+    fn jobs(&self) -> Option<mpsc::UnboundedSender<Paste>> {
+        self.jobs.lock().ok().and_then(|jobs| jobs.clone())
+    }
+
+    /// Sets up typing again if the desktop ended it, as GNOME does whenever the
+    /// screen is locked. Not before there is something to type: it is refused
+    /// while locked, and the person may have ended it on purpose.
+    fn reconnect(self: &Arc<Self>, app: &AppHandle) -> Option<mpsc::UnboundedSender<Paste>> {
+        self.start_typing(app, false);
+        let started = Instant::now();
+        while started.elapsed() < RECONNECTS_WITHIN {
+            let running = self.state.lock().is_ok_and(|state| state.typing_running);
+            let jobs = self.jobs();
+            if jobs.is_some() || !running {
+                return jobs;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        None
+    }
+
     /// Types `text` where the cursor is, by pasting it.
-    pub fn paste(&self, text: String, terminal: bool, erase: usize) -> Result<(), String> {
+    pub fn paste(self: &Arc<Self>, app: &AppHandle, text: String, terminal: bool, erase: usize) -> Result<(), String> {
         let jobs = self
-            .jobs
-            .lock()
-            .ok()
-            .and_then(|jobs| jobs.clone())
+            .jobs()
+            .or_else(|| self.reconnect(app))
             .ok_or_else(|| "Allow typing in Settings, General, so Loudio can type for you.".to_string())?;
         let (reply, done) = oneshot::channel();
         jobs.send(Paste { text, terminal, erase, reply })
@@ -276,7 +304,7 @@ impl Link {
 /// Words for a person, not a D-Bus error.
 fn describe(error: ashpd::Error) -> String {
     match error {
-        ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled) => {
+        ashpd::Error::Response(ResponseError::Cancelled) => {
             "Access was not given. Press Allow access and choose Allow.".into()
         }
         ashpd::Error::PortalNotFound(_) | ashpd::Error::RequiresVersion(..) => {
@@ -408,7 +436,8 @@ async fn watch_shortcut(link: &Arc<Link>, app: &AppHandle, on_key: OnKey) -> Res
     Err("The key stopped working. Press Allow access to set it again.".into())
 }
 
-/// Starts the remote input and answers each paste until the session ends.
+/// Starts the remote input and answers each paste. `Ok` means the desktop ended
+/// the session; what the person allowed still stands.
 async fn serve_typing(link: &Arc<Link>, app: &AppHandle) -> Result<(), String> {
     register(APP_ID).await;
     let remote = RemoteDesktop::new().await.map_err(describe)?;
@@ -421,6 +450,7 @@ async fn serve_typing(link: &Arc<Link>, app: &AppHandle) -> Result<(), String> {
         .request(&session, Default::default())
         .await
         .map_err(describe)?;
+    let mut closed = Box::pin(session.receive_closed().await.map_err(describe)?);
     let loan = Loan::open(Arc::clone(&session)).await.map_err(describe)?;
     let saved = Saved::load(app);
     remote
@@ -440,8 +470,11 @@ async fn serve_typing(link: &Arc<Link>, app: &AppHandle) -> Result<(), String> {
     let started = match started {
         Ok(started) => started,
         Err(error) => {
-            // A refused token is no use again.
-            Saved::update(app, |saved| saved.remote_token = None);
+            // Refused by the person, the token is no use again. Refused by the
+            // desktop, as on the lock screen, it is.
+            if matches!(error, ashpd::Error::Response(ResponseError::Cancelled)) {
+                Saved::update(app, |saved| saved.remote_token = None);
+            }
             return Err(describe(error));
         }
     };
@@ -465,8 +498,14 @@ async fn serve_typing(link: &Arc<Link>, app: &AppHandle) -> Result<(), String> {
     let mut owed = None;
     loop {
         let job = match owed.take() {
-            None => pasted.recv().await,
+            None => tokio::select! {
+                biased;
+                _ = closed.next() => return Ok(()),
+                job = pasted.recv() => job,
+            },
             Some((mut asked, old, terminal)) => tokio::select! {
+                biased;
+                _ = closed.next() => return Ok(()),
                 job = pasted.recv() => {
                     // Pasted over: the first dictation is not what to give back.
                     owed = Some((asked, old, terminal));

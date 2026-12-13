@@ -17,6 +17,10 @@ publish a tag with no matching section.
   the overview or with Ctrl down, Loudio never heard it and kept listening.
 - The key also works in GNOME's overview and menus.
 - Hands-free no longer ends at once when the second tap is held a little long.
+- Locking the screen on Linux no longer stops Loudio from typing. GNOME ends the
+  connection then; the next dictation sets it up again and is typed.
+- Words dictated into the middle of a sentence no longer start a new one ("at
+  ten. With all the managers in the big room").
 
 ## [v1.1.0-alpha.4] - 2026-12-13
 

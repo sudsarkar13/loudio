@@ -360,7 +360,9 @@ pub fn marks_to_join<'a>(last: &'a str, text: &str) -> Option<&'a str> {
 /// - a small letter when the cursor is in the middle of a sentence, and a
 ///   capital after a full stop, a line break or at the start of the field;
 /// - no full stop at the end when more of the sentence follows the cursor,
-///   and a space before the words that follow.
+///   and a space before the words that follow;
+/// - a full stop in front only to end a sentence that nothing follows: the
+///   rewrite sees only what is before the cursor, and may end that first.
 ///
 /// `names` are terms spelled with capitals on purpose, kept as they are.
 pub fn fit_to_context(text: &str, before: &str, after: &str, names: &[String]) -> String {
@@ -368,11 +370,18 @@ pub fn fit_to_context(text: &str, before: &str, after: &str, names: &[String]) -
     if body.trim().is_empty() {
         return text.to_string();
     }
-    let mut out = body.to_string();
+    let next = after.chars().next();
+    let sentence_goes_on = after
+        .trim_start_matches([' ', '\t'])
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_lowercase() || c.is_ascii_digit() || matches!(c, ',' | ';' | ':'));
 
     let last_mark = before.trim_end_matches([' ', '\t']).chars().last();
     let mid_sentence =
         last_mark.is_some_and(|c| c.is_alphanumeric() || matches!(c, ',' | ';' | ':' | '-' | '–' | '—'));
+    let ends_sentence = mid_sentence && !sentence_goes_on;
+    let mut out = if ends_sentence { body } else { body.strip_prefix(". ").unwrap_or(body) }.to_string();
     let starts_sentence = last_mark.is_none_or(|c| matches!(c, '.' | '!' | '?' | '\n' | '…'));
 
     if let Some(first) = out.chars().next() {
@@ -384,10 +393,7 @@ pub fn fit_to_context(text: &str, before: &str, after: &str, names: &[String]) -
         }
     }
 
-    let next = after.chars().next();
-    let next_word = after.trim_start_matches([' ', '\t']).chars().next();
-    let continues = next_word.is_some_and(|c| c.is_lowercase() || c.is_ascii_digit())
-        || next.is_some_and(|c| matches!(c, ',' | ';' | ':' | '.' | '!' | '?'));
+    let continues = sentence_goes_on || next.is_some_and(|c| matches!(c, '.' | '!' | '?'));
     if continues && out.ends_with('.') && !out.ends_with("..") {
         out.pop();
     }
@@ -2409,6 +2415,13 @@ mod tests {
         // Inserted before more of the sentence: no full stop, a space after.
         assert_eq!(fit_to_context("Really.", "It is ", "good news.", &none), "really ");
         assert_eq!(fit_to_context("Today.", "We ship", ", then rest.", &none), " today");
+        // The rewrite ended the sentence before the cursor, but it goes on.
+        assert_eq!(fit_to_context(". With everyone.", "We start at ten", " in the hall.", &none), " with everyone");
+        assert_eq!(fit_to_context(". We start soon.", "Come at ten", "", &none), ". We start soon.");
+        assert_eq!(fit_to_context(". We start soon.", "Come at ten", " Bring tea.", &none), ". We start soon.");
+        // Pasted again somewhere else, there is no sentence to end.
+        assert_eq!(fit_to_context(". We start soon.", "", "", &none), "We start soon.");
+        assert_eq!(fit_to_context(". We start soon.", "Come at ten.", "", &none), " We start soon.");
         // Before a new sentence the full stop stays.
         assert_eq!(fit_to_context("Done.", "", "Next we test.", &none), "Done. ");
         assert!(needs_space_before(Some('d'), "and more"));

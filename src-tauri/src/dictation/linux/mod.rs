@@ -342,7 +342,7 @@ fn paste(app: &AppHandle, text: &str) -> Result<(String, Option<bar::Field>), St
         _ => text.to_string(),
     };
     let terminal = bar::select_for_terminal(&text);
-    app.state::<Service>().link.paste(text.clone(), terminal, erase)?;
+    app.state::<Service>().link.paste(app, text.clone(), terminal, erase)?;
     Ok(now.typed(&text))
 }
 
@@ -352,7 +352,7 @@ fn type_edit(app: &AppHandle, edit: Edit) {
         Edit::Unchanged(message) => message,
         Edit::Changed { text, message } => {
             let now = field::now();
-            if let Err(error) = app.state::<Service>().link.paste(text.clone(), false, 0) {
+            if let Err(error) = app.state::<Service>().link.paste(app, text.clone(), false, 0) {
                 return show_error(error);
             }
             now.typed(&text);

@@ -244,7 +244,8 @@ recording's own quiet fifth, and above a small fixed level
      with a capital before the cursor;
    - at the start of a sentence it becomes a capital;
    - the full stop at the end goes if more of the sentence follows the cursor, and
-     a space is added before the next word;
+     a space is added before the next word. So does one in front: the Clearer and Shorter
+     rewrites see only what is before the cursor, and may end that sentence first;
    - a dictation that goes on with the last one's sentence joins it: "The meeting is on
      Monday." and then "because the office is closed" become one sentence. Loudio
      presses Backspace to take off the full stop, within 3 minutes and only after its own
@@ -281,6 +282,10 @@ clipboard."
 | macOS | Accessibility | To paste, and to read the field for spacing and learning |
 | Linux | Global shortcut (desktop dialog) | To see the key pressed and let go |
 | Linux | Remote input with clipboard (desktop dialog) | To press Ctrl+V |
+
+GNOME ends the remote input of every app when the screen is locked, or when "stop" is pressed in the
+top bar. What was allowed still stands, so the next dictation sets it up again, without a dialog, and is
+typed. It is not set up sooner: GNOME refuses it while the screen is locked, and "stop" may have been meant.
 
 **Allow access** (Settings → General) asks for each in turn, waits up to 60 s for
 the microphone answer, then opens System Settings at whatever is still missing.
@@ -630,9 +635,6 @@ the word at the same time.
 - The Bar does not watch for fixes in Loudio's own window. The line is compared when it is saved.
 - **Change N more in this note** changes whole words only, in any capitals, and does not count as
   another fix.
-- With the **Clearer** tone, words added in the middle of a sentence sometimes start a new one: "at ten" and
-  "with all the managers" became "at ten. With all the managers in the big room." One of three phrases of four
-  words or more did. Shorter ones are not rewritten, so it does not happen to them.
 - A name said again can be misheard again. Type it once: from then on the Dictionary helps
   the speech model.
 - Esc closes the box only if nothing was changed, because Esc also cancels a dictation.

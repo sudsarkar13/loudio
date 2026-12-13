@@ -69,6 +69,8 @@ pub fn record_dictation(app: &AppHandle, text: &str) {
         .map(|settings| settings.keep_history)
         .unwrap_or(true);
     if keep {
+        // A full stop in front ended the sentence it was dictated after.
+        let text = text.strip_prefix(". ").unwrap_or(text);
         if let Err(error) = add(app, "dictation", text, None, None) {
             eprintln!("Could not save the dictation to history: {error:#}");
         }
