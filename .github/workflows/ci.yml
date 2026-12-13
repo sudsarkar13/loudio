@@ -139,6 +139,41 @@ jobs:
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
+  # The release workflow builds the .dmg. This compiles the Mac code and runs its
+  # tests on every push, so a mistake there does not wait until release day.
+  macos:
+    name: Test on macOS
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          package-manager-cache: false
+
+      - name: Enable Corepack and install dependencies
+        run: |
+          corepack enable
+          yarn install --immutable
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      # The Rust code compiles against the built frontend.
+      - name: Build the frontend
+        run: yarn build
+
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
   # The snap cannot be built without LXD or multipass, which a dev machine
   # generally does not have, so CI is where the manifest is actually exercised.
   # Without this the first real build would happen at release time, which is the
