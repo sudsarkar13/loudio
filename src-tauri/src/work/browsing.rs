@@ -124,10 +124,9 @@ async fn try_tool(app: &AppHandle, chat: &Chat, name: &str, arguments: &Value, s
             }
             allow(app, chat, site)?;
         }
-        // Small models open a page again instead of using it.
-        if was_just_opened(chat, arguments) {
+        if is_repeat(chat, name, arguments) {
             let page = look(app, chat, 1).await?.text;
-            return Ok(Outcome::done(label, format!("It is open already. Use what is on it: fill, choose or click.\n{page}")));
+            return Ok(Outcome::done(label, format!("{SEEN}\n{page}")));
         }
         browser::open(app, &address).await?;
         return Ok(came_to(label, look(app, chat, 1).await?));
@@ -152,7 +151,8 @@ async fn try_tool(app: &AppHandle, chat: &Chat, name: &str, arguments: &Value, s
             if chat.mode == Mode::Every && !is_ok(&label) {
                 return Ok(Outcome::waiting(label));
             }
-            Ok(Outcome::done(label, look(app, chat, part).await?.text))
+            let page = look(app, chat, part).await?.text;
+            Ok(Outcome::done(label, if is_repeat(chat, name, arguments) { format!("{SEEN}\n{page}") } else { page }))
         }
         "your_turn" => {
             let what = short(argument(arguments, "what")?);
@@ -188,9 +188,17 @@ async fn try_tool(app: &AppHandle, chat: &Chat, name: &str, arguments: &Value, s
     }
 }
 
-fn was_just_opened(chat: &Chat, arguments: &Value) -> bool {
-    matches!(chat.messages.last(), Some(Message::Step { tool, status: StepStatus::Done, arguments: before, .. })
-        if tool == "open_page" && before == arguments)
+/// Small models open or read a page again instead of using it.
+const SEEN: &str = "You have this page already. Use what is on it: fill, choose or click, or answer the person.";
+
+/// Whether the step before gave the same page. Each step but `read_page` shows
+/// its first part.
+fn is_repeat(chat: &Chat, name: &str, arguments: &Value) -> bool {
+    let Some(Message::Step { tool, status: StepStatus::Done, arguments: before, result, .. }) = chat.messages.last() else {
+        return false;
+    };
+    let is_first_part = arguments["part"].as_u64().unwrap_or(1) <= 1;
+    (tool == name && before == arguments) || (name == "read_page" && is_first_part && tool != name && has_page(result))
 }
 
 /// A step that led to `page`. Where it wants a card, the person goes on.

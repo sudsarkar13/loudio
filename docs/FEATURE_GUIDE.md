@@ -2640,14 +2640,15 @@ round in circles or stopped early. Check what it says against the page beside it
 
 ### Still open
 
-To do before this branch goes into `main`.
+To do before this branch goes into `main`. Tests with the model wait until the owner asks for them: it heats the test
+laptop to 97 °C. Then run a few at a time, with a break between them.
 
 | # | What | What is known | Done when |
 | :-- | :-- | :-- | :-- |
 | 1 | A dictation beside a chat is slow on Linux | 11 to 19 s instead of 5 to 7 s, on a laptop that reaches 100 °C and slows its graphics. Holding the chat saved 1 s; fewer processor threads saved nothing | It takes at most 8 s beside a chat, or what was tried is written here |
-| 2 | Loudio goes in circles on large sites | When the model says "I will open the link" and opens it, its template puts those words after the page. It then reads them last, and opens it again. `conversation` in `work/engine.rs` has to tell the words first, then the step. Not changed yet: it changes what every chat is told, and the test was stopped because the laptop was too hot | The same searches end with an answer in 8 of 10 tries, and the tests of Chat and Code still pass |
+| 2 | Loudio goes in circles on large sites | When the model said "I will open the link" and opened it, its template put those words after the page. It read them last, and opened it again. Built, not tried: the words are now a message of their own before the step, a page it asks for twice comes with "You have this page already", and a model that is stuck is told to answer in words | The same searches end with an answer in 8 of 10 tries, and steps 3 to 5 of the test of Chat and Code still pass, as every chat is told in the new way |
 | 3 | Not tried on Linux | The new menus and shortcuts, questions about meeting notes, Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, correcting a document beside the chat | Each is tried in the app, what fails is fixed, and the Linux column says so |
-| 4 | macOS and Windows | CI runs for `main` only, so the fixes made on Linux were never built there | All three systems build in CI from this branch, and the steps under "Check it" are done on a Mac and a Windows computer |
+| 4 | macOS and Windows | GitHub builds this branch on all three systems at each push, and keeps a Windows installer for 14 days. Nobody has used it there | The steps under "Check it" are done on a Mac and a Windows computer |
 
 ### What comes next
 

@@ -188,17 +188,17 @@ fn conversation(chat: &Chat, told: &str, most_result: usize) -> Vec<Value> {
             Message::Step { id, tool, arguments, result, .. } => {
                 let call = json!({ "id": id, "type": "function",
                     "function": { "name": tool, "arguments": arguments.to_string() } });
-                // Calls belong to the answer they were made in.
-                let after_assistant = all.iter().rposition(|m| m["role"] != "tool").filter(|&at| all[at]["role"] == "assistant");
-                match after_assistant {
-                    Some(at) => match all[at]["tool_calls"].as_array_mut() {
-                        Some(calls) => calls.push(call),
-                        None => all[at]["tool_calls"] = json!([call]),
-                    },
+                // Calls belong to the answer they were made in. What was said before
+                // them stays a message of its own: Gemma's template puts the words of
+                // a message with calls after the results, and "I will open it" read
+                // last makes it open the page again.
+                let same_answer = all.iter().rposition(|m| m["role"] != "tool").filter(|_| is_next_call(id));
+                match same_answer.and_then(|at| all[at]["tool_calls"].as_array_mut()) {
+                    Some(calls) => calls.push(call),
                     None => all.push(json!({ "role": "assistant", "content": "", "tool_calls": [call] })),
                 }
                 let result = if browsing::is_tool(tool) && browsing::has_page(result) && Some(at) != last_page {
-                    format!("{}\n[An earlier page. Use read_page to see the page now.]", cut(result.lines().next().unwrap_or_default(), 200))
+                    format!("{}\n[An earlier page. Use read_page to see the page now.]", cut(result.lines().find(|line| line.starts_with("Page: ")).unwrap_or_default(), 200))
                 } else {
                     cut(result, most_result)
                 };
@@ -208,6 +208,12 @@ fn conversation(chat: &Chat, told: &str, most_result: usize) -> Vec<Value> {
         }
     }
     all
+}
+
+/// Whether a step was asked for in the same answer as the one before it: ids
+/// end with the call's place in its answer.
+fn is_next_call(id: &str) -> bool {
+    id.rsplit_once('-').and_then(|(_, place)| place.parse::<usize>().ok()).is_some_and(|place| place > 0)
 }
 
 /// A guess at the tokens: Indian scripts take about one a letter.
@@ -587,6 +593,9 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         let most = room().saturating_sub(taken).clamp(ANSWER, LONG_ANSWER);
         // One that asks for the same again has what it needs: without tools, it answers.
         let offered = if is_stuck { Vec::new() } else { tools(&chat) };
+        if is_stuck {
+            messages.push(json!({ "role": "user", "content": "Answer me now in words, from what you have. Say what is still missing." }));
+        }
         let turn = converse(app, &messages, &offered, most, stopping, |text| {
             let _ = app.emit(TOKEN_EVENT, json!({ "id": id, "text": text }));
         })
@@ -783,14 +792,19 @@ mod tests {
     fn steps_are_told_as_calls_of_the_answer_before_them() {
         let said = Message::Assistant { text: "I will look.".into(), at_ms: 0 };
         let all = conversation(
-            &chat(Area::Code, Mode::Changes, vec![user("Fix it"), said, step("1", "one"), step("2", "two"), user("Go on"), step("3", "three")]),
+            &chat(
+                Area::Code,
+                Mode::Changes,
+                vec![user("Fix it"), said, step("a-0", "one"), step("b-1", "two"), step("c-0", "three"), user("Go on"), step("d-0", "four")],
+            ),
             "Rules",
             100,
         );
         let roles: Vec<&str> = all.iter().map(|m| m["role"].as_str().unwrap()).collect();
-        assert_eq!(roles, ["system", "user", "assistant", "tool", "tool", "user", "assistant", "tool"]);
-        assert_eq!(all[2]["tool_calls"].as_array().unwrap().len(), 2);
-        assert_eq!(all[6]["tool_calls"][0]["id"], "3");
+        assert_eq!(roles, ["system", "user", "assistant", "assistant", "tool", "tool", "assistant", "tool", "user", "assistant", "tool"]);
+        assert_eq!((all[2]["content"].as_str(), all[2]["tool_calls"].is_null()), (Some("I will look."), true));
+        let ids = |at: usize| -> Vec<&str> { all[at]["tool_calls"].as_array().unwrap().iter().map(|call| call["id"].as_str().unwrap()).collect() };
+        assert_eq!((ids(3), ids(6), ids(9)), (vec!["a-0", "b-1"], vec!["c-0"], vec!["d-0"]));
     }
 
     #[test]
@@ -877,12 +891,12 @@ mod tests {
             }
             other => other,
         };
-        let talk = chat(Area::Chat, Mode::Changes, vec![user("Book"), page("1", "Page: One\nAddress: a\nlong"), step("2", "file\ntext"), page("3", "Page: Two\nAddress: b\nlong"), page("4", "Error: no")]);
+        let talk = chat(Area::Chat, Mode::Changes, vec![user("Book"), page("1", "Seen\nPage: One\nAddress: a\nlong"), step("2", "file\ntext"), page("3", "Page: Two\nAddress: b\nlong"), page("4", "Error: no")]);
         let all = conversation(&talk, "Rules", 1_000);
-        let told = |at: usize| all[at]["content"].as_str().unwrap().to_string();
-        assert!(told(3).starts_with("Page: One\n[An earlier page"));
+        let told: Vec<&str> = all.iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap()).collect();
+        assert!(told[0].starts_with("Page: One\n[An earlier page"));
         // What went wrong after it does not hide the page it was about.
-        assert_eq!((told(4).as_str(), told(5).as_str(), told(6).as_str()), ("file\ntext", "Page: Two\nAddress: b\nlong", "Error: no"));
+        assert_eq!(told[1..], ["file\ntext", "Page: Two\nAddress: b\nlong", "Error: no"]);
     }
 
     #[test]
