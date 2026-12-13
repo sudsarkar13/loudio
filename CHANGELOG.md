@@ -12,6 +12,12 @@ publish a tag with no matching section.
   change to a project is shown first, waits for your OK, and can be undone.
 - The window has its own top row: its buttons at the left on macOS and Linux,
   the sidebar, back, forward, and icons for Voice, Chat and Code.
+- **A browser beside a task in Code**, for bookings and for pages you make.
+  Loudio uses it with a blue cursor of its own, asks before each new site and
+  before anything is sent, and leaves signing in, codes and paying to you.
+- Point, draw and write on a page, and add the notes to your message. Start a
+  project's dev server from the same place.
+- The Mac's menu bar has File, Edit, View, Go, Developer, Window and Help.
 
 ## [v1.1.0-alpha.5] - 2026-12-13
 

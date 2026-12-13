@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { logDiagnostic } from "@/lib/diagnostics";
+import type { AppCommand } from "@/lib/app-menu";
+import { logDiagnostic, revealDiagnosticsLogs } from "@/lib/diagnostics";
+import { useCommand } from "@/components/home/windowCommands";
 import { MODEL_OPTIONS } from "@/components/transcription-studio/constants";
 import { LANGUAGES } from "@/lib/defaults";
 import type { RuntimeProfile } from "@/lib/types";
@@ -38,6 +40,10 @@ import { useHistory } from "@/components/home/useHistory";
 import { UpdateReadyBanner } from "@/components/transcription-studio/components/UpdateReadyBanner";
 import { useAutoUpdate } from "@/components/transcription-studio/hooks/useAutoUpdate";
 import {
+	addProject,
+	chooseFolder,
+	invokeCommand,
+	runRuntimeBootstrap,
 	getInstallLocationWarning,
 	isTauriRuntime,
 	listenLearnedCorrection,
@@ -89,12 +95,18 @@ export function TranscriptionStudio() {
 		},
 		[go],
 	);
+	const currentProject =
+		(place.area === "code" && place.view !== "chat" ? place.project
+		: place.area === "code" ? work.chats.find((chat) => place.view === "chat" && chat.id === place.id)?.project
+		: null) ??
+		work.projects[0]?.id ??
+		null;
 	const openArea = (area: Area) =>
 		go(
 			left.current[area] ??
 				(area === "voice" ? { area, page: "home" }
 				: area === "chat" ? { area, view: "new" }
-				: { area, view: "new", project: work.projects[0]?.id ?? null }),
+				: { area, view: "new", project: currentProject }),
 		);
 
 	// Settings opens over the current page rather than replacing it.
@@ -242,13 +254,60 @@ export function TranscriptionStudio() {
 		await transcribeFile();
 	}, [setPage, transcribeFile]);
 
-	useDesktopMenuBindings({
-		onTranscribeFile,
-		onOpenSettings: openSettings,
-		setStatus: setFlash,
-		setSettings,
-		settings,
-		onOpenSystemReadiness: openReadiness,
+	useDesktopMenuBindings(settings.autoCopy);
+	const openProjectFolder = async (): Promise<void> => {
+		try {
+			const path = await chooseFolder("Choose the folder of one project");
+			if (!path) return;
+			const project = await addProject(path);
+			await work.refresh();
+			goToWork({ area: "code", view: "project", project: project.id });
+		} catch (failure) {
+			openArea("code");
+			setWorkProblem(String(failure));
+		}
+	};
+	useCommand((command) => {
+		const doing: Partial<Record<AppCommand, () => void>> = {
+			settings: () => openSettings(),
+			updates: openReadiness,
+			readiness: openReadiness,
+			"new-chat": () => goToWork({ area: "chat", view: "new" }),
+			"new-task": () => goToWork({ area: "code", view: "new", project: currentProject }),
+			"open-folder": () => void openProjectFolder(),
+			transcribe: () => void onTranscribeFile(),
+			import: () => {
+				setPage("notes");
+				void notes.importRecording();
+			},
+			"area-voice": () => openArea("voice"),
+			"area-chat": () => openArea("chat"),
+			"area-code": () => openArea("code"),
+			"auto-copy": () => setSettings((prev) => ({ ...prev, autoCopy: !prev.autoCopy })),
+			back: trail.back,
+			forward: trail.forward,
+			home: () => setPage("home"),
+			history: () => setPage("history"),
+			notes: () => setPage("notes"),
+			documents: () => goToWork({ area: "chat", view: "documents" }),
+			dictionary: () => setPage("dictionary"),
+			snippets: () => setPage("snippets"),
+			tone: () => setPage("tone"),
+			training: () => setPage("examples"),
+			models: () => setPage("models"),
+			help: () => setPage("help"),
+			logs: () => void revealDiagnosticsLogs(),
+			reload: () => window.location.reload(),
+			website: () => void invokeCommand<void>("open_link", { url: "https://github.com/sudsarkar13/loudio" }).catch(() => undefined),
+			engine: () => {
+				setPage("home");
+				setFlash("Checking the speech engine…");
+				void runRuntimeBootstrap()
+					.then(setFlash)
+					.catch((failure) => setFlash(String(failure)));
+			},
+		};
+		doing[command]?.();
 	});
 
 	// Development-only: lets an AI agent observe and drive the running app. The

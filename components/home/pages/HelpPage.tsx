@@ -127,6 +127,14 @@ const ART: Record<string, ReactNode> = {
 			<rect x="64" y="58" width="54" height="8" rx="3" className="help-art-line" />
 		</Art>
 	),
+	browser: (
+		<Art>
+			<rect x="18" y="16" width="124" height="64" rx="8" className="help-art-key" />
+			<path d="M18 32h124" className="help-art-arrow" />
+			<rect x="30" y="42" width="58" height="8" rx="3" className="help-art-line" />
+			<path d="M92 48v20l5-5 4 9 4-2-4-8h7z" className="help-art-accent" />
+		</Art>
+	),
 	snippets: (
 		<Art>
 			<rect x="10" y="38" width="62" height="20" rx="10" className="help-art-key" />
@@ -223,6 +231,19 @@ const FEATURES: Feature[] = [
 			"Look at each change and press Change it or Don't. Undo puts a file back as it was.",
 			"Under the message box, choose how much Loudio does by itself: ask every time, ask before changes, plan first, or work alone in this folder.",
 			"The ⋯ beside a project makes files and folders, adds files, and opens its instructions, which Loudio reads before every task.",
+		],
+	},
+	{
+		id: "browser",
+		title: "Browser, for bookings and pages you make",
+		what: "A browser beside a task in Code. Loudio can find things and fill in forms there with its own blue cursor; you sign in and pay.",
+		how: [
+			"In Code, start a task with No project, turn on Browser under the message box, and say what to find or book, with names and dates.",
+			"Loudio asks before each new site, and before it books, sends or accepts anything.",
+			"Passwords, codes, card and identity numbers, robot checks and paying are yours: it stops and says “Your turn”.",
+			"The pencil at the foot of a page lets you point at things, draw, put boxes and write. Add sends your notes to the message.",
+			"For a project of your own, the Dev servers button starts it and opens the page. Phone width shows it as on a phone.",
+			"A small model can choose wrongly. Check the date, the names and the price before you pay.",
 		],
 	},
 	{

@@ -133,6 +133,14 @@ Select text, hold the dictation key and say what to do with it:
 - Choose how much it does by itself: ask every time, ask before changes, plan
   first, or work alone in the folder.
 - Files: make, rename, copy, correct, add, and move to the Bin.
+- **Browser** beside a task, with its own cookies. Loudio finds and fills in with
+  its own blue cursor; it asks before each new site and before anything is sent.
+  Signing in, codes, cards, robot checks and paying are always the person's.
+- On any page: point at things, draw, box and write, and add the notes to the
+  message. Phone width, zoom, and saving files to Downloads.
+- Dev servers: starts a project's own from its scripts, or shows plain pages.
+- The Mac's menu bar has Loudio, File, Edit, View, Go, Developer, Window, Help;
+  the same shortcuts work on Linux.
 - Adds the files a message is about, and shortens older messages when the chat
   is nearly full. `/` for commands, `@` for files, and a Stop button.
 

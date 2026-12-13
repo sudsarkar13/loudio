@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, FileDiff, FolderTree, Pencil, Trash2, X } from "lucide-react";
+import { ChevronDown, FileDiff, FolderTree, Globe, Pencil, Trash2, X } from "lucide-react";
 
+import { useCommand } from "@/components/home/windowCommands";
+import { BrowserPane } from "@/components/work/BrowserPane";
 import { Composer } from "@/components/work/Composer";
 import { ContextDialog, roomUsed } from "@/components/work/ContextDialog";
 import { Dialog, NameDialog } from "@/components/work/Dialog";
@@ -14,7 +16,18 @@ import { Messages } from "@/components/work/Messages";
 import { useChat } from "@/components/work/useChat";
 import { useFiles } from "@/components/work/useFiles";
 import type { LocalModel } from "@/components/work/useModel";
-import { addFiles, answerStep, deleteChat, renameChat, sendMessage, setChatMode, shortenChat, stopChat, undoStep } from "@/lib/tauri";
+import {
+	addFiles,
+	answerStep,
+	deleteChat,
+	listenBrowserShow,
+	renameChat,
+	sendMessage,
+	setChatMode,
+	shortenChat,
+	stopChat,
+	undoStep,
+} from "@/lib/tauri";
 import type { ChatMessage, ChatStep, FilePlace, Project, WorkArea, WorkMode } from "@/lib/tauri/types";
 
 interface ChatViewProps {
@@ -22,6 +35,11 @@ interface ChatViewProps {
 	/** None while nothing was said yet. */
 	id: string | null;
 	project: Project | null;
+	/** Its project was taken off the list. */
+	isProjectGone: boolean;
+	/** To choose from before the first message, in Code. */
+	projects: Project[];
+	onProject: (id: string | null) => void;
 	model: LocalModel;
 	canDictate: boolean;
 	autoFiles: boolean;
@@ -32,11 +50,14 @@ interface ChatViewProps {
 	onOpenProject: (id: string) => void;
 }
 
-type Pane = "files" | "changes";
+/** "document" is all that a chat shows beside itself; the rest is for Code. */
+type Pane = "document" | "files" | "changes" | "browser";
+
+const PANE_NAME: Record<Pane, string> = { document: "Document", files: "Files", changes: "Changes", browser: "Browser" };
 
 const IDEAS: Record<WorkArea, string[]> = {
 	chat: ["Draft an email", "Make a one-page flyer", "What was decided in my last meeting?"],
-	code: ["Explain this project", "Find the mistake in ", "Make a simple web page"],
+	code: ["Explain this project", "Make a simple web page", "Find a train from "],
 };
 
 const changed = (message: ChatMessage): message is ChatStep =>
@@ -52,36 +73,49 @@ export function ChatView(props: ChatViewProps) {
 	// Before the first message there is no chat to keep the mode in.
 	const [firstMode, setFirstMode] = useState<WorkMode>("changes");
 	const mode = chat?.mode ?? firstMode;
+	const [wantsBrowser, setWantsBrowser] = useState<boolean>(false);
+	// As it was left in this chat, until it is changed here.
+	useEffect(() => setWantsBrowser(chat?.browser ?? false), [chat?.id, chat?.browser]);
 
 	const place = useMemo<FilePlace | null>(
 		() =>
-			area === "code" ?
-				project ? { project: project.id }
-				:	null
-			: id ? { chat: id }
+			project ? { project: project.id }
+			: id && !props.isProjectGone ? { chat: id }
 			: null,
-		[area, project, id],
+		[project, id, props.isProjectGone],
 	);
 	const { files, error: filesError, refresh } = useFiles(place, chat?.messages.length);
 	const paths = useMemo(() => files.filter((file) => !file.isFolder).map((file) => file.path), [files]);
 
 	const [pane, setPane] = useState<Pane | null>(null);
+	useEffect(() => {
+		let stop: (() => void) | null = null;
+		let disposed = false;
+		void listenBrowserShow(() => setPane("browser")).then((dispose) => {
+			if (disposed) dispose();
+			else stop = dispose;
+		});
+		return () => {
+			disposed = true;
+			stop?.();
+		};
+	}, []);
 	const [openFile, setOpenFile] = useState<string | null>(null);
 	const [fileProblem, setFileProblem] = useState<string>("");
 	const [dialog, setDialog] = useState<"room" | "summary" | "rename" | "delete" | null>(null);
-	const [seed, setSeed] = useState<{ text: string; at: number }>();
+	const [seed, setSeed] = useState<{ text: string; at: number; isAdded?: boolean }>();
 
 	// A document Loudio just made opens beside the chat.
 	const made = useMemo(() => {
 		const steps = (chat?.messages ?? []).filter(changed).filter((step) => step.status === "done");
-		return area === "chat" ? (steps.at(-1) ?? null) : null;
-	}, [chat, area]);
+		return project ? null : (steps.at(-1) ?? null);
+	}, [chat, project]);
 	const madePath = made?.change?.path ?? null;
 	useEffect(() => {
 		if (!madePath) return;
 		setOpenFile(madePath);
-		setPane("files");
-	}, [made?.id, madePath]);
+		setPane(area === "chat" ? "document" : "files");
+	}, [area, made?.id, madePath]);
 
 	// The end stays in view, unless the person went up to read.
 	const feed = useRef<HTMLDivElement>(null);
@@ -97,7 +131,7 @@ export function ChatView(props: ChatViewProps) {
 		setError("");
 		isAtEnd.current = true;
 		try {
-			const next = await sendMessage({ id, area, project: project?.id ?? null, mode, text, files, autoFiles });
+			const next = await sendMessage({ id, area, project: project?.id ?? null, mode, text, files, autoFiles, browser: wantsBrowser });
 			if (!id) props.onStarted(next.chat.id);
 			else await act(async () => next);
 			return true;
@@ -106,10 +140,13 @@ export function ChatView(props: ChatViewProps) {
 			return false;
 		}
 	};
-	const openAt = useCallback((path: string) => {
-		setOpenFile(path);
-		setPane("files");
-	}, []);
+	const openAt = useCallback(
+		(path: string) => {
+			setOpenFile(path);
+			setPane(area === "chat" ? "document" : "files");
+		},
+		[area],
+	);
 	const bring = async () => {
 		if (!place) {
 			setError("Say something first: this chat's folder is made with its first message.");
@@ -118,12 +155,17 @@ export function ChatView(props: ChatViewProps) {
 		try {
 			if ((await addFiles(place, "")) !== null) {
 				await refresh();
-				setPane("files");
+				if (area === "code") setPane("files");
 			}
 		} catch (failure) {
 			setError(String(failure));
 		}
 	};
+
+	useCommand((command) => {
+		const asked = ({ "pane-browser": "browser", "pane-files": "files", "pane-changes": "changes" } as const)[command as "pane-files"];
+		if (asked && area === "code") setPane((now) => (now === asked ? null : asked));
+	});
 
 	const changes = (chat?.messages ?? []).filter(changed);
 	const composer = (
@@ -135,6 +177,11 @@ export function ChatView(props: ChatViewProps) {
 			onMode={(next) => {
 				setFirstMode(next);
 				if (id) void act(() => setChatMode(id, next));
+			}}
+			hasBrowser={wantsBrowser}
+			onBrowser={(on) => {
+				setWantsBrowser(on);
+				if (on) setPane("browser");
 			}}
 			model={model}
 			onOpenModels={props.onOpenModels}
@@ -153,6 +200,25 @@ export function ChatView(props: ChatViewProps) {
 			}}
 			placeholder={area === "code" ? "Say what to build, fix or look into" : "Ask anything, or say what to make"}
 			seed={seed}
+			projects={
+				area === "code" && !id ?
+					[
+						...props.projects.map((one) => ({
+							label: one.name,
+							hint: one.path,
+							checked: one.id === project?.id,
+							onPick: () => props.onProject(one.id),
+						})),
+						...(props.projects.length > 0 ? (["line"] as const) : []),
+						{
+							label: "No project",
+							hint: "For a booking or a search",
+							checked: !project,
+							onPick: () => props.onProject(null),
+						},
+					]
+				:	undefined
+			}
 		/>
 	);
 	const problems = (
@@ -161,6 +227,9 @@ export function ChatView(props: ChatViewProps) {
 				<p className="app-status app-status-error" role="alert">
 					{error}
 				</p>
+			:	null}
+			{props.isProjectGone ?
+				<p className="app-status">This task&rsquo;s project was taken off the list. Open its folder again to go on.</p>
 			:	null}
 			{model.isLoaded && !model.current ?
 				<p className="app-status">
@@ -178,7 +247,11 @@ export function ChatView(props: ChatViewProps) {
 			<div className="work-page">
 				<header className="work-head" data-tauri-drag-region />
 				<div className="work-hello">
-					<h1>{area === "code" ? `What shall we do in ${project?.name ?? "this project"}?` : "What can I help with?"}</h1>
+					<h1>
+						{area === "chat" ? "What can I help with?"
+						: project ? `What shall we do in ${project.name}?`
+						: "What shall we do?"}
+					</h1>
 					{problems}
 					{composer}
 					<div className="work-ideas">
@@ -216,6 +289,7 @@ export function ChatView(props: ChatViewProps) {
 					</button>
 				:	null}
 				<span className="work-space" data-tauri-drag-region />
+				{area === "code" ? <>
 				<button
 					type="button"
 					className="work-icon"
@@ -228,12 +302,22 @@ export function ChatView(props: ChatViewProps) {
 				<button
 					type="button"
 					className="work-icon"
-					data-tip={area === "chat" ? "Documents" : "Files"}
-					aria-label={area === "chat" ? "Documents" : "Files"}
+					data-tip="Files"
+					aria-label="Files"
 					aria-pressed={pane === "files"}
 					onClick={() => setPane(pane === "files" ? null : "files")}>
 					<FolderTree size={16} aria-hidden="true" />
 				</button>
+				<button
+					type="button"
+					className="work-icon"
+					data-tip="Browser"
+					aria-label="Browser"
+					aria-pressed={pane === "browser"}
+					onClick={() => setPane(pane === "browser" ? null : "browser")}>
+					<Globe size={16} aria-hidden="true" />
+				</button>
+				</> : null}
 			</header>
 			<div className="work-split">
 				<section className="talk">
@@ -262,15 +346,27 @@ export function ChatView(props: ChatViewProps) {
 					</div>
 				</section>
 				{pane ?
-					<aside className="work-pane" aria-label={pane === "changes" ? "Changes" : "Files"}>
+					<aside
+						className={pane === "browser" ? "work-pane work-pane-browser" : "work-pane"}
+						aria-label={PANE_NAME[pane]}>
 						<div className="pane-bar">
-							<strong>{pane === "changes" ? "Changes" : area === "chat" ? "Documents" : "Files"}</strong>
+							<strong>{PANE_NAME[pane]}</strong>
 							<span className="work-space" />
 							<button type="button" className="work-icon" aria-label="Close this pane" onClick={() => setPane(null)}>
 								<X size={15} aria-hidden="true" />
 							</button>
 						</div>
-						{pane === "changes" ?
+						{pane === "browser" ?
+							<BrowserPane
+								project={project?.id ?? null}
+								onNotes={(text) => setSeed({ text, at: Date.now(), isAdded: true })}
+							/>
+						: pane === "document" ?
+							place && openFile && paths.includes(openFile) ?
+								<FileEditor key={openFile} place={place} path={openFile} changedAt={chat?.messages.length} />
+							:	<p className="work-empty">This document is not there any more.</p>
+
+						: pane === "changes" ?
 							<div className="pane-scroll">
 								{changes.length === 0 ?
 									<p className="work-empty">Nothing was changed yet.</p>

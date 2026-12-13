@@ -35,6 +35,8 @@ export interface SendMessage {
 	files: string[];
 	/** Also add the files it seems to be about. */
 	autoFiles: boolean;
+	/** Let it use the browser. */
+	browser: boolean;
 }
 
 export async function sendMessage(message: SendMessage): Promise<OpenedChat> {
@@ -154,4 +156,35 @@ export async function addFiles(place: FilePlace, folder: string): Promise<number
 /** Starts or ends hands-free dictation into the text box in use. */
 export async function toggleDictation(): Promise<void> {
 	if (isTauriRuntime()) await invokeCommand("dictation_toggle");
+}
+
+export interface RunningServer {
+	name: string;
+	isRunning: boolean;
+	/** Where it can be seen, once it has said so. */
+	url: string | null;
+	log: string[];
+}
+
+/** What can be started in a project, as name and command, and what runs. */
+export interface ProjectServers {
+	choices: Array<[string, string]>;
+	now: RunningServer | null;
+}
+
+export async function listServers(project: string): Promise<ProjectServers> {
+	return invokeCommand("servers_list", { project });
+}
+
+export async function startServer(project: string, name: string): Promise<void> {
+	await invokeCommand("servers_start", { project, name });
+}
+
+export async function stopServer(project: string): Promise<void> {
+	await invokeCommand("servers_stop", { project });
+}
+
+export async function listenServersChanged(callback: (project: string) => void): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<string>("servers://changed", (event) => callback(event.payload));
 }

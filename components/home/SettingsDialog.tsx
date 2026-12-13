@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { useCover } from "@/components/home/useCover";
+
 /** Matches the closing animation in globals.css. */
 const CLOSE_MS = 150;
 
@@ -18,6 +20,7 @@ interface SettingsDialogProps {
  * animation. Focus moves into the panel and back to where it was.
  */
 export function SettingsDialog({ onClose, children }: SettingsDialogProps) {
+	useCover();
 	const [isClosing, setIsClosing] = useState<boolean>(false);
 	const panelRef = useRef<HTMLDivElement>(null);
 

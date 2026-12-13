@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { WindowBar, type Area } from "@/components/home/WindowBar";
+import { useCommand } from "@/components/home/windowCommands";
 
 import {
 	NAV_GROUPS,
@@ -98,6 +99,10 @@ export function AppShell({
 		window.localStorage.setItem(SIDEBAR_KEY, hasSidebar ? "hidden" : "shown");
 		setHasSidebar(!hasSidebar);
 	};
+
+	useCommand((command) => {
+		if (command === "sidebar") toggleSidebar();
+	});
 
 	return (
 		<div className={hasSidebar ? "app-root" : "app-root app-root-wide"}>

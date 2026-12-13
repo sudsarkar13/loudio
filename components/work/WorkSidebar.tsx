@@ -107,6 +107,8 @@ export function WorkSidebar({
 			onOpen={() => onGo({ area, view: "chat", id: chat.id })}
 		/>
 	);
+	// A task whose project was taken off the list is still the person's.
+	const other = chats.filter((chat) => !work.projects.some((project) => project.id === chat.project));
 	const currentProject =
 		place.area === "code" && place.view === "project" ? place.project
 		: place.view === "chat" ? (work.chats.find((chat) => chat.id === place.id)?.project ?? null)
@@ -234,6 +236,14 @@ export function WorkSidebar({
 								</div>
 							);
 						})}
+						{other.length > 0 ?
+							<>
+								<div className="side-title">
+									<span>Without a project</span>
+								</div>
+								{other.map(row)}
+							</>
+						:	null}
 					</>
 				:	byDay(chats).map(([title, some]) => (
 						<div key={title}>

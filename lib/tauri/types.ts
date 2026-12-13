@@ -371,6 +371,8 @@ export interface ChatStep {
 	status: "waiting" | "done" | "failed" | "refused" | "undone";
 	result: string;
 	change: FileChange | null;
+	/** What only the person can do now, such as signing in. */
+	turn: string | null;
 	atMs: number;
 }
 
@@ -392,6 +394,20 @@ export interface Chat {
 	summarized: number;
 	/** Tokens it took when it was last answered. */
 	used: number;
+	/** It may use the browser. */
+	browser: boolean;
+	/** Websites the person said yes to, in this chat only. */
+	sites: string[];
+}
+
+/** The page in Loudio's own browser. */
+export interface BrowserState {
+	isOpen: boolean;
+	url: string;
+	title: string;
+	isLoading: boolean;
+	/** Something to tell the person, such as a file that was saved. */
+	notice: string;
 }
 
 export interface OpenedChat {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	ArrowUp,
+	Globe,
 	AtSign,
 	Boxes,
 	ChevronDown,
@@ -33,6 +34,9 @@ export interface ComposerProps {
 	paths: string[];
 	mode: WorkMode;
 	onMode: (mode: WorkMode) => void;
+	/** It may use the browser. */
+	hasBrowser: boolean;
+	onBrowser: (on: boolean) => void;
 	model: LocalModel;
 	onOpenModels: () => void;
 	canDictate: boolean;
@@ -47,8 +51,10 @@ export interface ComposerProps {
 	onSend: (text: string, files: string[]) => Promise<boolean>;
 	onStop: () => void;
 	placeholder: string;
-	/** Puts a text in the box, once for each new `at`. */
-	seed?: { text: string; at: number };
+	/** Puts a text in the box, once for each new `at`; or after what is there. */
+	seed?: { text: string; at: number; isAdded?: boolean };
+	/** To choose the project, before the first message. */
+	projects?: Array<MenuItem | "line">;
 }
 
 const MOST_SHOWN = 8;
@@ -70,7 +76,7 @@ export function Composer(props: ComposerProps) {
 
 	useEffect(() => {
 		if (!seed) return;
-		setText(seed.text);
+		setText((now) => (seed.isAdded && now.trim() ? `${now.trimEnd()}\n\n${seed.text}` : seed.text));
 		field.current?.focus();
 	}, [seed]);
 
@@ -210,7 +216,13 @@ export function Composer(props: ComposerProps) {
 				</div>
 			</div>
 			<div className="composer-under">
-				{props.projectName ?
+				{props.projects ?
+					<MenuButton label="Project" className="work-chip" items={props.projects}>
+						<Folder size={14} aria-hidden="true" />
+						{props.projectName ?? "No project"}
+						<ChevronDown size={13} aria-hidden="true" />
+					</MenuButton>
+				: props.projectName ?
 					<span className="work-chip">
 						<Folder size={14} aria-hidden="true" />
 						{props.projectName}
@@ -230,6 +242,17 @@ export function Composer(props: ComposerProps) {
 						{area === "chat" && mode === "changes" ? "Write documents by itself" : modeLabel(mode)}
 					</span>
 				</MenuButton>
+				{area === "code" ?
+				<button
+					type="button"
+					className={props.hasBrowser ? "work-chip work-chip-on" : "work-chip"}
+					aria-pressed={props.hasBrowser}
+					data-tip={props.hasBrowser ? "It may use the browser" : "Let it use the browser"}
+					onClick={() => props.onBrowser(!props.hasBrowser)}>
+					<Globe size={14} aria-hidden="true" />
+					<span className="chip-text">Browser</span>
+				</button>
+				:	null}
 				<span className="work-space" />
 				<MenuButton
 					label={`Model: ${model.current ? plainName(model.current) : "none"}`}

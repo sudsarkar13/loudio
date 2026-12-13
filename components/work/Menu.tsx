@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import { Check, type LucideIcon } from "lucide-react";
 
+import { useCover } from "@/components/home/useCover";
+
 export interface MenuItem {
 	label: string;
 	hint?: string;
@@ -27,6 +29,7 @@ export function MenuList({
 	/** While typing: the arrow keys reach the list, the text box keeps the cursor. */
 	keepFocus?: boolean;
 }) {
+	useCover();
 	const list = useRef<HTMLDivElement>(null);
 	const [at, setAt] = useState<{ left: number; top: number } | null>(null);
 

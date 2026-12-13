@@ -4,6 +4,8 @@ use tauri::Manager;
 mod agent_bridge;
 mod binaries;
 mod bootstrap;
+#[cfg(desktop)]
+mod browser;
 mod commands;
 mod disk;
 mod download;
@@ -296,6 +298,30 @@ pub fn run() {
             #[cfg(desktop)]
             tray::show_main_window,
             #[cfg(desktop)]
+            browser::browser_state,
+            #[cfg(desktop)]
+            browser::browser_open,
+            #[cfg(desktop)]
+            browser::browser_place,
+            #[cfg(desktop)]
+            browser::browser_go,
+            #[cfg(desktop)]
+            browser::browser_close,
+            #[cfg(desktop)]
+            browser::browser_open_outside,
+            #[cfg(desktop)]
+            browser::browser_zoom,
+            #[cfg(desktop)]
+            browser::browser_tools,
+            #[cfg(desktop)]
+            browser::browser_notes,
+            #[cfg(desktop)]
+            work::servers_list,
+            #[cfg(desktop)]
+            work::servers_start,
+            #[cfg(desktop)]
+            work::servers_stop,
+            #[cfg(desktop)]
             work::chats_list,
             #[cfg(desktop)]
             work::chats_get,
@@ -400,6 +426,8 @@ pub fn run() {
                 // next start resumes into.
                 crate::download::stop_all();
                 crate::rewrite::stop_now();
+                #[cfg(desktop)]
+                crate::work::servers::stop_all();
                 #[cfg(debug_assertions)]
                 crate::agent_bridge::remove_handshake(_app_handle);
             }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { FolderOpen } from "lucide-react";
 
 import { ChatView } from "@/components/work/ChatView";
 import { DocumentsPage } from "@/components/work/DocumentsPage";
@@ -62,26 +61,11 @@ export function WorkArea({ place, work, canDictate, problem, onGo, onReplace, on
 	}
 
 	const id = place.view === "chat" ? place.id : null;
+	const listed = work.chats.find((chat) => chat.id === id);
 	const project =
-		id ? projectOf(work.chats.find((chat) => chat.id === id)?.project)
+		id ? projectOf(listed?.project)
 		: place.area === "code" && place.view === "new" ? projectOf(place.project)
 		: null;
-	if (place.area === "code" && !id && !project) {
-		return (
-			<div className="work-page">
-				<header className="work-head" data-tauri-drag-region />
-				{notice}
-				<div className="work-hello">
-					<h1>Open a project to start</h1>
-					<p className="muted">
-						<FolderOpen size={15} aria-hidden="true" /> Use the folder button beside Projects. Loudio reads and changes
-						files only inside the folders you open, and asks before each change.
-					</p>
-				</div>
-			</div>
-		);
-	}
-
 	return (
 		<>
 			{notice}
@@ -90,6 +74,9 @@ export function WorkArea({ place, work, canDictate, problem, onGo, onReplace, on
 				area={place.area}
 				id={id}
 				project={project}
+				isProjectGone={!!listed?.project && !project}
+				projects={work.projects}
+				onProject={(one) => onReplace({ area: "code", view: "new", project: one })}
 				model={model}
 				canDictate={canDictate}
 				autoFiles={autoFiles}

@@ -90,6 +90,10 @@ pub enum Message {
         result: String,
         #[serde(default)]
         change: Option<Change>,
+        /// What only the person can do now, such as signing in. Waiting, it
+        /// asks for that and not for an OK.
+        #[serde(default)]
+        turn: Option<String>,
         at_ms: u64,
     },
     /// Something went wrong, in words for the person.
@@ -122,6 +126,12 @@ pub struct Chat {
     /// Tokens the conversation took when it was last answered.
     #[serde(default)]
     pub used: u32,
+    /// It may use the browser.
+    #[serde(default)]
+    pub browser: bool,
+    /// Websites the person said yes to, in this chat only.
+    #[serde(default)]
+    pub sites: Vec<String>,
 }
 
 impl Chat {
@@ -202,6 +212,8 @@ pub fn create(app: &AppHandle, area: Area, project: Option<String>, mode: Mode) 
         summary: None,
         summarized: 0,
         used: 0,
+        browser: false,
+        sites: Vec::new(),
     };
     save_to(&dir(app)?, &chat)?;
     Ok(chat)
@@ -327,6 +339,7 @@ mod tests {
             status: StepStatus::Waiting,
             result: String::new(),
             change: Some(Change { path: "a.txt".into(), is_new: true, diff: super::super::diff::diff("", "x") }),
+            turn: None,
             at_ms: 1,
         };
         let chat = Chat {
@@ -341,6 +354,8 @@ mod tests {
             summary: None,
             summarized: 0,
             used: 0,
+            browser: false,
+            sites: Vec::new(),
         };
         save_to(&dir, &chat).unwrap();
         let read = load_from(&dir, &chat.id).unwrap();

@@ -1,10 +1,12 @@
 //! Loudio Code: chats and tasks done by the model on this computer.
 
+mod browsing;
 pub mod chats;
 mod diff;
 mod engine;
 mod files;
 mod projects;
+pub mod servers;
 
 use std::{path::PathBuf, sync::Mutex};
 
@@ -102,8 +104,9 @@ pub async fn chats_send(
     text: String,
     files: Vec<String>,
     auto_files: bool,
+    browser: bool,
 ) -> Result<Opened, String> {
-    say(&app, id, area, project, mode, text.trim(), files, auto_files).map(opened).map_err(text_error)
+    say(&app, id, area, project, mode, text.trim(), files, auto_files, browser).map(opened).map_err(text_error)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -116,6 +119,7 @@ fn say(
     text: &str,
     mut files: Vec<String>,
     auto_files: bool,
+    browser: bool,
 ) -> Result<Chat> {
     if text.is_empty() {
         return Err(anyhow!("Write a message first."));
@@ -127,7 +131,8 @@ fn say(
         Some(id) => chats::load(app, &id)?,
         None => {
             let project = match area {
-                Area::Code => Some(projects::get(app, project.as_deref().unwrap_or_default())?.id),
+                // A booking, say, needs no folder but its own.
+                Area::Code => project.map(|id| projects::get(app, &id)).transpose()?.map(|project| project.id),
                 Area::Chat => None,
             };
             chats::create(app, area, project, mode)?
@@ -135,7 +140,7 @@ fn say(
     };
     let root = engine::root(app, &chat)?;
     let stopping = begin(&chat.id)?;
-    if auto_files && chat.area == Area::Code {
+    if auto_files && chat.project.is_some() {
         let there: Vec<String> =
             files::list(&root)?.into_iter().filter(|entry| !entry.is_folder).map(|entry| entry.path).collect();
         for path in engine::pick_files(&there, text) {
@@ -148,6 +153,7 @@ fn say(
     let (files, context) = engine::with_text(&root, files);
     let said = chats::update(app, &chat.id, |chat| {
         chat.mode = mode;
+        chat.browser = browser && chat.area == Area::Code;
         // Going on without an answer is a no to what waited.
         for message in &mut chat.messages {
             if let Message::Step { status: status @ chats::StepStatus::Waiting, result, .. } = message {
@@ -186,7 +192,7 @@ pub fn chats_stop(id: String) {
 pub async fn chats_answer(app: AppHandle, id: String, step: String, allow: bool, always: bool) -> Result<Opened, String> {
     let stopping = begin(&id).map_err(text_error)?;
     let ended = Ended(app.clone(), id.clone());
-    let (mut chat, go_on) = engine::answer_step(&app, &id, &step, allow).map_err(text_error)?;
+    let (mut chat, go_on) = engine::answer_step(&app, &id, &step, allow).await.map_err(text_error)?;
     if allow && always {
         chat = chats::update(&app, &id, |chat| chat.mode = Mode::Alone).map_err(text_error)?;
     }
@@ -356,4 +362,21 @@ pub async fn files_bin(app: AppHandle, place: Place, path: String) -> Result<(),
 #[tauri::command]
 pub async fn files_bring_in(app: AppHandle, place: Place, folder: String, from: Vec<String>) -> Result<usize, String> {
     place.root(&app).and_then(|root| files::bring_in(&root, &folder, &from)).map_err(text_error)
+}
+
+#[tauri::command]
+pub async fn servers_list(app: AppHandle, project: String) -> Result<servers::Servers, String> {
+    projects::get(&app, &project).map(|known| servers::list(&project, known.path.as_ref())).map_err(text_error)
+}
+
+/// Starts one of the project's scripts. Only from the window, by the person.
+#[tauri::command]
+pub async fn servers_start(app: AppHandle, project: String, name: String) -> Result<(), String> {
+    let known = projects::get(&app, &project).map_err(text_error)?;
+    servers::start(&app, &project, known.path.as_ref(), &name).await.map_err(text_error)
+}
+
+#[tauri::command]
+pub fn servers_stop(project: String) {
+    servers::stop(&project);
 }

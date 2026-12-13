@@ -4,8 +4,11 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
+import { useCover } from "@/components/home/useCover";
+
 /** A small panel over the window. Escape, × and a click outside close it. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+	useCover();
 	const panel = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const before = document.activeElement as HTMLElement | null;

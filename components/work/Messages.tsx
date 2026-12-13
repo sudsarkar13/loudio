@@ -1,7 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, CircleAlert, Copy, Eye, FilePen, FileText, Search, ShieldQuestion, Undo2, X } from "lucide-react";
+import {
+	ChevronRight,
+	CircleAlert,
+	Copy,
+	Eye,
+	FilePen,
+	FileText,
+	Globe,
+	Hand,
+	Search,
+	ShieldQuestion,
+	Undo2,
+	X,
+} from "lucide-react";
 
 import { DiffCount, DiffView } from "@/components/work/DiffView";
 import { RichText } from "@/components/work/RichText";
@@ -16,10 +29,13 @@ interface StepActions {
 
 const isStep = (message: ChatMessage): message is ChatStep => message.kind === "step";
 
+const BROWSING = new Set(["open_page", "read_page", "click", "fill", "choose", "your_turn"]);
+
 function StepIcon({ step }: { step: ChatStep }) {
 	if (step.status === "failed") return <CircleAlert size={14} aria-hidden="true" />;
 	if (step.status === "refused") return <X size={14} aria-hidden="true" />;
 	if (step.change) return <FilePen size={14} aria-hidden="true" />;
+	if (BROWSING.has(step.tool)) return <Globe size={14} aria-hidden="true" />;
 	return step.tool.startsWith("search") ? <Search size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />;
 }
 
@@ -58,6 +74,25 @@ function EndedStep({ step, actions, isWorking }: { step: ChatStep; actions: Step
 }
 
 function WaitingStep({ step, area, actions }: { step: ChatStep; area: Chat["area"]; actions: StepActions }) {
+	if (step.turn) {
+		return (
+			<section className="ask-card turn-card" aria-label="Your turn">
+				<h3>
+					<Hand size={16} aria-hidden="true" />
+					Your turn
+				</h3>
+				<p>In the browser, {step.turn}.</p>
+				<div className="step-actions">
+					<button type="button" className="btn btn-primary" onClick={() => actions.onAnswer(step.id, true)}>
+						Done, go on
+					</button>
+					<button type="button" className="btn btn-ghost" onClick={() => actions.onAnswer(step.id, false)}>
+						Stop here
+					</button>
+				</div>
+			</section>
+		);
+	}
 	return (
 		<section className="ask-card" aria-label={step.label}>
 			<h3>

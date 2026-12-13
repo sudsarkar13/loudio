@@ -64,12 +64,17 @@ pub fn open_link(url: String) -> Result<(), String> {
     if !LINKS.contains(&url.as_str()) && !crate::model_info::is_model_page(&url) {
         return Err("That link is not one Loudio opens.".into());
     }
+    open_outside(&url)
+}
+
+/// Opens an address in the person's own browser. Only for one that was checked.
+pub fn open_outside(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    let opened = std::process::Command::new("open").arg(&url).spawn();
+    let opened = std::process::Command::new("open").arg(url).spawn();
     #[cfg(target_os = "linux")]
-    let opened = std::process::Command::new("xdg-open").arg(&url).spawn();
+    let opened = std::process::Command::new("xdg-open").arg(url).spawn();
     #[cfg(target_os = "windows")]
-    let opened = std::process::Command::new("explorer").arg(&url).spawn();
+    let opened = std::process::Command::new("explorer").arg(url).spawn();
     #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     let opened: std::io::Result<std::process::Child> =
         Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no browser"));

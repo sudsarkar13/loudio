@@ -103,6 +103,8 @@ or meeting.
 | The window's own top row, back and forward | Built, untested | Built, untested | The system's title bar; the icons are there | Not built |
 | Chat, with documents | Built, untested | Built, untested | Built, untested | Not built |
 | Code: projects, files, changes with your OK, undo | Built, untested | Built, untested | Built, untested; no Recycle Bin | Not built |
+| Browser in Code, with notes on pages | Built, untested | Built, untested | Built, untested | Not built |
+| Dev servers | Built, untested | Built, untested | Built, untested | Not built |
 | Models page | Works (no Pause) | Works, with Pause | Built, untested; memory unknown | Not built |
 | Tray icon and menu | Works | Works | Built, untested | Not built |
 | Open at login | Works | Works (not the snap) | Not built | Not built |
@@ -1419,35 +1421,42 @@ words change.
 ## 18. The app menu and shortcuts
 
 macOS puts it at the top of the screen. Windows draws it in the window. **Linux has none**: the
-shortcuts work in the window, and the rest is in the pages.
+shortcuts work in the window, and the rest is in the pages. All systems read one list,
+`APP_MENUS` in `lib/app-menu.ts`, so a menu for Linux needs only something to show it.
 
-In the code the first menu is **File**. macOS always names the first menu after the app, so on a
-Mac it reads **Loudio** and there is no File menu.
+| Menu | Item | Shortcut |
+| :-- | :-- | :-- |
+| Loudio (Mac only) | About Loudio, Check for Updates…, Services, Hide, Hide Others, Show All, Quit | ⌘H, ⌘Q |
+| | Settings… (in File on Windows) | ⌘, |
+| File | New Chat | ⌘N |
+| | New Task | ⇧⌘N |
+| | Open Project Folder… | ⇧⌘O |
+| | Transcribe Audio File… | ⌘O |
+| | Import a Recording into Notes…, Close Window | ⌘W |
+| Edit | Undo, Redo, Cut, Copy, Paste, Select All | The usual |
+| View | Voice, Chat, Code | ⌘1, ⌘2, ⌘3 |
+| | Show or Hide Sidebar | ⌘B |
+| | Browser, Files, Changes: the panels in Code | ⇧⌘B, ⇧⌘F, ⇧⌘D |
+| | Copy Results Automatically ✓, Full Screen | |
+| Go | Back, Forward | ⌘[, ⌘] |
+| | Home | ⇧⌘H |
+| | History, Notes, Documents, Dictionary, Snippets, Tone, Training, Models | |
+| Developer | Reload the Window | ⌘R |
+| | Open Diagnostic Logs…, Check the Speech Engine Again | |
+| Window | Minimize, Zoom | ⌘M |
+| Help | Loudio Help, System Readiness…, Loudio on GitHub | |
 
-| Menu | Item | Shortcut | Does |
-| :-- | :-- | :-- | :-- |
-| Loudio (File on Windows) | Settings… | ⌘, / Ctrl+, | Opens Settings |
-| | Transcribe Audio File… | ⌘O / Ctrl+O | Opens History and the file picker |
-| | Quit Loudio | ⌘Q | Quits |
-| Edit | Undo, Redo, Cut, Copy, Paste, Select All | The usual | For text fields. macOS adds its own (Writing Tools, AutoFill, Start Dictation…, Emoji & Symbols) |
-| View | Auto Copy to Clipboard ✓ | | Switches `autoCopy`, the same as "Copy results automatically" |
-| | Reload | ⌘R / Ctrl+R | Loads the page again. Dictation is not affected |
-| Window | Minimize | ⌘M / Ctrl+M | |
-| | Zoom (Maximize), Toggle Full Screen, Close Window | | Close hides the window when "Keep running" is on |
-| Help | About Loudio | | Name, version, who made it |
-| | System Readiness… | | [Section 23](#23-system-readiness) |
-| | Run Runtime Bootstrap | | Checks and installs the speech engine again; the result shows for 6 s |
-| | Open Diagnostic Logs… | | Opens the folder with the logs |
+On Windows and Linux Ctrl takes the place of ⌘. On Linux Ctrl+Q quits. Settings closes with Escape, its ×
+or a click outside.
 
-On Linux, in the window: Ctrl+, opens Settings, Ctrl+O transcribes a file, Ctrl+Q quits. Settings
-closes with Escape, its × or a click outside.
+A menu sends a command (`windowCommands.ts`) and the part of the window that knows it acts: `TranscriptionStudio`
+for pages, `AppShell` for the sidebar, `ChatView` for the panels. The menu is built once. Only the tick changes later:
+building it again made it flash.
 
-The menu is built once. Only the tick changes later: building it again made it flash.
+**Platforms.** macOS and Windows: built, not tried since it was rearranged. Linux: the shortcuts are built, untested;
+no menu yet.
 
-**Platforms.** macOS works (items read from the running app). Windows: built, untested. Linux: not
-built, on purpose.
-
-**Source.** `lib/desktop-menu.ts`, `useDesktopMenuBindings.ts`.
+**Source.** `lib/app-menu.ts`, `lib/desktop-menu.ts`, `useDesktopMenuBindings.ts`, `components/home/windowCommands.ts`.
 
 ---
 
@@ -1808,6 +1817,7 @@ The folder, called "data folder" here:
 | `chats/<id>.json` | A chat or task: messages, steps, changes shown | By you |
 | `chats/undo/<id>/` | Files as they were before each change | With the chat |
 | `documents/<chat id>/` | Documents a chat made | With the chat, to the Bin |
+| `browser/` | The browser's cookies and cache. On macOS 14 and later the system keeps them, apart from everything else | By you: the browser's ⋯, **Sign out everywhere and clear** |
 | `projects.json` | The folders you opened: name and place | When you take one off the list |
 | `Loudio for Google Meet/` | The Chrome extension, once set up | By you |
 | `examples.json` | Training examples, if switched on | By you; the oldest unapproved past 5,000 |
@@ -2161,6 +2171,12 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `work/mod.rs` | What the page can ask for; one answer at a time | The model is given back whatever happens |
 | `work/engine.rs` | Asks the model, checks and uses tools, waits for the OK, undoes, shortens | The rules are here, not in the prompt |
 | `work/files.rs` | Reading and changing files in one folder | Every path is checked; nothing outside, no link out, no `.git` |
+| `work/browsing.rs` | The browser as the model may use it: asks, hands over, tells | The OK is for one label; a page that changes it is asked about anew |
+| `work/servers.rs` | A project's dev server, and Loudio's own for plain pages | Stopped with Loudio. Only the person can start one |
+| `browser/mod.rs` | The browser in the window, and what Loudio asks of a page | Not a web view of Tauri's: see [The browser](#the-browser) |
+| `browser/rules.rs` | What is free, what is asked, what only the person does | Pure |
+| `browser/page.js`, `annotate.js` | Read and use a page, with the blue cursor; the bar to draw and write | Run in the page, and never trusted |
+| `browser/linux.rs` | Puts the browser over Loudio's page on Linux | Linux only. Type-checked, not run yet |
 | `work/projects.rs` | The folders the person opened | Not a whole home folder, nor Loudio's own |
 | `work/chats.rs` | Chats on disk, and files as they were before a change | |
 | `work/diff.rs` | What a change does, line by line | Pure |
@@ -2437,6 +2453,9 @@ the icons 25 px square without text; a name shows when one is pointed at.
 
 In Chat the second is called **Write documents by itself**: its documents are in a folder of their own.
 
+**A task without a project** has a folder of its own, for a booking or a search: choose **No project** under the
+message box.
+
 **The rules are in Loudio's code, not in what the model is told.** A file can hold a text that tricks a model. It
 then still has only these tools, in this folder, and a change still waits.
 
@@ -2448,10 +2467,83 @@ then still has only these tools, in this folder, and a change still waits.
 | `write_file` | A new file, or a whole one |
 
 - Not reachable: anything outside the folder, through `..`, a full path or a link; `.git`; a whole home folder.
-- It cannot run commands, use the internet, delete, or pay. Those tools do not exist yet.
+- It cannot run commands, delete files or pay. It reaches the internet only through [the browser](#the-browser), when
+  that is on.
 - If the file changed after the change was shown, it is shown again instead of made.
 - Undo refuses if the file was changed since, and says so.
-- After 14 rounds, or the same request three times, it stops and says so.
+- After 14 rounds, or the same request three times, it stops and says so. With the browser on, 40 rounds.
+
+### What is beside it
+
+**Chat** shows only the document it is writing. **Code** has three panels, opened by the icons at the top right:
+**Changes**, **Files** and **Browser**.
+
+### The browser
+
+![A booking, ready for the person to pay](screenshots/guide/app-work-browser.png)
+
+1. In Code, open **Browser** at the top right. Type an address, or words to search for.
+2. To let Loudio use it, turn on **Browser** under the message box and say what to do, with names and dates.
+3. It asks: "Open https://…?". The OK is for that site, in this task only.
+4. Each step is a line in the conversation, and its cursor shows it on the page.
+5. At **Your turn**, do what it says in the page and press **Done, go on**. It reads the page as you left it.
+
+**Example.** "Find a train from Howrah to Pune on Friday, sleeper class, and book it for Asha Rao."
+
+| Loudio does | It asks first | Only you |
+| :-- | :-- | :-- |
+| Reads pages, follows links, searches, fills in plain facts, chooses from lists | A new site; book, confirm, submit, send, accept, sign up, delete, cancel; any form that sends | Passwords, codes, PIN, card, UPI and account numbers; Aadhaar, passport, PAN; robot checks; choosing a file; pay, buy, place an order, transfer |
+
+- What a button is, is decided from the page by `rules.rs`, never by the model. A form with a card in it, or a password,
+  is yours whatever its button is called.
+- The OK is for what was shown. If the page puts another button there, nothing is pressed.
+- Text on the page that cannot be seen is not told to the model.
+- It does not get around robot checks, and does not hide that it is a program.
+- A page is told as text, 4,500 characters at once (9,000 with 16 GB of memory). Only the last page stays whole in
+  the conversation.
+- A part from another site, as many payment forms are, cannot be read. You can use it.
+
+![Loudio's cursor, and the bar for your notes](screenshots/guide/browser-cursor.png)
+
+**Loudio's cursor** is neon blue (`#0a84ff`, glow `#00c8ff`) with its name. It takes 0.38 s to glide to a thing, shows a ring
+when it presses, and leaves after 8 s or at your turn. A thin blue glow lies around the page meanwhile. Your own mouse
+is not touched. Nothing glides where the system asks for less motion.
+
+**Your notes on a page.** The pencil at the foot of every page opens a bar: select an element, pen, box, text, undo, clear,
+**Add**, hide. Each note can have words. **Add** puts them in the message as text: "1. About button “Search” (#f > button):
+make this blue". Look at them, then send. The model is told where a drawing is, not how it looks.
+
+| ⋯ | |
+| :-- | :-- |
+| Hide the drawing tools | On every page, until shown again |
+| Larger, Smaller | 50% to 200% |
+| Open in your own browser | The page that is open |
+| Sign out everywhere and clear | Deletes its cookies and cache |
+| Close the browser | Frees its memory |
+
+Beside it: **Phone width**, 390 px. Files a site gives are saved in Downloads, never over another. One page at a time:
+what wants a new window opens in its place.
+
+**Why it is safe to show a website here.** Tauri checks only its plugins' commands. A website in a web view of Tauri's could
+call any command of Loudio's own, such as writing files. So the browser is the system's web view made directly, without
+Tauri's bridge: the page has no way to Loudio, which only asks it questions. Only `http` and `https` open; files of the
+computer and links to other apps do not.
+
+**For other systems.** On macOS and Windows the view is a child of the window. On Linux Loudio's page is put in a
+`GtkOverlay` with the browser over it. It is above the page everywhere, so it steps aside while a menu or a window of
+Loudio's is open (`useCover.ts`). 7 px at the right and bottom are left free, for resizing the window.
+
+### Dev servers
+
+The button with the two bars, in a project's browser:
+
+| Start | Runs |
+| :-- | :-- |
+| dev, start, serve, preview | That script of `package.json`, in the project, with its own npm, yarn, pnpm or bun |
+| plain pages | A small server of Loudio's for a folder with an `index.html`. Only this computer can reach it; files with a dot in front are not given |
+
+The page opens by itself once the server says where it is. **What it says** shows its last 400 lines. Only you can start
+one, as it runs the project's own code. It ends with Loudio.
 
 ### The room in a chat
 
@@ -2503,17 +2595,20 @@ One chat is answered at a time. A dictation meanwhile has its own room beside it
 | Status | Built, untested | Built, untested | Built, untested | Not built |
 | Window buttons | The system's, moved into the row | Drawn by the page | The system's title bar stays | |
 | Bin | `/usr/bin/trash`, macOS 15 or later | `gio trash` | Says it cannot | |
-| Missing | | | Undecorated window, Recycle Bin | All of it |
+| Browser | Child web view | `GtkOverlay`, type-checked only | Child web view | |
+| Missing | | A menu for the list in section 18 | Undecorated window, Recycle Bin | All of it |
 
 ### What comes next
 
-In this order: a browser in the window that Loudio reads and fills in, for bookings, with login, one-time codes,
-"I'm not a robot" checks and paying left to you; a terminal; control of other apps on the screen; schedules;
-memory, skills and connectors; a phone beside the chat. Each uses the same step, OK, Stop and limits.
+Control of other apps on the screen, with the same blue cursor; schedules, so that a search runs by itself; a terminal;
+memory, skills and connectors; more than one page in the browser; a phone beside the task. Each uses the same steps,
+OK, Stop and limits.
 
 **Source.** [Section 29](#chat-and-code), and `search` in `notes/store.rs`.
 
-**Check it.** `cargo test --lib -- work:: converse:: notes::store`. Then, in a copy of a small project: ask for a
+**Check it.** `cargo test --lib -- work:: browser:: converse:: notes::store`. Then, in a copy of a small project: ask for a
 change and refuse it; ask again, look at it and allow it; undo it; change the file by hand and try Undo; choose Plan
-first and ask for a change; press Stop in the middle of an answer; dictate in another app while it answers.
+first and ask for a change; press Stop in the middle of an answer; dictate in another app while it answers. In the browser: open a site, resize the
+window, hide the sidebar, open a menu over it; draw a box and press Add; start plain pages; close Loudio and open it again
+to see that you are still signed in. Then have it find a train, and stop at Your turn. **Do not pay in a test.**
 

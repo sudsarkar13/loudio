@@ -994,6 +994,101 @@ button.work-chip[aria-expanded="true"] {
 	height: 25px;
 }
 
+.work-pane-browser {
+	width: clamp(380px, 58%, 1100px);
+}
+
+.browser {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.browser-bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	padding: 5px 8px;
+	border-bottom: 1px solid var(--border-soft);
+}
+
+.browser-address {
+	flex: 1;
+	min-width: 60px;
+	height: 28px;
+	padding: 0 10px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: #0b0f15;
+	color: var(--text);
+	font-size: 0.82rem;
+}
+
+.browser > .app-status {
+	margin: 6px 8px 0;
+}
+
+/* The system draws the page here. The edge is left free: the window is made
+   larger and smaller by it. */
+.browser-place {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	margin: 0 7px 7px 1px;
+}
+
+.browser-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	height: 100%;
+	max-width: 380px;
+	margin: 0 auto;
+	color: var(--text-muted);
+	font-size: 0.88rem;
+	text-align: center;
+}
+
+.browser-empty p {
+	margin: 0;
+}
+
+.server-on {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--success);
+}
+
+.server-log {
+	max-height: 50vh;
+	margin: 0;
+}
+
+.work-chip-on {
+	color: #9cc7ff;
+}
+
+.turn-card {
+	border-color: #28507e;
+	background: #0f1a29;
+}
+
+.turn-card h3 svg {
+	color: #9cc7ff;
+}
+
+.turn-card p {
+	margin: 0.4rem 0 0;
+}
+
 .pane-scroll {
 	flex: 1;
 	padding: 0.6rem 0.8rem;
