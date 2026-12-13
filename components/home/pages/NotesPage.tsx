@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Copy, Square, Trash2 } from "lucide-react";
 
-import { EmptyState, IntroBanner, IntroInfo, PageHeader, SettingRow } from "@/components/home/parts";
+import { EmptyState, IntroBanner, IntroInfo, PageHeader, Select, SettingRow } from "@/components/home/parts";
 import { SelectBox, SelectionTools, SelectSpace, useSelection } from "@/components/home/Selection";
 import type { UseNotesResult } from "@/components/home/useNotes";
 import { useSpeakerLabels } from "@/components/home/useSpeakerLabels";
@@ -15,6 +15,7 @@ import {
 	getNote,
 	getAudioUrl,
 	getNoteAudio,
+	relabelNote,
 	renameNote,
 	renameSpeaker,
 	resummarizeNote,
@@ -379,6 +380,7 @@ function NoteView({ id, notes, onBack }: { id: string; notes: UseNotesResult; on
 			<People note={note} />
 
 			<SpeakerNames note={note} onRenamed={() => void load()} />
+			{note.status === "done" ? <SpeakerCount note={note} onLabelled={setNote} /> : null}
 
 			<section className="setting-group">
 				<h3>Transcript</h3>
@@ -625,6 +627,73 @@ function People({ note }: { note: Note }) {
 	);
 }
 
+const SPEAKER_COUNTS = Array.from({ length: 12 }, (_, index) => index + 1);
+
+/** Labels the speakers again as the number of people the person says spoke.
+ *  Needs the recording; not offered where the call itself said who spoke. */
+function SpeakerCount({ note, onLabelled }: { note: Note; onLabelled: (note: Note) => void }) {
+	const { status } = useSpeakerLabels();
+	const found = new Set(note.segments.map((segment) => segment.speaker).filter(Boolean)).size;
+	const [hasRecording, setHasRecording] = useState<boolean>(false);
+	const [count, setCount] = useState<number>(Math.min(Math.max(found, 2), SPEAKER_COUNTS.length));
+	const [isWorking, setIsWorking] = useState<boolean>(false);
+	const [problem, setProblem] = useState<string>("");
+	const isNamedByCall = note.participants?.some((person) => !person.you && person.spokeMs !== null);
+
+	useEffect(() => {
+		void getNoteAudio(note.id)
+			.then((audio) => setHasRecording(audio !== null))
+			.catch(() => setHasRecording(false));
+	}, [note]);
+
+	if (!status?.installed || !hasRecording || isNamedByCall) return null;
+	if (!note.segments.some((segment) => segment.source === "others")) return null;
+
+	const label = async () => {
+		setIsWorking(true);
+		setProblem("");
+		try {
+			onLabelled(await relabelNote(note.id, count));
+		} catch (failure) {
+			setProblem(String(failure));
+		} finally {
+			setIsWorking(false);
+		}
+	};
+
+	return (
+		<div className="setting-card">
+			<SettingRow
+				title={found === 1 ? "1 speaker found" : `${found} speakers found`}
+				hint={
+					problem ? problem
+					: isWorking ? "Telling the speakers apart again. A long recording takes a few minutes…"
+					: note.imported ?
+						"Not right? Say how many people spoke, and the lines are labelled again from the recording."
+					:	"Not right? Say how many people spoke, not counting you, and the lines are labelled again from the recording."
+				}>
+				<Select
+					label="How many people spoke"
+					value={String(count)}
+					onChange={(chosen) => setCount(Number(chosen))}>
+					{SPEAKER_COUNTS.map((number) => (
+						<option key={number} value={String(number)}>
+							{String(number)}
+						</option>
+					))}
+				</Select>
+				<button
+					type="button"
+					className="btn btn-ghost notes-label-again"
+					disabled={isWorking}
+					onClick={() => void label()}>
+					Label again
+				</button>
+			</SettingRow>
+		</div>
+	);
+}
+
 /** Names for the numbered speakers in a note, saved when a field is left. */
 function SpeakerNames({ note, onRenamed }: { note: Note; onRenamed: () => void }) {
 	const numbers = [
@@ -636,7 +705,8 @@ function SpeakerNames({ note, onRenamed }: { note: Note; onRenamed: () => void }
 			<h3>Speakers</h3>
 			<div className="setting-card notes-block notes-speaker-names">
 				{numbers.map((number) => (
-					<label key={number} className="notes-speaker-name">
+					// The name is in the key so the field shows a name changed elsewhere.
+					<label key={`${number} ${note.speakerNames?.[number - 1] ?? ""}`} className="notes-speaker-name">
 						<span className={`notes-speaker notes-speaker-s${((number - 1) % 4) + 1}`}>
 							Speaker {number}
 						</span>

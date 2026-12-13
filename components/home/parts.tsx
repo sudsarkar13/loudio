@@ -1,5 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ChangeEvent, type ReactNode } from "react";
 import { Info, X } from "lucide-react";
+
+import { GlassSelect } from "@/components/home/GlassSelect";
+import { isLinuxDesktop } from "@/lib/tauri";
 
 export function PageHeader({
 	title,
@@ -152,4 +155,38 @@ export function Switch({
 
 export function KeyChip({ children }: { children: ReactNode }) {
 	return <kbd className="key-chip">{children}</kbd>;
+}
+
+/** A drop-down of `<option>`s. */
+export function Select({
+	label,
+	value,
+	onChange,
+	children,
+}: {
+	label: string;
+	value: string;
+	onChange: (value: string) => void;
+	children: ReactNode;
+}) {
+	// Linux cannot style the native list, so it gets the frosted one.
+	if (isLinuxDesktop()) {
+		return (
+			<GlassSelect label={label} value={value} onChange={onChange}>
+				{children}
+			</GlassSelect>
+		);
+	}
+
+	return (
+		<select
+			className="select"
+			aria-label={label}
+			value={value}
+			onChange={(event: ChangeEvent<HTMLSelectElement>) =>
+				onChange(event.target.value)
+			}>
+			{children}
+		</select>
+	);
 }

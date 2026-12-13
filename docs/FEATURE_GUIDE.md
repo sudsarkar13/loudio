@@ -543,9 +543,25 @@ Colours of the names: You `#58a6ff`, Others `#d2a8ff`, then `#7ee787`, `#ffa657`
 
 A one-time 55 MB download, offered on the Notes page as **Tell speakers apart** and
 listed on the Models page. Without it, lines say "Others". It runs after the note ends,
-over the whole recording at once, at about a twentieth of its length on an Apple Silicon
-Mac, and gives up after 30 minutes. Two stretches are one person when they sound alike
-enough (threshold 0.7; higher gives fewer speakers).
+over the whole recording at once, in about a tenth of its length on an M1 (half the
+computer's cores, at most 4), and gives up after 30 minutes. Two stretches are one person
+when they sound alike enough (threshold 0.7; higher gives fewer speakers).
+
+**The wrong number of speakers.** A call changes how a voice sounds, so one person can
+become several, and two alike can become one. Under the speakers' names, "8 speakers found"
+has a number and **Label again**: say how many people spoke, 1 to 12, without yourself
+unless it is an imported recording. The engine listens again to the call's side of the
+recording and makes exactly that many voices. Lines keep their text and times.
+
+- A name goes to the new speaker who has most of the lines it was on, and to one only.
+- If the summary, decisions or action items say "Speaker 2", they are written again; the
+  title stays.
+- With 1, every line of the call is that person's, at once.
+- Not shown without speaker labels, without a recording, or when the Google Meet extension
+  already said who spoke.
+
+Right by speaking time, without and with the number: a real call with 4 speakers, 61% and
+96%; a mix of 6 test voices, 71% and 97%; 4 similar ones, 52% and 89%; 4 others, 76% and 75%.
 
 ### Names from Google Meet
 
@@ -1908,6 +1924,7 @@ this guide.
 | The Meet extension is set up and you are on a Meet call | Lines have names, and the note lists who joined, spoke and stayed silent |
 | The Meet page changed and speakers cannot be read | The names are listed; voices are Speaker 1, Speaker 2 |
 | ffmpeg is missing | The text is written; the sound stays as plain files until ffmpeg is there |
+| Too many or too few speakers were found | Say how many spoke, and **Label again** |
 | The summary fails | The text stays, with **Write the summary again** |
 | An update is waiting | It waits until the note is done |
 
@@ -2009,6 +2026,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `notes/speakers.rs` | Downloads and runs sherpa-onnx; splits lines where the voice changes | Checked by SHA-256. Apple Silicon, Intel Mac, Linux and Windows on 64-bit Intel and AMD. Not Linux on ARM |
 | `notes/people.rs` | Hears from the Meet extension, gives voices names, lists the people | The same on every desktop. `MEET_CALL=<folder>` runs the matching on a real call |
 | `browser-extension/` | The Chrome extension: `meet.js` reads the page, `background.js` sends | Built into the app. `people.rs` checks that its id and port agree |
+| `notes/relabel.rs` | Labels a finished note again as a given number of people | Takes the right channel of the recording with ffmpeg; its file is deleted after, or at the next start |
 | `notes/summarize.rs` | Title, summary, decisions, actions; drops what was not said | Asks again once if the answer cannot be read |
 | `notes/store.rs` | Notes on disk; echo removal | Only names Loudio made can be opened, so a name cannot point outside the folder |
 | `notes/import.rs` | A note from a file | Two pieces wait at a time, so a long file does not fill memory |

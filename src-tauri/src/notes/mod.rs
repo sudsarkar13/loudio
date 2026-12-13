@@ -15,6 +15,7 @@
 mod import;
 pub mod meetings;
 mod people;
+mod relabel;
 mod segmenter;
 pub mod speakers;
 pub mod store;
@@ -607,7 +608,7 @@ async fn label_speakers(app: &AppHandle, note: &mut Note) {
     if let Some(path) = sound.filter(|_| speakers::is_installed(app)) {
         note.status = "labelling".into();
         let _ = store::save(app, note);
-        match speakers::diarize(app, &path).await {
+        match speakers::diarize(app, &path, None).await {
             Ok(found) => turns = found,
             Err(error) => {
                 log(app, "warn", format!("Speakers were not told apart: {error:#}"), serde_json::Value::Null);
@@ -763,6 +764,7 @@ fn split_by_speaker(
 pub fn recover(app: &AppHandle) {
     // Sound from a session that never finished, or whose recording could not
     // be compressed: saved now if its note is still there, deleted if not.
+    relabel::clean_up(app);
     let mut unsaved = std::collections::BTreeSet::new();
     if let Ok(entries) = crate::paths::work_dir(app).and_then(|dir| Ok(std::fs::read_dir(dir)?)) {
         for entry in entries.flatten() {
@@ -984,6 +986,12 @@ pub fn notes_meet_extension(app: AppHandle) -> Result<String, String> {
         .spawn()
         .map_err(|error| format!("The folder could not be opened: {error}"))?;
     Ok(dir.to_string_lossy().to_string())
+}
+
+/// Tells a finished note's speakers apart again, as `count` people.
+#[tauri::command]
+pub async fn notes_relabel(app: AppHandle, id: String, count: u32) -> Result<Note, String> {
+    relabel::relabel(&app, &id, count).await.map_err(text_error)
 }
 
 /// What to do when the call being noted has no names, or nothing.

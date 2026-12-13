@@ -110,6 +110,8 @@ Select text, hold the dictation key and say what to do with it:
 - Makes a note from an audio or video file recorded elsewhere, such as a phone's
   voice memo or a saved call.
 - Keeps each meeting's recording, with a player, until you delete it.
+- Wrong number of speakers? Say how many people spoke and the lines are labelled
+  again from the recording.
 - Puts names in notes of Google Meet calls, with a Chrome extension that sends
   who is there and who is speaking to Loudio on the same computer. The note
   lists who joined, how long each spoke and who stayed silent.

@@ -1,7 +1,6 @@
 import {
 	useEffect,
 	useState,
-	type ChangeEvent,
 	type Dispatch,
 	type ReactNode,
 	type SetStateAction,
@@ -9,13 +8,11 @@ import {
 import { Check, Info, X } from "lucide-react";
 
 import { AboutLoudio } from "@/components/home/AboutLoudio";
-import { GlassSelect } from "@/components/home/GlassSelect";
-import { KeyChip, SettingRow, Switch } from "@/components/home/parts";
+import { KeyChip, Select, SettingRow, Switch } from "@/components/home/parts";
 import { useBarExtension } from "@/components/home/useBarExtension";
 import { revealDiagnosticsLogs } from "@/lib/diagnostics";
 import {
 	getOpenAtLogin,
-	isLinuxDesktop,
 	listenDictationKey,
 	isTauriRuntime,
 	listMicrophones,
@@ -188,39 +185,6 @@ function SpokenLanguages({
 				</div>
 			</SettingRow>
 		</>
-	);
-}
-
-function Select({
-	label,
-	value,
-	onChange,
-	children,
-}: {
-	label: string;
-	value: string;
-	onChange: (value: string) => void;
-	children: ReactNode;
-}) {
-	// Linux cannot style the native list, so it gets the frosted one.
-	if (isLinuxDesktop()) {
-		return (
-			<GlassSelect label={label} value={value} onChange={onChange}>
-				{children}
-			</GlassSelect>
-		);
-	}
-
-	return (
-		<select
-			className="select"
-			aria-label={label}
-			value={value}
-			onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-				onChange(event.target.value)
-			}>
-			{children}
-		</select>
 	);
 }
 

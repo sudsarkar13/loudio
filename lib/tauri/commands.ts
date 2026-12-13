@@ -518,6 +518,11 @@ export async function importNote(path: string): Promise<Note> {
 	return invokeCommand<Note>("notes_import", { path });
 }
 
+/** Tells a finished note's speakers apart again, as `count` people. */
+export async function relabelNote(id: string, count: number): Promise<Note> {
+	return invokeCommand<Note>("notes_relabel", { id, count });
+}
+
 /** What to do when the call being noted has no names; null when all is well. */
 export async function getNamesHelp(): Promise<NamesHelp | null> {
 	return invokeCommand<NamesHelp | null>("notes_names_help");

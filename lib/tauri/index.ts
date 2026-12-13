@@ -53,6 +53,7 @@ export {
 	importNote,
 	showMeetExtension,
 	getNamesHelp,
+	relabelNote,
 	chooseRecording,
 	deleteNoteAudio,
 	installSpeakers,

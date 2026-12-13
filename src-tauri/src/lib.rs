@@ -283,6 +283,8 @@ pub fn run() {
             #[cfg(desktop)]
             notes::notes_names_help,
             #[cfg(desktop)]
+            notes::notes_relabel,
+            #[cfg(desktop)]
             notes::notes_recording,
             #[cfg(desktop)]
             notes::notes_delete_recording,

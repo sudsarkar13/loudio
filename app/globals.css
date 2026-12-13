@@ -4627,6 +4627,11 @@ mark.bar-learned-left {
 	color: #79c0ff;
 }
 
+.notes-label-again {
+	margin-left: 0.5rem;
+	white-space: nowrap;
+}
+
 .notes-people {
 	margin: 0.4rem 0 0;
 	padding: 0;

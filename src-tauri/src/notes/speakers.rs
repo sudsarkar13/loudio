@@ -89,7 +89,10 @@ fn embedding_asset() -> Asset {
 }
 
 /// How alike two stretches must sound to be one person. Higher gives fewer
-/// speakers; sherpa-onnx's own examples use 0.5 to 0.9.
+/// speakers; sherpa-onnx's own examples use 0.5 to 0.9. No one value suits
+/// every call: on a real one with 4 speakers 0.7 heard 8 and 0.85 heard 4, but
+/// on a test mix of 6 voices 0.7 heard 4 and 0.85 heard 3. Telling the engine
+/// the number was right 96% and 97% of the time on those two.
 const CLUSTER_THRESHOLD: f32 = 0.7;
 
 fn dir(app: &AppHandle) -> Result<PathBuf> {
@@ -300,15 +303,23 @@ pub fn parse_turns(output: &str) -> Vec<Turn> {
         .collect()
 }
 
-/// Who speaks when in a 16 kHz mono wav.
-pub async fn diarize(app: &AppHandle, wav: &Path) -> Result<Vec<Turn>> {
+/// Who speaks when in a 16 kHz mono wav, among `count` people when known.
+pub async fn diarize(app: &AppHandle, wav: &Path, count: Option<u32>) -> Result<Vec<Turn>> {
     if !is_installed(app) {
         return Err(anyhow!("Download speaker labels on the Notes page to tell voices apart."));
     }
     let binary = engine_binary(app)?;
+    // On an M1: 5 minutes of sound take 61 s on one core, 27 s on four, and
+    // longer again on six. The result is the same.
+    let threads = std::thread::available_parallelism().map_or(1, |cores| cores.get() / 2).clamp(1, 4);
     let mut command = Command::new(&binary);
     command
-        .arg(format!("--clustering.cluster-threshold={CLUSTER_THRESHOLD}"))
+        .arg(format!("--segmentation.num-threads={threads}"))
+        .arg(format!("--embedding.num-threads={threads}"))
+        .arg(match count {
+            Some(count) => format!("--clustering.num-clusters={count}"),
+            None => format!("--clustering.cluster-threshold={CLUSTER_THRESHOLD}"),
+        })
         .arg(format!("--segmentation.pyannote-model={}", segmentation_model(app)?.display()))
         .arg(format!("--embedding.model={}", embedding_model(app)?.display()))
         .arg(wav)
@@ -325,7 +336,7 @@ pub async fn diarize(app: &AppHandle, wav: &Path) -> Result<Vec<Turn>> {
         paths.extend(std::env::split_paths(&path));
         command.env("PATH", std::env::join_paths(paths)?);
     }
-    // About a twentieth of real time on an Apple silicon Mac; allow far more.
+    // About a tenth of real time on an M1; allow far more.
     let output = tokio::time::timeout(Duration::from_secs(30 * 60), command.output())
         .await
         .map_err(|_| anyhow!("Telling speakers apart took too long."))?
