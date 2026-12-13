@@ -2,6 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { WindowBar, type Area } from "@/components/home/WindowBar";
+
 import {
 	NAV_GROUPS,
 	SETTINGS_PAGE,
@@ -12,6 +14,12 @@ import {
 interface AppShellProps {
 	page: PageId;
 	onNavigate: (page: PageId) => void;
+	area: Area;
+	onArea: (area: Area) => void;
+	/** The back and forward buttons. */
+	trail: { canGoBack: boolean; canGoForward: boolean; back: () => void; forward: () => void };
+	/** In place of Loudio's pages, in Chat and Code. */
+	sidebar?: ReactNode;
 	/** Shown above the page, for notices that belong to the whole app. */
 	notice?: ReactNode;
 	/** Shown at the foot of the sidebar, above Settings. */
@@ -63,9 +71,15 @@ function useSettingsShortcut(): { label: string; aria: string } | undefined {
 	return shortcut;
 }
 
+const SIDEBAR_KEY = "loudio:sidebar";
+
 export function AppShell({
 	page,
 	onNavigate,
+	area,
+	onArea,
+	trail,
+	sidebar,
 	notice,
 	sidebarFoot,
 	fullBleed = false,
@@ -77,14 +91,28 @@ export function AppShell({
 	useLayoutEffect(() => {
 		content.current?.scrollTo(0, 0);
 	}, [page]);
+
+	const [hasSidebar, setHasSidebar] = useState<boolean>(true);
+	useEffect(() => setHasSidebar(window.localStorage.getItem(SIDEBAR_KEY) !== "hidden"), []);
+	const toggleSidebar = () => {
+		window.localStorage.setItem(SIDEBAR_KEY, hasSidebar ? "hidden" : "shown");
+		setHasSidebar(!hasSidebar);
+	};
+
 	return (
-		<div className="app-root">
+		<div className={hasSidebar ? "app-root" : "app-root app-root-wide"}>
+			<WindowBar
+				area={area}
+				onArea={onArea}
+				hasSidebar={hasSidebar}
+				onToggleSidebar={toggleSidebar}
+				canGoBack={trail.canGoBack}
+				canGoForward={trail.canGoForward}
+				onBack={trail.back}
+				onForward={trail.forward}
+			/>
 			<nav className="app-sidebar" aria-label="Loudio">
-				<div className="app-brand">
-					{/* eslint-disable-next-line @next/next/no-img-element */}
-					<img src="/loudio-logo.png" alt="" width={28} height={28} className="app-brand-logo" />
-					Loudio
-				</div>
+				{sidebar ?? (
 				<div className="app-nav">
 					{NAV_GROUPS.map((group) => (
 						<div key={group.title} className="app-nav-group" role="group" aria-label={group.title}>
@@ -102,6 +130,7 @@ export function AppShell({
 						</div>
 					))}
 				</div>
+				)}
 				<div className="app-nav-foot">
 					{sidebarFoot}
 					<NavButton
@@ -112,12 +141,19 @@ export function AppShell({
 					/>
 				</div>
 			</nav>
-			<main
-				ref={content}
-				className={fullBleed ? "app-content app-content-bleed" : "app-content"}>
-				{notice}
-				{children}
-			</main>
+			<div className="app-main">
+				{sidebar ? null : <div className="window-strip" data-tauri-drag-region />}
+				<main
+					ref={content}
+					className={
+						sidebar ? "app-content app-content-work"
+						: fullBleed ? "app-content app-content-bleed"
+						: "app-content"
+					}>
+					{notice}
+					{children}
+				</main>
+			</div>
 		</div>
 	);
 }

@@ -167,7 +167,7 @@ pub fn device(app: &AppHandle) -> Device {
 }
 
 /// This computer's memory, in bytes.
-fn memory_bytes() -> Option<u64> {
+pub(crate) fn memory_bytes() -> Option<u64> {
     #[cfg(target_os = "macos")]
     {
         let output = std::process::Command::new("sysctl").args(["-n", "hw.memsize"]).output().ok()?;

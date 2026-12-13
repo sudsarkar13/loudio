@@ -1,0 +1,157 @@
+"use client";
+
+import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
+
+import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
+import type {
+	ChatListing,
+	FileEntry,
+	FilePlace,
+	OpenedChat,
+	Project,
+	WorkArea,
+	WorkDocument,
+	WorkMode,
+} from "@/lib/tauri/types";
+
+/** Loudio Code: chats and tasks done by the model on this computer. */
+
+export async function listChats(): Promise<ChatListing[]> {
+	return isTauriRuntime() ? invokeCommand("chats_list") : [];
+}
+
+export async function getChat(id: string): Promise<OpenedChat> {
+	return invokeCommand("chats_get", { id });
+}
+
+export interface SendMessage {
+	/** None starts a new one. */
+	id: string | null;
+	area: WorkArea;
+	project: string | null;
+	mode: WorkMode;
+	text: string;
+	files: string[];
+	/** Also add the files it seems to be about. */
+	autoFiles: boolean;
+}
+
+export async function sendMessage(message: SendMessage): Promise<OpenedChat> {
+	return invokeCommand("chats_send", { ...message });
+}
+
+export async function stopChat(id: string): Promise<void> {
+	await invokeCommand("chats_stop", { id });
+}
+
+/** The OK, or not, for a step. With `always`, the rest of the task needs none. */
+export async function answerStep(id: string, step: string, allow: boolean, always = false): Promise<OpenedChat> {
+	return invokeCommand("chats_answer", { id, step, allow, always });
+}
+
+export async function undoStep(id: string, step: string): Promise<OpenedChat> {
+	return invokeCommand("chats_undo", { id, step });
+}
+
+export async function shortenChat(id: string): Promise<OpenedChat> {
+	return invokeCommand("chats_shorten", { id });
+}
+
+export async function setChatMode(id: string, mode: WorkMode): Promise<OpenedChat> {
+	return invokeCommand("chats_set_mode", { id, mode });
+}
+
+export async function renameChat(id: string, title: string): Promise<void> {
+	await invokeCommand("chats_rename", { id, title });
+}
+
+export async function deleteChat(id: string): Promise<void> {
+	await invokeCommand("chats_delete", { id });
+}
+
+export async function listenChatsChanged(callback: (id: string) => void): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<string>("chats://changed", (event) => callback(event.payload));
+}
+
+/** Each piece of an answer, as it is written. */
+export async function listenChatText(callback: (id: string, text: string) => void): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<{ id: string; text: string }>("chats://token", ({ payload }) => callback(payload.id, payload.text));
+}
+
+export async function listProjects(): Promise<Project[]> {
+	return isTauriRuntime() ? invokeCommand("projects_list") : [];
+}
+
+export async function chooseFolder(title: string): Promise<string | null> {
+	if (!isTauriRuntime()) return null;
+	const path = await open({ directory: true, multiple: false, title });
+	return typeof path === "string" ? path : null;
+}
+
+export async function addProject(path: string): Promise<Project> {
+	return invokeCommand("projects_add", { path });
+}
+
+/** Makes an empty folder called `name` in `parent`, and adds it. */
+export async function createProject(parent: string, name: string): Promise<Project> {
+	return invokeCommand("projects_create", { parent, name });
+}
+
+export async function renameProject(id: string, name: string): Promise<void> {
+	await invokeCommand("projects_rename", { id, name });
+}
+
+/** Takes it off the list. The folder stays as it is. */
+export async function removeProject(id: string): Promise<void> {
+	await invokeCommand("projects_remove", { id });
+}
+
+export async function listFiles(place: FilePlace): Promise<FileEntry[]> {
+	return isTauriRuntime() ? invokeCommand("files_list", { place }) : [];
+}
+
+export async function listDocuments(): Promise<WorkDocument[]> {
+	return isTauriRuntime() ? invokeCommand("documents_list") : [];
+}
+
+export async function readFile(place: FilePlace, path: string): Promise<string> {
+	return invokeCommand("files_read", { place, path });
+}
+
+/** `was` is the text the person started from: a file changed since is not written over. */
+export async function writeFile(place: FilePlace, path: string, was: string, text: string): Promise<void> {
+	await invokeCommand("files_write", { place, path, was, text });
+}
+
+export async function createFile(place: FilePlace, path: string, isFolder: boolean): Promise<void> {
+	await invokeCommand("files_create", { place, path, isFolder });
+}
+
+export async function renameFile(place: FilePlace, from: string, to: string): Promise<void> {
+	await invokeCommand("files_rename", { place, from, to });
+}
+
+/** The copy's path. */
+export async function copyFile(place: FilePlace, path: string): Promise<string> {
+	return invokeCommand("files_copy", { place, path });
+}
+
+export async function binFile(place: FilePlace, path: string): Promise<void> {
+	await invokeCommand("files_bin", { place, path });
+}
+
+/** Asks for files and copies them in; how many, or null when none were picked. */
+export async function addFiles(place: FilePlace, folder: string): Promise<number | null> {
+	if (!isTauriRuntime()) return null;
+	const picked = await open({ multiple: true, title: "Add files" });
+	if (!picked || picked.length === 0) return null;
+	return invokeCommand("files_bring_in", { place, folder, from: Array.isArray(picked) ? picked : [picked] });
+}
+
+/** Starts or ends hands-free dictation into the text box in use. */
+export async function toggleDictation(): Promise<void> {
+	if (isTauriRuntime()) await invokeCommand("dictation_toggle");
+}

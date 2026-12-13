@@ -228,6 +228,80 @@ pub fn load(app: &AppHandle, id: &str) -> Result<Note> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
+/// The notes with most of `words` in them, newest first among equals: each
+/// title and date, its summary, and the lines that matched.
+pub fn search(app: &AppHandle, words: &str) -> Result<String> {
+    let mut notes: Vec<Note> = fs::read_dir(notes_dir(app)?)?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .filter_map(|path| serde_json::from_slice(&fs::read(path).ok()?).ok())
+        .collect();
+    notes.sort_by_key(|note| std::cmp::Reverse(note.created_at_ms));
+    Ok(found_in(&notes, words))
+}
+
+fn found_in(notes: &[Note], asked: &str) -> String {
+    const MOST_NOTES: usize = 3;
+    const MOST_LINES: usize = 8;
+    const COMMON: &[&str] = &["the", "and", "who", "what", "when", "where", "did", "does", "was", "were", "for", "our", "about", "with"];
+    // "finishes" also finds "finish".
+    let wanted: Vec<String> = words(asked)
+        .into_iter()
+        .filter(|word| word.chars().count() > 2 && !COMMON.contains(&word.as_str()))
+        .map(|word| match word.strip_suffix("es").or_else(|| word.strip_suffix('s')) {
+            Some(stem) if stem.chars().count() > 3 => stem.to_string(),
+            _ => word,
+        })
+        .collect();
+    let hits = |text: &str| {
+        let text = text.to_lowercase();
+        wanted.iter().filter(|word| text.contains(word.as_str())).count()
+    };
+    let mut scored: Vec<(usize, &Note)> = notes
+        .iter()
+        .map(|note| {
+            let all: Vec<&str> = [note.title.as_str(), note.summary.as_deref().unwrap_or_default()]
+                .into_iter()
+                .chain(note.segments.iter().map(|segment| segment.text.as_str()))
+                .collect();
+            (hits(&all.join(" ")), note)
+        })
+        .filter(|(score, _)| *score > 0)
+        .collect();
+    scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    if scored.is_empty() {
+        return "No note has these words.".into();
+    }
+    let mut found = String::new();
+    for (_, note) in scored.into_iter().take(MOST_NOTES) {
+        let day = chrono::DateTime::from_timestamp_millis(note.created_at_ms as i64)
+            .map(|at| at.with_timezone(&chrono::Local).format("%-d %B %Y").to_string())
+            .unwrap_or_default();
+        found.push_str(&format!("Note \"{}\", {day}\n", note.title));
+        if let Some(summary) = &note.summary {
+            found.push_str(&format!("Summary: {summary}\n"));
+        }
+        let mut lines: Vec<(usize, usize)> =
+            note.segments.iter().enumerate().map(|(at, segment)| (hits(&segment.text), at)).filter(|(score, _)| *score > 0).collect();
+        lines.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+        lines.truncate(MOST_LINES);
+        lines.sort_by_key(|(_, at)| *at);
+        for (_, at) in lines {
+            let segment = &note.segments[at];
+            let name = segment
+                .speaker
+                .and_then(|number| note.speaker_names.get(number as usize - 1))
+                .filter(|name| !name.is_empty())
+                .cloned()
+                .unwrap_or_else(|| if segment.source == "you" { "The person".into() } else { "Somebody".into() });
+            found.push_str(&format!("{name}: {}\n", segment.text));
+        }
+        found.push('\n');
+    }
+    found.trim_end().to_string()
+}
+
 pub fn list(app: &AppHandle) -> Result<Vec<NoteListing>> {
     let mut notes: Vec<NoteListing> = fs::read_dir(notes_dir(app)?)?
         .flatten()
@@ -302,6 +376,25 @@ pub fn drop_echoes_of(segments: &mut Vec<Segment>, others: &Segment) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_note_that_says_most_about_it_comes_first() {
+        let note = |title: &str, lines: &[&str]| -> Note {
+            let segments: Vec<serde_json::Value> = lines
+                .iter()
+                .map(|text| serde_json::json!({ "source": "others", "startMs": 0, "text": text, "speaker": 1 }))
+                .collect();
+            serde_json::from_value(serde_json::json!({
+                "id": "n", "title": title, "createdAtMs": 0, "status": "done", "segments": segments, "speakerNames": ["Asha"],
+            }))
+            .expect("note")
+        };
+        let notes = [note("Lunch", &["The menu has payments on page two."]), note("Launch", &["Ben will finish the payments page.", "Nothing else."])];
+        let found = found_in(&notes, "Who finishes the payments page?");
+        assert!(found.starts_with("Note \"Launch\""), "{found}");
+        assert!(found.contains("Asha: Ben will finish the payments page.") && !found.contains("Nothing else"));
+        assert_eq!(found_in(&notes, "zebra"), "No note has these words.");
+    }
 
     fn others(start_ms: u64, text: &str) -> Segment {
         Segment { source: "others".into(), start_ms, end_ms: None, text: text.into(), heard: None, speaker: None, words: Vec::new() }

@@ -26,6 +26,8 @@ use tokio::{
 
 use crate::{model_info::Capability, models::AppSettings, paths::runtime_dir};
 
+#[cfg(desktop)]
+pub mod converse;
 #[cfg(target_os = "linux")]
 mod linux_engine;
 
@@ -678,10 +680,16 @@ async fn download_file(
 struct Server {
     child: Child,
     port: u16,
+    /// Tokens it was started with room for.
+    context: u32,
     ready: bool,
 }
 
 static SERVER: Mutex<Option<Server>> = Mutex::const_new(None);
+
+/// Room for a meeting part of 1,200 words or a selection being edited, with the
+/// answer: 2,048 tokens was too few for either.
+const BASE_CONTEXT: u32 = 4096;
 
 /// Starts the server when a rewriting tone is chosen, and stops it otherwise,
 /// so the model only takes memory while it is wanted.
@@ -706,9 +714,17 @@ pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
 }
 
 async fn ensure_started(app: &AppHandle) -> Result<u16> {
+    ensure_started_with(app, BASE_CONTEXT).await
+}
+
+/// The server's port, once it has room for `context` tokens. One started with
+/// less is started again.
+async fn ensure_started_with(app: &AppHandle, context: u32) -> Result<u16> {
     let mut slot = SERVER.lock().await;
     if let Some(server) = slot.as_mut() {
-        if server.child.try_wait().ok().flatten().is_none() {
+        if server.context < context {
+            let _ = server.child.kill().await;
+        } else if server.child.try_wait().ok().flatten().is_none() {
             let port = server.port;
             let ready = server.ready;
             drop(slot);
@@ -744,14 +760,13 @@ async fn ensure_started(app: &AppHandle) -> Result<u16> {
             "127.0.0.1",
             "--port",
             &port.to_string(),
-            // Room for a meeting part of 1,200 words or a selection being
-            // edited, with the answer: 2,048 tokens was too few for either.
             "-c",
-            "4096",
+            &context.to_string(),
             // One request at a time: requests run together share those tokens,
-            // and two summaries at once ran out of them.
+            // and two summaries at once ran out of them. A chat has its own
+            // beside them, so a dictation need not wait for its answer.
             "--parallel",
-            "1",
+            if context > BASE_CONTEXT { "2" } else { "1" },
             "-ngl",
             "99",
         ])
@@ -760,13 +775,17 @@ async fn ensure_started(app: &AppHandle) -> Result<u16> {
         // and not as arguments, which an older engine would refuse to start on.
         .env("LLAMA_ARG_NO_HOST", "1")
         .env("LLAMA_ARG_LOAD_MODE", "mmap")
+        // The chat and the dictation take what they need of one room, and the
+        // model is asked for tools in its own words.
+        .env("LLAMA_ARG_KV_UNIFIED", "1")
+        .env("LLAMA_ARG_JINJA", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true)
         .spawn()
         .context("Could not start llama-server")?;
-    *slot = Some(Server { child, port, ready: false });
+    *slot = Some(Server { child, port, context, ready: false });
     drop(slot);
 
     wait_until_healthy(port).await?;

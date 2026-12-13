@@ -6,6 +6,13 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+### 🚀 Highlights & Features
+- **Chat and Code, with a model on this computer.** Ask questions, have letters
+  and pages written, and have small changes made in the folders you open. Each
+  change to a project is shown first, waits for your OK, and can be undone.
+- The window has its own top row: its buttons at the left on macOS and Linux,
+  the sidebar, back, forward, and icons for Voice, Chat and Code.
+
 ## [v1.1.0-alpha.5] - 2026-12-13
 
 An alpha for developers and testers: correct a note's transcript by voice, the

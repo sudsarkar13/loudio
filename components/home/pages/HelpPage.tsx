@@ -110,6 +110,23 @@ const ART: Record<string, ReactNode> = {
 			<rect x="40" y="70" width="80" height="8" rx="4" className="help-art-line" />
 		</Art>
 	),
+	chat: (
+		<Art>
+			<rect x="70" y="16" width="72" height="18" rx="9" className="help-art-key" />
+			<rect x="18" y="44" width="84" height="6" rx="3" className="help-art-line" />
+			<rect x="18" y="56" width="62" height="6" rx="3" className="help-art-line" />
+			<rect x="18" y="70" width="46" height="12" rx="6" className="help-art-accent" />
+		</Art>
+	),
+	code: (
+		<Art>
+			<rect x="14" y="18" width="38" height="60" rx="6" className="help-art-key" />
+			<path d="M22 30h22M22 42h16M22 54h20" className="help-art-arrow" />
+			<rect x="64" y="26" width="78" height="8" rx="3" className="help-art-line" />
+			<rect x="64" y="42" width="78" height="8" rx="3" className="help-art-accent" />
+			<rect x="64" y="58" width="54" height="8" rx="3" className="help-art-line" />
+		</Art>
+	),
 	snippets: (
 		<Art>
 			<rect x="10" y="38" width="62" height="20" rx="10" className="help-art-key" />
@@ -182,6 +199,30 @@ const FEATURES: Feature[] = [
 			"Too many speakers? Say how many people spoke, under their names in the note, and press Label again.",
 			"For people's names on Google Meet calls, set up Names from Google Meet in Settings → General.",
 			"Select notes on the Notes page to delete several at once.",
+		],
+	},
+	{
+		id: "chat",
+		title: "Chat",
+		what: "Ask a question, or have a letter, list or page written, by a model on this computer. Nothing is sent anywhere.",
+		how: [
+			"Press the speech bubble at the top left, then write or dictate a message.",
+			"A document it makes opens beside the chat. Correct it there, or save a copy. Documents lists them all.",
+			"It can look in your meeting notes: ask what was decided.",
+			"Type / for commands, such as /compact. The small ring under the message box shows how full the chat is; older messages are shortened by themselves.",
+			"A small model makes mistakes. Check names, dates and numbers.",
+		],
+	},
+	{
+		id: "code",
+		title: "Code",
+		what: "Small jobs on the files of a project: Loudio reads them, shows each change, and waits for your OK.",
+		how: [
+			"Press the < > icon at the top left, then the folder button beside Projects, and open a project's folder. Loudio sees no other folder.",
+			"Say what to do. Type @ to mention a file; Loudio also adds the files your message seems to be about.",
+			"Look at each change and press Change it or Don't. Undo puts a file back as it was.",
+			"Under the message box, choose how much Loudio does by itself: ask every time, ask before changes, plan first, or work alone in this folder.",
+			"The ⋯ beside a project makes files and folders, adds files, and opens its instructions, which Loudio reads before every task.",
 		],
 	},
 	{

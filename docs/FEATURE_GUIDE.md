@@ -43,6 +43,7 @@ macOS, Linux, Windows and Android.
 30. [What does not work yet](#30-what-does-not-work-yet)
 31. [Screenshots still needed](#31-screenshots-still-needed)
 32. [Adding a feature](#32-adding-a-feature)
+33. [Chat and Code](#33-chat-and-code)
 
 ---
 
@@ -99,6 +100,9 @@ or meeting.
 | Names from Google Meet | Works, tried on a short live call | Built, untested | Built, untested | Not built |
 | Offer to take notes in a call | Works (macOS 14 or later) | Works, with the GNOME extension | Not built | Not built |
 | Summaries | Works | Built, untested | Built, untested | Not built |
+| The window's own top row, back and forward | Built, untested | Built, untested | The system's title bar; the icons are there | Not built |
+| Chat, with documents | Built, untested | Built, untested | Built, untested | Not built |
+| Code: projects, files, changes with your OK, undo | Built, untested | Built, untested | Built, untested; no Recycle Bin | Not built |
 | Models page | Works (no Pause) | Works, with Pause | Built, untested; memory unknown | Not built |
 | Tray icon and menu | Works | Works | Built, untested | Not built |
 | Open at login | Works | Works (not the snap) | Not built | Not built |
@@ -130,7 +134,7 @@ key held ──> Rust records the microphone ──> whisper-cli (speech to text
 | The Bar | `app/bar/page.tsx`, a second window, 380 × 280 points | macOS only, when dictation starts. On GNOME a shell extension draws it |
 | Dictation worker | One thread that owns the recorder and the gesture rules | When dictation is switched on and allowed |
 | Speech engine | `whisper-cli` from whisper.cpp, a new process for each job | Each dictation, file or note piece |
-| Rewriting engine | `llama-server` from llama.cpp on `127.0.0.1`, a free port, one request at a time, 4,096 tokens | When a tone or punctuation needs it; kept loaded |
+| Rewriting engine | `llama-server` from llama.cpp on `127.0.0.1`, a free port, one request at a time, 4,096 tokens. While a [chat](#33-chat-and-code) is used: two, with more room | When a tone or punctuation needs it; kept loaded |
 | Speaker engine | `sherpa-onnx`, a process | After a note ends |
 | Audio conversion | `ffmpeg`, a process | Files, imports, and saving a note's recording |
 | Python engine | `openai-whisper` in a private environment | Only if whisper.cpp fails, or for translation into a language other than English |
@@ -1801,6 +1805,10 @@ The folder, called "data folder" here:
 | `history/<id>.json` | One dictation or file, text only | By you; the oldest past 2,000 |
 | `notes/<id>.json` | A note's text, and what Loudio first wrote of each line you corrected | By you |
 | `notes/<id>.m4a` | A note's recording | By you. **Never by Loudio** |
+| `chats/<id>.json` | A chat or task: messages, steps, changes shown | By you |
+| `chats/undo/<id>/` | Files as they were before each change | With the chat |
+| `documents/<chat id>/` | Documents a chat made | With the chat, to the Bin |
+| `projects.json` | The folders you opened: name and place | When you take one off the list |
 | `Loudio for Google Meet/` | The Chrome extension, once set up | By you |
 | `examples.json` | Training examples, if switched on | By you; the oldest unapproved past 5,000 |
 | `runtime/models/` | Speech and rewriting models | By you |
@@ -2118,6 +2126,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `learned.rs` | Saves a correction to the Dictionary and tells the window | Used after a dictation and by notes |
 | `spelling.rs` | Close spellings; the "fix spelling" commands | Uses `/usr/share/dict/words`, which macOS has |
 | `rewrite.rs` | The rewriting models, `llama-server`, the tones and their checks, editing | Starts the server when wanted and stops it when not. The model stays in memory. On 8 GB of memory Loudio suggests Qwen2.5 1.5B |
+| `rewrite/converse.rs` | A conversation with the same model: the answer as it is written, and the tools it asks for | The larger room is given back after 5 minutes |
 | `rewrite/linux_engine.rs` | Downloads llama.cpp on Linux and checks it | Linux only; uses the graphics card through Vulkan where it can |
 | `translation.rs` | NLLB-200, in Python | Only for targets other than English |
 | `embedded_engine.rs` | whisper.cpp inside the app | Android only |
@@ -2144,6 +2153,20 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `notes/meetings.rs` | Sees a call start and end | macOS 14 or later, and Linux through `linux_calls.rs`. On Windows it never finds a call |
 | `notes/linux_calls.rs` | Says which call app uses the microphone | Linux only. Without `pw-dump` it never finds a call |
 | `notes/linux_capture.rs` | Records both sounds on Linux | Linux only |
+
+### Chat and Code
+
+| File | What it does | Cases |
+| :-- | :-- | :-- |
+| `work/mod.rs` | What the page can ask for; one answer at a time | The model is given back whatever happens |
+| `work/engine.rs` | Asks the model, checks and uses tools, waits for the OK, undoes, shortens | The rules are here, not in the prompt |
+| `work/files.rs` | Reading and changing files in one folder | Every path is checked; nothing outside, no link out, no `.git` |
+| `work/projects.rs` | The folders the person opened | Not a whole home folder, nor Loudio's own |
+| `work/chats.rs` | Chats on disk, and files as they were before a change | |
+| `work/diff.rs` | What a change does, line by line | Pure |
+| `components/home/WindowBar.tsx`, `useTrail.ts` | The top row; where back and forward lead | Linux draws the window buttons, macOS its own |
+| `components/work/` | The screens: `WorkArea`, `WorkSidebar`, `ChatView`, `Composer`, `Messages`, `ProjectPage`, `FileTree`, `FileEditor`, `DocumentsPage`, and small parts | |
+| `lib/tauri/work.ts`, `app/work.css` | Their calls to Rust; their styles | |
 
 ### The app, tools and storage
 
@@ -2291,7 +2314,7 @@ what is still to be tried.
 | macOS: the permission dialogs, and the first start | They show once per install |
 | macOS: the Bar over a real app while speaking | It needs a recording, which needs the user's go-ahead |
 | Linux: the Bar drawn by GNOME, each state | A real Ubuntu screen is needed |
-| Linux: the tray icon and menu, the shortcut and typing dialogs, the notices, the window with its own title bar | The same |
+| Linux: the tray icon and menu, the shortcut and typing dialogs, the notices, the window with its own top row | The same |
 | Windows: everything | Never opened on a real Windows computer |
 | Android: the floating button in its three colours, the window | Needs a new build on the test phone |
 
@@ -2350,3 +2373,147 @@ somebody used it on a real computer.
 
 **Check it.** A test to run, and what to do by hand.
 ```
+
+---
+
+## 33. Chat and Code
+
+**Purpose.** Small jobs done by a model on this computer: questions, letters and pages in **Chat**, and
+changes to the files of a project in **Code**. No account and no internet.
+
+**Where.** The speech bubble and `< >` icons at the top left of the window.
+
+![A task in Code, waiting for an OK, with the project's files beside it](screenshots/guide/app-work-code.png)
+
+### The window's top row
+
+From the left: close, minimise, expand; the sidebar; back and forward; Voice, Chat and Code. All in one line,
+the icons 25 px square without text; a name shows when one is pointed at.
+
+- The place is the same on every desktop, always at the left. macOS draws its own three buttons there. On Linux
+  the page draws them and rounds the window's corners, unless the window fills the screen.
+- The row is 46 px high and moves the window when dragged; a double click expands it.
+- The row stays when the sidebar is hidden. Whether it is hidden is remembered.
+- Back and forward go through pages, chats and projects, up to 100. Each area opens where it was left.
+- Voice holds every page Loudio had before.
+
+### Chat
+
+1. Press the speech bubble. Write, or dictate into the box. **Enter** sends, **Shift+Enter** starts a new line.
+2. The answer shows as it is written. **Stop** ends it and keeps what there is.
+3. Ask for a letter, list or page: it is made as a document and opens beside the chat.
+4. Correct the document there, or press the arrow to save a copy elsewhere. **Documents** lists all of them.
+
+![A flyer made in a chat](screenshots/guide/app-work-chat.png)
+
+**Example.** "What was decided on payments?" It looks in your meeting notes, shown as a step, and answers from them.
+
+### Code
+
+1. Press the folder button beside **Projects**: open a folder, or start an empty project.
+2. Press **New task** and say what to do: "The cart page shows 3 decimals. Please fix it."
+3. Loudio looks in the files. Each thing it does is one line; click it for the details.
+4. A change is shown line by line and waits: **Change it**, **Always in this task** or **Don't**.
+5. **Undo**, in the step, puts the file back.
+
+![A project, its files and its menu](screenshots/guide/app-work-project.png)
+
+| A project's ⋯ | Does |
+| :-- | :-- |
+| New file…, New folder… | Makes one, in the project |
+| Add files… | Copies files in. Nothing there is replaced: "logo 2.png" |
+| All files | Opens the Files tab: open, correct, rename, copy, move to the Bin |
+| Instructions | `LOUDIO.md` in the folder, read before every task there |
+| Rename, Take off the list | Only in Loudio. The folder stays as it is |
+
+### How much it does by itself
+
+| Choice | Reads | Changes |
+| :-- | :-- | :-- |
+| Ask every time | Asks | Asks |
+| **Ask before changes** (from the start) | By itself | Asks |
+| Plan first | By itself | Cannot: it is not given the tools |
+| Work alone in this folder | By itself | By itself, each with Undo |
+
+In Chat the second is called **Write documents by itself**: its documents are in a folder of their own.
+
+**The rules are in Loudio's code, not in what the model is told.** A file can hold a text that tricks a model. It
+then still has only these tools, in this folder, and a change still waits.
+
+| Tool | Limits |
+| :-- | :-- |
+| `list_files`, `read_file`, `search_files` | Text up to 1 MB; 7,000 characters of a result; 40 lines found |
+| `search_notes` (Chat) | 3 notes, 8 lines of each |
+| `edit_file` | The text to replace must be there exactly once |
+| `write_file` | A new file, or a whole one |
+
+- Not reachable: anything outside the folder, through `..`, a full path or a link; `.git`; a whole home folder.
+- It cannot run commands, use the internet, delete, or pay. Those tools do not exist yet.
+- If the file changed after the change was shown, it is shown again instead of made.
+- Undo refuses if the file was changed since, and says so.
+- After 14 rounds, or the same request three times, it stops and says so.
+
+### The room in a chat
+
+A model sees only so much at once: 6,144 tokens here, 16,384 with 16 GB of memory or more. The ring under the box
+shows how much is taken; click it for the details.
+
+- At 80% the older messages are replaced, for the model only, by a summary of at most 150 words. All of them stay
+  on screen, with a line where it was cut. **Shorten now** and `/compact` do it at once.
+- **Files are added by themselves** in Code: those named in the message, and up to 2 that share a word with it, 3,500
+  characters of each. They show under the message. Off in the same window.
+
+| Type | For |
+| :-- | :-- |
+| `/plan` | Plan first |
+| `/compact` | Shorten older messages now |
+| `/context` | How full the chat is |
+| `/new` | Start fresh |
+| `@` | Mention a file |
+
+### Which model
+
+The rewriting model, chosen under the message box or on the [Models page](#20-models): one model, for tones too.
+Plain names are used for three: Standard (Gemma 4 E2B), Pictures (Qwen3-VL 2B), Quick (Qwen2.5 1.5B).
+
+**Quick is for questions.** Given 12 small jobs with tools on 13 December 2026, it did 4 to 6, and made up names that
+were not in the file. Gemma 4 E2B passed the tests for tools and 5 of 6 for code in
+[RESEARCH_LOG.md](RESEARCH_LOG.md), and has not been tried here.
+
+One chat is answered at a time. A dictation meanwhile has its own room beside it and need not wait.
+
+### Messages
+
+| Message | When |
+| :-- | :-- |
+| "No model is downloaded yet. Get one on the Models page." | Chat without a model |
+| "Another chat is being answered. Wait for it, or stop it." | Sending in a second one |
+| "That is your whole home folder, or more. Choose the folder of one project." | Opening too much |
+| "The file was changed meanwhile. Look at the change again." | OK for a change that is out of date |
+| "… was changed since, so it was left as it is. Undo the later change first." | Undo |
+| "It could not be moved to the Bin, so it was left where it is." | No `gio` on Linux |
+| "The model went round in circles, so Loudio stopped it. Try a smaller step." | 14 rounds |
+
+**Settings.** None in `settings.json`. Remembered by the window: the sidebar, and adding files by itself.
+
+**Stored.** [Section 26](#26-privacy-and-what-is-stored). Nothing is sent: the model is reached on `127.0.0.1`.
+
+| | macOS | Linux | Windows | Android |
+| :-- | :-- | :-- | :-- | :-- |
+| Status | Built, untested | Built, untested | Built, untested | Not built |
+| Window buttons | The system's, moved into the row | Drawn by the page | The system's title bar stays | |
+| Bin | `/usr/bin/trash`, macOS 15 or later | `gio trash` | Says it cannot | |
+| Missing | | | Undecorated window, Recycle Bin | All of it |
+
+### What comes next
+
+In this order: a browser in the window that Loudio reads and fills in, for bookings, with login, one-time codes,
+"I'm not a robot" checks and paying left to you; a terminal; control of other apps on the screen; schedules;
+memory, skills and connectors; a phone beside the chat. Each uses the same step, OK, Stop and limits.
+
+**Source.** [Section 29](#chat-and-code), and `search` in `notes/store.rs`.
+
+**Check it.** `cargo test --lib -- work:: converse:: notes::store`. Then, in a copy of a small project: ask for a
+change and refuse it; ask again, look at it and allow it; undo it; change the file by hand and try Undo; choose Plan
+first and ask for a change; press Stop in the middle of an answer; dictate in another app while it answers.
+

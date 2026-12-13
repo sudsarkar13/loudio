@@ -121,6 +121,21 @@ Select text, hold the dictation key and say what to do with it:
   lists who joined, how long each spoke and who stayed silent.
 - Select several notes to delete them at once.
 
+## Chat and Code
+
+- The window has its own top row on macOS and Linux: the close, minimise and
+  expand buttons at the left, then the sidebar, back, forward, and small icons
+  for Voice, Chat and Code.
+- **Chat** with a model on this computer, without the internet. It writes
+  documents and pages, shown beside the chat, and can look in your notes.
+- **Code:** tasks in the folders you open, and no others. It reads, searches and
+  changes files; each change is shown and waits for your OK, and can be undone.
+- Choose how much it does by itself: ask every time, ask before changes, plan
+  first, or work alone in the folder.
+- Files: make, rename, copy, correct, add, and move to the Bin.
+- Adds the files a message is about, and shortens older messages when the chat
+  is nearly full. `/` for commands, `@` for files, and a Stop button.
+
 ## History
 
 - Every dictation, as text only; audio is never kept.

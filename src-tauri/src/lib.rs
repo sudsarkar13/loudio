@@ -40,27 +40,8 @@ mod translation;
 mod versions;
 mod vocabulary;
 mod wav;
-
-/// On Wayland the window library draws the title bar with a fixed button order
-/// on the right. Clearing it lets GTK use the desktop's own layout, so the
-/// buttons sit where the GNOME settings or theme put them, and move when those
-/// change.
-#[cfg(target_os = "linux")]
-fn follow_desktop_button_layout(webview_window: &tauri::WebviewWindow) {
-    use gtk::prelude::*;
-
-    let Ok(window) = webview_window.gtk_window() else {
-        return;
-    };
-    let header = window
-        .titlebar()
-        .and_then(|widget| widget.downcast::<gtk::EventBox>().ok())
-        .and_then(|event_box| event_box.child())
-        .and_then(|child| child.downcast::<gtk::HeaderBar>().ok());
-    if let Some(header) = header {
-        header.set_decoration_layout(None);
-    }
-}
+#[cfg(desktop)]
+mod work;
 
 #[cfg(target_os = "linux")]
 fn allow_linux_microphone_requests(webview_window: &tauri::WebviewWindow) -> tauri::Result<()> {
@@ -199,7 +180,6 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             if let Some(webview_window) = app.get_webview_window("main") {
                 allow_linux_microphone_requests(&webview_window)?;
-                follow_desktop_button_layout(&webview_window);
             }
 
             // Development builds only — the module itself is compiled out of
@@ -315,6 +295,54 @@ pub fn run() {
             notes::notes_rename_speaker,
             #[cfg(desktop)]
             tray::show_main_window,
+            #[cfg(desktop)]
+            work::chats_list,
+            #[cfg(desktop)]
+            work::chats_get,
+            #[cfg(desktop)]
+            work::chats_send,
+            #[cfg(desktop)]
+            work::chats_stop,
+            #[cfg(desktop)]
+            work::chats_answer,
+            #[cfg(desktop)]
+            work::chats_undo,
+            #[cfg(desktop)]
+            work::chats_shorten,
+            #[cfg(desktop)]
+            work::chats_set_mode,
+            #[cfg(desktop)]
+            work::chats_rename,
+            #[cfg(desktop)]
+            work::chats_delete,
+            #[cfg(desktop)]
+            work::projects_list,
+            #[cfg(desktop)]
+            work::projects_add,
+            #[cfg(desktop)]
+            work::projects_create,
+            #[cfg(desktop)]
+            work::projects_rename,
+            #[cfg(desktop)]
+            work::projects_remove,
+            #[cfg(desktop)]
+            work::files_list,
+            #[cfg(desktop)]
+            work::documents_list,
+            #[cfg(desktop)]
+            work::files_read,
+            #[cfg(desktop)]
+            work::files_write,
+            #[cfg(desktop)]
+            work::files_create,
+            #[cfg(desktop)]
+            work::files_rename,
+            #[cfg(desktop)]
+            work::files_copy,
+            #[cfg(desktop)]
+            work::files_bin,
+            #[cfg(desktop)]
+            work::files_bring_in,
             #[cfg(desktop)]
             notes::meetings::notes_take_offered,
             #[cfg(desktop)]

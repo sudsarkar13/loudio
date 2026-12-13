@@ -29,6 +29,36 @@ export async function setDesktopMenuBarVisible(
 	}
 }
 
+/** Closes the window; with "keep running" on, Loudio stays in the tray. */
+export async function closeDesktopAppWindow(): Promise<void> {
+	if (!isTauriRuntime()) return;
+	await getCurrentWindow().close();
+}
+
+/** Tells whether the window fills the screen, now and after each change. */
+export function watchWindowFull(callback: (isFull: boolean) => void): () => void {
+	if (!isTauriRuntime()) return () => {};
+	const shown = getCurrentWindow();
+	const tell = () => void shown.isMaximized().then(callback).catch(() => undefined);
+	tell();
+	let stop: (() => void) | null = null;
+	let disposed = false;
+	void shown.onResized(tell).then((dispose) => {
+		if (disposed) dispose();
+		else stop = dispose;
+	});
+	return () => {
+		disposed = true;
+		stop?.();
+	};
+}
+
+/** Fills the screen with the window, or puts it back. */
+export async function expandDesktopAppWindow(): Promise<void> {
+	if (!isTauriRuntime()) return;
+	await getCurrentWindow().toggleMaximize();
+}
+
 export async function minimizeDesktopAppWindow(): Promise<void> {
 	if (!isTauriRuntime()) return;
 	await getCurrentWindow().minimize();

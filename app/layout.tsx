@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "@/app/globals.css";
+import "@/app/work.css";
 
 export const metadata: Metadata = {
   title: "Loudio | Offline Whisper Transcription",

@@ -14,6 +14,12 @@ import { ReadinessDriftBanner } from "@/components/readiness/ReadinessDriftBanne
 import { SystemSetup } from "@/components/readiness/SystemSetup";
 import { AppShell } from "@/components/home/AppShell";
 import type { PageId } from "@/components/home/nav";
+import type { Area } from "@/components/home/WindowBar";
+import { useTrail } from "@/components/home/useTrail";
+import { WorkArea } from "@/components/work/WorkArea";
+import { WorkSidebar } from "@/components/work/WorkSidebar";
+import type { Place, WorkPlace } from "@/components/work/places";
+import { useWork } from "@/components/work/useWork";
 import { DictionaryPage } from "@/components/home/pages/DictionaryPage";
 import { HistoryPage } from "@/components/home/pages/HistoryPage";
 import { HomePage } from "@/components/home/pages/HomePage";
@@ -64,7 +70,32 @@ export function TranscriptionStudio() {
 			.then(setLocationWarning)
 			.catch(() => setLocationWarning(null));
 	}, []);
-	const [page, setPage] = useState<PageId>("home");
+	const trail = useTrail<Place>({ area: "voice", page: "home" });
+	const { place, go } = trail;
+	// Each area opens where it was left.
+	const left = useRef<Partial<Record<Area, Place>>>({});
+	left.current[place.area] = place;
+	const page: PageId =
+		place.area === "voice" ? place.page
+		: left.current.voice?.area === "voice" ? left.current.voice.page
+		: "home";
+	const setPage = useCallback((target: PageId) => go({ area: "voice", page: target }), [go]);
+	const work = useWork();
+	const [workProblem, setWorkProblem] = useState<string>("");
+	const goToWork = useCallback(
+		(target: WorkPlace) => {
+			setWorkProblem("");
+			go(target);
+		},
+		[go],
+	);
+	const openArea = (area: Area) =>
+		go(
+			left.current[area] ??
+				(area === "voice" ? { area, page: "home" }
+				: area === "chat" ? { area, view: "new" }
+				: { area, view: "new", project: work.projects[0]?.id ?? null }),
+		);
 
 	// Settings opens over the current page rather than replacing it.
 	const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
@@ -76,7 +107,7 @@ export function TranscriptionStudio() {
 			if (target === "settings") openSettings();
 			else setPage(target);
 		},
-		[openSettings],
+		[openSettings, setPage],
 	);
 
 	// The menu-bar menu opens pages here.
@@ -185,7 +216,7 @@ export function TranscriptionStudio() {
 
 	const openReadiness = useCallback(() => {
 		setPage("setup");
-	}, []);
+	}, [setPage]);
 
 	// Show setup at most once per launch on its own. Without the guard, a user
 	// who leaves the page while something is still outstanding would be sent
@@ -203,13 +234,13 @@ export function TranscriptionStudio() {
 		setPage("setup");
 		// Started hidden at login, the window would keep setup out of sight.
 		void showMainWindow().catch(() => undefined);
-	}, [isCheckingEula, isTauri, needsWizard]);
+	}, [isCheckingEula, isTauri, needsWizard, setPage]);
 
 	const { transcribeFile } = history;
 	const onTranscribeFile = useCallback(async (): Promise<void> => {
 		setPage("history");
 		await transcribeFile();
-	}, [transcribeFile]);
+	}, [setPage, transcribeFile]);
 
 	useDesktopMenuBindings({
 		onTranscribeFile,
@@ -256,6 +287,7 @@ export function TranscriptionStudio() {
 		isBootstrapping ||
 		history.isTranscribing ||
 		notes.isImporting ||
+		work.chats.some((chat) => chat.state === "working") ||
 		notes.notes.some((note) => note.status !== "done");
 	// A ref as well, so an install in progress sees work started after the click.
 	const isRestartBlockedRef = useRef<boolean>(isRestartBlocked);
@@ -268,9 +300,24 @@ export function TranscriptionStudio() {
 			<AppShell
 				page={settingsSection ? "settings" : page}
 				onNavigate={navigate}
+				area={place.area}
+				onArea={openArea}
+				trail={trail}
+				sidebar={
+					place.area === "voice" ? undefined : (
+						<WorkSidebar
+							key={place.area}
+							area={place.area}
+							place={place}
+							work={work}
+							onGo={goToWork}
+							onProblem={setWorkProblem}
+						/>
+					)
+				}
 				fullBleed={page === "setup"}
 				notice={
-					page === "setup" ? null : <>
+					page === "setup" || place.area !== "voice" ? null : <>
 						{locationWarning ?
 							<p className="app-status app-status-error" role="alert">
 								{locationWarning}
@@ -315,7 +362,17 @@ export function TranscriptionStudio() {
 						</button>
 					:	null
 				}>
-				<div className="page-enter" key={page}>
+				{place.area !== "voice" ?
+					<WorkArea
+						place={place}
+						work={work}
+						canDictate={hasDictation && settings.dictationEnabled}
+						problem={workProblem}
+						onGo={goToWork}
+						onReplace={trail.replace}
+						onOpenModels={() => setPage("models")}
+					/>
+				:	<div className="page-enter" key={page}>
 					{page === "home" ?
 						<HomePage
 							settings={settings}
@@ -355,6 +412,7 @@ export function TranscriptionStudio() {
 						<SystemSetup wizard={readiness} onDone={() => setPage("home")} />
 					:	null}
 				</div>
+				}
 			</AppShell>
 			{settingsSection ?
 				<SettingsDialog onClose={() => setSettingsSection(null)}>

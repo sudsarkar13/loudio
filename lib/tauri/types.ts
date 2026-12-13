@@ -326,3 +326,95 @@ export interface NoteRecording {
 	noteId: string;
 	startedMs: number;
 }
+
+/** How much Loudio does by itself in a chat or task. */
+export type WorkMode = "every" | "changes" | "plan" | "alone";
+
+export type WorkArea = "chat" | "code";
+
+/** A folder the person lets Loudio work in. */
+export interface Project {
+	id: string;
+	name: string;
+	path: string;
+}
+
+/** A chat or task in the sidebar's list. */
+export interface ChatListing {
+	id: string;
+	area: WorkArea;
+	project: string | null;
+	title: string;
+	updatedAtMs: number;
+	state: "working" | "waiting" | "idle";
+}
+
+export interface DiffLine {
+	/** " " kept, "+" added, "-" taken out, "…" lines left out here. */
+	sign: " " | "+" | "-" | "…";
+	text: string;
+	number: number;
+}
+
+/** What a step did, or wants to do, to a file. */
+export interface FileChange {
+	path: string;
+	isNew: boolean;
+	diff: { added: number; removed: number; lines: DiffLine[] };
+}
+
+export interface ChatStep {
+	kind: "step";
+	id: string;
+	tool: string;
+	label: string;
+	status: "waiting" | "done" | "failed" | "refused" | "undone";
+	result: string;
+	change: FileChange | null;
+	atMs: number;
+}
+
+export type ChatMessage =
+	| { kind: "user"; text: string; files: string[]; atMs: number }
+	| { kind: "assistant"; text: string; atMs: number }
+	| { kind: "problem"; text: string; atMs: number }
+	| ChatStep;
+
+export interface Chat {
+	id: string;
+	area: WorkArea;
+	project: string | null;
+	title: string;
+	mode: WorkMode;
+	messages: ChatMessage[];
+	/** The first `summarized` messages, shortened for the model. */
+	summary: string | null;
+	summarized: number;
+	/** Tokens it took when it was last answered. */
+	used: number;
+}
+
+export interface OpenedChat {
+	chat: Chat;
+	working: boolean;
+	/** Tokens there is room for. */
+	room: number;
+}
+
+/** Whose files: a project's, or a chat's documents. */
+export type FilePlace = { project: string } | { chat: string };
+
+export interface FileEntry {
+	/** Inside the folder, with "/" on every system. */
+	path: string;
+	isFolder: boolean;
+	bytes: number;
+}
+
+/** A document a chat made. */
+export interface WorkDocument {
+	chat: string;
+	title: string;
+	path: string;
+	updatedAtMs: number;
+}

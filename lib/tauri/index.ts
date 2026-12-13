@@ -114,6 +114,9 @@ export { copyToClipboard, exportTextFile, importTextFile } from "@/lib/tauri/cli
 export {
 	closeDesktopApp,
 	isLinuxDesktop,
+	closeDesktopAppWindow,
+	watchWindowFull,
+	expandDesktopAppWindow,
 	minimizeDesktopAppWindow,
 	setDesktopMenuBarVisible,
 } from "@/lib/tauri/window";
@@ -134,3 +137,5 @@ export type {
 
 export { setupDesktopAppMenu } from "@/lib/desktop-menu";
 export type { DesktopMenuActions } from "@/lib/desktop-menu";
+
+export * from "@/lib/tauri/work";

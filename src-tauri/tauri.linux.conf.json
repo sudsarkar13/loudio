@@ -7,10 +7,12 @@
 				"visible": false,
 				"width": 1200,
 				"height": 820,
+				"minWidth": 860,
+				"minHeight": 560,
 				"resizable": true,
 				"transparent": true,
-				"theme": "Dark",
-				"backgroundColor": "#0b111b"
+				"decorations": false,
+				"theme": "Dark"
 			}
 		]
 	}

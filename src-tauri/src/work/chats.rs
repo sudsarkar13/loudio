@@ -1,0 +1,361 @@
+//! Chats and tasks on disk: one JSON file each, in Loudio's own folder.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::SystemTime,
+};
+
+use anyhow::{anyhow, Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::{AppHandle, Emitter};
+
+use super::diff::Diff;
+use crate::paths::{app_data_dir, to_epoch_ms};
+
+/// Sent with the chat's id after any change to it.
+pub const CHANGED_EVENT: &str = "chats://changed";
+
+/// How much Loudio does by itself.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    /// Asks before it reads or changes anything.
+    Every,
+    /// Reads by itself, asks before a change.
+    #[default]
+    Changes,
+    /// Looks and proposes. Changes nothing.
+    Plan,
+    /// Changes files in the folder by itself.
+    Alone,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Area {
+    Chat,
+    Code,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum StepStatus {
+    /// For the person's OK.
+    Waiting,
+    Done,
+    Failed,
+    Refused,
+    /// Done, and put back since.
+    Undone,
+}
+
+/// What a step did, or wants to do, to a file.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    pub path: String,
+    pub is_new: bool,
+    pub diff: Diff,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Message {
+    User {
+        text: String,
+        /// Files the model was given with it.
+        #[serde(default)]
+        files: Vec<String>,
+        /// Their text as it was then: the model reads the same words each
+        /// time, so it need not read them anew.
+        #[serde(default)]
+        context: String,
+        at_ms: u64,
+    },
+    Assistant {
+        text: String,
+        at_ms: u64,
+    },
+    Step {
+        id: String,
+        tool: String,
+        arguments: Value,
+        /// In words, for the person: "Read src/cart.js".
+        label: String,
+        status: StepStatus,
+        /// What the model was told.
+        result: String,
+        #[serde(default)]
+        change: Option<Change>,
+        at_ms: u64,
+    },
+    /// Something went wrong, in words for the person.
+    Problem {
+        text: String,
+        at_ms: u64,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chat {
+    pub id: String,
+    pub area: Area,
+    /// The project it works in. A chat has a folder for its own documents.
+    #[serde(default)]
+    pub project: Option<String>,
+    pub title: String,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+    #[serde(default)]
+    pub mode: Mode,
+    #[serde(default)]
+    pub messages: Vec<Message>,
+    /// The first `summarized` messages, shortened for the model.
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub summarized: usize,
+    /// Tokens the conversation took when it was last answered.
+    #[serde(default)]
+    pub used: u32,
+}
+
+impl Chat {
+    pub fn is_waiting(&self) -> bool {
+        self.messages.iter().any(|message| matches!(message, Message::Step { status: StepStatus::Waiting, .. }))
+    }
+}
+
+/// What the list in the sidebar shows.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listing {
+    pub id: String,
+    pub area: Area,
+    pub project: Option<String>,
+    pub title: String,
+    pub updated_at_ms: u64,
+    /// "working", "waiting" or "idle".
+    pub state: &'static str,
+}
+
+pub fn now_ms() -> u64 {
+    to_epoch_ms(SystemTime::now()) as u64
+}
+
+/// One change at a time: a chat can be renamed while it is being answered.
+static STORE: Mutex<()> = Mutex::new(());
+
+fn dir(app: &AppHandle) -> Result<PathBuf> {
+    let dir = app_data_dir(app)?.join("chats");
+    fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+/// Only an id Loudio made, so that it can never name another place.
+fn checked(id: &str) -> Result<&str> {
+    uuid::Uuid::parse_str(id).map(|_| id).map_err(|_| anyhow!("There is no such chat."))
+}
+
+/// Where a chat's documents are.
+pub fn documents(app: &AppHandle, id: &str) -> Result<PathBuf> {
+    let dir = app_data_dir(app)?.join("documents").join(checked(id)?);
+    fs::create_dir_all(&dir)?;
+    // As Windows itself writes it, a full path would not start with this one.
+    if cfg!(windows) {
+        return Ok(dir);
+    }
+    Ok(dir.canonicalize()?)
+}
+
+fn load_from(dir: &Path, id: &str) -> Result<Chat> {
+    let bytes = fs::read(dir.join(format!("{}.json", checked(id)?))).map_err(|_| anyhow!("This chat was deleted."))?;
+    serde_json::from_slice(&bytes).context("This chat could not be read")
+}
+
+fn save_to(dir: &Path, chat: &Chat) -> Result<()> {
+    let path = dir.join(format!("{}.json", checked(&chat.id)?));
+    let partial = path.with_extension("json.part");
+    fs::write(&partial, serde_json::to_vec(chat)?)?;
+    Ok(fs::rename(partial, path)?)
+}
+
+pub fn load(app: &AppHandle, id: &str) -> Result<Chat> {
+    load_from(&dir(app)?, id)
+}
+
+pub fn create(app: &AppHandle, area: Area, project: Option<String>, mode: Mode) -> Result<Chat> {
+    let now = now_ms();
+    let chat = Chat {
+        id: uuid::Uuid::new_v4().to_string(),
+        area,
+        project,
+        title: String::new(),
+        created_at_ms: now,
+        updated_at_ms: now,
+        mode,
+        messages: Vec::new(),
+        summary: None,
+        summarized: 0,
+        used: 0,
+    };
+    save_to(&dir(app)?, &chat)?;
+    Ok(chat)
+}
+
+/// Changes a chat and tells the window. Returns it as saved.
+pub fn update(app: &AppHandle, id: &str, change: impl FnOnce(&mut Chat)) -> Result<Chat> {
+    let dir = dir(app)?;
+    let chat = {
+        let _one = STORE.lock().unwrap_or_else(|broken| broken.into_inner());
+        let mut chat = load_from(&dir, id)?;
+        change(&mut chat);
+        chat.updated_at_ms = now_ms();
+        save_to(&dir, &chat)?;
+        chat
+    };
+    let _ = app.emit(CHANGED_EVENT, id);
+    Ok(chat)
+}
+
+pub fn list(app: &AppHandle, working: Option<&str>) -> Result<Vec<Listing>> {
+    let mut chats: Vec<Listing> = fs::read_dir(dir(app)?)?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "json"))
+        .filter_map(|path| fs::read(path).ok())
+        .filter_map(|bytes| serde_json::from_slice::<Chat>(&bytes).ok())
+        // One opened and never used.
+        .filter(|chat| !chat.messages.is_empty())
+        .map(|chat| Listing {
+            state: if working == Some(&chat.id) {
+                "working"
+            } else if chat.is_waiting() {
+                "waiting"
+            } else {
+                "idle"
+            },
+            id: chat.id,
+            area: chat.area,
+            project: chat.project,
+            title: chat.title,
+            updated_at_ms: chat.updated_at_ms,
+        })
+        .collect();
+    chats.sort_by_key(|chat| std::cmp::Reverse(chat.updated_at_ms));
+    Ok(chats)
+}
+
+/// The chat and what it needs to undo its changes. Its documents stay, in the
+/// system's Bin.
+pub fn delete(app: &AppHandle, id: &str) -> Result<()> {
+    let dir = dir(app)?;
+    let file = dir.join(format!("{}.json", checked(id)?));
+    {
+        let _one = STORE.lock().unwrap_or_else(|broken| broken.into_inner());
+        fs::remove_file(file).map_err(|_| anyhow!("This chat was already deleted."))?;
+    }
+    let _ = fs::remove_dir_all(dir.join("undo").join(id));
+    let documents = app_data_dir(app)?.join("documents");
+    if documents.join(id).is_dir() {
+        let empty = fs::read_dir(documents.join(id))?.next().is_none();
+        if empty {
+            fs::remove_dir(documents.join(id))?;
+        } else {
+            let _ = super::files::bin(&documents, id);
+        }
+    }
+    let _ = app.emit(CHANGED_EVENT, id);
+    Ok(())
+}
+
+/// A file as it was before a change and after it.
+#[derive(Serialize, Deserialize)]
+pub struct Before {
+    pub path: String,
+    /// `None`: there was no such file.
+    pub before: Option<String>,
+    pub after: String,
+}
+
+fn undo_path(app: &AppHandle, id: &str, step: &str) -> Result<PathBuf> {
+    let dir = dir(app)?.join("undo").join(checked(id)?);
+    fs::create_dir_all(&dir)?;
+    // The model names its calls; only letters and digits of it are used.
+    let step: String = step.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).take(80).collect();
+    Ok(dir.join(format!("{step}.json")))
+}
+
+pub fn keep_before(app: &AppHandle, id: &str, step: &str, before: &Before) -> Result<()> {
+    Ok(fs::write(undo_path(app, id, step)?, serde_json::to_vec(before)?)?)
+}
+
+pub fn before(app: &AppHandle, id: &str, step: &str) -> Result<Before> {
+    let bytes = fs::read(undo_path(app, id, step)?).map_err(|_| anyhow!("The copy from before this change is gone."))?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+/// A title from the first message: its first line, cut at a word.
+pub fn title_from(text: &str) -> String {
+    const MOST: usize = 46;
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("New");
+    if line.chars().count() <= MOST {
+        return line.trim_end_matches('.').to_string();
+    }
+    let cut: String = line.chars().take(MOST).collect();
+    let cut = cut.rsplit_once(' ').map_or(cut.as_str(), |(words, _)| words);
+    format!("{}…", cut.trim_end_matches([',', '.', ';', ':']))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chat_comes_back_as_it_was_saved() {
+        let dir = std::env::temp_dir().join(format!("loudio-chats-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let step = Message::Step {
+            id: "a".into(),
+            tool: "write_file".into(),
+            arguments: serde_json::json!({ "path": "a.txt" }),
+            label: "Change a.txt".into(),
+            status: StepStatus::Waiting,
+            result: String::new(),
+            change: Some(Change { path: "a.txt".into(), is_new: true, diff: super::super::diff::diff("", "x") }),
+            at_ms: 1,
+        };
+        let chat = Chat {
+            id: uuid::Uuid::new_v4().to_string(),
+            area: Area::Code,
+            project: None,
+            title: "T".into(),
+            created_at_ms: 1,
+            updated_at_ms: 1,
+            mode: Mode::Plan,
+            messages: vec![step],
+            summary: None,
+            summarized: 0,
+            used: 0,
+        };
+        save_to(&dir, &chat).unwrap();
+        let read = load_from(&dir, &chat.id).unwrap();
+        assert!(read.is_waiting());
+        assert_eq!((read.messages, read.mode), (chat.messages, Mode::Plan));
+        for id in ["../settings", "x", ""] {
+            assert!(load_from(&dir, id).is_err());
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_title_is_cut_at_a_word() {
+        assert_eq!(title_from("\n Fix the cart.\nMore"), "Fix the cart");
+        assert_eq!(title_from("The cart page shows prices with three decimals, please fix it"), "The cart page shows prices with three…");
+        assert_eq!(title_from(""), "New");
+    }
+}

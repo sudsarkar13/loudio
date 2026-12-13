@@ -7,9 +7,14 @@
 				"visible": false,
 				"width": 1200,
 				"height": 820,
+				"minWidth": 860,
+				"minHeight": 560,
 				"resizable": true,
 				"transparent": true,
 				"theme": "Dark",
+				"titleBarStyle": "Overlay",
+				"hiddenTitle": true,
+				"trafficLightPosition": { "x": 16, "y": 23 },
 				"backgroundColor": "#0b111b"
 			}
 		]

@@ -21,6 +21,8 @@
 		"core:window:allow-show",
 		"core:window:allow-set-focus",
 		"core:window:allow-minimize",
+		"core:window:allow-toggle-maximize",
+		"core:window:allow-is-maximized",
 		"core:window:allow-set-minimizable",
 		"core:app:allow-default-window-icon",
 		"dialog:allow-open",
