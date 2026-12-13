@@ -85,7 +85,7 @@ or meeting.
 | Dictation, hold and hands-free | Works | Works | Not built | Partly: a floating button |
 | Cancel with Escape or another key | Works | Escape works with the Bar on GNOME; another key is not told | Not built | Not built |
 | A second dictation key | Works | Not built (one shortcut) | Not built | Not built |
-| Continue the text around the cursor | Works | Partly: needs the GNOME extension | Not built | Partly: only a space |
+| Continue the text around the cursor | Works | Works with the GNOME extension; in terminals and LibreOffice, only straight after a dictation | Not built | Partly: only a space |
 | The Bar | Works | Works | Not built | Not built |
 | Learning from fixes, learned card | Works | Works, not in terminals | Not built | Not built |
 | Editing selected text by voice, "fix spelling" | Works | Works, not in terminals | Not built | Not built |
@@ -230,7 +230,11 @@ recording's own quiet fifth, and above a small fixed level
 ### Typing the result
 
 1. The text around the cursor is read: up to 600 characters before and 40 after on
-   macOS; 400 and 40 on GNOME. Never from a password field.
+   macOS; 400 before on GNOME. Never from a password field. On GNOME some apps do not
+   tell: terminals and LibreOffice never do, and Text Editor does not say that a paste
+   changed its text. There Loudio goes by what it typed last (`linux/field.rs`), as long
+   as it was in the same window, under 3 minutes ago, and no key or mouse button was
+   pressed since.
 2. The text is fitted to it (`fit_to_context` in `vocabulary.rs`):
    - a space is added in front after a word or a mark, not after a space, a line
      break, an opening bracket or quote, or `/ @ # -`;
@@ -1060,7 +1064,7 @@ Android: not built.
 | "period", "colon" | `.` `:` | Only at the end, or before a new sentence, and not after "the", "a", "this", "that", "my" or "your": "the trial period" stays words |
 | "open quote" … "close quote" (also begin, start, end quote, unquote) | `"…"` | The first word inside gets a capital |
 | "open bracket" … "close bracket" (also parenthesis, paren) | `(…)` | |
-| "new line" | A line break | Only on its own, after a pause: "a new line of products" stays words |
+| "new line" | A line break | Only on its own, after a pause: "a new line of products" stays words. The model is given one line at a time, because it joins lines |
 | "new paragraph" | An empty line | The same |
 
 Marks Whisper already put round the spoken word are replaced, so there are never two. These
@@ -1162,15 +1166,16 @@ Loudio and the extension talk over the session D-Bus:
 | Loudio → extension | Signal `Tip` | The text |
 | Loudio → extension | Signal `Offer` | The offer to take notes, or nothing to take it away |
 | Extension → Loudio | `GetState`, `ToggleDictation`, `ToggleNotes`, `PasteLast`, `FixLearned`, `TakeNotes`, `Cancel`, `Attach`, `Detach` | |
-| Loudio → extension | `AroundCursor` | Whether it is known, the text before, the text after |
 | Loudio → extension | `Field` | Whether it is known, all the field's text, where the selection starts and ends |
 | Loudio → extension | `InPassword` | Whether the focused field is a password or a PIN (from extension version 5) |
 | Loudio → extension | `TypePassword` | The text. Typed without the clipboard, only into a password field or a terminal (from extension version 6) |
 | Loudio → extension | `Terminal` | The process of the terminal in use, or 0 (from extension version 7) |
 | Loudio → extension | `SelectForTerminal` | The text. Made the selection, only if a terminal is in use (from extension version 7) |
+| Loudio → extension | `Typed` | Nothing. Loudio has just typed (from extension version 8) |
+| Loudio → extension | `Untouched` | Whether no key or mouse button was pressed since, in the same window. The shell says only that something was done, not which key (from extension version 8) |
 | Loudio → extension | `Replace` | Where, the old text, the new text. Done only if the old text is still there |
 
-Only Loudio gets an answer to the last seven, and never the text of a password or PIN. Each is waited for up to
+Only Loudio gets an answer to the last eight, and never the text of a password or PIN. Each is waited for up to
 0.4 s.
 
 | | macOS | GNOME |
@@ -1838,7 +1843,7 @@ this guide.
 | The cursor is in no text field | Transcribes, sends ⌘V anyway, saves to History. The text stays on the clipboard, since it was not seen arriving |
 | The field is a password | Types it, keeps it out of clipboard history apps, reads nothing, and saves it neither in History nor as a training example. The words stay as heard: no tone, no model |
 | You switch app while it works | Types into the app that is in front when it is ready |
-| The app does not show its text (a terminal, some Electron apps) | Types the text as it is, without fitting it. Electron apps are asked once, as dictation starts, to show theirs |
+| The app does not show its text (a terminal, some Electron apps) | Types the text as it is, without fitting it, unless on GNOME it follows straight after another dictation. On macOS Electron apps are asked once, as dictation starts, to show theirs |
 | You start again while it works | Ignored until it is done |
 | The rewriting model is still loading | Types Light's text now |
 | The rewrite changes a number or adds things | Types Light's text |
@@ -1945,6 +1950,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `dictation/linux/mod.rs` | The same worker as `service.rs` | Notices on the desktop when the extension is not there |
 | `dictation/linux/learn.rs` | Notices a fix and repairs what is left, through the extension | Finds the dictation by the words beside it |
 | `dictation/linux/portal.rs` | The shortcut and the typing, through the desktop's portals | Asks once and remembers. Only starts what was allowed before, so no dialog comes out of the blue. A refused token is thrown away |
+| `dictation/linux/field.rs` | The field being dictated into, and what was typed last for apps that do not tell | Kept in memory only, and forgotten after a password |
 | `dictation/linux/terminal.rs` | Says whether a terminal is asking for a password | Reads `/proc` and the terminal's modes, in about 10 ms. Ubuntu's `sudo` is known by name, as it reads key by key like many other programs |
 | `dictation/linux/recorder.rs` | `pw-record` or `parec`, with an 80 Hz filter | Neither there: "Recording needs pw-record (package pipewire-bin) or parec (package pulseaudio-utils)." |
 | `dictation/linux/clipboard.rs` | Lends the clipboard for a paste and gives it back | Keeps formats and one picture. An app that does not hand over its copy in 0.7 s is not waited for |
@@ -2081,6 +2087,8 @@ what is still to be tried.
 | 9 | Texts sent you to Settings → Dictation for things in General | macOS, Linux | `HelpPage.tsx`, `SettingsPage.tsx`, `portal.rs` | Nothing |
 | 10 | A page opened scrolled to where the last one was, and so did the parts of Settings | All | `AppShell.tsx`, `SettingsPage.tsx` | Nothing |
 | 11 | Notes that could not start from the Bar or tray gave no reason | macOS, Linux | `notes/mod.rs`, `meetings.rs`, `tray.rs`, `useNotes.ts` | Tried on Ubuntu without a recorder. macOS |
+| 12 | A spoken "new line" was lost in Clearer, Shorter and Exact, and in every tone when said last | All | `rewrite.rs`, `vocabulary.rs`, `commands.rs` | Tried on Ubuntu. macOS |
+| 13 | A second dictation had no space before it in GNOME's own apps, LibreOffice and terminals | Linux | `linux/field.rs`, `bar.js` | Tried in a GTK 4 text box and GNOME Terminal. LibreOffice |
 
 ### What to build on each system
 
@@ -2089,7 +2097,7 @@ what is still to be tried.
 | Missing | What is there to build on |
 | :-- | :-- |
 | Desktops other than GNOME | KDE has the same portals; it needs its own Bar and its own way to read a field. `BarOverlay.tsx` can be the Bar, in a layer-shell window; the accessibility bus (AT-SPI) tells about fields. KWin has to be installed to test it |
-| The text in a terminal | Dictation works there, but a terminal tells nothing about its text, so there is no space before a second dictation, no learning and no editing |
+| The text in a terminal | Dictation works there, but a terminal tells nothing about its text, so a dictation fits only when it follows straight after another, and there is no learning and no editing |
 
 **Windows**
 

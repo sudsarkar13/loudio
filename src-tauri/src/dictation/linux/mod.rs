@@ -9,6 +9,7 @@
 mod bar;
 mod clipboard;
 mod extension;
+mod field;
 mod learn;
 mod portal;
 mod recorder;
@@ -299,6 +300,7 @@ pub fn paste_last(app: &AppHandle) -> Result<(), String> {
         .ok()
         .and_then(|slot| slot.clone())
         .ok_or_else(|| "There is nothing to paste yet.".to_string())?;
+    field::starting();
     paste(app, &text).map(|_| ())
 }
 
@@ -307,18 +309,20 @@ pub fn paste_last(app: &AppHandle) -> Result<(), String> {
 /// before more words. Returns the text as it was typed, and the field as it was.
 fn paste(app: &AppHandle, text: &str) -> Result<(String, Option<bar::Field>), String> {
     if bar::in_password_field() && bar::type_password(text) {
+        field::forget();
         return Ok((text.to_string(), None));
     }
-    let field = bar::field();
-    let text = match bar::around_cursor() {
-        Some(around) => {
-            crate::vocabulary::fit_to_context(text, &around.before, &around.after, &known_names(app))
+    let now = field::now();
+    let text = match (now.before(), &now.field) {
+        (Some(before), Some(field)) => {
+            crate::vocabulary::fit_to_context(text, before, &field.after, &known_names(app))
         }
-        None => text.to_string(),
+        _ => text.to_string(),
     };
     let terminal = bar::select_for_terminal(&text);
     app.state::<Service>().link.paste(text.clone(), terminal)?;
-    Ok((text, field))
+    now.typed(&text);
+    Ok((text, now.told()))
 }
 
 /// Types an edit over the selection it was made from.
@@ -326,9 +330,11 @@ fn type_edit(app: &AppHandle, edit: Edit) {
     let message = match edit {
         Edit::Unchanged(message) => message,
         Edit::Changed { text, message } => {
+            let now = field::now();
             if let Err(error) = app.state::<Service>().link.paste(text.clone(), false) {
                 return show_error(error);
             }
+            now.typed(&text);
             if let Ok(mut slot) = app.state::<Service>().last_text.lock() {
                 *slot = Some(text);
             }
@@ -409,21 +415,26 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
 
         for action in actions {
             match action {
-                Action::Start { locked } => match Recorder::start() {
-                    Ok(active) => {
-                        recorder = Some(active);
-                        crate::tray::dictation_listening(app, true);
-                        show("listening", locked, None);
-                        log(app, "info", "Listening".into());
+                Action::Start { locked } => {
+                    field::starting();
+                    match Recorder::start() {
+                        Ok(active) => {
+                            recorder = Some(active);
+                            crate::tray::dictation_listening(app, true);
+                            show("listening", locked, None);
+                            log(app, "info", "Listening".into());
+                        }
+                        Err(error) => {
+                            machine.reset();
+                            log(app, "error", format!("The microphone could not be opened: {error:#}"));
+                            show_error(format!("{error}"));
+                        }
                     }
-                    Err(error) => {
-                        machine.reset();
-                        log(app, "error", format!("The microphone could not be opened: {error:#}"));
-                        show_error(format!("{error}"));
-                    }
-                },
+                }
                 Action::Cancel(_) => {
                     recorder = None;
+                    // A double tap is a first tap given up on, then a second.
+                    field::nothing_typed();
                     crate::tray::dictation_listening(app, false);
                     show("idle", false, None);
                 }
@@ -485,7 +496,7 @@ fn deliver(
     }
 
     // With text selected, a spoken instruction edits it instead.
-    let selected = || bar::field().map(|field| field.selected).filter(|text| !text.trim().is_empty());
+    let selected = || field::now().field.map(|field| field.selected).filter(|text| !text.trim().is_empty());
     let editing = || {
         show("working", false, Some("Editing…".into()));
     };
@@ -525,6 +536,7 @@ fn deliver(
         }
         Err(message) => {
             log(app, "warn", format!("Nothing typed: {message}"));
+            field::nothing_typed();
             show_error(message);
         }
     }
@@ -574,7 +586,7 @@ fn transcribe(app: &AppHandle, clip: &Clip, password: bool) -> Result<String, St
             audio_path: path.to_string_lossy().to_string(),
             settings,
             // Read now, while the field being dictated into has the focus.
-            context_before: bar::around_cursor().map(|around| around.before),
+            context_before: field::now().before().map(str::to_string),
         };
         tauri::async_runtime::block_on(crate::commands::transcribe_audio(app.clone(), request))
     });

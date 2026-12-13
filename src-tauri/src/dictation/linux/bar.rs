@@ -277,16 +277,16 @@ where
     reply.body().deserialize().ok()
 }
 
-/// The text around the cursor in the app being dictated into.
-pub struct AroundCursor {
-    pub before: String,
-    pub after: String,
+/// Loudio has just typed: the extension notices from now on whether the person
+/// clicks or presses a key.
+pub fn typed() {
+    let _: Option<()> = ask("Typed", &());
 }
 
-/// `None` where the app does not say (terminals), and for a password.
-pub fn around_cursor() -> Option<AroundCursor> {
-    let (known, before, after): (bool, String, String) = ask("AroundCursor", &())?;
-    known.then_some(AroundCursor { before, after })
+/// Whether the cursor is still where Loudio's typing left it. `false` with an
+/// extension older than version 8.
+pub fn untouched() -> bool {
+    ask("Untouched", &()).unwrap_or(false)
 }
 
 /// The process of the terminal in use. `None` in any other app, and with an
@@ -316,6 +316,7 @@ pub fn type_password(text: &str) -> bool {
 
 /// The field in use, or as much of a long one as its app tells: its text
 /// before the cursor, what is selected, and the text after.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Field {
     pub before: String,
     pub selected: String,

@@ -179,7 +179,7 @@ Select text, hold the dictation key and say what to do with it:
 
 Everything above is built for macOS, and Linux has it on GNOME. Learning from fixes
 and editing by voice work there in apps that tell the desktop about their text, as
-GTK apps, Chrome and Electron apps do. Terminals do not: there the words are typed, and nothing more. On Windows holding a key to dictate into other apps does nothing yet.
+GTK apps, Chrome and Electron apps do. Terminals do not: there the words are typed, and one dictation carries on from the last. On Windows holding a key to dictate into other apps does nothing yet.
 
 | | macOS (Apple Silicon) | Linux (Ubuntu, GNOME) | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |

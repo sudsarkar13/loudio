@@ -46,17 +46,14 @@ const INTERFACE_XML = `
 
 const BarProxy = Gio.DBusProxy.makeProxyWrapper(INTERFACE_XML);
 
-// What Loudio asks the shell in return: the text around the cursor, all of it
-// with what is selected, whether it is a password, to type into one, to put a
-// fixed word in place, whether the app in use is a terminal, and to have a text
-// ready for one to paste.
+// What Loudio asks the shell in return: the text of the field and what is
+// selected, whether it is a password, to type into one, to put a fixed word in
+// place, whether the app in use is a terminal, to have a text
+// ready for one to paste, and whether anything was done since Loudio typed.
 const CONTEXT_PATH = '/io/github/sudsarkar13/LoudioBar';
 const CONTEXT_XML = `
 <node>
   <interface name="io.github.sudsarkar13.LoudioBar">
-    <method name="AroundCursor">
-      <arg type="b" direction="out"/><arg type="s" direction="out"/><arg type="s" direction="out"/>
-    </method>
     <method name="Field">
       <arg type="b" direction="out"/><arg type="s" direction="out"/>
       <arg type="u" direction="out"/><arg type="u" direction="out"/>
@@ -77,11 +74,18 @@ const CONTEXT_XML = `
     <method name="SelectForTerminal">
       <arg type="s" direction="in"/><arg type="b" direction="out"/>
     </method>
+    <method name="Typed"/>
+    <method name="Untouched">
+      <arg type="b" direction="out"/>
+    </method>
   </interface>
 </node>`;
-// Enough to tell how the sentence goes on, and no more.
-const BEFORE_CHARS = 400;
-const AFTER_CHARS = 40;
+// The keys Loudio pastes with have all arrived by then.
+const TYPED_SETTLES_MS = 60;
+// A dictation started later than this begins afresh.
+const TYPED_LASTS_MS = 180000;
+// The key that starts a dictation is pressed this shortly before Loudio asks.
+const START_KEY_MS = 400;
 
 const LEVEL_BARS = 9;
 // The Bar sits this far above the bottom edge, so pointing at it does not
@@ -209,19 +213,6 @@ function focusedField() {
     };
 }
 
-/** Whether it is known, what is before the cursor and what is after. */
-function aroundCursor() {
-    const field = focusedField();
-    if (!field)
-        return [false, '', ''];
-    const {chars, start, end} = field;
-    return [
-        true,
-        chars.slice(Math.max(0, start - BEFORE_CHARS), start).join(''),
-        chars.slice(end, end + AFTER_CHARS).join(''),
-    ];
-}
-
 /** Whether it is known, the field's text, and where its selection starts and ends. */
 function wholeField() {
     const field = focusedField();
@@ -310,6 +301,11 @@ export class Bar {
         // Escape is taken from the apps only while Loudio listens.
         this._escapeActions = [];
         this._escapeId = 0;
+        // The window Loudio last typed into, and when something was done since.
+        this._typedWindow = null;
+        this._touchedAt = 0;
+        this._activityWatch = 0;
+        this._typedTimer = 0;
         this._destroyed = false;
 
         this._build();
@@ -928,11 +924,6 @@ export class Bar {
         return invocation.get_sender() === this._proxy?.g_name_owner;
     }
 
-    AroundCursorAsync(_params, invocation) {
-        const around = this._isLoudio(invocation) ? aroundCursor() : [false, '', ''];
-        invocation.return_value(new GLib.Variant('(bss)', around));
-    }
-
     FieldAsync(_params, invocation) {
         const field = this._isLoudio(invocation) ? wholeField() : [false, '', 0, 0];
         invocation.return_value(new GLib.Variant('(bsuu)', field));
@@ -963,6 +954,59 @@ export class Bar {
     TerminalAsync(_params, invocation) {
         const terminal = this._isLoudio(invocation) ? focusedTerminal() : 0;
         invocation.return_value(new GLib.Variant('(u)', [terminal]));
+    }
+
+    TypedAsync(_params, invocation) {
+        if (this._isLoudio(invocation)) {
+            this._forgetTyped();
+            this._typedWindow = global.display.focus_window;
+            this._typedTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TYPED_SETTLES_MS, () => {
+                this._typedTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TYPED_LASTS_MS, () => {
+                    this._typedTimer = 0;
+                    this._forgetTyped();
+                    return GLib.SOURCE_REMOVE;
+                });
+                this._watchActivity();
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+        invocation.return_value(null);
+    }
+
+    UntouchedAsync(_params, invocation) {
+        const untouched = this._isLoudio(invocation) && this._typedWindow !== null &&
+            this._typedWindow === global.display.focus_window &&
+            (this._touchedAt === 0 || Date.now() - this._touchedAt < START_KEY_MS);
+        invocation.return_value(new GLib.Variant('(b)', [untouched]));
+    }
+
+    /**
+     * Waits for the first click or key press. The shell says only that something
+     * was done, not what: if the pointer moved, it was that, and is not counted.
+     */
+    _watchActivity() {
+        const [x, y] = global.get_pointer();
+        this._activityWatch = global.backend.get_core_idle_monitor().add_user_active_watch(() => {
+            this._activityWatch = 0;
+            const [newX, newY, held] = global.get_pointer();
+            const pressed = held & (Clutter.ModifierType.BUTTON1_MASK |
+                Clutter.ModifierType.BUTTON2_MASK | Clutter.ModifierType.BUTTON3_MASK);
+            if ((newX === x && newY === y) || pressed)
+                this._touchedAt = Date.now();
+            else
+                this._watchActivity();
+        });
+    }
+
+    _forgetTyped() {
+        if (this._typedTimer)
+            GLib.source_remove(this._typedTimer);
+        if (this._activityWatch)
+            global.backend.get_core_idle_monitor().remove_watch(this._activityWatch);
+        this._typedTimer = 0;
+        this._activityWatch = 0;
+        this._typedWindow = null;
+        this._touchedAt = 0;
     }
 
     /** Most terminals paste the selection, not the clipboard, with Shift+Insert. */
@@ -1030,6 +1074,7 @@ export class Bar {
         this._signalIds = [];
         this._proxy = null;
         this._cancelClose();
+        this._forgetTyped();
         this._releaseEscape();
         this._stopCardTimer();
         this._stopDots();
