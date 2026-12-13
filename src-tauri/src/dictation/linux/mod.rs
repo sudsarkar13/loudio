@@ -306,13 +306,15 @@ pub fn paste_last(app: &AppHandle) -> Result<(), String> {
 
 /// Types `text` where the cursor is, continuing what is already there: a space
 /// after a word, a small letter in the middle of a sentence, no full stop
-/// before more words. Returns the text as it was typed, and the field as it was.
+/// before more words. Returns the text as it was typed, with the dictation it
+/// was joined to, and the field as it was before them.
 fn paste(app: &AppHandle, text: &str) -> Result<(String, Option<bar::Field>), String> {
     if bar::in_password_field() && bar::type_password(text) {
         field::forget();
         return Ok((text.to_string(), None));
     }
-    let now = field::now();
+    let mut now = field::now();
+    let erase = now.join(text);
     let text = match (now.before(), &now.field) {
         (Some(before), Some(field)) => {
             crate::vocabulary::fit_to_context(text, before, &field.after, &known_names(app))
@@ -320,9 +322,8 @@ fn paste(app: &AppHandle, text: &str) -> Result<(String, Option<bar::Field>), St
         _ => text.to_string(),
     };
     let terminal = bar::select_for_terminal(&text);
-    app.state::<Service>().link.paste(text.clone(), terminal)?;
-    now.typed(&text);
-    Ok((text, now.told()))
+    app.state::<Service>().link.paste(text.clone(), terminal, erase)?;
+    Ok(now.typed(&text))
 }
 
 /// Types an edit over the selection it was made from.
@@ -331,7 +332,7 @@ fn type_edit(app: &AppHandle, edit: Edit) {
         Edit::Unchanged(message) => message,
         Edit::Changed { text, message } => {
             let now = field::now();
-            if let Err(error) = app.state::<Service>().link.paste(text.clone(), false) {
+            if let Err(error) = app.state::<Service>().link.paste(text.clone(), false, 0) {
                 return show_error(error);
             }
             now.typed(&text);

@@ -78,6 +78,9 @@ const CONTEXT_XML = `
     <method name="Untouched">
       <arg type="b" direction="out"/>
     </method>
+    <method name="TypedHere">
+      <arg type="b" direction="out"/>
+    </method>
   </interface>
 </node>`;
 // The keys Loudio pastes with have all arrived by then.
@@ -974,10 +977,18 @@ export class Bar {
     }
 
     UntouchedAsync(_params, invocation) {
-        const untouched = this._isLoudio(invocation) && this._typedWindow !== null &&
-            this._typedWindow === global.display.focus_window &&
+        const untouched = this._isLoudio(invocation) && this._isTypedWindow() &&
             (this._touchedAt === 0 || Date.now() - this._touchedAt < START_KEY_MS);
         invocation.return_value(new GLib.Variant('(b)', [untouched]));
+    }
+
+    TypedHereAsync(_params, invocation) {
+        const here = this._isLoudio(invocation) && this._isTypedWindow();
+        invocation.return_value(new GLib.Variant('(b)', [here]));
+    }
+
+    _isTypedWindow() {
+        return this._typedWindow !== null && this._typedWindow === global.display.focus_window;
     }
 
     /**

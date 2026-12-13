@@ -301,6 +301,11 @@ pub fn select_for_terminal(text: &str) -> bool {
     ask("SelectForTerminal", &(text,)).unwrap_or(false)
 }
 
+/// Whether the window in use is the one Loudio last typed into.
+pub fn typed_here() -> bool {
+    ask("TypedHere", &()).unwrap_or(false)
+}
+
 /// Whether the focused field is a password or a PIN, or a terminal is asking for
 /// one. `false` where that cannot be told, as with an extension older than
 /// version 5.
@@ -316,7 +321,7 @@ pub fn type_password(text: &str) -> bool {
 
 /// The field in use, or as much of a long one as its app tells: its text
 /// before the cursor, what is selected, and the text after.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Field {
     pub before: String,
     pub selected: String,

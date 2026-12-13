@@ -243,7 +243,15 @@ recording's own quiet fifth, and above a small fixed level
      with a capital before the cursor;
    - at the start of a sentence it becomes a capital;
    - the full stop at the end goes if more of the sentence follows the cursor, and
-     a space is added before the next word.
+     a space is added before the next word;
+   - on GNOME, a dictation that goes on with the last one's sentence joins it: "The
+     meeting is on Monday." and then "because the office is closed" become one
+     sentence. Loudio presses Backspace to take off the full stop, only straight after
+     its own dictation and in the same window. It joins when the last one stopped
+     halfway ("… and.", "…"), or the new one starts with a word such as "because",
+     "and", "which", "when" or "at" and is no sentence of its own ("When you get there,
+     call me" is). Where that is not clear, nothing is joined (`marks_to_join` in
+     `vocabulary.rs`). English only, except after "…".
 3. It is pasted: ⌘V on macOS, Ctrl+V on Linux, Shift+Insert in a Linux terminal. Terminals have their own
    paste keys and people change them, but seldom Shift+Insert. It pastes the selection in most of them, so
    the text is made the selection too.
@@ -1173,9 +1181,10 @@ Loudio and the extension talk over the session D-Bus:
 | Loudio → extension | `SelectForTerminal` | The text. Made the selection, only if a terminal is in use (from extension version 7) |
 | Loudio → extension | `Typed` | Nothing. Loudio has just typed (from extension version 8) |
 | Loudio → extension | `Untouched` | Whether no key or mouse button was pressed since, in the same window. The shell says only that something was done, not which key (from extension version 8) |
+| Loudio → extension | `TypedHere` | Whether the window in use is the one Loudio last typed into (from extension version 9) |
 | Loudio → extension | `Replace` | Where, the old text, the new text. Done only if the old text is still there |
 
-Only Loudio gets an answer to the last eight, and never the text of a password or PIN. Each is waited for up to
+Only Loudio gets an answer to the last nine, and never the text of a password or PIN. Each is waited for up to
 0.4 s.
 
 | | macOS | GNOME |

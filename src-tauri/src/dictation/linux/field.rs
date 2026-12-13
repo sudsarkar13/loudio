@@ -22,9 +22,21 @@ const NOTICED_WITHIN: Duration = Duration::from_millis(500);
 struct Typed {
     /// What the app said just before. The same again means it has not noticed.
     told: Option<Field>,
+    /// The field with the last full stop taken off, if it was: GNOME's apps tell
+    /// of that, and then not of the paste.
+    erased: Option<Field>,
     field: Field,
     /// Whether the app has told of it.
     noticed: bool,
+    /// The dictation, with those it was joined to.
+    text: String,
+}
+
+impl Typed {
+    /// Whether `told` is from before the paste.
+    fn not_noticed(&self, told: &Option<Field>) -> bool {
+        self.told == *told || (told.is_some() && self.erased == *told)
+    }
 }
 
 static TYPED: Mutex<Option<Typed>> = Mutex::new(None);
@@ -49,21 +61,28 @@ pub struct Now {
     told: Option<Field>,
     /// `None` if nothing is known of it.
     pub field: Option<Field>,
+    /// The last dictation, if this one carries on from it.
+    last: Option<String>,
+    /// Whether this one goes on with its sentence.
+    joined: bool,
 }
 
 pub fn now() -> Now {
     let told = bar::field();
+    // Another window may have come to the front while this one was worked on.
+    let carries_on = CARRIES_ON.load(Ordering::SeqCst) && bar::typed_here();
     let typed = TYPED.lock().ok();
     let typed = typed.as_ref().and_then(|typed| typed.as_ref());
-    let field = current(&told, typed, CARRIES_ON.load(Ordering::SeqCst));
-    Now { told, field }
+    let field = current(&told, typed, carries_on);
+    let last = typed.filter(|_| carries_on).map(|typed| typed.text.clone());
+    Now { told, field, last, joined: false }
 }
 
 fn current(told: &Option<Field>, typed: Option<&Typed>, carries_on: bool) -> Option<Field> {
     let Some(typed) = typed else {
         return told.clone();
     };
-    let before_typing = typed.told == *told;
+    let before_typing = typed.not_noticed(told);
     if carries_on && before_typing {
         return Some(typed.field.clone());
     }
@@ -85,27 +104,48 @@ impl Now {
         Some(&before[start..])
     }
 
-    /// The field as its app told it, for an app that tells.
-    pub fn told(self) -> Option<Field> {
-        self.told.and(self.field)
+    /// Takes off the last dictation's full stop if `text` goes on with its
+    /// sentence. Returns how many characters have to go from the app too.
+    pub fn join(&mut self, text: &str) -> usize {
+        let (Some(last), Some(field)) = (&mut self.last, &mut self.field) else {
+            return 0;
+        };
+        if !field.before.ends_with(last.as_str()) || !field.selected.is_empty() {
+            return 0;
+        }
+        let Some(marks) = crate::vocabulary::marks_to_join(last, text) else {
+            return 0;
+        };
+        let (bytes, count) = (marks.len(), marks.chars().count());
+        last.truncate(last.len() - bytes);
+        field.before.truncate(field.before.len() - bytes);
+        self.joined = true;
+        count
     }
 
-    /// Remembers `text`, which was just typed into it.
-    pub fn typed(&self, text: &str) {
-        let (before, after) = match &self.field {
-            Some(field) => (field.before.as_str(), field.after.clone()),
-            None => ("", String::new()),
+    /// Remembers `text`, which was just typed into it. Returns it with the
+    /// dictation it was joined to, and the field as it was before them, for an
+    /// app that tells.
+    pub fn typed(self, text: &str) -> (String, Option<Field>) {
+        let whole = match self.last {
+            Some(last) if self.joined => last + text,
+            _ => text.to_string(),
         };
-        let field = Field { before: format!("{before}{text}"), selected: String::new(), after };
-        remember(Some(Typed { told: self.told.clone(), field, noticed: false }));
+        let old = self.field.unwrap_or_default();
+        let erased = self.joined.then(|| old.clone());
+        let field = Field { before: old.before.clone() + text, selected: String::new(), after: old.after.clone() };
+        let before = field.before[..field.before.len() - whole.len()].to_string();
+        let told = self.told.as_ref().map(|_| Field { before, ..old });
+        remember(Some(Typed { told: self.told, erased, field, noticed: false, text: whole.clone() }));
         bar::typed();
         thread::spawn(|| {
             thread::sleep(NOTICED_WITHIN);
             let told = bar::field();
             if let Some(typed) = TYPED.lock().ok().as_mut().and_then(|typed| typed.as_mut()) {
-                typed.noticed = typed.told != told;
+                typed.noticed = !typed.not_noticed(&told);
             }
         });
+        (whole, told)
     }
 }
 
@@ -129,12 +169,36 @@ mod tests {
         Field { before: before.into(), selected: String::new(), after: String::new() }
     }
 
+    fn now(before: &str, last: &str) -> Now {
+        Now { told: None, field: Some(field(before)), last: Some(last.into()), joined: false }
+    }
+
+    #[test]
+    fn a_full_stop_goes_only_if_loudio_typed_it() {
+        let mut carried_on = now("Hi. We ship on Monday.", "We ship on Monday.");
+        assert_eq!(carried_on.join("Because the office is closed."), 1);
+        assert_eq!(carried_on.before(), Some("Hi. We ship on Monday"));
+        assert_eq!(carried_on.last.as_deref(), Some("We ship on Monday"));
+
+        // Changed since, or a new sentence.
+        assert_eq!(now("We ship on Friday.", "We ship on Monday.").join("Because it is ready."), 0);
+        assert_eq!(now("We ship on Monday.", "We ship on Monday.").join("The office is closed."), 0);
+    }
+
     #[test]
     fn what_was_typed_stands_in_until_the_app_notices() {
-        let typed = |told: Option<Field>, noticed| Typed { told, field: field("Hello there."), noticed };
+        let typed = |told: Option<Field>, noticed| Typed {
+            told,
+            erased: Some(field("Hello")),
+            field: field("Hello there."),
+            noticed,
+            text: String::new(),
+        };
         // GNOME Text Editor still says what it said before the paste.
         let stale = Some(field(""));
         assert_eq!(current(&stale, Some(&typed(stale.clone(), false)), true), Some(field("Hello there.")));
+        // It does say when the full stop was taken off, and then nothing again.
+        assert_eq!(current(&Some(field("Hello")), Some(&typed(stale.clone(), false)), true), Some(field("Hello there.")));
         // A terminal says nothing, before or after.
         assert_eq!(current(&None, Some(&typed(None, false)), true), Some(field("Hello there.")));
         // Chrome noticed, and may have changed the text on the way.
@@ -155,7 +219,7 @@ mod tests {
     #[test]
     fn only_the_end_of_a_long_text_is_looked_at() {
         let long = "é".repeat(BEFORE_CHARS + 5);
-        let before = |text: &str| Now { told: None, field: Some(field(text)) }.before().map(|text| text.chars().count());
+        let before = |text: &str| now(text, "").before().map(|text| text.chars().count());
         assert_eq!(before(&long), Some(BEFORE_CHARS));
         assert_eq!(before("Hi"), Some(2));
         assert_eq!(before(""), Some(0));

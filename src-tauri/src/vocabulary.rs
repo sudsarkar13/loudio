@@ -277,13 +277,80 @@ fn keeps_capital(word: &str, before: &str, names: &[String]) -> bool {
         return true;
     }
     let core = bare.split(['\'', '’']).next().unwrap_or(bare);
+    if WEEKDAYS_AND_MONTHS.contains(&core.to_lowercase().as_str()) {
+        return true;
+    }
     names
         .iter()
         .flat_map(|name| name.split_whitespace())
         .any(|name| name == core)
-        || before
-            .split(|c: char| !c.is_alphanumeric())
-            .any(|seen| seen == core)
+        // "The" has its capital there only for starting a sentence.
+        || !is_grammar_word(core)
+            && before
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|seen| seen == core)
+}
+
+/// Words no sentence ends with, so one that does was not finished.
+const UNFINISHED: &[&str] = &[
+    "and", "or", "but", "because", "if", "than", "the", "an", "my", "your", "our", "their", "of", "into",
+];
+/// Words that go on with a sentence far more often than they start one.
+const GOING_ON: &[&str] = &["because", "and", "or", "but", "nor", "so", "which", "who", "whose", "whereas", "than"];
+/// These start one too, but then a comma follows: "When you get there, call me."
+const CLAUSE: &[&str] = &[
+    "if", "when", "while", "where", "once", "since", "although", "though", "before", "after", "until", "unless", "to",
+];
+/// And these go on with one if no sentence of its own comes after them: not
+/// "On Monday we start."
+const PHRASE: &[&str] = &[
+    "for", "with", "without", "from", "in", "on", "at", "by", "of", "about", "during", "into", "through", "between",
+    "under", "near", "including", "except", "instead", "especially",
+];
+const PHRASE_WORDS: usize = 8;
+const OWN_SENTENCE: &[&str] = &[
+    "i", "we", "you", "he", "she", "they", "it", "there", "let", "please", "is", "are", "was", "were", "will", "has",
+    "have", "can",
+];
+/// Their full stop is part of the word.
+const ABBREVIATIONS: &[&str] = &["etc", "inc", "ltd", "co", "jr", "sr", "mr", "mrs", "ms", "dr", "vs"];
+
+/// The marks that end `last`, if `text`, dictated straight after it, goes on
+/// with its sentence: every dictation ends with a full stop, also one that
+/// stopped halfway. `None` when it starts a sentence of its own. Where that is
+/// not clear, it does.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn marks_to_join<'a>(last: &'a str, text: &str) -> Option<&'a str> {
+    let core = |word: &str| word.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase().replace('’', "'");
+    let body = last.trim_end_matches(['.', '…']);
+    let marks = &last[body.len()..];
+    let word = body.split_whitespace().next_back()?;
+    let abbreviated =
+        ABBREVIATIONS.contains(&core(word).as_str()) || (word.contains('.') && word.contains(char::is_alphabetic));
+    let between_words = body.ends_with(char::is_alphanumeric) && text.starts_with(char::is_alphanumeric);
+    if marks.is_empty() || abbreviated || !between_words {
+        return None;
+    }
+    // Whisper writes "..." when the voice trails off.
+    let trails_off = matches!(marks, "..." | "…");
+    if trails_off || word == "a" || UNFINISHED.contains(&core(word).as_str()) {
+        return Some(marks);
+    }
+
+    let end = text.find(['.', '?', '!', '\n']).unwrap_or(text.len());
+    let (sentence, asks) = (&text[..end], text[end..].starts_with('?'));
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let first = core(words.first()?);
+    if asks || words[0].ends_with(',') {
+        return None;
+    }
+    // "We're" and "can't" count as "we" and "can".
+    let own_sentence =
+        words.iter().any(|word| OWN_SENTENCE.contains(&core(word).split('\'').next().unwrap_or_default()));
+    let is_phrase = PHRASE.contains(&first.as_str()) && words.len() <= PHRASE_WORDS && !own_sentence;
+    let goes_on = GOING_ON.contains(&first.as_str())
+        || (!sentence.contains(',') && (CLAUSE.contains(&first.as_str()) || is_phrase));
+    goes_on.then_some(marks)
 }
 
 /// Fits dictated text to what is already around the cursor, so dictating in
@@ -2201,6 +2268,8 @@ mod tests {
         assert_eq!(fit_to_context("I agree.", "Honestly", "", &none), " I agree.");
         assert_eq!(fit_to_context("API keys.", "the", "", &none), " API keys.");
         assert_eq!(fit_to_context("Ravi said so.", "Ask Ravi and", "", &none), " Ravi said so.");
+        assert_eq!(fit_to_context("The numbers.", "The report and", "", &none), " the numbers.");
+        assert_eq!(fit_to_context("Monday works.", "I think", "", &none), " Monday works.");
         // At the start of the field or a new line: a capital, no space.
         assert_eq!(fit_to_context("hello there.", "", "", &none), "Hello there.");
         assert_eq!(fit_to_context("hello.", "Dear team,\n", "", &none), "Hello.");
@@ -2215,6 +2284,43 @@ mod tests {
         assert!(!needs_space_before(Some('('), "see below"));
         assert!(!needs_space_before(None, "Hi"));
         assert!(!needs_space_before(Some('d'), ", and more"));
+    }
+
+    #[test]
+    fn a_dictation_that_goes_on_with_the_last_one_joins_it() {
+        let joins = |last: &str, text: &str| marks_to_join(last, text).map(str::len);
+        for text in [
+            "Because the office is closed on Friday.",
+            "And tell the whole team about it.",
+            "Which is too late for us.",
+            "When you get back to the office.",
+            "At the Bandra office with Rahul and Meera.",
+            "To make sure they are ready.",
+        ] {
+            assert_eq!(joins("The meeting is on Monday.", text), Some(1), "{text}");
+        }
+        // Stopped halfway, whatever comes next.
+        assert_eq!(joins("I looked at the report and.", "The numbers are wrong."), Some(1));
+        assert_eq!(joins("The meeting is on Monday, and...", "The contract is ready."), Some(3));
+        assert_eq!(joins("I think we should…", "Wait."), Some("…".len()));
+
+        for text in [
+            "The contract is ready to sign.",
+            "When you get there, call me.",
+            "Which one do you want?",
+            "And, by the way, thanks.",
+            "On Monday we start.",
+            "In March the numbers are wrong.",
+            "For example, the login page.",
+            "\nBecause it is ready.",
+        ] {
+            assert_eq!(joins("The meeting is on Monday.", text), None, "{text}");
+        }
+        assert_eq!(joins("Is it ready?", "Because we need it."), None);
+        assert_eq!(joins("We close at 5 p.m.", "Because of the rain."), None);
+        assert_eq!(joins("Bring pens, paper, etc.", "And the contract."), None);
+        assert_eq!(joins("It costs 3.50.", "And that is cheap."), Some(1));
+        assert_eq!(joins("", "And more."), None);
     }
 
     #[test]

@@ -22,6 +22,8 @@ but nobody has tried it, and dictation is not built yet. Android is an early exp
 - **Two dictation keys** (macOS). A second key can do the same job.
 - **Typed the right way for the field.** A space before the text only when
   needed, a capital only at the start of a sentence, names keep their capitals.
+- **Stop and carry on** (Linux). Stop halfway and dictate the rest: the two join
+  into one sentence, without the full stop between them.
 - **The clipboard is put back.** Loudio pastes, then restores what was on the
   clipboard. Dictations still show in clipboard history, except those typed
   into password fields, which are not saved in History either.

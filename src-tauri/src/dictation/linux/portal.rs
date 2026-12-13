@@ -39,6 +39,7 @@ const PREFERRED_TRIGGER: &str = "Insert";
 const NOTICE_ID: &str = "loudio-dictation";
 
 /// Linux key codes.
+const KEY_BACKSPACE: i32 = 14;
 const KEY_LEFTCTRL: i32 = 29;
 const KEY_LEFTSHIFT: i32 = 42;
 const KEY_V: i32 = 47;
@@ -114,6 +115,8 @@ struct Paste {
     /// Terminals have their own keys for pasting, and people change them, but
     /// seldom Shift+Insert.
     terminal: bool,
+    /// Characters before the cursor to take away first.
+    erase: usize,
     reply: oneshot::Sender<Result<(), String>>,
 }
 
@@ -199,7 +202,7 @@ impl Link {
     }
 
     /// Types `text` where the cursor is, by pasting it.
-    pub fn paste(&self, text: String, terminal: bool) -> Result<(), String> {
+    pub fn paste(&self, text: String, terminal: bool, erase: usize) -> Result<(), String> {
         let jobs = self
             .jobs
             .lock()
@@ -207,7 +210,7 @@ impl Link {
             .and_then(|jobs| jobs.clone())
             .ok_or_else(|| "Allow typing in Settings, General, so Loudio can type for you.".to_string())?;
         let (reply, done) = oneshot::channel();
-        jobs.send(Paste { text, terminal, reply })
+        jobs.send(Paste { text, terminal, erase, reply })
             .map_err(|_| "Typing stopped. Try again.".to_string())?;
         done.blocking_recv()
             .map_err(|_| "Typing stopped. Try again.".to_string())?
@@ -393,7 +396,7 @@ async fn serve_typing(link: &Arc<Link>, app: &AppHandle) -> Result<(), String> {
             Some((_, old, _)) if loan.is_ours() => old,
             _ => loan.contents().await,
         };
-        let typing = type_paste(&remote, &loan, &session, job.text, job.terminal);
+        let typing = type_paste(&remote, &loan, &session, job.text, job.terminal, job.erase);
         let outcome = timeout(Duration::from_secs(10), typing)
             .await
             .unwrap_or_else(|_| Err("Typing took too long.".into()));
@@ -413,6 +416,7 @@ async fn type_paste(
     session: &Session<RemoteDesktop>,
     text: String,
     terminal: bool,
+    erase: usize,
 ) -> Result<watch::Receiver<u64>, String> {
     loan.put_text(text).await.map_err(describe)?;
     // Clipboard managers read a new copy at once; they are done by the time the
@@ -421,12 +425,14 @@ async fn type_paste(
 
     let asked = loan.mark();
     let (hold, press) = if terminal { (KEY_LEFTSHIFT, KEY_INSERT) } else { (KEY_LEFTCTRL, KEY_V) };
-    for (key, state) in [
+    let mut keys = [(KEY_BACKSPACE, KeyState::Pressed), (KEY_BACKSPACE, KeyState::Released)].repeat(erase);
+    keys.extend([
         (hold, KeyState::Pressed),
         (press, KeyState::Pressed),
         (press, KeyState::Released),
         (hold, KeyState::Released),
-    ] {
+    ]);
+    for (key, state) in keys {
         remote
             .notify_keyboard_keycode(session, key, state, Default::default())
             .await
