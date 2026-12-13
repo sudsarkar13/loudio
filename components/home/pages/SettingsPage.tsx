@@ -81,7 +81,9 @@ interface SettingsPageProps {
 		requestAccess: () => void;
 		openPrivacySettings: () => void;
 		openKeyboardSettings: () => void;
-		changeShortcut: () => void;
+		/** Linux: the desktop asks for the key in a window of its own. */
+		changeKey: (second: boolean) => void;
+		removeSecondKey: () => void;
 	};
 	updates: {
 		supported: boolean;
@@ -94,6 +96,35 @@ interface SettingsPageProps {
 	initialSection?: Section;
 	/** Closes the panel Settings is shown in. */
 	onClose: () => void;
+}
+
+/** A key chosen in the desktop's own window, which Linux asks for instead of a list. */
+function PickedKey({
+	name,
+	isDown = false,
+	onChange,
+	onRemove,
+}: {
+	name: string;
+	isDown?: boolean;
+	onChange: () => void;
+	onRemove?: () => void;
+}) {
+	return (
+		<div className="key-control">
+			{name ?
+				<kbd className={isDown ? "key-chip key-chip-down" : "key-chip"}>{name}</kbd>
+			:	<span className="muted">None</span>}
+			<button type="button" className="btn btn-ghost" onClick={onChange}>
+				Change
+			</button>
+			{name && onRemove ?
+				<button type="button" className="btn btn-ghost" onClick={onRemove}>
+					Remove
+				</button>
+			:	null}
+		</div>
+	);
 }
 
 /** A titled card of settings. `info` is an explanation, not a setting: it
@@ -325,6 +356,10 @@ export function SettingsPage(props: SettingsPageProps) {
 	const systemName = isMac ? "macOS" : isLinux ? "Ubuntu / Linux" : "Windows";
 	const trayName = isMac ? "menu bar" : isLinux ? "top bar" : "system tray";
 	const quitKeys = isMac ? "⌘Q" : "Ctrl+Q";
+	const soundSettings =
+		isMac ? "System Settings > Sound > Input"
+		: isLinux ? "Settings > Sound > Input"
+		: "Settings > System > Sound";
 
 	useEffect(() => {
 		if (!isTauriRuntime()) return;
@@ -342,7 +377,7 @@ export function SettingsPage(props: SettingsPageProps) {
 		translateTarget !== "auto" && translateTarget !== "en" && translateTarget !== "";
 	const status = dictation.status;
 	const barExtension = useBarExtension();
-	// Whether the dictation shortcut is down right now, for checking the key.
+	// Whether a dictation key is down right now, for checking it.
 	const [keyDown, setKeyDown] = useState(false);
 	useEffect(() => {
 		let stop: (() => void) | undefined;
@@ -403,8 +438,8 @@ export function SettingsPage(props: SettingsPageProps) {
 									title="Microphone"
 									hint={
 										hasDictation ?
-											"Dictation records from the system's default input. On a Mac, choose it in System Settings > Sound > Input."
-										:	`Loudio records from the system's default microphone. Choose it in ${isLinux ? "Settings > Sound > Input" : "Settings > System > Sound"}.`
+											`Dictation records from the system's default input. Choose it in ${soundSettings}.`
+										:	`Loudio records from the system's default microphone. Choose it in ${soundSettings}.`
 									}
 								/>
 								<NotesMicrophone
@@ -481,59 +516,61 @@ export function SettingsPage(props: SettingsPageProps) {
 									</SettingRow>
 								:	null}
 							</Group>
-							{hasDictation && isLinux ?
-							<Group title="Dictation shortcut">
-								<SettingRow
-									title="Shortcut to hold"
-									hint={`Hold it in a text field, speak, and let go. Press it now to check that Loudio sees it${keyDown ? ": it does" : ""}. One key is easiest. Some keys, such as fn on most laptops, never reach the computer, and Ctrl+Alt combinations are often taken.`}>
-									<div className="shortcut-control">
-										{status?.key ?
-											<kbd className={keyDown ? "key-chip key-chip-down" : "key-chip"}>{status.key}</kbd>
-										:	<span className="muted">Not set yet</span>}
-										<button type="button" className="btn btn-ghost" onClick={dictation.changeShortcut}>
-											Change shortcut
-										</button>
-									</div>
-								</SettingRow>
-							</Group>
-							:	null}
-							{hasDictation && !isLinux ?
+							{hasDictation ?
 							<Group title="Dictation keys">
 								{status?.supported ?
 									<SettingRow
 										title="Key to hold"
-										hint="Most keyboards not made by Apple have no fn key; choose a right-hand key instead. Pressing another key while holding it cancels, so shortcuts still work.">
-										<Select
-											label="Key to hold"
-											value={settings.dictationKey}
-											onChange={(value) =>
-												patch({ dictationKey: value as DictationKey })
-											}>
-											{DICTATION_KEYS.map((key) => (
-												<option key={key.value} value={key.value}>
-													{key.label}
-												</option>
-											))}
-										</Select>
+										hint={
+											isLinux ?
+												`Most keyboards not made by Apple have no fn key; choose another key instead. Hold it now to check that Loudio sees it${keyDown ? ": it does" : ""}.`
+											:	"Most keyboards not made by Apple have no fn key; choose a right-hand key instead. Pressing another key while holding it cancels, so shortcuts still work."
+										}>
+										{isLinux ?
+											<PickedKey
+												name={status.key}
+												isDown={keyDown}
+												onChange={() => dictation.changeKey(false)}
+											/>
+										:	<Select
+												label="Key to hold"
+												value={settings.dictationKey}
+												onChange={(value) =>
+													patch({ dictationKey: value as DictationKey })
+												}>
+												{DICTATION_KEYS.map((key) => (
+													<option key={key.value} value={key.value}>
+														{key.label}
+													</option>
+												))}
+											</Select>
+										}
 									</SettingRow>
 								:	null}
 								{status?.supported ?
 									<SettingRow
 										title="Second key"
 										hint="Another key that does the same, for a keyboard where the first is out of reach or missing.">
-										<Select
-											label="Second key"
-											value={settings.dictationKey2 ?? "none"}
-											onChange={(value) =>
-												patch({ dictationKey2: value as DictationKey | "none" })
-											}>
-											<option value="none">None</option>
-											{DICTATION_KEYS.filter((key) => key.value !== settings.dictationKey).map((key) => (
-												<option key={key.value} value={key.value}>
-													{key.label}
-												</option>
-											))}
-										</Select>
+										{isLinux ?
+											<PickedKey
+												name={status.secondKey}
+												onChange={() => dictation.changeKey(true)}
+												onRemove={dictation.removeSecondKey}
+											/>
+										:	<Select
+												label="Second key"
+												value={settings.dictationKey2 ?? "none"}
+												onChange={(value) =>
+													patch({ dictationKey2: value as DictationKey | "none" })
+												}>
+												<option value="none">None</option>
+												{DICTATION_KEYS.filter((key) => key.value !== settings.dictationKey).map((key) => (
+													<option key={key.value} value={key.value}>
+														{key.label}
+													</option>
+												))}
+											</Select>
+										}
 									</SettingRow>
 								:	null}
 							</Group>
@@ -558,7 +595,7 @@ export function SettingsPage(props: SettingsPageProps) {
 										<Access granted={status.microphone} label="Microphone: hears you" />
 										<Access
 											granted={status.inputMonitoring}
-											label={isLinux ? "Shortcut: sees the key" : "Input Monitoring: sees the key"}
+											label={isLinux ? "Keyboard: sees the key" : "Input Monitoring: sees the key"}
 										/>
 										<Access
 											granted={status.accessibility}

@@ -3397,7 +3397,7 @@ summary:focus-visible {
 	background: rgba(59, 130, 246, 0.25);
 }
 
-.shortcut-control {
+.key-control {
 	display: flex;
 	align-items: center;
 	gap: 0.7rem;

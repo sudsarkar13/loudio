@@ -106,6 +106,11 @@ impl Service {
         super::cancel(&self.app);
     }
 
+    /// A key of several, "Ctrl+Alt+D", was let go one by one.
+    fn key_up(&self) {
+        super::key_up(&self.app);
+    }
+
     fn toggle_notes(&self) {
         let app = self.app.clone();
         tauri::async_runtime::spawn(async move {
@@ -384,7 +389,7 @@ pub fn key() -> String {
         .ok()
         .map(|now| now.key.clone())
         .filter(|key| !key.is_empty())
-        .unwrap_or_else(|| "the shortcut".into())
+        .unwrap_or_else(|| "fn".into())
 }
 
 /// Dictation switched on or off, and whether the dash stays while idle.

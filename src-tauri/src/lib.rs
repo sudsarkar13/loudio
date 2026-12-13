@@ -234,7 +234,9 @@ pub fn run() {
             commands::dictation_status,
             commands::dictation_request_access,
             #[cfg(target_os = "linux")]
-            commands::dictation_change_shortcut,
+            commands::dictation_change_key,
+            #[cfg(target_os = "linux")]
+            commands::dictation_remove_second_key,
             #[cfg(target_os = "linux")]
             commands::bar_extension_status,
             #[cfg(target_os = "linux")]

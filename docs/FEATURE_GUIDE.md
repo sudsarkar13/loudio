@@ -82,7 +82,7 @@ or meeting.
 | App window | Works | Works | Built, untested | Last built 2 December, with an older screen |
 | Dictation, hold and hands-free | Works | Works | Not built | Partly: a floating button |
 | Cancel with Escape or another key | Works | Escape works with the Bar on GNOME; another key is not told | Not built | Not built |
-| A second dictation key | Works | Not built (one shortcut) | Not built | Not built |
+| A second dictation key | Works | Works | Not built | Not built |
 | Continue the text around the cursor | Works | Works with the GNOME extension; in terminals and LibreOffice, only straight after a dictation | Not built | Partly: only a space |
 | The Bar | Works | Works | Not built | Not built |
 | Learning from fixes, learned card | Works | Works, not in terminals | Not built | Not built |
@@ -186,7 +186,8 @@ in, so every rule has a test (20 of them).
 | Let go sooner than 250 ms | A tap: nothing is recorded |
 | Press again within 450 ms of letting go of a tap | Hands-free: keeps recording |
 | Press once while hands-free | Finishes and transcribes |
-| Press any other key while holding | Cancels, so shortcuts with the key still work (macOS) |
+| Press any other key while holding | macOS: cancels, so shortcuts with the key still work. Linux: nothing, so you can switch apps with Alt+Tab |
+| Switch to another app while holding | It goes on, and the text goes to the app in use when it is ready |
 | Press other keys while hands-free | Nothing: you can type while it listens |
 | Press Escape while recording | Cancels. Linux needs the Bar on GNOME, and the app in use does not get that Escape. While a shortcut with Alt or Super in it is held, the desktop uses Escape itself |
 | Type between two taps | They are not a double tap |
@@ -294,14 +295,26 @@ If macOS also uses `fn` ("Press 🌐 key to" is not "Do Nothing"), Settings show
 | :-- | :-- | :-- |
 | Dictate in any app | `dictationEnabled` = off | Everything here |
 | Key to hold | `dictationKey` = `fn` | `fn`, `rightOption`, `rightCommand`, `rightControl` (macOS) |
-| Second key | `dictationKey2` = `none` | Another key that does the same (macOS) |
-| Shortcut to hold | Kept by the desktop | Linux: **Change shortcut** opens the desktop's dialog |
+| Second key | `dictationKey2` = `none` | Another key that does the same |
+| Both on Linux | Kept by the desktop | **Change** opens the desktop's own window, where the key is pressed. Closing it keeps the old keys |
 | Keep dictation history | `keepHistory` = on | Saves the text in History |
 
 ### Stored
 
 The text, in `history/`, if history is on. On Linux, `dictation-linux.json` keeps
-the shortcut slot and the typing permission token. No audio.
+the slots of the two keys and the typing permission token. No audio.
+
+### The key on GNOME
+
+- A laptop's `fn` that reaches the computer arrives as `XF86WakeUp`; Loudio writes it as `fn`.
+- A held key repeats about 30 times a second, and the desktop tells of each as a press. Loudio takes
+  one within a second of the last as the same press.
+- GNOME gives an app's shortcut to ordinary windows only. The Bar's extension lets the dictation keys
+  through in the overview, the window switcher and menus too, not on the lock screen.
+- GNOME tells of a key let go only if no other modifier is down then. Let go with Alt still held from
+  Alt+Tab, it was never told, and Loudio kept listening. Once the modifier is up, the extension presses
+  the key and lets it go again: GNOME drops both if the key is still held, and otherwise tells.
+- Without the extension the last two do not work.
 
 ### Platforms
 
@@ -1208,7 +1221,7 @@ Loudio and the extension talk over the session D-Bus:
 | Loudio → extension | Signal `Learned` | heard, intended, noted, the text, what is left. Sent to the extension alone |
 | Loudio → extension | Signal `Tip` | The text |
 | Loudio → extension | Signal `Offer` | The offer to take notes, or nothing to take it away |
-| Extension → Loudio | `GetState`, `ToggleDictation`, `ToggleNotes`, `PasteLast`, `FixLearned`, `TakeNotes`, `Cancel`, `Attach`, `Detach` | |
+| Extension → Loudio | `GetState`, `ToggleDictation`, `ToggleNotes`, `PasteLast`, `FixLearned`, `TakeNotes`, `Cancel`, `KeyUp` (a key of several, such as Ctrl+Alt+D, let go one by one; from version 10), `Attach`, `Detach` | |
 | Loudio → extension | `Field` | Whether it is known, all the field's text, where the selection starts and ends |
 | Loudio → extension | `InPassword` | Whether the focused field is a password or a PIN (from extension version 5) |
 | Loudio → extension | `TypePassword` | The text. Typed without the clipboard, only into a password field or a terminal (from extension version 6) |
@@ -1526,9 +1539,8 @@ change is saved at once and works at once.
 | General | Offer to take notes in calls | `offerNotesForCalls` | on | macOS, Linux |
 | General | Edit selected text by voice | `editByVoice` | on | macOS, Linux |
 | General | Show tips after dictating | `showTips` | on | macOS, Linux; needs the Bar at all times |
-| General | Key to hold | `dictationKey` | `fn` | macOS |
-| General | Second key | `dictationKey2` | `none` | macOS |
-| General | Shortcut to hold | Kept by the desktop | `Insert` suggested | Linux |
+| General | Key to hold | `dictationKey` | `fn` | macOS, Linux. On Linux the desktop keeps it, and `Insert` is suggested |
+| General | Second key | `dictationKey2` | `none` | macOS, Linux. On Linux the desktop keeps it |
 | Dictation | Dictate in any app | `dictationEnabled` | off | macOS, Linux; greyed out on Windows |
 | Dictation | Show the Bar at all times | `showBarAlways` | on | macOS, Linux |
 | Dictation | Bar on GNOME | The extension's own state | | Linux |
@@ -1553,7 +1565,8 @@ change is saved at once and works at once.
 | Not shown | Randomness of the speech model | `temperature` | 0 | |
 | Not shown | From the old Studio | `micDeviceId` | empty | |
 
-**On Linux** the wording and the shortcut differ:
+**On Linux** the names are the same. A key is chosen in the desktop's own window, so there is a **Change**
+button in place of the list (these pictures are from before that):
 
 | Dictation on Linux | The shortcut on Linux |
 | :-: | :-: |
@@ -1778,7 +1791,7 @@ There is no light theme. The window is always dark.
 | Page | At most 820 px wide, centred |
 | Settings panel | At most 920 × 660 px, over a dimmed, blurred page |
 | Switch | 42 × 24 px, knob 18 px, moves 18 px |
-| Icons | Lucide, 13 to 18 px in lists and buttons. GNOME: the system's symbolic icons |
+| Icons | Lucide, 13 to 18 px in lists and buttons, also in the Bar on GNOME |
 | Narrow window (760 px or less) | The sidebar becomes a row of icons at the bottom |
 | Focus | A 2 px blue outline, 2 px away |
 
@@ -1788,10 +1801,10 @@ There is no light theme. The window is always dark.
 | :-- | :-- |
 | Window | 380 × 280 points, see-through, bottom centre. The Bar sits 12 above its lower edge, so pointing at it does not bring up a hidden Dock |
 | Dash | 46 × 6, fully round, `rgba(20,26,35,.72)`, border `rgba(255,255,255,.28)`, blur 10 |
-| Dash while taking notes | A 14 × 14 red dot (`#f85149`). GNOME: 12 × 12 |
+| Dash while taking notes | A 14 × 14 red dot (`#f85149`) |
 | Hint pill | 0.8 rem, padding 0.45 × 0.9 rem, `rgba(10,14,20,.94)` |
 | Buttons | 40 × 40 round, the microphone 56 × 40, 6 apart, 8 under the hint |
-| Button pointed at | Border `rgba(88,166,255,.6)`, background `rgba(31,58,87,.96)` |
+| Button pointed at | The same |
 | State pill | Padding 0.55 × 1.05 rem, 0.82 rem text, `rgba(14,19,28,.94)`, shadow 0 6 22 |
 | Pill border | Listening blue `rgba(47,129,247,.6)`, done green `rgba(46,160,67,.6)`, error red `rgba(248,81,73,.6)`, working white at 16% |
 | Level bars | 9 bars, 3 × 22, 3 apart, `#58a6ff` |
@@ -1799,24 +1812,22 @@ There is no light theme. The window is always dark.
 | Tip and offer | At most 260 wide, corners 12, border `rgba(88,166,255,.35)` |
 | Learned card | 340 wide; the text box is at most 6.2 lines high and scrolls |
 | Marks in the card | Fixed: green at 30%. Left: amber at 30%. GNOME: `#1c4a2b` and `#5a4416`, solid |
-| Cards on GNOME | Learned 340 wide, tip 250; corners 12, `rgba(10,14,20,.96)`, 12.5 px text, 7 between parts |
-| Learning on GNOME | The pill's border is light blue, `rgba(88,166,255,.6)`; on macOS white at 16% |
 
 ### Every animation
 
 Easing names: **out** = `cubic-bezier(0.2, 0.8, 0.2, 1)`, quick then gentle. **spring** =
 `cubic-bezier(0.3, 1.35, 0.5, 1)`, goes slightly past the end and comes back.
 
-| What | From → to | Time | Easing | GNOME |
+| What | From → to | Time | Easing | On GNOME |
 | :-- | :-- | --: | :-- | :-- |
-| Dash appears | Invisible, 60% wide → full | 220 ms | out | 220 ms, ease-out-quad |
-| Bar opens; a card appears | Invisible, 6 lower, 92% → in place, 100% | 200 ms | spring | Moves 200 ms ease-out-back, fades in 110 ms |
-| Bar closes | At once; the dash then grows in | | | Fades 140 ms, 4 lower, 96%, ease-in-quad, after 150 ms |
-| Dash gives way to the panel | At once | | | 80 ms |
+| Dash appears | Invisible, 60% wide → full | 220 ms | out | The same |
+| Bar opens; a card appears | Invisible, 6 lower, 92% → in place, 100% | 200 ms | spring | The same; opacity does not overshoot |
+| Bar closes | At once; the dash then grows in | | | The same, 60 ms after the pointer leaves |
+| Dash gives way to the panel | At once | | | The same |
 | Button pointed at | Colour and border | 140 ms | ease | At once |
-| Button pressed | Shrinks to 92% | 120 ms | ease | Darker |
-| Dots while working or learning | Opacity 30% → 100% → 30%, each dot 150 ms after the one before | 1 s, repeats | ease-in-out | One lit at a time, 170 ms each |
-| Notes dot pulses | A ring from 0 to 10 px, 55% → 0% | 1.6 s, repeats | ease-out | 1.2 s, then 2.4 s of rest: without it the shell took 8% of a processor core for the whole call, with it 2.5% |
+| Button pressed | Shrinks to 92% | 120 ms | ease | The same |
+| Dots while working or learning | Opacity 30% → 100% → 30%, each dot 150 ms after the one before | 1 s, repeats | ease-in-out | The same |
+| Notes dot pulses | A ring from 0 to 10 px, 55% → 0% | 1.6 s, repeats | ease-out | The same, at 12 steps a second: at the full rate it took 8% of a processor core for the whole call, so about 4% |
 | Page opens | Invisible, 6 lower → in place | 220 ms | out | The same page |
 | Settings opens | Page dims | 180 ms | out | |
 | | Panel: invisible, 8 lower, 97% → in place | 240 ms | spring | |

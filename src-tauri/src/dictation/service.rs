@@ -176,6 +176,7 @@ pub fn status(app: &AppHandle) -> Status {
         supported: true,
         running: started && service.enabled.load(Ordering::SeqCst),
         key: macos::hold_key().label().to_string(),
+        second_key: macos::second_key().map_or_else(String::new, |key| key.label().to_string()),
         input_monitoring: access.input_monitoring,
         accessibility: access.accessibility,
         microphone: macos::microphone() == macos::Microphone::Allowed,

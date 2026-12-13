@@ -40,7 +40,7 @@ use crate::{
     paths::{settings_path, work_dir},
 };
 pub use extension::Status as BarExtensionStatus;
-use portal::{Link, OnKey};
+use portal::{Link, OnKey, Which};
 use recorder::{Clip, Recorder};
 
 /// Sent to the window with `true` when the shortcut goes down and `false` when
@@ -214,6 +214,7 @@ pub fn status(app: &AppHandle) -> Status {
         supported: true,
         running: started && bound && service.enabled.load(Ordering::SeqCst),
         key: link.shortcut.unwrap_or_default(),
+        second_key: link.second.unwrap_or_default(),
         input_monitoring: bound,
         accessibility: link.typing,
         microphone: true,
@@ -248,11 +249,21 @@ pub fn install_bar_extension() -> Result<BarExtensionStatus, String> {
 }
 
 /// The person wants another key: the desktop shows its dialog again.
-pub fn change_shortcut(app: &AppHandle) {
+pub fn change_key(app: &AppHandle, second: bool) {
     let service = app.state::<Service>();
     service.start_if_needed(app);
     if let Some(on_key) = service.on_key(app) {
-        service.link.change_shortcut(app, on_key);
+        let which = if second { Which::Second } else { Which::First };
+        service.link.change_key(app, on_key, which);
+    }
+}
+
+/// Back to one key to hold.
+pub fn remove_second_key(app: &AppHandle) {
+    let service = app.state::<Service>();
+    service.start_if_needed(app);
+    if let Some(on_key) = service.on_key(app) {
+        service.link.remove_second_key(app, on_key);
     }
 }
 
@@ -283,10 +294,19 @@ pub fn toggle(app: &AppHandle) {
 
 /// Throws away what is being recorded.
 fn cancel(app: &AppHandle) {
+    press(app, Input::Escape);
+}
+
+/// The key was let go in a way the desktop does not tell of.
+fn key_up(app: &AppHandle) {
+    press(app, Input::KeyUp);
+}
+
+fn press(app: &AppHandle, input: Input) {
     let service = app.state::<Service>();
     if let Ok(sender) = service.sender.lock() {
         if let Some(sender) = sender.as_ref() {
-            let _ = sender.send(Msg::Key(Input::Escape, Instant::now()));
+            let _ = sender.send(Msg::Key(input, Instant::now()));
         }
     };
 }

@@ -6,9 +6,10 @@
 //! the focus. The desktop asks the person once and remembers the answer.
 
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex, OnceLock},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use ashpd::{
@@ -36,6 +37,8 @@ const APP_ID: &str = "io.github.sudsarkar13.loudio";
 /// lets the person pick another. One key that few apps use and the desktop does
 /// not.
 const PREFERRED_TRIGGER: &str = "Insert";
+/// A held key is told of again sooner than this; later, it was pressed anew.
+const REPEATS_WITHIN: Duration = Duration::from_millis(1000);
 const NOTICE_ID: &str = "loudio-dictation";
 
 /// Linux key codes.
@@ -55,6 +58,10 @@ struct Saved {
     /// The desktop asks for the key only when it is given a shortcut it has not
     /// seen, so choosing a different key means binding under a new name.
     shortcut_slot: u32,
+    /// The same for the second key.
+    second_slot: u32,
+    /// Whether there is a second key.
+    second_key: bool,
     /// The desktop hands out a new one each time the remote input is started.
     remote_token: Option<String>,
 }
@@ -63,11 +70,29 @@ impl Saved {
     fn shortcut_id(&self) -> String {
         format!("dictate-hold-{}", self.shortcut_slot + 1)
     }
+
+    fn second_id(&self) -> Option<String> {
+        self.second_key.then(|| format!("dictate-second-{}", self.second_slot + 1))
+    }
+}
+
+/// Which of the two keys to hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Which {
+    First,
+    Second,
 }
 
 static SAVED_LOCK: Mutex<()> = Mutex::new(());
 
 impl Saved {
+    /// The keys of `other`, and nothing else of it.
+    fn take_keys(&mut self, other: Self) {
+        self.shortcut_slot = other.shortcut_slot;
+        self.second_slot = other.second_slot;
+        self.second_key = other.second_key;
+    }
+
     fn path(app: &AppHandle) -> Option<PathBuf> {
         crate::paths::app_data_dir(app)
             .ok()
@@ -96,8 +121,9 @@ impl Saved {
 
 #[derive(Default)]
 struct State {
-    /// How the shortcut is written, once the desktop has bound it.
+    /// How the keys are written, once the desktop has bound them.
     shortcut: Option<String>,
+    second: Option<String>,
     shortcut_running: bool,
     typing: bool,
     typing_running: bool,
@@ -106,6 +132,7 @@ struct State {
 
 pub struct Snapshot {
     pub shortcut: Option<String>,
+    pub second: Option<String>,
     pub typing: bool,
     pub problem: Option<String>,
 }
@@ -125,6 +152,8 @@ pub struct Link {
     state: Mutex<State>,
     /// Told when the person wants to choose another key.
     restart: Notify,
+    /// The keys before that, to go back to if none is chosen.
+    before: Mutex<Option<Saved>>,
     jobs: Mutex<Option<mpsc::UnboundedSender<Paste>>>,
 }
 
@@ -133,6 +162,7 @@ impl Link {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         Snapshot {
             shortcut: state.shortcut.clone(),
+            second: state.second.clone(),
             typing: state.typing,
             problem: state.problem.clone(),
         }
@@ -157,12 +187,18 @@ impl Link {
                 // Ok means the person asked for another key: bind again.
                 let ended = loop {
                     if let Err(problem) = watch_shortcut(&link, &app, on_key.clone()).await {
+                        let before = link.before.lock().ok().and_then(|mut before| before.take());
+                        if let Some(before) = before {
+                            Saved::update(&app, |saved| saved.take_keys(before));
+                            continue;
+                        }
                         break Err::<(), String>(problem);
                     }
                 };
                 link.change(|state| {
                     state.shortcut_running = false;
                     state.shortcut = None;
+                    state.second = None;
                     if let Err(problem) = ended {
                         state.problem = Some(problem);
                     }
@@ -191,8 +227,28 @@ impl Link {
     }
 
     /// The person wants another key: the desktop asks again.
-    pub fn change_shortcut(self: &Arc<Self>, app: &AppHandle, on_key: OnKey) {
-        Saved::update(app, |saved| saved.shortcut_slot += 1);
+    pub fn change_key(self: &Arc<Self>, app: &AppHandle, on_key: OnKey, which: Which) {
+        if let Ok(mut before) = self.before.lock() {
+            let saved = Saved::load(app);
+            *before = saved.shortcut_bound.then_some(saved);
+        }
+        Saved::update(app, |saved| match which {
+            Which::First => saved.shortcut_slot += 1,
+            Which::Second => {
+                saved.second_slot += 1;
+                saved.second_key = true;
+            }
+        });
+        self.bind_again(app, on_key);
+    }
+
+    /// Back to one key.
+    pub fn remove_second_key(self: &Arc<Self>, app: &AppHandle, on_key: OnKey) {
+        Saved::update(app, |saved| saved.second_key = false);
+        self.bind_again(app, on_key);
+    }
+
+    fn bind_again(self: &Arc<Self>, app: &AppHandle, on_key: OnKey) {
         let running = self.state.lock().is_ok_and(|state| state.shortcut_running);
         if running {
             self.restart.notify_one();
@@ -245,7 +301,7 @@ async fn register(app_id: &'static str) {
 }
 
 /// How the person reads a key: "<Control><Alt>d" and "Press d" come out as
-/// "Ctrl+Alt+D" and "D".
+/// "Ctrl+Alt+D" and "D". Laptops that report their fn key send it as WakeUp.
 fn written(trigger: &str) -> String {
     trigger
         .trim_start_matches("Press ")
@@ -255,6 +311,7 @@ fn written(trigger: &str) -> String {
         .filter(|key| !key.is_empty())
         .map(|key| match key {
             "Control" => "Ctrl".to_string(),
+            "WakeUp" | "XF86WakeUp" => "fn".to_string(),
             key => key[..1].to_uppercase() + &key[1..],
         })
         .collect::<Vec<_>>()
@@ -269,10 +326,16 @@ fn trigger_of(shortcuts: &[Shortcut], id: &str) -> Option<String> {
         .filter(|trigger| !trigger.is_empty())
 }
 
-/// Binds the shortcut and passes on each press and release until it ends.
+/// Both keys as the Bar's hint writes them.
+fn either(first: &str, second: Option<&str>) -> String {
+    second.map_or_else(|| first.to_string(), |second| format!("{first} or {second}"))
+}
+
+/// Binds the keys and passes on each press and release until it ends.
 async fn watch_shortcut(link: &Arc<Link>, app: &AppHandle, on_key: OnKey) -> Result<(), String> {
     register(APP_ID).await;
-    let id = Saved::load(app).shortcut_id();
+    let saved = Saved::load(app);
+    let (id, second_id) = (saved.shortcut_id(), saved.second_id());
     let portal = GlobalShortcuts::new().await.map_err(describe)?;
     let session = portal.create_session(Default::default()).await.map_err(describe)?;
 
@@ -281,45 +344,68 @@ async fn watch_shortcut(link: &Arc<Link>, app: &AppHandle, on_key: OnKey) -> Res
     let mut released = Box::pin(portal.receive_deactivated().await.map_err(describe)?);
     let mut changed = Box::pin(portal.receive_shortcuts_changed().await.map_err(describe)?);
 
-    let wanted = NewShortcut::new(id.as_str(), "Hold to dictate").preferred_trigger(PREFERRED_TRIGGER);
+    let mut wanted =
+        vec![NewShortcut::new(id.as_str(), "Key to hold").preferred_trigger(PREFERRED_TRIGGER)];
+    wanted.extend(second_id.as_deref().map(|id| NewShortcut::new(id, "Second key")));
     let bound = portal
-        .bind_shortcuts(&session, &[wanted], None, Default::default())
+        .bind_shortcuts(&session, &wanted, None, Default::default())
         .await
         .map_err(describe)?
         .response()
         .map_err(describe)?;
-    let trigger = trigger_of(bound.shortcuts(), &id).ok_or("No shortcut was chosen.")?;
-    Saved::update(app, |saved| saved.shortcut_bound = true);
-    super::bar::set_key(&trigger);
-    link.change(|state| state.shortcut = Some(trigger));
+    let first = trigger_of(bound.shortcuts(), &id).ok_or("No key was chosen.")?;
+    let second = second_id.as_ref().and_then(|id| trigger_of(bound.shortcuts(), id));
+    // The desktop's dialog was closed without a second key.
+    Saved::update(app, |saved| {
+        saved.shortcut_bound = true;
+        saved.second_key = second.is_some();
+    });
+    if let Ok(mut before) = link.before.lock() {
+        *before = None;
+    }
+    let tell = |first: String, second: Option<String>| {
+        super::bar::set_key(&either(&first, second.as_deref()));
+        link.change(|state| (state.shortcut, state.second) = (Some(first), second));
+    };
+    tell(first, second);
 
+    let is_ours = |other: &str| other == id || Some(other) == second_id.as_deref();
+    // A key that is held repeats, and the desktop tells of each as a new press:
+    // a second tap held a little long would end hands-free as it began.
+    let mut held: HashMap<String, Instant> = HashMap::new();
     loop {
         tokio::select! {
             Some(event) = pressed.next() => {
-                if event.shortcut_id() == id {
-                    on_key(Input::KeyDown);
+                let key = event.shortcut_id();
+                if is_ours(key) {
+                    let before = held.insert(key.to_string(), Instant::now());
+                    if before.is_none_or(|before| before.elapsed() > REPEATS_WITHIN) {
+                        on_key(Input::KeyDown);
+                    }
                 }
             }
             Some(event) = released.next() => {
-                if event.shortcut_id() == id {
+                let key = event.shortcut_id();
+                if is_ours(key) {
+                    held.remove(key);
                     on_key(Input::KeyUp);
                 }
             }
             Some(event) = changed.next() => {
-                if let Some(trigger) = trigger_of(event.shortcuts(), &id) {
-                    super::bar::set_key(&trigger);
-                    link.change(|state| state.shortcut = Some(trigger));
+                if let Some(first) = trigger_of(event.shortcuts(), &id) {
+                    let second = second_id.as_ref().and_then(|id| trigger_of(event.shortcuts(), id));
+                    tell(first, second);
                 }
             }
             _ = link.restart.notified() => {
                 let _ = session.close().await;
-                link.change(|state| state.shortcut = None);
+                link.change(|state| (state.shortcut, state.second) = (None, None));
                 return Ok(());
             }
             else => break,
         }
     }
-    Err("The shortcut stopped working. Press Allow access to set it again.".into())
+    Err("The key stopped working. Press Allow access to set it again.".into())
 }
 
 /// Starts the remote input and answers each paste until the session ends.
@@ -481,13 +567,38 @@ pub fn show(message: Option<String>) {
 
 #[cfg(test)]
 mod tests {
-    use super::written;
+    use super::{either, written, Saved};
 
     #[test]
     fn keys_are_written_the_way_they_are_read() {
         assert_eq!(written("<Control><Alt>space"), "Ctrl+Alt+Space");
         assert_eq!(written("<Control><Shift>d"), "Ctrl+Shift+D");
-        assert_eq!(written("Press WakeUp"), "WakeUp");
+        assert_eq!(written("Press WakeUp"), "fn");
         assert_eq!(written("Ctrl+Alt+Space"), "Ctrl+Alt+Space");
+        assert_eq!(either("fn", None), "fn");
+        assert_eq!(either("fn", Some("F9")), "fn or F9");
+    }
+
+    #[test]
+    fn a_key_saved_by_an_older_version_is_kept() {
+        let saved: Saved = serde_json::from_str(r#"{"shortcutBound":true,"shortcutSlot":2}"#).unwrap();
+        assert_eq!(saved.shortcut_id(), "dictate-hold-3");
+        assert_eq!(saved.second_id(), None);
+    }
+
+    #[test]
+    fn going_back_to_the_old_keys_keeps_the_typing_permission() {
+        let before = Saved { shortcut_slot: 2, ..Saved::default() };
+        let mut saved = Saved {
+            shortcut_slot: 2,
+            second_slot: 1,
+            second_key: true,
+            remote_token: Some("new".into()),
+            ..Saved::default()
+        };
+        assert_eq!(saved.second_id().as_deref(), Some("dictate-second-2"));
+        saved.take_keys(before);
+        assert_eq!(saved.second_id(), None);
+        assert_eq!(saved.remote_token.as_deref(), Some("new"));
     }
 }

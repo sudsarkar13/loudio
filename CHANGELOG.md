@@ -6,6 +6,18 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+### 🚀 Highlights & Features
+- Linux has a second dictation key, and Settings calls both what macOS does: Key
+  to hold and Second key. A laptop's fn is shown as fn, not WakeUp.
+- The Bar on GNOME moves and looks as on macOS: the same timing, curves, sizes
+  and icons. Press Update for its extension in Settings.
+
+### 🐛 Fixed Bugs & Issues
+- On Linux you can switch apps while holding the key. Let go during Alt+Tab, in
+  the overview or with Ctrl down, Loudio never heard it and kept listening.
+- The key also works in GNOME's overview and menus.
+- Hands-free no longer ends at once when the second tap is held a little long.
+
 ## [v1.1.0-alpha.4] - 2026-12-13
 
 An alpha for developers and testers: dictation into any app and the Bar come to

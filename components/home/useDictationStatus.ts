@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
-	changeDictationShortcut,
+	changeDictationKey,
 	getDictationStatus,
 	openKeyboardSettings,
 	openPrivacySettings,
+	removeSecondDictationKey,
 	requestDictationAccess,
 } from "@/lib/tauri";
 import type { DictationStatus } from "@/lib/tauri/types";
@@ -63,8 +64,17 @@ export function useDictationStatus(enabled: boolean) {
 		void openPrivacySettings().catch(() => undefined);
 	}, []);
 
-	const changeShortcut = useCallback((): void => {
-		void changeDictationShortcut()
+	const changeKey = useCallback(
+		(second: boolean): void => {
+			void changeDictationKey(second)
+				.then(() => refresh())
+				.catch(() => undefined);
+		},
+		[refresh],
+	);
+
+	const removeSecondKey = useCallback((): void => {
+		void removeSecondDictationKey()
 			.then(() => refresh())
 			.catch(() => undefined);
 	}, [refresh]);
@@ -79,6 +89,7 @@ export function useDictationStatus(enabled: boolean) {
 		requestAccess,
 		openPrivacySettings: openSettings,
 		openKeyboardSettings: openKeyboard,
-		changeShortcut,
+		changeKey,
+		removeSecondKey,
 	};
 }

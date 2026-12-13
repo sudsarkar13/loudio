@@ -94,6 +94,8 @@ export interface DictationStatus {
 	running: boolean;
 	/** The key that is held to dictate, as the person sees it. */
 	key: string;
+	/** Another key that does the same; empty if there is none. */
+	secondKey: string;
 	inputMonitoring: boolean;
 	accessibility: boolean;
 	/** Allowed to record. */

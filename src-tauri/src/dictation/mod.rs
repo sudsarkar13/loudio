@@ -32,9 +32,9 @@ pub use service::{
 mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::{
-    apply_settings, bar_extension_status, change_shortcut, init, install_bar_extension,
+    apply_settings, bar_extension_status, change_key, init, install_bar_extension,
     notes_changed, BarExtensionStatus, open_keyboard_settings, open_privacy_settings, paste_last,
-    request_access, status, toggle,
+    remove_second_key, request_access, status, toggle,
 };
 
 #[cfg(target_os = "macos")]
@@ -178,6 +178,8 @@ pub struct Status {
     pub running: bool,
     /// The key to hold, as it is printed on the keyboard.
     pub key: String,
+    /// Another key that does the same; empty if there is none.
+    pub second_key: String,
     pub input_monitoring: bool,
     pub accessibility: bool,
     pub microphone: bool,
@@ -226,6 +228,7 @@ impl Status {
             supported: false,
             running: false,
             key: String::new(),
+            second_key: String::new(),
             input_monitoring: false,
             accessibility: false,
             microphone: false,

@@ -5,6 +5,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Graphene from 'gi://Graphene';
 import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
@@ -26,6 +27,7 @@ const INTERFACE_XML = `
     </method>
     <method name="ToggleDictation"/>
     <method name="Cancel"/>
+    <method name="KeyUp"/>
     <method name="ToggleNotes"/>
     <method name="PasteLast"/>
     <method name="FixLearned"/>
@@ -90,11 +92,22 @@ const TYPED_LASTS_MS = 180000;
 // The key that starts a dictation is pressed this shortly before Loudio asks.
 const START_KEY_MS = 400;
 
+// While the dictation key is held, how often to look for what hides its release.
+const KEY_CHECK_MS = 100;
+// A dictation starts this soon after its key is pressed, if a key started it.
+const KEY_STARTS_MS = 1000;
+const MODIFIERS = Clutter.ModifierType.SHIFT_MASK | Clutter.ModifierType.CONTROL_MASK |
+    Clutter.ModifierType.MOD1_MASK | Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.MOD4_MASK;
+// Everywhere but the lock and login screens: GNOME gives an app's shortcut to
+// ordinary windows only, not to the overview, the window switcher or a menu.
+const KEY_MODES = Shell.ActionMode.ALL & ~(Shell.ActionMode.LOCK_SCREEN |
+    Shell.ActionMode.UNLOCK_SCREEN | Shell.ActionMode.LOGIN_SCREEN);
+
 const LEVEL_BARS = 9;
 // The Bar sits this far above the bottom edge, so pointing at it does not
 // bring up a hidden dock instead.
 const LIFT = 12;
-const CLOSE_DELAY_MS = 150;
+const CLOSE_DELAY_MS = 60;
 // How long a card above the Bar stays unless closed; longer while pointed at.
 const LEARNED_FOR_MS = 15000;
 const TIP_FOR_MS = 8000;
@@ -102,60 +115,60 @@ const TIP_FOR_MS = 8000;
 const OFFER_FOR_MS = 30000;
 // Of the dictation, the card shows about this much around the fix.
 const CARD_CHARS = 220;
-// The Bar's motion, as on macOS: the panel pops in with a little give, and goes
-// back more quickly than it came; the dash grows back in.
-const POP_MS = 200;
-const FADE_MS = 140;
+// The Bar's motion is the one in app/globals.css, curve for curve.
+const OUT = [0.2, 0.8, 0.2, 1];
+const SPRING = [0.3, 1.35, 0.5, 1];
+// Opacity cannot go past full, so it takes the spring without its overshoot.
+const SPRING_FADE = [0.3, 1, 0.5, 1];
+const OPEN_MS = 200;
 const APPEAR_MS = 220;
-// Opacity comes up faster than the panel rises, and the dash gives way quickly,
-// so there is no moment with neither on screen.
-const POP_FADE_MS = 110;
-const DASH_AWAY_MS = 80;
-// The red dot sends out a ring while notes are taken. With no rest between two,
-// the shell would draw at full speed for a whole call.
-const PULSE_MS = 1200;
-const PULSE_EVERY_MS = 3600;
+const PRESS_MS = 120;
+const DOT_MS = 500;
+const DOT_DELAY_MS = 150;
+const DOT_DIM = 77;
+const DOT_STILL = 179;
+// The ring around the red dot: from the dot's edge to 10 px out.
+const PULSE_MS = 1600;
+const PULSE_OPACITY = 140;
+const PULSE_SCALE = 34 / 14;
+// Drawn at every frame of the screen, the ring took 8% of a processor core for
+// the whole call. At this many a second it looks the same.
+const PULSE_FRAMES = 12;
 
-/** Brings `actor` in: it fades up from a little below and settles with a small overshoot. */
-function popIn(actor) {
-    actor.remove_all_transitions();
-    actor.set_pivot_point(0.5, 1);
-    // Coming back while it is still going out: carry on from where it is.
-    if (!actor.visible) {
-        actor.set({opacity: 0, translation_y: 6, scale_x: 0.92, scale_y: 0.92});
-        actor.visible = true;
+/** Moves `actor` to `target` along a CSS cubic-bezier curve. */
+function glide(actor, target, duration, [x1, y1, x2, y2]) {
+    actor.ease({...target, duration, mode: Clutter.AnimationMode.LINEAR});
+    for (const name of Object.keys(target)) {
+        actor.get_transition(name.replaceAll('_', '-'))?.set_cubic_bezier_progress(
+            new Graphene.Point({x: x1, y: y1}), new Graphene.Point({x: x2, y: y2}));
     }
-    actor.ease({
-        opacity: 255,
-        duration: POP_FADE_MS,
-        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-    });
-    actor.ease({
-        translation_y: 0,
-        scale_x: 1,
-        scale_y: 1,
-        duration: POP_MS,
-        mode: Clutter.AnimationMode.EASE_OUT_BACK,
-    });
 }
 
-/** Takes `actor` away, then hides it and calls `done`. */
-function fadeOut(actor, done) {
+/** Brings `actor` in from a little below, with a small overshoot. */
+function popIn(actor) {
     actor.remove_all_transitions();
-    actor.set_pivot_point(0.5, 1);
-    actor.ease({
-        opacity: 0,
-        translation_y: 4,
-        scale_x: 0.96,
-        scale_y: 0.96,
-        duration: FADE_MS,
-        mode: Clutter.AnimationMode.EASE_IN_QUAD,
-        onComplete: () => {
-            actor.visible = false;
-            actor.set({opacity: 255, translation_y: 0, scale_x: 1, scale_y: 1});
-            done();
-        },
-    });
+    actor.set_pivot_point(0.5, 0.5);
+    actor.set({opacity: 0, translation_y: 6, scale_x: 0.92, scale_y: 0.92});
+    glide(actor, {translation_y: 0, scale_x: 1, scale_y: 1}, OPEN_MS, SPRING);
+    glide(actor, {opacity: 255}, OPEN_MS, SPRING_FADE);
+}
+
+function animates() {
+    return St.Settings.get().enable_animations;
+}
+
+/** CSS `ease-out`, cubic-bezier(0, 0, 0.58, 1), at `time` from 0 to 1. */
+function easeOut(time) {
+    let [low, high] = [0, 1];
+    for (let step = 0; step < 12; step++) {
+        const middle = (low + high) / 2;
+        const x = 3 * (1 - middle) * middle * middle * 0.58 + middle ** 3;
+        if (x < time)
+            low = middle;
+        else
+            high = middle;
+    }
+    return 3 * (1 - low) * low * low + low ** 3;
 }
 
 /** The level, 0 to 1, shaped so quiet speech still moves the bars. */
@@ -163,8 +176,29 @@ function shape(level) {
     return Math.min(1, Math.sqrt(Math.max(0, level)) * 1.4);
 }
 
-function icon(name, size) {
-    return new St.Icon({icon_name: name, icon_size: size});
+// The icons of the app and of the Bar on macOS: Lucide, ISC licence.
+const ICONS = {
+    mic: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
+    notes: '<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/>' +
+        '<path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004' +
+        'l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/>',
+    paste: '<path d="M11 14h10"/><path d="M16 4h2a2 2 0 0 1 2 2v1.344"/><path d="m17 18 4-4-4-4"/>' +
+        '<path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113"/>' +
+        '<rect x="8" y="2" width="8" height="4" rx="1"/>',
+    stop: '<rect width="18" height="18" x="3" y="3" rx="2"/>',
+    close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+};
+const ICON_COLOUR = '#e6edf3';
+const ICON_NOTES_ON = '#ff938a';
+const ICON_CLOSE = '#9da7b3';
+
+function icon(name, size, colour = ICON_COLOUR) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24" fill="none" ` +
+        `stroke="${colour}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+    return new St.Icon({
+        gicon: Gio.BytesIcon.new(new GLib.Bytes(new TextEncoder().encode(svg))),
+        icon_size: size,
+    });
 }
 
 function escapeMarkup(text) {
@@ -291,8 +325,7 @@ export class Bar {
         this._open = false;
         this._closeTimer = 0;
         this._placeTimer = 0;
-        this._dotsTimer = 0;
-        this._dotStep = 0;
+        this._dotsOn = false;
         this._pulseTimer = 0;
         // Above the Bar: a fix just learned, a tip, or the offer to take notes.
         this._cardUp = false;
@@ -304,6 +337,16 @@ export class Bar {
         // Escape is taken from the apps only while Loudio listens.
         this._escapeActions = [];
         this._escapeId = 0;
+        // The dictation keys by their action, once each has started a dictation,
+        // and the shell shortcut last pressed, which may turn out to be one.
+        this._keys = new Map();
+        this._lastPress = {action: 0, at: 0};
+        this._keyTimer = 0;
+        this._keyboard = null;
+        this._keyIds = [
+            global.display.connect('accelerator-activated', (_display, action) => this._onPress(action)),
+            global.display.connect('accelerator-deactivated', (_display, action) => this._onRelease(action)),
+        ];
         // The window Loudio last typed into, and when something was done since.
         this._typedWindow = null;
         this._touchedAt = 0;
@@ -357,11 +400,11 @@ export class Bar {
             style_class: 'loudio-actions',
             x_align: Clutter.ActorAlign.CENTER,
         });
-        this._micButton = this._button('audio-input-microphone-symbolic', 18, 'loudio-button-mic');
+        this._micButton = this._button('mic', 18, 'loudio-button-mic');
         this._micButton.connect('clicked', () => this._call('ToggleDictationRemote'));
-        this._notesButton = this._button('document-edit-symbolic', 16);
+        this._notesButton = this._button('notes', 16);
         this._notesButton.connect('clicked', () => this._call('ToggleNotesRemote'));
-        this._pasteButton = this._button('edit-paste-symbolic', 16);
+        this._pasteButton = this._button('paste', 16);
         this._pasteButton.connect('clicked', () => this._call('PasteLastRemote'));
         actions.add_child(this._micButton);
         actions.add_child(this._notesButton);
@@ -447,14 +490,25 @@ export class Bar {
         this._root.add_child(this._rest);
     }
 
-    _button(iconName, size, extraClass = '') {
-        return new St.Button({
+    _button(iconName, size, extraClass = '', colour = ICON_COLOUR) {
+        const button = new St.Button({
             style_class: `loudio-button ${extraClass}`.trim(),
-            child: icon(iconName, size),
+            child: icon(iconName, size, colour),
             can_focus: false,
             reactive: true,
             track_hover: true,
         });
+        button.set_pivot_point(0.5, 0.5);
+        button.connect('notify::pressed', () => {
+            const scale = button.pressed ? 0.92 : 1;
+            button.ease({
+                scale_x: scale,
+                scale_y: scale,
+                duration: PRESS_MS,
+                mode: Clutter.AnimationMode.EASE,
+            });
+        });
+        return button;
     }
 
     /** A line of a card; long ones wrap. */
@@ -473,7 +527,7 @@ export class Bar {
         children.forEach(child => head.add_child(child));
         const close = new St.Button({
             style_class: 'loudio-card-close',
-            child: icon('window-close-symbolic', 11),
+            child: icon('close', 13, ICON_CLOSE),
             accessible_name: name,
             can_focus: false,
             y_align: Clutter.ActorAlign.START,
@@ -542,19 +596,14 @@ export class Bar {
         if (!this._offer || this._now.state !== 'idle' || this._cardUp || !this._proxy)
             return;
         this._card.destroy_all_children();
-        this._card.add_child(this._cardHead(
-            [this._line('loudio-card-fix', escapeMarkup(this._offer))], 'Not now'));
-        const button = new St.Button({
-            label: 'Take notes',
-            style_class: 'loudio-card-action',
-            can_focus: false,
-            x_align: Clutter.ActorAlign.START,
-        });
+        const button = this._button('notes', 14, 'loudio-button-notes-on', ICON_NOTES_ON);
+        button.accessible_name = 'Take notes';
         button.connect('clicked', () => {
             this._closeCard();
             this._call('TakeNotesRemote');
         });
-        this._card.add_child(button);
+        this._card.add_child(this._cardHead(
+            [this._line('loudio-card-fix', escapeMarkup(this._offer)), button], 'Not now'));
         this._openCard('loudio-card loudio-card-tip', OFFER_FOR_MS);
         this._offerUp = true;
     }
@@ -653,10 +702,103 @@ export class Bar {
         this._offerUp = false;
         this._stopCardTimer();
         this._releaseEscape();
+        this._forgetKeys();
         this._render();
     }
 
+    /** A shortcut of some app was pressed, or repeats because it is held. */
+    _onPress(action) {
+        if (this._escapeActions.includes(action))
+            return;
+        const key = this._keys.get(action);
+        if (key && !key.down) {
+            key.down = true;
+            this._watchKeys();
+        }
+        if (this._lastPress.action !== action || !key)
+            this._lastPress = {action, at: Date.now()};
+    }
+
+    _onRelease(action) {
+        const key = this._keys.get(action);
+        if (key)
+            key.down = false;
+    }
+
+    /** The shortcut that just started a dictation is a dictation key. */
+    _learnKey() {
+        const {action, at} = this._lastPress;
+        if (!action || this._keys.has(action) || Date.now() - at > KEY_STARTS_MS)
+            return;
+        const held = global.get_pointer()[2] & MODIFIERS;
+        for (let code = 9; code < 256; code++) {
+            if (global.display.get_keybinding_action(code, held) !== action)
+                continue;
+            Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action), KEY_MODES);
+            this._keys.set(action, {code, modifiers: held, down: true, hidden: false});
+            this._watchKeys();
+            return;
+        }
+    }
+
+    /**
+     * The shell tells of a key let go only if no other modifier is down then, so
+     * letting go with Alt still held from Alt+Tab went unnoticed and Loudio kept
+     * listening. Once the modifier is up, the key is pressed and let go again for
+     * the person: the shell drops both if it is still held, and otherwise tells.
+     */
+    _watchKeys() {
+        if (this._keyTimer)
+            return;
+        this._keyTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, KEY_CHECK_MS, () => {
+            const held = global.get_pointer()[2] & MODIFIERS;
+            let down = false;
+            for (const key of this._keys.values()) {
+                if (!key.down)
+                    continue;
+                if ((held & key.modifiers) !== key.modifiers) {
+                    // Of "Ctrl+Alt+D", a Ctrl let go first hides the rest.
+                    key.down = false;
+                    this._call('KeyUpRemote');
+                    continue;
+                }
+                down = true;
+                if (held !== key.modifiers) {
+                    key.hidden = true;
+                } else if (key.hidden) {
+                    key.hidden = false;
+                    this._pressAgain(key.code);
+                }
+            }
+            if (down)
+                return GLib.SOURCE_CONTINUE;
+            this._keyTimer = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _pressAgain(code) {
+        this._keyboard ??= Clutter.get_default_backend().get_default_seat()
+            .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        const now = GLib.get_monotonic_time();
+        // The shell counts from 8, the keyboard from 0.
+        this._keyboard.notify_key(now, code - 8, Clutter.KeyState.PRESSED);
+        this._keyboard.notify_key(now, code - 8, Clutter.KeyState.RELEASED);
+    }
+
+    _forgetKeys() {
+        if (this._keyTimer)
+            GLib.source_remove(this._keyTimer);
+        this._keyTimer = 0;
+        this._keys.clear();
+    }
+
     _set([state, locked, message, key, notes, enabled, always]) {
+        if (state === 'listening' && this._now.state !== 'listening')
+            this._learnKey();
+        // Another key was chosen.
+        if (key !== this._now.key)
+            this._forgetKeys();
         this._now = {state, locked, message, key, notes, enabled, always};
         if (state === 'listening') {
             this._takeEscape();
@@ -682,7 +824,8 @@ export class Bar {
             if (this._escapeActions.includes(action))
                 this._call('CancelRemote');
         });
-        for (const keys of new Set(['Escape', `${modifiersOf(this._now.key)}Escape`])) {
+        const held = this._now.key.split(' or ').map(key => `${modifiersOf(key)}Escape`);
+        for (const keys of new Set(['Escape', ...held])) {
             const action = global.display.grab_accelerator(keys, Meta.KeyBindingFlags.NONE);
             // None where the desktop uses those keys itself.
             if (action === Meta.KeyBindingAction.NONE)
@@ -771,11 +914,10 @@ export class Bar {
         this._pulse(now.notes && showDash && !showPanel);
 
         if (showPanel) {
-            const key = escapeMarkup(now.key || 'the shortcut');
+            const key = escapeMarkup(now.key || 'fn');
             this._hint.clutter_text.set_markup(`Click or hold <b>${key}</b> to dictate`);
-            this._notesButton.child = icon(
-                now.notes ? 'media-playback-stop-symbolic' : 'document-edit-symbolic',
-                now.notes ? 14 : 16);
+            this._notesButton.child = now.notes ?
+                icon('stop', 14, ICON_NOTES_ON) : icon('notes', 16);
             this._notesButton.style_class = now.notes ?
                 'loudio-button loudio-button-notes-on' : 'loudio-button';
         }
@@ -800,66 +942,48 @@ export class Bar {
         this._placeSoon();
     }
 
-    /** Shows or hides `actor` with its motion; does nothing if it already is. */
+    /** Shows or hides `actor`; what opens pops in, and everything goes at once. */
     _show(actor, shown) {
-        if (actor._shown === shown)
+        if (actor.visible === shown)
             return;
-        actor._shown = shown;
-        if (shown)
+        actor.visible = shown;
+        if (shown && actor !== this._pill)
             popIn(actor);
-        else if (actor.visible)
-            fadeOut(actor, () => this._updateRoot());
-        else
-            actor.visible = false;
     }
 
-    /** The dash grows back in when it returns, and fades while the panel is open. */
+    /** The dash grows back in when it returns. */
     _showDash(shown) {
         if (this._dashShown === shown)
             return;
         this._dashShown = shown;
         this._dash.remove_all_transitions();
         this._dash.set_pivot_point(0.5, 0.5);
-        if (shown) {
-            this._dash.set({opacity: 0, scale_x: 0.6});
-            this._dash.ease({
-                opacity: 255,
-                scale_x: 1,
-                duration: APPEAR_MS,
-                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            });
-        } else {
-            this._dash.ease({
-                opacity: 0,
-                duration: DASH_AWAY_MS,
-                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            });
-        }
+        this._dash.set({opacity: 0, scale_x: shown ? 0.6 : 1});
+        if (shown)
+            glide(this._dash, {opacity: 255, scale_x: 1}, APPEAR_MS, OUT);
     }
 
     /** A ring that grows out of the dot and fades, over and over. */
     _pulse(on) {
+        if (on && !animates())
+            on = false;
         if (on === (this._pulseTimer !== 0))
             return;
-        this._ring.remove_all_transitions();
         this._ring.visible = on;
         if (!on) {
             this._stopPulse();
             return;
         }
-        const ring = () => {
-            this._ring.set({opacity: 140, scale_x: 1, scale_y: 1});
-            this._ring.ease({
-                opacity: 0,
-                scale_x: 2.8,
-                scale_y: 2.8,
-                duration: PULSE_MS,
-                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            });
+        const started = GLib.get_monotonic_time();
+        const draw = () => {
+            const time = (GLib.get_monotonic_time() - started) / 1000 % PULSE_MS / PULSE_MS;
+            const out = easeOut(time);
+            const scale = 1 + (PULSE_SCALE - 1) * out;
+            this._ring.set({opacity: PULSE_OPACITY * (1 - out), scale_x: scale, scale_y: scale});
             return GLib.SOURCE_CONTINUE;
         };
-        ring();
-        this._pulseTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PULSE_EVERY_MS, ring);
+        draw();
+        this._pulseTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000 / PULSE_FRAMES, draw);
     }
 
     _stopPulse() {
@@ -868,7 +992,7 @@ export class Bar {
         this._pulseTimer = 0;
     }
 
-    /** The Bar is on screen while any part of it is, including one on its way out. */
+    /** The Bar is on screen while any part of it is. */
     _updateRoot() {
         if (this._destroyed || !this._root)
             return;
@@ -904,22 +1028,31 @@ export class Bar {
     }
 
     _startDots() {
-        if (this._dotsTimer)
+        if (this._dotsOn)
             return;
-        this._dotsTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 170, () => {
-            this._dotStep = (this._dotStep + 1) % 3;
-            this._dotWidgets.forEach((dot, index) => {
-                dot.opacity = index === this._dotStep ? 255 : 90;
+        this._dotsOn = true;
+        if (!animates()) {
+            this._dotWidgets.forEach(dot => (dot.opacity = DOT_STILL));
+            return;
+        }
+        this._dotWidgets.forEach((dot, index) => {
+            dot.opacity = DOT_DIM;
+            dot.ease({
+                opacity: 255,
+                duration: DOT_MS,
+                delay: index * DOT_DELAY_MS,
+                mode: Clutter.AnimationMode.EASE_IN_OUT,
+                repeatCount: -1,
+                autoReverse: true,
             });
-            return GLib.SOURCE_CONTINUE;
         });
     }
 
     _stopDots() {
-        if (this._dotsTimer) {
-            GLib.source_remove(this._dotsTimer);
-            this._dotsTimer = 0;
-        }
+        if (!this._dotsOn)
+            return;
+        this._dotsOn = false;
+        this._dotWidgets.forEach(dot => dot.remove_all_transitions());
     }
 
     /** Whether Loudio is asking; no one else is told, or may change anything. */
@@ -1087,8 +1220,10 @@ export class Bar {
         this._cancelClose();
         this._forgetTyped();
         this._releaseEscape();
+        this._forgetKeys();
+        this._keyIds.forEach(id => global.display.disconnect(id));
+        this._keyboard = null;
         this._stopCardTimer();
-        this._stopDots();
         this._stopPulse();
         if (this._placeTimer)
             GLib.source_remove(this._placeTimer);

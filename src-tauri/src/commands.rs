@@ -327,8 +327,15 @@ pub fn dictation_request_access(app: tauri::AppHandle) -> crate::dictation::Stat
 /// Linux: the desktop asks again which key to hold.
 #[cfg(target_os = "linux")]
 #[tauri::command]
-pub fn dictation_change_shortcut(app: tauri::AppHandle) {
-    crate::dictation::change_shortcut(&app);
+pub fn dictation_change_key(app: tauri::AppHandle, second: bool) {
+    crate::dictation::change_key(&app, second);
+}
+
+/// Linux: back to one key to hold.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub fn dictation_remove_second_key(app: tauri::AppHandle) {
+    crate::dictation::remove_second_key(&app);
 }
 
 /// Linux: whether the GNOME extension that draws the Bar is installed and showing it.

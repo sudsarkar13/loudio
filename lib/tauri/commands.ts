@@ -351,6 +351,7 @@ const NO_DICTATION: DictationStatus = {
 	supported: false,
 	running: false,
 	key: "",
+	secondKey: "",
 	inputMonitoring: false,
 	accessibility: false,
 	microphone: false,
@@ -369,10 +370,16 @@ export async function requestDictationAccess(): Promise<DictationStatus> {
 	return invokeCommand<DictationStatus>("dictation_request_access");
 }
 
-/** Linux: the desktop asks again which key to hold to dictate. */
-export async function changeDictationShortcut(): Promise<void> {
+/** Linux: the desktop asks which key to hold to dictate, or for a second one. */
+export async function changeDictationKey(second: boolean): Promise<void> {
 	if (!isTauriRuntime()) return;
-	await invokeCommand<void>("dictation_change_shortcut");
+	await invokeCommand<void>("dictation_change_key", { second });
+}
+
+/** Linux: back to one key to hold. */
+export async function removeSecondDictationKey(): Promise<void> {
+	if (!isTauriRuntime()) return;
+	await invokeCommand<void>("dictation_remove_second_key");
 }
 
 /** Linux: whether the GNOME extension that draws the Bar is installed and showing it. */

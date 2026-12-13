@@ -19,7 +19,7 @@ but nobody has tried it, and dictation is not built yet. Android is an early exp
   typed where the cursor is, in any app.
 - **Hands-free.** Press the key twice quickly to keep listening; press once more
   to finish.
-- **Two dictation keys** (macOS). A second key can do the same job.
+- **Two dictation keys** (macOS, Linux). A second key can do the same job.
 - **Typed the right way for the field.** A space before the text only when
   needed, a capital only at the start of a sentence, names keep their capitals.
 - **Stop and carry on.** Stop halfway and dictate the rest: the two join
