@@ -3,6 +3,7 @@
 :root {
 	--window-top: 46px;
 	--side-width: 272px;
+	--side-slide: 280ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Window ---------------------------------------------------------------- */
@@ -32,6 +33,76 @@
 	border-radius: 0;
 }
 
+/* The pointer is drawn by the page: left to the window library, it changes
+   only once the edge is left, and stays. */
+.window-edge {
+	position: fixed;
+	z-index: 60;
+	display: none;
+}
+
+.own-window:not(.window-full) .window-edge {
+	display: block;
+}
+
+.window-edge-north,
+.window-edge-south {
+	right: 0;
+	left: 0;
+	height: 5px;
+	cursor: ns-resize;
+}
+
+.window-edge-east,
+.window-edge-west {
+	top: 0;
+	bottom: 0;
+	width: 5px;
+	cursor: ew-resize;
+}
+
+.window-edge-northeast,
+.window-edge-northwest,
+.window-edge-southeast,
+.window-edge-southwest {
+	width: 14px;
+	height: 14px;
+}
+
+.window-edge-northeast,
+.window-edge-southwest {
+	cursor: nesw-resize;
+}
+
+.window-edge-northwest,
+.window-edge-southeast {
+	cursor: nwse-resize;
+}
+
+.window-edge-north,
+.window-edge-northeast,
+.window-edge-northwest {
+	top: 0;
+}
+
+.window-edge-south,
+.window-edge-southeast,
+.window-edge-southwest {
+	bottom: 0;
+}
+
+.window-edge-east,
+.window-edge-northeast,
+.window-edge-southeast {
+	right: 0;
+}
+
+.window-edge-west,
+.window-edge-northwest,
+.window-edge-southwest {
+	left: 0;
+}
+
 .app-root {
 	position: relative;
 }
@@ -55,7 +126,10 @@
 .app-root .app-sidebar {
 	width: var(--side-width);
 	padding: var(--window-top) 0.6rem 0.6rem;
-	transition: margin-left 200ms var(--ease-out);
+	/* Seen until it is out of the window: visibility changes at the far end. */
+	transition:
+		margin-left var(--side-slide),
+		visibility var(--side-slide);
 }
 
 .app-root-wide .app-sidebar {
@@ -367,10 +441,18 @@
 	gap: 6px;
 	height: var(--window-top);
 	padding: 0 10px 0 16px;
+	/* With the sidebar, so that the title stays where it is. */
+	transition: padding-left var(--side-slide);
 }
 
 .app-root-wide .work-head {
 	padding-left: calc(var(--side-width) + 8px);
+}
+
+/* Opened with the sidebar hidden, it does not slide away first. */
+.app-root-still .app-sidebar,
+.app-root-still .work-head {
+	transition: none;
 }
 
 .work-title {
@@ -1444,6 +1526,7 @@ button.work-chip[aria-expanded="true"] {
 
 @media (prefers-reduced-motion: reduce) {
 	.app-root .app-sidebar,
+	.work-head,
 	.step-arrow,
 	.tree-arrow {
 		transition: none;

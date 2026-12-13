@@ -8,6 +8,7 @@ import {
 	expandDesktopAppWindow,
 	isLinuxDesktop,
 	minimizeDesktopAppWindow,
+	resizeDesktopAppWindow,
 	watchWindowFull,
 } from "@/lib/tauri";
 
@@ -60,6 +61,22 @@ function WindowButtons() {
 			</button>
 		</div>
 	);
+}
+
+// The corners last, so that they lie over the sides.
+const EDGES = ["North", "South", "East", "West", "NorthEast", "NorthWest", "SouthEast", "SouthWest"] as const;
+
+/** Where a window without a frame is resized. Shown by the styles on Linux only. */
+export function WindowEdges() {
+	return EDGES.map((side) => (
+		<div
+			key={side}
+			className={`window-edge window-edge-${side.toLowerCase()}`}
+			onMouseDown={(event) => {
+				if (event.button === 0) void resizeDesktopAppWindow(side);
+			}}
+		/>
+	));
 }
 
 /** The row at the top left of the window, the same on every desktop. */

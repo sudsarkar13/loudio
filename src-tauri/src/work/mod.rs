@@ -158,7 +158,7 @@ fn say(
         for message in &mut chat.messages {
             if let Message::Step { status: status @ chats::StepStatus::Waiting, result, .. } = message {
                 *status = chats::StepStatus::Refused;
-                *result = "The person did not allow this and wrote something else.".into();
+                *result = engine::NOT_ALLOWED.into();
             }
         }
         if chat.title.is_empty() {

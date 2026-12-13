@@ -19,6 +19,11 @@ publish a tag with no matching section.
   project's dev server from the same place.
 - The Mac's menu bar has File, Edit, View, Go, Developer, Window and Help.
 
+### 🐛 Fixed Bugs & Issues
+- Loudio no longer asks huggingface.co about the speech model before every
+  dictation. On a slow connection that took seconds. It also looks for the speech
+  engine once, not each time.
+
 ## [v1.1.0-alpha.5] - 2026-12-13
 
 An alpha for developers and testers: correct a note's transcript by voice, the

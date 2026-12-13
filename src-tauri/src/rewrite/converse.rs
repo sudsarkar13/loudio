@@ -37,6 +37,8 @@ pub struct Turn {
     pub used: u32,
     /// The person stopped it: what there is of it is in `text`.
     pub stopped: bool,
+    /// It ran out of room before it was finished.
+    pub cut: bool,
 }
 
 /// How many tokens a conversation may take. Rewriting has its own beside it.
@@ -181,6 +183,7 @@ fn take_piece(turn: &mut Turn, data: &str, on_text: &mut impl FnMut(&str)) -> Re
     if let Some(used) = piece["usage"]["total_tokens"].as_u64() {
         turn.used = used as u32;
     }
+    turn.cut |= piece["choices"][0]["finish_reason"] == "length";
     let delta = &piece["choices"][0]["delta"];
     if let Some(text) = delta["content"].as_str().filter(|text| !text.is_empty()) {
         turn.text.push_str(text);
@@ -329,9 +332,11 @@ mod tests {
         let (turn, heard) = read(chunks(&[
             "data: {\"choices\":[{\"delta\":{\"content\":\"नम\"}}]}\n\nda",
             "ta: {\"choices\":[{\"delta\":{\"content\":\"स्ते\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\n",
             "data: {\"choices\":[],\"usage\":{\"total_tokens\":42}}\n\ndata: [DONE]\n\n",
         ]));
         let turn = turn.unwrap();
+        assert!(turn.cut);
         assert_eq!((turn.text.as_str(), turn.used, heard.as_str()), ("नमस्ते", 42, "नमस्ते"));
         assert!(turn.calls.is_empty() && !turn.stopped);
     }

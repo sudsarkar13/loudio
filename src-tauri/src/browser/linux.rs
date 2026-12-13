@@ -1,6 +1,6 @@
 //! Where the browser is in Loudio's window on Linux. The window has one web
-//! view in a box; the box is given an overlay, with Loudio's page under it and
-//! the browser over it, moved by its margins. Main thread only.
+//! view in a box; an overlay takes the box's place, with Loudio's page under it
+//! and the browser over it, moved by its margins. Main thread only.
 
 use anyhow::{anyhow, Result};
 use gtk::{glib::Cast, prelude::*};
@@ -63,10 +63,14 @@ fn overlay_over(page: &gtk::Widget) -> Option<gtk::Overlay> {
         return Some(overlay.clone());
     }
     let parent = parent.downcast::<gtk::Box>().ok()?;
+    let window = parent.parent()?.downcast::<gtk::Window>().ok()?;
     let overlay = gtk::Overlay::new();
     parent.remove(page);
     overlay.add(page);
-    parent.pack_start(&overlay, true, true, 0);
+    // In the box's place and not in the box: at each click the window library
+    // takes the page's grandparent for the window, and ends the app if it is not.
+    window.remove(&parent);
+    window.add(&overlay);
     overlay.show();
     page.show();
     Some(overlay)

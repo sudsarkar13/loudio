@@ -100,10 +100,10 @@ or meeting.
 | Names from Google Meet | Works, tried on a short live call | Built, untested | Built, untested | Not built |
 | Offer to take notes in a call | Works (macOS 14 or later) | Works, with the GNOME extension | Not built | Not built |
 | Summaries | Works | Built, untested | Built, untested | Not built |
-| The window's own top row, back and forward | Built, untested | Built, untested | The system's title bar; the icons are there | Not built |
-| Chat, with documents | Built, untested | Built, untested | Built, untested | Not built |
-| Code: projects, files, changes with your OK, undo | Built, untested | Built, untested | Built, untested; no Recycle Bin | Not built |
-| Browser in Code, with notes on pages | Built, untested | Built, untested | Built, untested | Not built |
+| The window's own top row, back and forward | Built, untested | Works, tested on GNOME | The system's title bar; the icons are there | Not built |
+| Chat, with documents | Built, untested | Works, with Gemma 4 E2B | Built, untested | Not built |
+| Code: projects, files, changes with your OK, undo | Built, untested | Works, with Gemma 4 E2B | Built, untested; no Recycle Bin | Not built |
+| Browser in Code, with notes on pages | Built, untested | Opens a page you type; the rest untested | Built, untested | Not built |
 | Dev servers | Built, untested | Built, untested | Built, untested | Not built |
 | Models page | Works (no Pause) | Works, with Pause | Built, untested; memory unknown | Not built |
 | Tray icon and menu | Works | Works | Built, untested | Not built |
@@ -1892,7 +1892,7 @@ There is no light theme. The window is always dark.
 | Page title | 1.5 rem. Card title 1.05 rem. Hints 0.84 rem |
 | Group titles | 0.68 to 0.74 rem, capitals, letters spaced 0.08 em |
 | Corners | Cards 12 to 14 px, buttons 8 px, sidebar items 9 px, Settings 16 px, pills and chips fully round |
-| Sidebar | 216 px wide, blur 22 px |
+| Sidebar | 272 px wide, tinted. It slides in 280 ms, `cubic-bezier(0.4, 0, 0.2, 1)`, and the title beside it stays where it is |
 | Page | At most 820 px wide, centred |
 | Settings panel | At most 920 × 660 px, over a dimmed, blurred page |
 | Switch | 42 × 24 px, knob 18 px, moves 18 px |
@@ -2409,6 +2409,8 @@ the icons 25 px square without text; a name shows when one is pointed at.
 - The place is the same on every desktop, always at the left. macOS draws its own three buttons there. On Linux
   the page draws them and rounds the window's corners, unless the window fills the screen.
 - The row is 46 px high and moves the window when dragged; a double click expands it.
+- On Linux the window is resized at its edges, 5 px wide, and at its corners, 14 px. The page draws the pointer for
+  it: the window library changes the pointer only once the edge is left.
 - The row stays when the sidebar is hidden. Whether it is hidden is remembered.
 - Back and forward go through pages, chats and projects, up to 100. Each area opens where it was left.
 - Voice holds every page Loudio had before.
@@ -2431,6 +2433,10 @@ the icons 25 px square without text; a name shows when one is pointed at.
 3. Loudio looks in the files. Each thing it does is one line; click it for the details.
 4. A change is shown line by line and waits: **Change it**, **Always in this task** or **Don't**.
 5. **Undo**, in the step, puts the file back.
+
+After **Don't**, Loudio says "I did not change cart.js. What would you like instead?" The model is not asked: Gemma
+4 E2B said that it had made the change. For the same reason Loudio closes every plan: "This is a plan: no file was
+changed. To go on, choose “Ask before changes” below and say “do it”."
 
 ![A project, its files and its menu](screenshots/guide/app-work-project.png)
 
@@ -2471,7 +2477,9 @@ then still has only these tools, in this folder, and a change still waits.
   that is on.
 - If the file changed after the change was shown, it is shown again instead of made.
 - Undo refuses if the file was changed since, and says so.
-- After 14 rounds, or the same request three times, it stops and says so. With the browser on, 40 rounds.
+- A model that asks for the same thing twice has to answer, without tools. After 14 rounds, or the same request three
+  times, it stops and says so. With the browser on, 40 rounds, and the same press may be meant up to five times.
+- An answer or a document has up to 3,000 tokens, about 2,000 words, where there is room. One that is cut off says so.
 
 ### What is beside it
 
@@ -2530,7 +2538,8 @@ Tauri's bridge: the page has no way to Loudio, which only asks it questions. Onl
 computer and links to other apps do not.
 
 **For other systems.** On macOS and Windows the view is a child of the window. On Linux Loudio's page is put in a
-`GtkOverlay` with the browser over it. It is above the page everywhere, so it steps aside while a menu or a window of
+`GtkOverlay` with the browser over it. The overlay has to be directly in the window: the window library takes the
+page's grandparent for the window at each click, and ended the app when it was not. It is above the page everywhere, so it steps aside while a menu or a window of
 Loudio's is open (`useCover.ts`). 7 px at the right and bottom are left free, for resizing the window.
 
 ### Dev servers
@@ -2570,9 +2579,19 @@ Plain names are used for three: Standard (Gemma 4 E2B), Pictures (Qwen3-VL 2B), 
 
 **Quick is for questions.** Given 12 small jobs with tools on 13 December 2026, it did 4 to 6, and made up names that
 were not in the file. Gemma 4 E2B passed the tests for tools and 5 of 6 for code in
-[RESEARCH_LOG.md](RESEARCH_LOG.md), and has not been tried here.
+[RESEARCH_LOG.md](RESEARCH_LOG.md). In the app, on Linux, it answered questions, made a flyer and a letter, and changed one line of a
+file as asked. A long story was tried with the model only, not in the app.
 
-One chat is answered at a time. A dictation meanwhile has its own room beside it and need not wait.
+| Gemma 4 E2B on a Ryzen laptop with 16 GB, graphics in the processor | Time |
+| :-- | :-- |
+| A short answer, with the model not loaded yet | 7 s |
+| A change of one line, until it is shown | 5 to 9 s |
+| A flyer | 50 to 80 s |
+| Writing | 10 to 20 tokens a second |
+
+One chat is answered at a time. A dictation meanwhile has its own room beside it and is typed as usual, but not as
+fast. On that laptop it took 5 to 7 s alone and 11 to 19 s beside a chat: at 100 °C the laptop slows its graphics
+from 1,900 to 200 MHz. Holding the chat while speech is turned into text saved 1 s of it, so it is not done.
 
 ### Messages
 
@@ -2585,6 +2604,7 @@ One chat is answered at a time. A dictation meanwhile has its own room beside it
 | "… was changed since, so it was left as it is. Undo the later change first." | Undo |
 | "It could not be moved to the Bin, so it was left where it is." | No `gio` on Linux |
 | "The model went round in circles, so Loudio stopped it. Try a smaller step." | 14 rounds |
+| "The answer was too long and stops here. Write “go on” for the rest." | 3,000 tokens, or no more room |
 
 **Settings.** None in `settings.json`. Remembered by the window: the sidebar, and adding files by itself.
 
@@ -2592,11 +2612,18 @@ One chat is answered at a time. A dictation meanwhile has its own room beside it
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Status | Built, untested | Built, untested | Built, untested | Not built |
+| Status | Built, untested | Works on GNOME, tested on 13 December 2026 | Built, untested | Not built |
 | Window buttons | The system's, moved into the row | Drawn by the page | The system's title bar stays | |
-| Bin | `/usr/bin/trash`, macOS 15 or later | `gio trash` | Says it cannot | |
-| Browser | Child web view | `GtkOverlay`, type-checked only | Child web view | |
+| Bin | `/usr/bin/trash`, macOS 15 or later | `gio trash`: works, and the file can be restored | Says it cannot | |
+| Browser | Child web view | `GtkOverlay`: opens a page and moves with the window; Loudio using it is untested | Child web view | |
 | Missing | | A menu for the list in section 18 | Undecorated window, Recycle Bin | All of it |
+
+**Tried on Linux:** moving, resizing, filling the screen, the three buttons and the corners; questions; Stop; a
+flyer and a letter; opening a project; refusing, allowing and undoing a change, also after a change by hand; Plan first;
+the Bin; a website opened by hand; and dictating in another app while a chat is answered. **Not tried there:** Loudio
+using the browser, notes on a page, dev servers, questions about meeting notes,
+Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, and
+correcting a document beside the chat.
 
 ### What comes next
 

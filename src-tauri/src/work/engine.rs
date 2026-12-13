@@ -28,6 +28,12 @@ const MOST_ROUNDS: usize = 14;
 const MOST_ROUNDS_BROWSING: usize = 40;
 /// Kept for the answer.
 const ANSWER: u32 = 1_200;
+/// What it may take where there is room: a page or a long letter.
+const LONG_ANSWER: u32 = 3_000;
+/// What the tools take of the room, beside the conversation, and those of the
+/// browser on top.
+const TOOLS: u32 = 600;
+const BROWSER_TOOLS: u32 = 700;
 /// Characters of one result, so that one file does not fill the room.
 const MOST_RESULT: usize = 7_000;
 /// Of one file added to a message.
@@ -97,9 +103,12 @@ fn tools(chat: &Chat) -> Vec<Value> {
 
 fn instructions(chat: &Chat, root: &Path, project: Option<&str>) -> String {
     let mut told = String::from(
-        "You are Loudio, a helper that runs on the person's own computer, without the internet. \
-         Answer in the person's language, in short plain sentences. \
-         Never say you did something unless a tool did it. If you do not know, say so.\n",
+        "You are Loudio, a knowledgeable assistant that runs on the person's own computer. \
+         Answer in the person's language and in plain words, as long as they ask for. \
+         You know a lot about history, science, places, cooking and much else: answer such questions fully, from \
+         what you know. You have no internet, so say so when asked for news, weather or prices. \
+         Do not invent facts about the person. \
+         Never say you did something unless a tool did it.\n",
     );
     told.push_str(&format!("Today is {}.\n", chrono::Local::now().format("%A, %-d %B %Y")));
     match chat.area {
@@ -111,9 +120,11 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>) -> String {
              Change as little as needed, with edit_file. File names are relative, like src/app.js.\n",
         ),
         Area::Chat => told.push_str(
-            "When the person wants a letter, page, list or other document, make it with write_file: .md for text, \
-             .html for a page with its styles inside. Then say in one sentence what you made. \
-             Leave out facts you were not given. Questions about meetings: use search_notes.\n",
+            "You have tools. Call write_file when the person wants a letter, page, list, story or other document: \
+             a .md file for text; for a flyer, poster or web page an .html file, nicely designed, \
+             with its colours and layout in a <style> inside. \
+             Do not write the document in your answer; after the tool has made it, tell the person in one sentence. \
+             Call search_notes for questions about meetings.\n",
         ),
     }
     if chat.browser {
@@ -382,7 +393,8 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
     }
     match make_change(app, &chat.id, &call.id, root, &made) {
         Ok(()) => {
-            let result = format!("{}. The person sees it.", change_label(&made, true));
+            let shown = if chat.area == Area::Chat { " It is open beside the chat." } else { "" };
+            let result = format!("{}.{shown}", change_label(&made, true));
             Outcome { change, ..Outcome::done(change_label(&made, true), result) }
         }
         Err(error) => Outcome::failed(format!("Tried to change {path}"), error),
@@ -418,7 +430,7 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
         Outcome {
             label,
             status: StepStatus::Refused,
-            result: "The person said no to this. Do not try it again. Ask what they want instead.".into(),
+            result: NOT_ALLOWED.into(),
             change: shown,
             turn: None,
         }
@@ -439,9 +451,44 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
                 }
             }
         }
+        // Asked after a no, a small model says that it made the change. So
+        // Loudio answers, and the person goes on.
+        if !allow && !chat.is_waiting() {
+            chat.messages.push(Message::Assistant { text: left_as_it_was(chat), at_ms: chats::now_ms() });
+        }
     })?;
-    let go_on = !chat.is_waiting();
+    let go_on = allow && !chat.is_waiting();
     Ok((chat, go_on))
+}
+
+/// Said after each plan: a small model may claim that it has carried it out.
+fn after_a_plan(area: Area) -> &'static str {
+    match area {
+        Area::Code => "This is a plan: no file was changed. To go on, choose “Ask before changes” below and say “do it”.",
+        Area::Chat => "This is a plan: nothing was made. To go on, choose “Write documents by itself” below and say “do it”.",
+    }
+}
+
+/// What the model reads of a step that was refused.
+pub const NOT_ALLOWED: &str =
+    "Not done: the person said no, and everything is as it was. Do it only if they ask for it again.";
+
+/// Said after a no: what the last answer wanted and did not get.
+fn left_as_it_was(chat: &Chat) -> String {
+    let mut files: Vec<&str> = Vec::new();
+    for message in chat.messages.iter().rev() {
+        match message {
+            Message::Step { status: StepStatus::Refused, change: Some(change), .. } if !files.contains(&change.path.as_str()) => {
+                files.insert(0, &change.path)
+            }
+            Message::Step { .. } => {}
+            _ => break,
+        }
+    }
+    match files.as_slice() {
+        [] => "I did not do that. What would you like instead?".into(),
+        files => format!("I did not change {}. What would you like instead?", files.join(" or ")),
+    }
 }
 
 fn set_step(chat: &mut Chat, step: &str, set: impl FnOnce(&mut StepStatus, &mut String, &mut Option<Change>)) {
@@ -489,6 +536,8 @@ fn put_back(root: &Path, made: &Before) -> Result<()> {
 pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>) -> Result<()> {
     let mut last_call = None;
     let mut repeated = 0;
+    let mut has_spoken = false;
+    let mut is_stuck = false;
     for round in 0..MOST_ROUNDS_BROWSING {
         let mut chat = chats::load(app, id)?;
         let most_rounds = if chat.browser { MOST_ROUNDS_BROWSING } else { MOST_ROUNDS };
@@ -508,7 +557,11 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         if *stopping.borrow() {
             return Ok(());
         }
-        let turn = converse(app, &messages, &tools(&chat), ANSWER, stopping, |text| {
+        let taken = estimate(&messages) + TOOLS + if chat.browser { BROWSER_TOOLS } else { 0 };
+        let most = room().saturating_sub(taken).clamp(ANSWER, LONG_ANSWER);
+        // One that asks for the same again has what it needs: without tools, it answers.
+        let offered = if is_stuck { Vec::new() } else { tools(&chat) };
+        let turn = converse(app, &messages, &offered, most, stopping, |text| {
             let _ = app.emit(TOKEN_EVENT, json!({ "id": id, "text": text }));
         })
         .await?;
@@ -524,8 +577,11 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
             last_call = Some(this);
             // On a page the same press can be meant twice: "+ passenger".
             let most_repeats = if browsing::is_tool(&this_tool) { 4 } else { 0 };
-            let outcome = if repeated > most_repeats {
+            is_stuck = repeated > most_repeats;
+            let outcome = if is_stuck {
                 Outcome::failed(format!("Tried {} again", call.name), "You just did exactly this. Use what you have and answer the person.")
+            } else if turn.cut && serde_json::from_str::<Value>(&call.arguments).is_err() {
+                Outcome::failed(format!("Tried {}", call.name), "That was too long to finish. Do it again, much shorter.")
             } else {
                 use_tool(app, &chat, &root, &call, None).await
             };
@@ -546,8 +602,14 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
                 break;
             }
         }
+        // A plan that was given is the answer, however much longer the model looks.
+        let has_plan = chat.mode == Mode::Plan && has_spoken;
+        if has_plan && is_stuck {
+            steps.clear();
+        }
+        has_spoken |= !turn.text.is_empty();
         let is_last = steps.is_empty();
-        let nothing = is_last && turn.text.is_empty() && !turn.stopped;
+        let nothing = is_last && turn.text.is_empty() && !turn.stopped && !has_plan;
         let chat = chats::update(app, id, |chat| {
             if turn.used > 0 {
                 chat.used = turn.used;
@@ -558,6 +620,10 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
             chat.messages.extend(steps);
             if nothing {
                 chat.messages.push(problem("The model gave no answer. Say it another way, or try again."));
+            } else if is_last && turn.cut {
+                chat.messages.push(problem("The answer was too long and stops here. Write “go on” for the rest."));
+            } else if is_last && chat.mode == Mode::Plan && !turn.stopped {
+                chat.messages.push(Message::Assistant { text: after_a_plan(chat.area).into(), at_ms: chats::now_ms() });
             }
         })?;
         if is_last || turn.stopped || chat.is_waiting() {
@@ -708,6 +774,28 @@ mod tests {
         assert!(all[0]["content"].as_str().unwrap().contains("They said one and two."));
         // A single question is never shortened away.
         assert_eq!(shorten_until(&chat(Area::Chat, Mode::Changes, vec![user("one"), step("1", "")])), 0);
+    }
+
+    #[test]
+    fn after_a_no_loudio_says_what_was_left_alone() {
+        let refused = |path: Option<&str>| match step("1", "") {
+            Message::Step { id, tool, arguments, label, result, at_ms, .. } => Message::Step {
+                id,
+                tool,
+                arguments,
+                label,
+                status: StepStatus::Refused,
+                result,
+                change: path.map(|path| Change { path: path.into(), is_new: false, diff: diff("a", "b") }),
+                turn: None,
+                at_ms,
+            },
+            other => other,
+        };
+        let said = |messages| left_as_it_was(&chat(Area::Code, Mode::Changes, messages));
+        let before = vec![refused(Some("old.js")), user("Fix both"), refused(Some("a.js")), refused(Some("b.js"))];
+        assert_eq!(said(before), "I did not change a.js or b.js. What would you like instead?");
+        assert_eq!(said(vec![user("Look"), refused(None)]), "I did not do that. What would you like instead?");
     }
 
     #[test]

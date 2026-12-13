@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { WindowBar, type Area } from "@/components/home/WindowBar";
+import { WindowBar, WindowEdges, type Area } from "@/components/home/WindowBar";
 import { useCommand } from "@/components/home/windowCommands";
 
 import {
@@ -94,10 +94,12 @@ export function AppShell({
 	}, [page]);
 
 	const [hasSidebar, setHasSidebar] = useState<boolean>(true);
+	const [isStill, setIsStill] = useState<boolean>(true);
 	useEffect(() => setHasSidebar(window.localStorage.getItem(SIDEBAR_KEY) !== "hidden"), []);
 	const toggleSidebar = () => {
 		window.localStorage.setItem(SIDEBAR_KEY, hasSidebar ? "hidden" : "shown");
 		setHasSidebar(!hasSidebar);
+		setIsStill(false);
 	};
 
 	useCommand((command) => {
@@ -105,7 +107,8 @@ export function AppShell({
 	});
 
 	return (
-		<div className={hasSidebar ? "app-root" : "app-root app-root-wide"}>
+		<div className={`app-root${hasSidebar ? "" : " app-root-wide"}${isStill ? " app-root-still" : ""}`}>
+			<WindowEdges />
 			<WindowBar
 				area={area}
 				onArea={onArea}

@@ -59,6 +59,14 @@ export async function expandDesktopAppWindow(): Promise<void> {
 	await getCurrentWindow().toggleMaximize();
 }
 
+/** Follows the mouse with one side or corner of the window until it is let go. */
+export async function resizeDesktopAppWindow(
+	side: Parameters<ReturnType<typeof getCurrentWindow>["startResizeDragging"]>[0],
+): Promise<void> {
+	if (!isTauriRuntime()) return;
+	await getCurrentWindow().startResizeDragging(side);
+}
+
 export async function minimizeDesktopAppWindow(): Promise<void> {
 	if (!isTauriRuntime()) return;
 	await getCurrentWindow().minimize();

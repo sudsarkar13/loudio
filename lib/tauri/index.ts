@@ -118,6 +118,7 @@ export {
 	watchWindowFull,
 	expandDesktopAppWindow,
 	minimizeDesktopAppWindow,
+	resizeDesktopAppWindow,
 	setDesktopMenuBarVisible,
 } from "@/lib/tauri/window";
 

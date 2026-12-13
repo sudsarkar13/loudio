@@ -3944,11 +3944,10 @@ summary:focus-visible {
 	}
 }
 
-/* Frosted surfaces over the background's colour. */
+/* Only tinted: there is nothing behind it to blur, and a blur is drawn again in
+   every frame of its slide. */
 .app-sidebar {
 	background: rgba(12, 16, 22, 0.5);
-	backdrop-filter: blur(22px) saturate(150%);
-	-webkit-backdrop-filter: blur(22px) saturate(150%);
 }
 
 .hero-card,
