@@ -941,6 +941,22 @@ pub fn set_window_menu_visible(window: tauri::WebviewWindow, visible: bool) -> R
     result.map_err(|error| error.to_string())
 }
 
+/// Undo, Redo, Cut, Copy, Paste or SelectAll in the text box in use, for the
+/// menu on Linux. The other systems' menus do it themselves.
+#[tauri::command]
+pub fn edit_text(window: tauri::WebviewWindow, command: String) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    return window
+        .with_webview(move |page| webkit2gtk::WebViewExt::execute_editing_command(&page.inner(), &command))
+        .map_err(|error| error.to_string());
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (window, command);
+        Ok(())
+    }
+}
+
 /// Receives the webview's state snapshot for the agent bridge to serve.
 ///
 /// The bridge cannot read UI state itself, so the frontend pushes it here

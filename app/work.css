@@ -14,6 +14,11 @@
 	background: transparent;
 }
 
+/* Room for the menu button. */
+.own-window {
+	--side-width: 284px;
+}
+
 .own-window .loudio-shell-app {
 	overflow: hidden;
 	border: 1px solid #323c49;
@@ -1438,6 +1443,35 @@ button.work-chip[aria-expanded="true"] {
 .work-menu .work-menu-check {
 	margin-left: auto;
 	color: #7ee787;
+}
+
+.work-menu button:disabled {
+	background: none;
+	color: #55606d;
+	cursor: default;
+}
+
+.app-menu {
+	max-height: calc(100vh - 60px);
+}
+
+.app-menu button > :last-child:not(:first-child) {
+	margin-left: auto;
+}
+
+.app-menu button[aria-expanded="true"] {
+	background: rgba(47, 129, 247, 0.2);
+}
+
+.app-menu .work-menu-check + kbd {
+	margin-left: 0;
+}
+
+.app-menu kbd {
+	padding-left: 1.5rem;
+	color: var(--text-muted);
+	font: inherit;
+	font-size: 0.78rem;
 }
 
 .work-dialog {

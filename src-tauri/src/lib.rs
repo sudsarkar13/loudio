@@ -403,6 +403,7 @@ pub fn run() {
             commands::current_recordings_output_dir,
             commands::reveal_recordings_output_dir,
             commands::set_window_menu_visible,
+            commands::edit_text,
             commands::suggest_corrections,
             diagnostics::log_diagnostic_event,
             diagnostics::read_diagnostics_log,

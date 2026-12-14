@@ -6,6 +6,11 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+### 🚀 Highlights & Features
+- On Linux, a menu button at the top left of the window holds File, Edit, View, Go,
+  Developer, Window and Help, with Settings, About and Quit below them.
+- The icons in the window's top row are lighter.
+
 ### 🐛 Fixed Bugs & Issues
 - On Ubuntu, a tap on the dock while the dictation key is held opens the app.
   Before, nothing came forward, or only an "is ready" notice did.

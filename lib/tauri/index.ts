@@ -115,11 +115,13 @@ export {
 	closeDesktopApp,
 	isLinuxDesktop,
 	closeDesktopAppWindow,
+	editText,
 	watchWindowFull,
 	expandDesktopAppWindow,
 	minimizeDesktopAppWindow,
 	resizeDesktopAppWindow,
 	setDesktopMenuBarVisible,
+	toggleDesktopAppFullscreen,
 } from "@/lib/tauri/window";
 
 export type {

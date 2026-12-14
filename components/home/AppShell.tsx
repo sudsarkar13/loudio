@@ -17,6 +17,8 @@ interface AppShellProps {
 	onNavigate: (page: PageId) => void;
 	area: Area;
 	onArea: (area: Area) => void;
+	/** Ticked in the menu. */
+	isAutoCopy: boolean;
 	/** The back and forward buttons. */
 	trail: { canGoBack: boolean; canGoForward: boolean; back: () => void; forward: () => void };
 	/** In place of Loudio's pages, in Chat and Code. */
@@ -79,6 +81,7 @@ export function AppShell({
 	onNavigate,
 	area,
 	onArea,
+	isAutoCopy,
 	trail,
 	sidebar,
 	notice,
@@ -112,6 +115,7 @@ export function AppShell({
 			<WindowBar
 				area={area}
 				onArea={onArea}
+				isAutoCopy={isAutoCopy}
 				hasSidebar={hasSidebar}
 				onToggleSidebar={toggleSidebar}
 				canGoBack={trail.canGoBack}

@@ -39,7 +39,10 @@ export async function closeDesktopAppWindow(): Promise<void> {
 export function watchWindowFull(callback: (isFull: boolean) => void): () => void {
 	if (!isTauriRuntime()) return () => {};
 	const shown = getCurrentWindow();
-	const tell = () => void shown.isMaximized().then(callback).catch(() => undefined);
+	const tell = () =>
+		void Promise.all([shown.isMaximized(), shown.isFullscreen()])
+			.then((full) => callback(full.includes(true)))
+			.catch(() => undefined);
 	tell();
 	let stop: (() => void) | null = null;
 	let disposed = false;
@@ -57,6 +60,18 @@ export function watchWindowFull(callback: (isFull: boolean) => void): () => void
 export async function expandDesktopAppWindow(): Promise<void> {
 	if (!isTauriRuntime()) return;
 	await getCurrentWindow().toggleMaximize();
+}
+
+/** Covers the whole screen, top bar and all, or goes back. */
+export async function toggleDesktopAppFullscreen(): Promise<void> {
+	if (!isTauriRuntime()) return;
+	const shown = getCurrentWindow();
+	await shown.setFullscreen(!(await shown.isFullscreen()));
+}
+
+/** Linux: does what the key would do, in the text box in use. */
+export async function editText(command: "Undo" | "Redo" | "Cut" | "Copy" | "Paste" | "SelectAll"): Promise<void> {
+	await invokeCommand<void>("edit_text", { command });
 }
 
 /** Follows the mouse with one side or corner of the window until it is let go. */

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Code, MessageCircle, Mic, PanelLeft, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Code, MessageCircle, Mic, PanelLeft, type LucideIcon } from "lucide-react";
 
+import { AppMenu } from "@/components/home/AppMenu";
 import {
 	closeDesktopAppWindow,
 	expandDesktopAppWindow,
@@ -23,6 +24,7 @@ const AREAS: Array<{ id: Area; label: string; icon: LucideIcon }> = [
 interface WindowBarProps {
 	area: Area;
 	onArea: (area: Area) => void;
+	isAutoCopy: boolean;
 	hasSidebar: boolean;
 	onToggleSidebar: () => void;
 	canGoBack: boolean;
@@ -83,6 +85,7 @@ export function WindowEdges() {
 export function WindowBar({
 	area,
 	onArea,
+	isAutoCopy,
 	hasSidebar,
 	onToggleSidebar,
 	canGoBack,
@@ -93,16 +96,25 @@ export function WindowBar({
 	return (
 		<div className="window-bar" data-tauri-drag-region>
 			<WindowButtons />
+			<AppMenu
+				isAutoCopy={isAutoCopy}
+				isOff={(command) =>
+					(command === "back" && !canGoBack) ||
+					(command === "forward" && !canGoForward) ||
+					// The panels are beside a task.
+					(command.startsWith("pane-") && area !== "code")
+				}
+			/>
 			<button
 				type="button"
 				className="bar-btn"
 				data-tip={hasSidebar ? "Hide the sidebar" : "Show the sidebar"}
 				aria-label={hasSidebar ? "Hide the sidebar" : "Show the sidebar"}
 				onClick={onToggleSidebar}>
-				<PanelLeft size={16} aria-hidden="true" />
+				<PanelLeft size={16} strokeWidth={1.6} aria-hidden="true" />
 			</button>
 			<button type="button" className="bar-btn" data-tip="Back" aria-label="Back" disabled={!canGoBack} onClick={onBack}>
-				<ArrowLeft size={16} aria-hidden="true" />
+				<ChevronLeft size={18} strokeWidth={1.6} aria-hidden="true" />
 			</button>
 			<button
 				type="button"
@@ -111,7 +123,7 @@ export function WindowBar({
 				aria-label="Forward"
 				disabled={!canGoForward}
 				onClick={onForward}>
-				<ArrowRight size={16} aria-hidden="true" />
+				<ChevronRight size={18} strokeWidth={1.6} aria-hidden="true" />
 			</button>
 			<div className="window-areas" role="tablist" aria-label="Area">
 				{AREAS.map(({ id, label, icon: Icon }) => (
@@ -124,7 +136,7 @@ export function WindowBar({
 						aria-label={label}
 						aria-selected={area === id}
 						onClick={() => onArea(id)}>
-						<Icon size={16} aria-hidden="true" />
+						<Icon size={16} strokeWidth={1.6} aria-hidden="true" />
 					</button>
 				))}
 			</div>

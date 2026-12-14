@@ -1,11 +1,12 @@
 /**
  * The app's menus, as one list for every system. macOS shows it at the top of
- * the screen ([desktop-menu.ts]); the shortcuts work in the window on the
- * others ([useDesktopMenuBindings.ts]).
+ * the screen ([desktop-menu.ts]) and Linux behind a button ([AppMenu.tsx]),
+ * where the shortcuts work in the window ([useDesktopMenuBindings.ts]).
  */
 
 export type AppCommand =
 	| "settings"
+	| "about"
 	| "updates"
 	| "new-chat"
 	| "new-task"

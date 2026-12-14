@@ -1423,13 +1423,13 @@ words change.
 
 ## 18. The app menu and shortcuts
 
-macOS puts it at the top of the screen. Windows draws it in the window. **Linux has none**: the
-shortcuts work in the window, and the rest is in the pages. All systems read one list,
-`APP_MENUS` in `lib/app-menu.ts`, so a menu for Linux needs only something to show it.
+macOS puts it at the top of the screen. Windows draws it in the window. Linux has a button with three
+lines at the top left of the window, beside the sidebar's: the menus open beside it, and what a Mac has
+in the Loudio menu is below them. All systems read one list, `APP_MENUS` in `lib/app-menu.ts`.
 
 | Menu | Item | Shortcut |
 | :-- | :-- | :-- |
-| Loudio (Mac only) | About Loudio, Check for Updates…, Services, Hide, Hide Others, Show All, Quit | ⌘H, ⌘Q |
+| Loudio (Linux: at the foot of the list; Windows: Settings and Quit only, in File) | About Loudio, Check for Updates…, Services, Hide, Hide Others, Show All, Quit | ⌘H, ⌘Q |
 | | Settings… (in File on Windows) | ⌘, |
 | File | New Chat | ⌘N |
 | | New Task | ⇧⌘N |
@@ -1452,14 +1452,20 @@ shortcuts work in the window, and the rest is in the pages. All systems read one
 On Windows and Linux Ctrl takes the place of ⌘. On Linux Ctrl+Q quits. Settings closes with Escape, its ×
 or a click outside.
 
+On Linux the arrow keys move through the menus, → and ← open and leave one, and Escape closes them. The cursor
+and the selected text stay where they were, and Edit acts there (`edit_text`, through WebKitGTK's own editing
+commands). Back and Forward are grey when there is nowhere to go, and the panels outside Code. Browser, Files and
+Changes do nothing on a project's own page.
+
 A menu sends a command (`windowCommands.ts`) and the part of the window that knows it acts: `TranscriptionStudio`
 for pages, `AppShell` for the sidebar, `ChatView` for the panels. The menu is built once. Only the tick changes later:
 building it again made it flash.
 
-**Platforms.** macOS and Windows: built, not tried since it was rearranged. Linux: the shortcuts are built, untested;
-no menu yet.
+**Platforms.** macOS and Windows: built, not tried since it was rearranged. Linux: every menu
+was opened, and Edit tried, in a copy of the window with sample data on 14 December 2026. Not yet tried in the
+installed app, like the shortcuts.
 
-**Source.** `lib/app-menu.ts`, `lib/desktop-menu.ts`, `useDesktopMenuBindings.ts`, `components/home/windowCommands.ts`.
+**Source.** `lib/app-menu.ts`, `lib/desktop-menu.ts`, `components/home/AppMenu.tsx`, `useDesktopMenuBindings.ts`, `components/home/windowCommands.ts`.
 
 ---
 
@@ -2628,7 +2634,7 @@ from 1,900 to 200 MHz. Holding the chat while speech is turned into text saved 1
 | Bin | `/usr/bin/trash`, macOS 15 or later | `gio trash`: works, and the file can be restored | Says it cannot | |
 | Browser | Child web view | `GtkOverlay`: works by hand. Loudio using it works on a small site, not yet on large ones | Child web view: its pane opens, no page opened in it yet | |
 | Dev servers | Built, untested | Work | A script was started in the Windows folder, and its server was left running at Stop. Fixed, not tried in the app | |
-| Missing | | A menu for the list in section 18 | Undecorated window, Recycle Bin | All of it |
+| Missing | | | Undecorated window, Recycle Bin | All of it |
 
 **Tried on Linux:** moving, resizing, filling the screen, the three buttons and the corners; questions; Stop; a
 flyer and a letter; opening a project; refusing, allowing and undoing a change, also after a change by hand; Plan first;

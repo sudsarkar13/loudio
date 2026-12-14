@@ -270,6 +270,7 @@ export function TranscriptionStudio() {
 	useCommand((command) => {
 		const doing: Partial<Record<AppCommand, () => void>> = {
 			settings: () => openSettings(),
+			about: () => openSettings("about"),
 			updates: openReadiness,
 			readiness: openReadiness,
 			"new-chat": () => goToWork({ area: "chat", view: "new" }),
@@ -361,6 +362,7 @@ export function TranscriptionStudio() {
 				onNavigate={navigate}
 				area={place.area}
 				onArea={openArea}
+				isAutoCopy={settings.autoCopy}
 				trail={trail}
 				sidebar={
 					place.area === "voice" ? undefined : (
