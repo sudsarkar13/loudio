@@ -6,6 +6,10 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+### 🐛 Fixed Bugs & Issues
+- On Ubuntu, a tap on the dock while the dictation key is held opens the app.
+  Before, nothing came forward, or only an "is ready" notice did.
+
 ## [v1.1.0-alpha.6] - 2026-12-14
 
 An alpha for developers and testers: Chat and Code with a model on this computer,

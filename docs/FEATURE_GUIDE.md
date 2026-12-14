@@ -320,6 +320,9 @@ the slots of the two keys and the typing permission token. No audio.
 ### The key on GNOME
 
 - A laptop's `fn` that reaches the computer arrives as `XF86WakeUp`; Loudio writes it as `fn`.
+- GNOME brings a window forward only if nothing newer was done since the tap, and a touchpad tap
+  reaches it about 190 ms late. A held key that repeats is newer, so the dock opened nothing. The
+  Bar's extension ends the repeats with a press of a key that means nothing to any app.
 - A held key repeats about 30 times a second, and the desktop tells of each as a press. Loudio takes
   one within a second of the last as the same press.
 - GNOME gives an app's shortcut to ordinary windows only. The Bar's extension lets the dictation keys

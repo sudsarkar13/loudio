@@ -98,6 +98,8 @@ const KEY_CHECK_MS = 100;
 const KEY_STARTS_MS = 1000;
 const MODIFIERS = Clutter.ModifierType.SHIFT_MASK | Clutter.ModifierType.CONTROL_MASK |
     Clutter.ModifierType.MOD1_MASK | Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.MOD4_MASK;
+// The kernel's number for an unknown key, which no app does anything with.
+const UNKNOWN_KEY = 240;
 // Everywhere but the lock and login screens: GNOME gives an app's shortcut to
 // ordinary windows only, not to the overview, the window switcher or a menu.
 const KEY_MODES = Shell.ActionMode.ALL & ~(Shell.ActionMode.LOCK_SCREEN |
@@ -713,6 +715,7 @@ export class Bar {
         const key = this._keys.get(action);
         if (key && !key.down) {
             key.down = true;
+            this._stopRepeat();
             this._watchKeys();
         }
         if (this._lastPress.action !== action || !key)
@@ -736,6 +739,7 @@ export class Bar {
                 continue;
             Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action), KEY_MODES);
             this._keys.set(action, {code, modifiers: held, down: true, hidden: false});
+            this._stopRepeat();
             this._watchKeys();
             return;
         }
@@ -767,7 +771,8 @@ export class Bar {
                     key.hidden = true;
                 } else if (key.hidden) {
                     key.hidden = false;
-                    this._pressAgain(key.code);
+                    // The shell counts from 8, the keyboard from 0.
+                    this._tapKey(key.code - 8);
                 }
             }
             if (down)
@@ -777,13 +782,21 @@ export class Bar {
         });
     }
 
-    _pressAgain(code) {
+    /**
+     * GNOME only brings a window forward if nothing newer was done since. A tap
+     * on the dock reaches it some 200 ms late, and by then a held key has
+     * repeated, so no app would open. Another key let go ends the repeats.
+     */
+    _stopRepeat() {
+        this._tapKey(UNKNOWN_KEY);
+    }
+
+    _tapKey(code) {
         this._keyboard ??= Clutter.get_default_backend().get_default_seat()
             .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         const now = GLib.get_monotonic_time();
-        // The shell counts from 8, the keyboard from 0.
-        this._keyboard.notify_key(now, code - 8, Clutter.KeyState.PRESSED);
-        this._keyboard.notify_key(now, code - 8, Clutter.KeyState.RELEASED);
+        this._keyboard.notify_key(now, code, Clutter.KeyState.PRESSED);
+        this._keyboard.notify_key(now, code, Clutter.KeyState.RELEASED);
     }
 
     _forgetKeys() {
