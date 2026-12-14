@@ -2406,7 +2406,7 @@ somebody used it on a real computer.
 **Purpose.** Small jobs done by a model on this computer: questions, letters and pages in **Chat**, and
 changes to the files of a project in **Code**. No account and no internet.
 
-**Where.** The speech bubble and `< >` icons at the top left of the window.
+**Where.** The speech bubble and `</>` icons at the top left of the window.
 
 ![A task in Code, waiting for an OK, with the project's files beside it](screenshots/guide/app-work-code.png)
 
