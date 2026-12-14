@@ -447,7 +447,7 @@ pub fn choose(app: &AppHandle, id: &str) -> anyhow::Result<()> {
 /// comes from the page, so it is checked before it names a file.
 fn whisper_size(id: &str) -> Option<&str> {
     let size = id.strip_prefix("whisper:")?;
-    let known = size.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+    let known = size.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_')
         && !size.contains("..")
         && whisper_download_bytes(size).is_some();
     known.then_some(size)
@@ -641,6 +641,10 @@ mod tests {
 
     #[test]
     fn only_known_whisper_models_name_a_file() {
+        // Every model offered can be downloaded, chosen and deleted.
+        for model in &SPEECH_MODELS {
+            assert_eq!(whisper_size(&format!("whisper:{}", model.name)), Some(model.name));
+        }
         assert_eq!(whisper_size("whisper:small"), Some("small"));
         assert_eq!(whisper_size("whisper:large-v3"), Some("large-v3"));
         assert_eq!(whisper_size("whisper:../../etc"), None);
