@@ -113,6 +113,21 @@
   </screenshots>
 
   <releases>
+    <release version="1.1.0-alpha.6" date="2026-12-14" type="development">
+      <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.6</url>
+      <description>
+        <p>
+          An alpha for developers and testers: Chat and Code with a model on
+          your own computer, and a browser beside a task.
+        </p>
+        <ul>
+          <li>Ask questions, and have letters, lists and pages written</li>
+          <li>Change the files of a project: each change waits for your OK and can be undone</li>
+          <li>A browser that Loudio can use, with signing in and paying left to you</li>
+          <li>Dictation no longer contacts a website before it starts</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.0-alpha.5" date="2026-12-13" type="development">
       <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.5</url>
       <description>

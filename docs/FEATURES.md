@@ -1,6 +1,6 @@
 # Loudio features
 
-The short list of what Loudio does on `main` (December 2026, as of v1.1.0-alpha.5).
+The short list of what Loudio does on `main` (December 2026, as of v1.1.0-alpha.6).
 Everything runs on the computer it is installed on: no account, nothing uploaded.
 Dictation audio is never kept.
 
@@ -9,8 +9,8 @@ what is missing on each system: [FEATURE_GUIDE.md](FEATURE_GUIDE.md).** Build fr
 one.
 
 Platform status is at the end. In short: everything below is built for macOS, and
-nearly all of it for Ubuntu with GNOME. On Windows the app window works in CI builds
-but nobody has tried it, and dictation is not built yet. Android is an early experiment
+nearly all of it for Ubuntu with GNOME. On Windows 11 the app window was opened,
+but little else was tried, and dictation is not built yet. Android is an early experiment
 (see [ANDROID_PLAN.md](ANDROID_PLAN.md)).
 
 ## Dictation, in any app

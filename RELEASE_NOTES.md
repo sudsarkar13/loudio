@@ -1,7 +1,8 @@
-# v1.1.0-alpha.5 — Alpha
+# v1.1.0-alpha.6 — Alpha
 
-**For developers and testers.** Correct a note's transcript by voice, use the
-same dictation keys and Bar on Linux as on macOS, and lose fewer words.
+**For developers and testers.** Chat and Code: ask questions, write documents and
+change small projects with a model that runs on your own computer, with a browser
+beside it.
 
 Stable installs (v1.0.7) are not offered this build. Alpha installs get the next
 alpha, beta and finally the stable 1.1 automatically.
@@ -10,32 +11,43 @@ alpha, beta and finally the stable 1.1 automatically.
 
 ### 🚀 Highlights & Features
 
-- **Correct a note's transcript.** Double-click a line, then type, dictate at the
-  cursor, or select words and say them again or say "make this shorter". Loudio
-  learns the fix and offers to change the same mistake in the rest of the note.
-- **The same dictation keys on Linux as on macOS.** Settings has **Key to hold**
-  and **Second key**, and a laptop's fn is shown as fn, not WakeUp.
-- **The Bar on GNOME** moves and looks as it does on macOS. Press **Update** next
-  to **Bar on GNOME** in **Settings → Dictation**.
+- **Chat.** Ask questions, ask about your meeting notes, and have letters, lists
+  and pages written. No account and no internet.
+- **Code.** Open a folder and say what to change. Each change is shown line by line,
+  waits for your OK, and can be undone.
+- **A browser beside a task.** Loudio can search and fill in forms with its own blue
+  cursor. It asks before each new site and before anything is sent. Signing in,
+  codes and paying are always left to you.
+- **Notes on a page.** Point, draw and write on a page you are making, and add the
+  notes to your message. Start the project's dev server from the same place.
+- **A new top row** with the sidebar, back, forward, and icons for Voice, Chat and
+  Code. On the Mac, a full menu bar: File, Edit, View, Go, Developer, Window, Help.
 
 ### 🐛 Fixed Bugs & Issues
 
-- **Words are no longer lost to the Dictionary.** Now and then one Dictionary
-  entry replaced a long stretch of speech, in dictation, notes and files.
-- **Switch apps while holding the key (Linux).** Let go during Alt+Tab or in the
-  overview, Loudio used to keep listening.
-- **Typing works after the screen was locked (Linux).** Before, Loudio could not
-  type again until it was restarted.
-- **Words added in the middle of a sentence** no longer start a new one.
-- Hands-free no longer ends at once when the second tap is held a little long.
+- Loudio no longer contacts huggingface.co before every dictation, which took
+  seconds on a slow connection.
+
+### ⚠️ Known issues
+
+- **Large booking sites are not reliable yet.** On a small test site 9 of 10
+  bookings were right, but on real travel sites Loudio found the trains in only 1 of
+  8 searches. A fix is in this version and was not tried yet. Check every detail
+  before you pay.
+- **Use the Standard model (Gemma 4 E2B) for Chat and Code.** Quick (Qwen2.5 1.5B)
+  is for questions only: it did 4 to 6 of 12 small jobs.
+- **On Linux, dictation is slower while a chat is answering:** 11 to 19 seconds
+  instead of 5 to 7 on the test laptop.
 
 ### 🧪 Platforms in this alpha
 
-- **macOS (Apple Silicon):** everything above except what is marked Linux.
-- **Linux (.deb):** dictation needs a desktop with the GlobalShortcuts and
-  RemoteDesktop portals, and is tested on GNOME. The Bar is for GNOME only, and
-  letting go of the key while switching apps is noticed only with it. Choosing a
-  second key has had little testing.
+- **Linux (.deb):** Chat, Code, the browser and dev servers were tried on Ubuntu 26.04
+  with GNOME. The new menus and shortcuts had little testing. Dictation needs a
+  desktop with the GlobalShortcuts and RemoteDesktop portals, and the Bar is for
+  GNOME only.
+- **macOS (Apple Silicon):** the same features. They build and pass the automatic
+  tests, but **nobody has used Chat, Code, the browser or the new window on a Mac
+  yet**. Please report what you find.
 - **Windows and Android:** not part of these downloads.
 
 ### 🔐 First run on macOS

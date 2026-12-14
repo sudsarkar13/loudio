@@ -6,6 +6,12 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+## [v1.1.0-alpha.6] - 2026-12-14
+
+An alpha for developers and testers: Chat and Code with a model on this computer,
+and a browser beside a task. Tried on Ubuntu; the macOS build passes its automatic
+tests, but nobody has used the new parts there yet.
+
 ### 🚀 Highlights & Features
 - **Chat and Code, with a model on this computer.** Ask questions, have letters
   and pages written, and have small changes made in the folders you open. Each
@@ -24,6 +30,12 @@ publish a tag with no matching section.
 - Loudio no longer asks huggingface.co about the speech model before every
   dictation. On a slow connection that took seconds. It also looks for the speech
   engine once, not each time.
+
+### ⚠️ Known Issues
+- On large booking sites Loudio often goes in circles or stops early: it found the
+  trains in 1 of 8 searches. A fix is in this version but was not tried yet.
+- On Linux, a dictation while a chat is answering took 11 to 19 seconds instead of
+  5 to 7 on the test laptop.
 
 ## [v1.1.0-alpha.5] - 2026-12-13
 
