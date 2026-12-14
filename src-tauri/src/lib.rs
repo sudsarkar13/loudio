@@ -225,6 +225,10 @@ pub fn run() {
             commands::bar_extension_status,
             #[cfg(target_os = "linux")]
             commands::install_bar_extension,
+            #[cfg(target_os = "linux")]
+            commands::screenshot_key_is_lost,
+            #[cfg(target_os = "linux")]
+            commands::fix_screenshot_key,
             commands::open_privacy_settings,
             commands::paste_last_dictation,
             commands::open_keyboard_settings,

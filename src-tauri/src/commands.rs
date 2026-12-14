@@ -357,6 +357,20 @@ pub fn install_bar_extension() -> Result<crate::dictation::BarExtensionStatus, S
     crate::dictation::install_bar_extension()
 }
 
+/// Linux: whether Print Screen does nothing while fn is held to dictate.
+#[cfg(target_os = "linux")]
+#[tauri::command(async)]
+pub fn screenshot_key_is_lost() -> bool {
+    crate::dictation::screenshot_key_is_lost()
+}
+
+/// Linux: has it open the desktop's screenshot panel.
+#[cfg(target_os = "linux")]
+#[tauri::command(async)]
+pub fn fix_screenshot_key() -> Result<(), String> {
+    crate::dictation::fix_screenshot_key()
+}
+
 #[tauri::command]
 pub fn open_privacy_settings() {
     crate::dictation::open_privacy_settings();

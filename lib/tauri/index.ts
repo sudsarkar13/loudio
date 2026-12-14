@@ -91,6 +91,8 @@ export {
 	removeSecondDictationKey,
 	getBarExtensionStatus,
 	installBarExtension,
+	isScreenshotKeyLost,
+	fixScreenshotKey,
 	requestDictationAccess,
 	readFullLicense,
 	readinessManualCommand,

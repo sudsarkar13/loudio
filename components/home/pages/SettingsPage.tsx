@@ -12,8 +12,10 @@ import { KeyChip, Select, SettingRow, Switch } from "@/components/home/parts";
 import { useBarExtension } from "@/components/home/useBarExtension";
 import { revealDiagnosticsLogs } from "@/lib/diagnostics";
 import {
+	fixScreenshotKey,
 	getOpenAtLogin,
 	listenDictationKey,
+	isScreenshotKeyLost,
 	isTauriRuntime,
 	listMicrophones,
 	setOpenAtLogin,
@@ -216,6 +218,42 @@ function SpokenLanguages({
 				</div>
 			</SettingRow>
 		</>
+	);
+}
+
+/** Linux: on many laptops Print Screen is another key while fn is held. Shown
+ *  only where the desktop does nothing with it. */
+function ScreenshotKey() {
+	const [state, setState] = useState<"fine" | "lost" | "fixed">("fine");
+	const [problem, setProblem] = useState<string>("");
+
+	useEffect(() => {
+		void isScreenshotKeyLost()
+			.then((isLost) => setState(isLost ? "lost" : "fine"))
+			.catch(() => undefined);
+	}, []);
+
+	const fix = () =>
+		void fixScreenshotKey()
+			.then(() => setState("fixed"))
+			.catch((failure) => setProblem(String(failure)));
+
+	if (state === "fine") return null;
+	return (
+		<SettingRow
+			title="Print Screen while holding fn"
+			hint={
+				problem ? problem
+				: state === "fixed" ?
+					"Fixed. Hold fn and press Print Screen to open the screenshot panel, also while you dictate."
+				:	"On many laptops Print Screen becomes another key while fn is held, and your desktop does nothing with it. Press Fix to have it open the screenshot panel."
+			}>
+			{state === "lost" ?
+				<button type="button" className="btn btn-primary" onClick={fix}>
+					Fix
+				</button>
+			:	null}
+		</SettingRow>
 	);
 }
 
@@ -573,6 +611,7 @@ export function SettingsPage(props: SettingsPageProps) {
 										}
 									</SettingRow>
 								:	null}
+								{isLinux && (status?.key === "fn" || status?.secondKey === "fn") ? <ScreenshotKey /> : null}
 							</Group>
 							:	null}
 							{status?.fnKeyConflict && settings.dictationEnabled ?

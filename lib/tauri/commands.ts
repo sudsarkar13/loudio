@@ -395,6 +395,16 @@ export async function installBarExtension(): Promise<BarExtensionStatus> {
 	return invokeCommand<BarExtensionStatus>("install_bar_extension");
 }
 
+/** Linux: whether Print Screen does nothing while fn is held to dictate. */
+export async function isScreenshotKeyLost(): Promise<boolean> {
+	return isTauriRuntime() ? invokeCommand<boolean>("screenshot_key_is_lost") : false;
+}
+
+/** Linux: has it open the desktop's screenshot panel. */
+export async function fixScreenshotKey(): Promise<void> {
+	await invokeCommand<void>("fix_screenshot_key");
+}
+
 /** Set when Loudio runs from its disk image rather than Applications. */
 export async function getInstallLocationWarning(): Promise<string | null> {
 	if (!isTauriRuntime()) return null;

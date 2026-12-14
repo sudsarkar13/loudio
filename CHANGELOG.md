@@ -10,6 +10,8 @@ publish a tag with no matching section.
 - On Linux, a menu button at the top left of the window holds File, Edit, View, Go,
   Developer, Window and Help, with Settings, About and Quit below them.
 - The icons in the window's top row are lighter, and Code has a new one.
+- On Linux, Settings offers a one-click fix when Print Screen does nothing while fn
+  is held to dictate.
 - Menus, small windows, side panels and the change between Voice, Chat and Code fade
   in softly.
 

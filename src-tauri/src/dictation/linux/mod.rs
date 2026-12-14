@@ -8,6 +8,7 @@
 
 mod bar;
 mod clipboard;
+mod desktop;
 mod extension;
 mod field;
 mod learn;
@@ -39,6 +40,7 @@ use crate::{
     models::{AppSettings, TranscriptionRequest},
     paths::{settings_path, work_dir},
 };
+pub use desktop::{fix_screenshot_key, screenshot_key_is_lost};
 pub use extension::Status as BarExtensionStatus;
 use portal::{Link, OnKey, Which};
 use recorder::{Clip, Recorder};

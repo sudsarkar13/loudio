@@ -35,9 +35,10 @@ pub use service::{
 mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::{
-    apply_settings, bar_extension_status, change_key, init, install_bar_extension,
-    notes_changed, BarExtensionStatus, open_keyboard_settings, open_privacy_settings, paste_last,
-    remove_second_key, request_access, status, toggle,
+    apply_settings, bar_extension_status, change_key, fix_screenshot_key, init,
+    install_bar_extension, notes_changed, BarExtensionStatus, open_keyboard_settings,
+    open_privacy_settings, paste_last, remove_second_key, request_access,
+    screenshot_key_is_lost, status, toggle,
 };
 
 #[cfg(target_os = "macos")]

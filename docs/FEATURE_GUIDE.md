@@ -331,6 +331,12 @@ the slots of the two keys and the typing permission token. No audio.
   Alt+Tab, it was never told, and Loudio kept listening. Once the modifier is up, the extension presses
   the key and lets it go again: GNOME drops both if the key is still held, and otherwise tells.
 - Without the extension the last two do not work.
+- With fn held, many laptops send `XF86SelectiveScreenshot` for Print Screen, and GNOME has nothing for
+  it. Settings → General then shows **Print Screen while holding fn** with **Fix**, which adds that key to
+  GNOME's `show-screenshot-ui` (`linux/desktop.rs`). Print alone is added only if no key opens the panel,
+  and not if it starts a command of the person's own. Not offered in the snap and Flatpak, which cannot
+  reach the setting.
+- Which of F1 or its picture a key sends is decided by the keyboard (Fn Lock), so no app can change it.
 
 ### Platforms
 
