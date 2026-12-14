@@ -6,6 +6,11 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+## [v1.1.0-alpha.7] - 2026-12-15
+
+An alpha for developers and testers: Chat and Code show their work, a menu and
+smoother movement on Linux. The new parts were tried with sample data only.
+
 ### 🚀 Highlights & Features
 - On Linux, a menu button at the top left of the window holds File, Edit, View, Go,
   Developer, Window and Help, with Settings, About and Quit below them.
@@ -28,6 +33,7 @@ publish a tag with no matching section.
   their icons.
 - On Linux, Settings, Chat and other pages no longer stall the first time they open,
   and a long History opens without a hitch.
+- The compressed large-v3-turbo speech model can be downloaded, chosen and deleted.
 
 ## [v1.1.0-alpha.6] - 2026-12-14
 

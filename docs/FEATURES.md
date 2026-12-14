@@ -1,6 +1,6 @@
 # Loudio features
 
-The short list of what Loudio does on `main` (December 2026, as of v1.1.0-alpha.6).
+The short list of what Loudio does on `main` (December 2026, as of v1.1.0-alpha.7).
 Everything runs on the computer it is installed on: no account, nothing uploaded.
 Dictation audio is never kept.
 
@@ -141,6 +141,11 @@ Select text, hold the dictation key and say what to do with it:
 - Dev servers: starts a project's own from its scripts, or shows plain pages.
 - The Mac's menu bar has Loudio, File, Edit, View, Go, Developer, Window, Help;
   the same shortcuts work on Linux.
+- Ticks off its steps while it works, and lists the files an answer changed with
+  one Undo for all of them.
+- An answer can be copied with its numbers and dots, put in the message box, pinned
+  as a chapter, read aloud, or asked about in a side chat.
+- On Linux, a menu button holds the menus a Mac has at the top of the screen.
 - Adds the files a message is about, and shortens older messages when the chat
   is nearly full. `/` for commands, `@` for files, and a Stop button.
 

@@ -113,6 +113,21 @@
   </screenshots>
 
   <releases>
+    <release version="1.1.0-alpha.7" date="2026-12-15" type="development">
+      <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.7</url>
+      <description>
+        <p>
+          An alpha for developers and testers: Chat and Code show their work,
+          and a menu and smoother movement on Linux.
+        </p>
+        <ul>
+          <li>Steps are ticked off while Loudio works, and changed files are listed with one Undo</li>
+          <li>Copy an answer, pin it, have it read aloud, or ask about it in a side chat</li>
+          <li>A menu button, and a fix for Print Screen while fn is held</li>
+          <li>Apps open from the dock while the dictation key is held</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.0-alpha.6" date="2026-12-14" type="development">
       <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.6</url>
       <description>
