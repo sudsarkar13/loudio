@@ -44,6 +44,9 @@ struct Server {
     stop: Option<oneshot::Sender<()>>,
     #[cfg(unix)]
     group: Option<i32>,
+    /// The `cmd` it was started with, which starts the rest.
+    #[cfg(windows)]
+    first: Option<u32>,
 }
 
 static SERVERS: Mutex<Option<HashMap<String, Server>>> = Mutex::new(None);
@@ -82,6 +85,19 @@ fn choices(root: &Path) -> Vec<(String, String)> {
 /// It becomes part of a command line.
 fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && name.len() < 60 && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_:.".contains(c)) && !name.starts_with('-')
+}
+
+/// No black window beside Loudio's (`CREATE_NO_WINDOW`).
+#[cfg(windows)]
+const NO_WINDOW: u32 = 0x0800_0000;
+
+/// A folder as `cmd` takes it. `canonicalize` gives `\\?\C:\…` on Windows;
+/// `cmd` refuses that and works in the Windows folder instead.
+fn for_cmd(root: &Path) -> PathBuf {
+    match root.to_str().and_then(|path| path.strip_prefix(r"\\?\")) {
+        Some(plain) if plain.as_bytes().get(1) == Some(&b':') => PathBuf::from(plain),
+        _ => root.to_path_buf(),
+    }
 }
 
 fn runner(root: &Path) -> &'static str {
@@ -177,6 +193,8 @@ pub async fn start(app: &AppHandle, project: &str, root: &Path, name: &str) -> R
             stop: Some(stop),
             #[cfg(unix)]
             group: None,
+            #[cfg(windows)]
+            first: None,
         };
         with_servers(|all| all.insert(project.to_string(), server));
         let (app, project, root) = (app.clone(), project.to_string(), root.to_path_buf());
@@ -204,7 +222,7 @@ pub async fn start(app: &AppHandle, project: &str, root: &Path, name: &str) -> R
         command
     };
     command
-        .current_dir(root)
+        .current_dir(for_cmd(root))
         // Loudio's browser shows it, not a new window of another.
         .env("BROWSER", "none")
         .env("FORCE_COLOR", "0")
@@ -215,6 +233,8 @@ pub async fn start(app: &AppHandle, project: &str, root: &Path, name: &str) -> R
     // A group of its own: a script starts others, and all are stopped.
     #[cfg(unix)]
     command.process_group(0);
+    #[cfg(windows)]
+    command.creation_flags(NO_WINDOW);
     let mut child = command.spawn().with_context(|| format!("Could not start {line}"))?;
     let (out, err) = (child.stdout.take(), child.stderr.take());
     let server = Server {
@@ -222,6 +242,8 @@ pub async fn start(app: &AppHandle, project: &str, root: &Path, name: &str) -> R
         stop: Some(stop),
         #[cfg(unix)]
         group: child.id().map(|id| id as i32),
+        #[cfg(windows)]
+        first: child.id(),
     };
     with_servers(|all| all.insert(project.to_string(), server));
     let _ = app.emit(CHANGED_EVENT, project);
@@ -236,6 +258,8 @@ pub async fn start(app: &AppHandle, project: &str, root: &Path, name: &str) -> R
     tauri::async_runtime::spawn(async move {
         let how = tokio::select! {
             status = child.wait() => match status {
+                // It can end before `stopped` is heard.
+                _ if with_servers(|all| all.get(&project).is_some_and(|server| server.stop.is_none())) => "Stopped.".to_string(),
                 Ok(status) if !status.success() => format!("It ended with an error ({status})."),
                 _ => "It ended.".into(),
             },
@@ -264,6 +288,15 @@ fn end(server: &mut Server) {
     if let Some(group) = server.group.take().filter(|_| server.shown.is_running) {
         // SAFETY: a plain signal to the group this started.
         unsafe { libc::killpg(group, libc::SIGTERM) };
+    }
+    // With all it started: ending `cmd` alone leaves node running, and its port taken.
+    #[cfg(windows)]
+    if let Some(first) = server.first.take().filter(|_| server.shown.is_running) {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", &first.to_string(), "/T", "/F"])
+            .creation_flags(NO_WINDOW)
+            .output();
     }
     if let Some(stop) = server.stop.take() {
         let _ = stop.send(());
@@ -396,6 +429,14 @@ mod tests {
         std::fs::write(root.join("yarn.lock"), "").unwrap();
         assert_eq!(runner(&root), "yarn");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn cmd_gets_a_folder_it_can_work_in() {
+        assert_eq!(for_cmd(Path::new(r"\\?\C:\Users\asha\shop")), Path::new(r"C:\Users\asha\shop"));
+        for same in [r"C:\shop", r"\\?\UNC\office\shop", "/home/asha/shop"] {
+            assert_eq!(for_cmd(Path::new(same)), Path::new(same));
+        }
     }
 
     #[test]
