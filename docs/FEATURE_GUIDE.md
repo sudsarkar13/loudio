@@ -100,11 +100,11 @@ or meeting.
 | Names from Google Meet | Works, tried on a short live call | Built, untested | Built, untested | Not built |
 | Offer to take notes in a call | Works (macOS 14 or later) | Works, with the GNOME extension | Not built | Not built |
 | Summaries | Works | Built, untested | Built, untested | Not built |
-| The window's own top row, back and forward | Built, untested | Works, tested on GNOME | The system's title bar; the icons are there | Not built |
-| Chat, with documents | Built, untested | Works, with Gemma 4 E2B | Built, untested | Not built |
+| The window's own top row, back and forward | Built, untested | Works, tested on GNOME | The system's title bar and the icons show; moving and resizing untested | Not built |
+| Chat, with documents | Built, untested | Works, with Gemma 4 E2B | Built, untested with a model | Not built |
 | Code: projects, files, changes with your OK, undo | Built, untested | Works, with Gemma 4 E2B | Built, untested; no Recycle Bin | Not built |
-| Browser in Code, with notes on pages | Built, untested | Works by hand; Loudio using it works on a small site, [not yet on large ones](#still-open) | Built, untested | Not built |
-| Dev servers | Built, untested | Works | Built, untested | Not built |
+| Browser in Code, with notes on pages | Built, untested | Works by hand; Loudio using it works on a small site, [not yet on large ones](#still-open) | The pane opens; no page opened in it yet | Not built |
+| Dev servers | Built, untested | Works | Scripts could not start; [fixed, not tried in the app](#still-open) | Not built |
 | Models page | Works (no Pause) | Works, with Pause | Built, untested; memory unknown | Not built |
 | Tray icon and menu | Works | Works | Built, untested | Not built |
 | Open at login | Works | Works (not the snap) | Not built | Not built |
@@ -2298,7 +2298,7 @@ what is still to be tried.
 | The Bar | `BarOverlay.tsx` can be used as it is, in a window that takes no focus (`WS_EX_NOACTIVATE`) |
 | Memory for the Models page | `memory_bytes` in `model_info.rs` |
 | Open at login, tool updates, a word list for close spellings | |
-| A first test of everything marked "Built, untested" | Nobody has used the window on Windows yet |
+| A first test of everything marked "Built, untested" | The window was opened on Windows 11 on 14 December 2026. Little else was tried |
 
 **Android**
 
@@ -2331,7 +2331,7 @@ what is still to be tried.
 | macOS: the Bar over a real app while speaking | It needs a recording, which needs the user's go-ahead |
 | Linux: the Bar drawn by GNOME, each state | A real Ubuntu screen is needed |
 | Linux: the tray icon and menu, the shortcut and typing dialogs, the notices, the window with its own top row | The same |
-| Windows: everything | Never opened on a real Windows computer |
+| Windows: everything | Opened on a real Windows computer once, on 14 December 2026; no pictures were taken |
 | Android: the floating button in its three colours, the window | Needs a new build on the test phone |
 
 **Rules for a screenshot.** This repository is public. Never photograph a real History, Notes, Dictionary or Snippets
@@ -2620,10 +2620,11 @@ from 1,900 to 200 MHz. Holding the chat while speech is turned into text saved 1
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Status | Built, untested | Works on GNOME, tested on 13 December 2026 | Built, untested | Not built |
+| Status | Built, untested | Works on GNOME, tested on 13 December 2026 | Opens on Windows 11, tried on 14 December 2026: Voice, Code, a task without a model, the browser's pane | Not built |
 | Window buttons | The system's, moved into the row | Drawn by the page | The system's title bar stays | |
 | Bin | `/usr/bin/trash`, macOS 15 or later | `gio trash`: works, and the file can be restored | Says it cannot | |
-| Browser | Child web view | `GtkOverlay`: works by hand. Loudio using it works on a small site, not yet on large ones | Child web view | |
+| Browser | Child web view | `GtkOverlay`: works by hand. Loudio using it works on a small site, not yet on large ones | Child web view: its pane opens, no page opened in it yet | |
+| Dev servers | Built, untested | Work | A script was started in the Windows folder, and its server was left running at Stop. Fixed, not tried in the app | |
 | Missing | | A menu for the list in section 18 | Undecorated window, Recycle Bin | All of it |
 
 **Tried on Linux:** moving, resizing, filling the screen, the three buttons and the corners; questions; Stop; a
@@ -2648,7 +2649,7 @@ laptop to 97 °C. Then run a few at a time, with a break between them.
 | 1 | A dictation beside a chat is slow on Linux | 11 to 19 s instead of 5 to 7 s, on a laptop that reaches 100 °C and slows its graphics. Holding the chat saved 1 s; fewer processor threads saved nothing | It takes at most 8 s beside a chat, or what was tried is written here |
 | 2 | Loudio goes in circles on large sites | When the model said "I will open the link" and opened it, its template put those words after the page. It read them last, and opened it again. Built, not tried: the words are now a message of their own before the step, a page it asks for twice comes with "You have this page already", and a model that is stuck is told to answer in words | The same searches end with an answer in 8 of 10 tries, and steps 3 to 5 of the test of Chat and Code still pass, as every chat is told in the new way |
 | 3 | Not tried on Linux | The new menus and shortcuts, questions about meeting notes, Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, correcting a document beside the chat | Each is tried in the app, what fails is fixed, and the Linux column says so |
-| 4 | macOS and Windows | GitHub builds this branch on all three systems at each push, and keeps a Windows installer for 14 days. Nobody has used it there | The steps under "Check it" are done on a Mac and a Windows computer |
+| 4 | macOS and Windows | GitHub builds this branch on all three systems at each push, and keeps a Windows installer for 14 days. On Windows 11 the window, Code and a task were opened. To do there: moving and resizing, a page in the browser, the notes on it, plain pages, a `dev` script with the fix, staying signed in, and everything with a model. Nobody has used it on a Mac | The steps under "Check it" are done on a Mac and a Windows computer |
 
 ### What comes next
 
