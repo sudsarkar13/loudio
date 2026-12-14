@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Code, MessageCircle, Mic, PanelLeft, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, CodeXml, MessageCircle, Mic, PanelLeft, type LucideIcon } from "lucide-react";
 
 import { AppMenu } from "@/components/home/AppMenu";
 import {
@@ -18,7 +18,7 @@ export type Area = "voice" | "chat" | "code";
 const AREAS: Array<{ id: Area; label: string; icon: LucideIcon }> = [
 	{ id: "voice", label: "Voice", icon: Mic },
 	{ id: "chat", label: "Chat", icon: MessageCircle },
-	{ id: "code", label: "Code", icon: Code },
+	{ id: "code", label: "Code", icon: CodeXml },
 ];
 
 interface WindowBarProps {

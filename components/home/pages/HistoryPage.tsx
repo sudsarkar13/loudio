@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useDeferredValue, useState } from "react";
 import { Copy, FileAudio, Mic, Trash2 } from "lucide-react";
 
 import { OlderRecordings } from "@/components/home/OlderRecordings";
@@ -22,23 +22,26 @@ export function formatEntryTime(entry: HistoryEntry): string {
 	return new Date(entry.createdAtMs).toLocaleString();
 }
 
-export function HistoryEntryRow({
+/** Drawn again only when it changes, as there can be hundreds. */
+export const HistoryEntryRow = memo(function HistoryEntryRow({
 	entry,
 	onCopy,
 	onDelete,
-	select,
+	onToggle,
+	isChosen = false,
 }: {
 	entry: HistoryEntry;
-	onCopy: () => void;
-	onDelete?: () => void;
+	onCopy: (entry: HistoryEntry) => void;
+	onDelete?: (id: string) => void;
 	/** While choosing rows to delete together. */
-	select?: { checked: boolean; onToggle: () => void };
+	onToggle?: (id: string) => void;
+	isChosen?: boolean;
 }) {
 	const Icon = entry.source === "file" ? FileAudio : Mic;
 	return (
 		<li className="list-row history-entry">
-			{select ?
-				<SelectBox checked={select.checked} onChange={select.onToggle} thing="this entry" />
+			{onToggle ?
+				<SelectBox checked={isChosen} onChange={() => onToggle(entry.id)} thing="this entry" />
 			:	<Icon size={15} aria-hidden="true" className="muted history-entry-icon" />}
 			<span className="history-entry-body">
 				<span className="history-entry-text">{entry.text}</span>
@@ -47,17 +50,20 @@ export function HistoryEntryRow({
 					{entry.source === "file" && entry.fileName ? ` · ${entry.fileName}` : ""}
 				</span>
 			</span>
-			<button type="button" className="icon-btn" aria-label="Copy text" onClick={onCopy}>
+			<button type="button" className="icon-btn" aria-label="Copy text" onClick={() => onCopy(entry)}>
 				<Copy size={15} />
 			</button>
 			{onDelete ?
-				<button type="button" className="icon-btn" aria-label="Delete" onClick={onDelete}>
+				<button type="button" className="icon-btn" aria-label="Delete" onClick={() => onDelete(entry.id)}>
 					<Trash2 size={15} />
 				</button>
 			:	null}
 		</li>
 	);
-}
+});
+
+/** Rows drawn as the page opens; the rest follow. */
+const FIRST_ROWS = 30;
 
 export function HistoryPage({
 	history,
@@ -70,6 +76,7 @@ export function HistoryPage({
 	const [confirmingClear, setConfirmingClear] = useState<boolean>(false);
 	const [recordingStatus, setRecordingStatus] = useState<string>("");
 	const message = history.message || recordingStatus;
+	const rows = useDeferredValue(history.entries, history.entries.slice(0, FIRST_ROWS));
 	const selection = useSelection(history.entries.map((entry) => entry.id));
 
 	return (
@@ -153,17 +160,14 @@ export function HistoryPage({
 						}
 					</div>
 					<ul className="list">
-						{history.entries.map((entry) => (
+						{rows.map((entry) => (
 							<HistoryEntryRow
 								key={entry.id}
 								entry={entry}
-								onCopy={() => void history.copy(entry)}
-								onDelete={selection.selecting ? undefined : () => void history.remove(entry.id)}
-								select={
-									selection.selecting ?
-										{ checked: selection.selected.has(entry.id), onToggle: () => selection.toggle(entry.id) }
-									:	undefined
-								}
+								onCopy={history.copy}
+								onDelete={selection.selecting ? undefined : history.remove}
+								onToggle={selection.selecting ? selection.toggle : undefined}
+								isChosen={selection.selected.has(entry.id)}
 							/>
 						))}
 					</ul>

@@ -19,6 +19,12 @@
 	--side-width: 284px;
 }
 
+/* WebKitGTK looks for every font in a list again at each new size, which held up
+   the first opening of a page by 0.2 s. Helvetica is the one it found before. */
+.own-window body {
+	font-family: Helvetica, sans-serif;
+}
+
 .own-window .loudio-shell-app {
 	overflow: hidden;
 	border: 1px solid #323c49;
@@ -259,6 +265,21 @@
 	outline-offset: 1px;
 }
 
+.bar-btn,
+.work-icon,
+.side-row {
+	transition:
+		background-color 140ms var(--ease-out),
+		color 140ms var(--ease-out);
+}
+
+/* Voice, Chat and Code fade in, the sidebar with them. */
+.app-nav,
+.work-side,
+.work-page {
+	animation: overlay-in 200ms var(--ease-out);
+}
+
 /* A button's name, when pointed at. */
 [data-tip] {
 	position: relative;
@@ -281,6 +302,8 @@
 	white-space: nowrap;
 	pointer-events: none;
 	transform: translateX(-50%);
+	/* Not for a pointer that only passes by. */
+	animation: overlay-in 120ms var(--ease-out) 350ms both;
 }
 
 /* Below the browser's bar is the website, which covers all of Loudio's page. */
@@ -1084,6 +1107,18 @@ button.work-chip[aria-expanded="true"] {
 	height: 25px;
 }
 
+/* Not the browser: the system draws its page, which cannot move with it. */
+.work-pane:not(.work-pane-browser) {
+	animation: pane-in 220ms var(--ease-out);
+}
+
+@keyframes pane-in {
+	from {
+		opacity: 0;
+		transform: translateX(16px);
+	}
+}
+
 .work-pane-browser {
 	width: clamp(380px, 58%, 1100px);
 }
@@ -1399,6 +1434,7 @@ button.work-chip[aria-expanded="true"] {
 	border-radius: 11px;
 	background: #1b222d;
 	box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+	animation: glass-menu-in 140ms var(--ease-out);
 	overflow-y: auto;
 }
 
@@ -1482,6 +1518,7 @@ button.work-chip[aria-expanded="true"] {
 	border-radius: 14px;
 	background: var(--bg-elev);
 	overflow-y: auto;
+	animation: dialog-in 200ms var(--ease-out);
 }
 
 .work-dialog:focus {
@@ -1569,7 +1606,19 @@ button.work-chip[aria-expanded="true"] {
 		transition: none;
 	}
 
-	.state-working {
+	.bar-btn,
+	.work-icon,
+	.side-row {
+		transition: none;
+	}
+
+	.state-working,
+	.app-nav,
+	.work-side,
+	.work-page,
+	.work-menu,
+	.work-dialog,
+	.work-pane:not(.work-pane-browser) {
 		animation: none;
 	}
 }

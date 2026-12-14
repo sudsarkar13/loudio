@@ -3213,6 +3213,9 @@ summary:focus-visible {
 /* A dictation can run to several sentences: show three lines, not one. */
 .history-entry {
 	align-items: flex-start;
+	/* Rows out of sight are not laid out until they are near. */
+	content-visibility: auto;
+	contain-intrinsic-size: auto 68px;
 }
 
 .history-entry-icon {

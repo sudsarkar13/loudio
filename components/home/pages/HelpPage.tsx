@@ -226,7 +226,7 @@ const FEATURES: Feature[] = [
 		title: "Code",
 		what: "Small jobs on the files of a project: Loudio reads them, shows each change, and waits for your OK.",
 		how: [
-			"Press the < > icon at the top left, then the folder button beside Projects, and open a project's folder. Loudio sees no other folder.",
+			"Press the </> icon at the top left, then the folder button beside Projects, and open a project's folder. Loudio sees no other folder.",
 			"Say what to do. Type @ to mention a file; Loudio also adds the files your message seems to be about.",
 			"Look at each change and press Change it or Don't. Undo puts a file back as it was.",
 			"Under the message box, choose how much Loudio does by itself: ask every time, ask before changes, plan first, or work alone in this folder.",

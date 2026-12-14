@@ -9,11 +9,15 @@ publish a tag with no matching section.
 ### 🚀 Highlights & Features
 - On Linux, a menu button at the top left of the window holds File, Edit, View, Go,
   Developer, Window and Help, with Settings, About and Quit below them.
-- The icons in the window's top row are lighter.
+- The icons in the window's top row are lighter, and Code has a new one.
+- Menus, small windows, side panels and the change between Voice, Chat and Code fade
+  in softly.
 
 ### 🐛 Fixed Bugs & Issues
 - On Ubuntu, a tap on the dock while the dictation key is held opens the app.
   Before, nothing came forward, or only an "is ready" notice did.
+- On Linux, Settings, Chat and other pages no longer stall the first time they open,
+  and a long History opens without a hitch.
 
 ## [v1.1.0-alpha.6] - 2026-12-14
 

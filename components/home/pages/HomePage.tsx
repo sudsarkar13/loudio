@@ -107,7 +107,7 @@ export function HomePage({
 							<HistoryEntryRow
 								key={entry.id}
 								entry={entry}
-								onCopy={() => void history.copy(entry)}
+								onCopy={history.copy}
 							/>
 						))}
 					</ul>
