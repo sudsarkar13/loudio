@@ -1,5 +1,7 @@
 //! Loudio Code: chats and tasks done by the model on this computer.
 
+#[cfg(target_os = "linux")]
+mod aloud;
 mod browsing;
 pub mod chats;
 mod diff;
@@ -235,6 +237,33 @@ pub async fn chats_rename(app: AppHandle, id: String, title: String) -> Result<(
         return Err("A title needs 1 to 120 characters.".into());
     }
     chats::update(&app, &id, |chat| chat.title = title).map(|_| ()).map_err(text_error)
+}
+
+/// Pins an answer as a chapter, or takes the pin off.
+#[tauri::command]
+pub async fn chats_pin(app: AppHandle, id: String, message: usize) -> Result<Opened, String> {
+    let pin = |chat: &mut Chat| {
+        if let Some(at) = chat.chapters.iter().position(|&one| one == message) {
+            chat.chapters.remove(at);
+        } else if matches!(chat.messages.get(message), Some(Message::Assistant { .. })) {
+            chat.chapters.push(message);
+            chat.chapters.sort_unstable();
+        }
+    };
+    chats::update(&app, &id, pin).map(opened).map_err(text_error)
+}
+
+/// Linux: reads an answer aloud, until it ends or is stopped.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub async fn read_aloud(text: String) -> Result<(), String> {
+    aloud::read(&text).await.map_err(text_error)
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command(async)]
+pub fn stop_reading() {
+    aloud::stop();
 }
 
 #[tauri::command]

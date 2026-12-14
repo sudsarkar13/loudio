@@ -16,13 +16,20 @@ export function DiffView({ change }: { change: FileChange }) {
 	);
 }
 
-export function DiffCount({ change }: { change: FileChange }) {
+/** Lines added and taken out, over one change or several. */
+export function Counts({ diffs }: { diffs: Array<Pick<FileChange["diff"], "added" | "removed">> }) {
+	const added = diffs.reduce((sum, diff) => sum + diff.added, 0);
+	const removed = diffs.reduce((sum, diff) => sum + diff.removed, 0);
 	return (
 		<span className="diff-count">
-			<span className="diff-plus">+{change.diff.added}</span>
-			{change.diff.removed > 0 ?
-				<span className="diff-minus"> −{change.diff.removed}</span>
+			<span className="diff-plus">+{added}</span>
+			{removed > 0 ?
+				<span className="diff-minus"> −{removed}</span>
 			:	null}
 		</span>
 	);
+}
+
+export function DiffCount({ change }: { change: FileChange }) {
+	return <Counts diffs={[change.diff]} />;
 }

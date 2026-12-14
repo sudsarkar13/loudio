@@ -96,6 +96,7 @@ export function WorkArea({ place, work, canDictate, problem, onGo, onReplace, on
 					)
 				}
 				onOpenModels={onOpenModels}
+				onOpenChat={(one) => onGo({ area: "chat", view: "chat", id: one })}
 				onOpenProject={(one) => onGo({ area: "code", view: "project", project: one })}
 			/>
 		</>

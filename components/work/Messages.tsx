@@ -1,79 +1,55 @@
 "use client";
 
-import { useState } from "react";
-import {
-	ChevronRight,
-	CircleAlert,
-	Copy,
-	Eye,
-	FilePen,
-	FileText,
-	Globe,
-	Hand,
-	Search,
-	ShieldQuestion,
-	Undo2,
-	X,
-} from "lucide-react";
+import { useState, type ClipboardEvent } from "react";
+import { Copy, FileText, Hand, ShieldQuestion } from "lucide-react";
 
+import { AnswerTools } from "@/components/work/AnswerTools";
+import { ChangedFiles } from "@/components/work/ChangedFiles";
 import { DiffCount, DiffView } from "@/components/work/DiffView";
 import { RichText } from "@/components/work/RichText";
+import { FoldedSteps, LiveSteps, type StepActions } from "@/components/work/Steps";
+import { shownText } from "@/lib/shown-text";
 import { copyToClipboard } from "@/lib/tauri";
 import type { Chat, ChatMessage, ChatStep } from "@/lib/tauri/types";
 
-interface StepActions {
-	onAnswer: (step: string, allow: boolean, always?: boolean) => void;
-	onUndo: (step: string) => void;
-	onOpenFile: (path: string) => void;
+type UserMessage = Extract<ChatMessage, { kind: "user" }>;
+type Answer = Extract<ChatMessage, { kind: "assistant" }>;
+
+/** A message, or steps that followed each other; `at` is the place of the first. */
+type Part = { at: number; message: ChatMessage; steps?: undefined } | { at: number; steps: ChatStep[]; message?: undefined };
+
+/** What was said, and all that Loudio did for it. */
+interface Turn {
+	parts: Part[];
+	changes: ChatStep[];
+	asked: UserMessage | null;
+	answer: { at: number; message: Answer } | null;
+	isWaiting: boolean;
 }
 
-const isStep = (message: ChatMessage): message is ChatStep => message.kind === "step";
-
-const BROWSING = new Set(["open_page", "read_page", "click", "fill", "choose", "your_turn"]);
-
-function StepIcon({ step }: { step: ChatStep }) {
-	if (step.status === "failed") return <CircleAlert size={14} aria-hidden="true" />;
-	if (step.status === "refused") return <X size={14} aria-hidden="true" />;
-	if (step.change) return <FilePen size={14} aria-hidden="true" />;
-	if (BROWSING.has(step.tool)) return <Globe size={14} aria-hidden="true" />;
-	return step.tool.startsWith("search") ? <Search size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />;
+function turnsOf({ messages, summarized }: Chat): Turn[] {
+	const turns: Turn[] = [];
+	messages.forEach((message, at) => {
+		if (message.kind === "user" || turns.length === 0) {
+			turns.push({ parts: [], changes: [], asked: message.kind === "user" ? message : null, answer: null, isWaiting: false });
+		}
+		const turn = turns[turns.length - 1];
+		const last = turn.parts.at(-1);
+		if (message.kind === "step" && message.status !== "waiting") {
+			// The line about shortened messages goes between two parts.
+			if (last?.steps && at !== summarized) last.steps.push(message);
+			else turn.parts.push({ at, steps: [message] });
+			if (message.change && message.status === "done") turn.changes.push(message);
+			return;
+		}
+		turn.parts.push({ at, message });
+		if (message.kind === "assistant") turn.answer = { at, message };
+		if (message.kind === "step") turn.isWaiting = true;
+	});
+	return turns;
 }
 
-const ENDED: Partial<Record<ChatStep["status"], string>> = { refused: "Not allowed", undone: "Undone", failed: "Did not work" };
-
-/** A step that is over: one line, with its details a click away. */
-function EndedStep({ step, actions, isWorking }: { step: ChatStep; actions: StepActions; isWorking: boolean }) {
-	return (
-		<details className="step">
-			<summary>
-				<StepIcon step={step} />
-				<span>{step.label}</span>
-				{step.change && step.status === "done" ?
-					<DiffCount change={step.change} />
-				:	null}
-				{ENDED[step.status] ?
-					<em>{ENDED[step.status]}</em>
-				:	null}
-				<ChevronRight size={13} className="step-arrow" aria-hidden="true" />
-			</summary>
-			{step.change ?
-				<DiffView change={step.change} />
-			:	<pre className="step-result">{step.result}</pre>}
-			{step.change && step.status === "done" ?
-				<div className="step-actions">
-					<button type="button" className="btn btn-ghost" onClick={() => actions.onOpenFile(step.change!.path)}>
-						<Eye size={14} aria-hidden="true" /> Open
-					</button>
-					<button type="button" className="btn btn-ghost" disabled={isWorking} onClick={() => actions.onUndo(step.id)}>
-						<Undo2 size={14} aria-hidden="true" /> Undo
-					</button>
-				</div>
-			:	null}
-		</details>
-	);
-}
-
-function WaitingStep({ step, area, actions }: { step: ChatStep; area: Chat["area"]; actions: StepActions }) {
+function WaitingStep({ step, area, onAnswer }: { step: ChatStep; area: Chat["area"]; onAnswer: MessagesProps["onAnswer"] }) {
 	if (step.turn) {
 		return (
 			<section className="ask-card turn-card" aria-label="Your turn">
@@ -83,10 +59,10 @@ function WaitingStep({ step, area, actions }: { step: ChatStep; area: Chat["area
 				</h3>
 				<p>In the browser, {step.turn}.</p>
 				<div className="step-actions">
-					<button type="button" className="btn btn-primary" onClick={() => actions.onAnswer(step.id, true)}>
+					<button type="button" className="btn btn-primary" onClick={() => onAnswer(step.id, true)}>
 						Done, go on
 					</button>
-					<button type="button" className="btn btn-ghost" onClick={() => actions.onAnswer(step.id, false)}>
+					<button type="button" className="btn btn-ghost" onClick={() => onAnswer(step.id, false)}>
 						Stop here
 					</button>
 				</div>
@@ -106,15 +82,15 @@ function WaitingStep({ step, area, actions }: { step: ChatStep; area: Chat["area
 				<DiffView change={step.change} />
 			:	null}
 			<div className="step-actions">
-				<button type="button" className="btn btn-primary" onClick={() => actions.onAnswer(step.id, true)}>
+				<button type="button" className="btn btn-primary" onClick={() => onAnswer(step.id, true)}>
 					{step.change ? (step.change.isNew ? "Make it" : "Change it") : "Allow"}
 				</button>
 				{area === "code" && step.change ?
-					<button type="button" className="btn" onClick={() => actions.onAnswer(step.id, true, true)}>
+					<button type="button" className="btn" onClick={() => onAnswer(step.id, true, true)}>
 						Always in this task
 					</button>
 				:	null}
-				<button type="button" className="btn btn-ghost" onClick={() => actions.onAnswer(step.id, false)}>
+				<button type="button" className="btn btn-ghost" onClick={() => onAnswer(step.id, false)}>
 					Don&rsquo;t
 				</button>
 			</div>
@@ -122,7 +98,7 @@ function WaitingStep({ step, area, actions }: { step: ChatStep; area: Chat["area
 	);
 }
 
-function UserMessage({ message }: { message: Extract<ChatMessage, { kind: "user" }> }) {
+function Said({ message }: { message: UserMessage }) {
 	const [isCopied, setIsCopied] = useState<boolean>(false);
 	return (
 		<div className="said">
@@ -146,53 +122,113 @@ function UserMessage({ message }: { message: Extract<ChatMessage, { kind: "user"
 	);
 }
 
-export function Messages({
-	chat,
-	live,
-	isWorking,
-	onShowSummary,
-	...actions
-}: {
+/** Lists keep their numbers and dots when what is chosen is copied. */
+function copyAsShown(event: ClipboardEvent): void {
+	const chosen = window.getSelection();
+	if (!chosen || chosen.isCollapsed || chosen.rangeCount === 0) return;
+	const part = document.createElement("div");
+	part.append(chosen.getRangeAt(0).cloneContents());
+	event.clipboardData.setData("text/plain", shownText(part));
+	event.clipboardData.setData("text/html", part.innerHTML);
+	event.preventDefault();
+}
+
+export interface MessagesProps extends StepActions {
 	chat: Chat;
 	/** The answer as it is being written. */
 	live: string;
 	isWorking: boolean;
 	onShowSummary: () => void;
-} & StepActions) {
+	onAnswer: (step: string, allow: boolean, always?: boolean) => void;
+	onUndoAll: (steps: string[]) => void;
+	/** None where there is no list of changes. */
+	onViewChanges?: () => void;
+	onPin: (message: number) => void;
+	/** Puts an answer in the message box. */
+	onQuote: (text: string) => void;
+	/** None inside a side chat. */
+	onSideChat?: (text: string) => void;
+	onProblem: (text: string) => void;
+}
+
+export function Messages(props: MessagesProps) {
+	const { chat, live, isWorking } = props;
+	const turns = turnsOf(chat);
+
+	const drawPart = ({ at, message, steps }: Part) =>
+		steps ? <FoldedSteps steps={steps} actions={props} isWorking={isWorking} />
+		: message.kind === "user" ? <Said message={message} />
+		: message.kind === "assistant" ?
+			<div data-message={at}>
+				<RichText text={message.text} />
+			</div>
+		: message.kind === "problem" ?
+			<p className="app-status app-status-error" role="alert">
+				{message.text}
+			</p>
+		:	<WaitingStep step={message} area={chat.area} onAnswer={props.onAnswer} />;
+
 	return (
-		<div className="talk-column">
-			{chat.messages.map((message, index) => (
-				<div key={isStep(message) ? message.id : index} className="talk-item">
-					{index === chat.summarized && chat.summary ?
-						<div className="talk-cut">
-							Older messages are shortened for the model
-							<button type="button" className="link-btn" onClick={onShowSummary}>
-								See how
-							</button>
-						</div>
-					:	null}
-					{message.kind === "user" ?
-						<UserMessage message={message} />
-					: message.kind === "assistant" ?
-						<RichText text={message.text} />
-					: message.kind === "problem" ?
-						<p className="app-status app-status-error" role="alert">
-							{message.text}
-						</p>
-					: message.status === "waiting" ?
-						<WaitingStep step={message} area={chat.area} actions={actions} />
-					:	<EndedStep step={message} actions={actions} isWorking={isWorking} />}
-				</div>
-			))}
-			{live ?
-				<RichText text={live} />
-			:	null}
-			{isWorking ?
-				<p className="talk-busy" role="status">
-					<span className="state-dot state-working" aria-hidden="true" />
-					{live ? "Writing…" : "Reading and thinking…"}
-				</p>
-			:	null}
+		<div className="talk-column" data-chat={chat.id} onCopy={copyAsShown}>
+			{turns.map((turn, index) => {
+				const isLast = index === turns.length - 1;
+				const isBusy = isLast && isWorking;
+				// Steps still going on are shown as a list, and fold when it has ended.
+				const going = isBusy ? turn.parts.at(-1)?.steps : undefined;
+				const parts = going ? turn.parts.slice(0, -1) : turn.parts;
+				const { answer } = turn;
+				return (
+					<section key={turn.parts[0].at} className={isLast ? "turn turn-last" : "turn"}>
+						{parts.map((part) => (
+							<div key={part.at} className="talk-item">
+								{part.at === chat.summarized && chat.summary ?
+									<div className="talk-cut">
+										Older messages are shortened for the model
+										<button type="button" className="link-btn" onClick={props.onShowSummary}>
+											See how
+										</button>
+									</div>
+								:	null}
+								{drawPart(part)}
+							</div>
+						))}
+						{isBusy && live ?
+							<RichText text={live} />
+						:	null}
+						{isBusy ?
+							<LiveSteps
+								steps={going ?? []}
+								doing={live ? "Writing…" : "Reading and thinking…"}
+								since={turn.asked?.atMs ?? chat.messages[turn.parts[0].at].atMs}
+							/>
+						:	null}
+						{!isBusy && turn.changes.length > 0 ?
+							<ChangedFiles
+								steps={turn.changes}
+								isWorking={isWorking}
+								onOpenFile={props.onOpenFile}
+								onUndo={props.onUndoAll}
+								onViewChanges={props.onViewChanges}
+							/>
+						:	null}
+						{!isBusy && !turn.isWaiting && answer ?
+							<AnswerTools
+								text={() => {
+									const shown = document.querySelector(`[data-chat="${chat.id}"] [data-message="${answer.at}"]`);
+									return shown ? shownText(shown) : answer.message.text;
+								}}
+								atMs={answer.message.atMs}
+								isPinned={chat.chapters.includes(answer.at)}
+								isWorking={isWorking}
+								onPin={() => props.onPin(answer.at)}
+								onQuote={props.onQuote}
+								onSideChat={props.onSideChat}
+								onProblem={props.onProblem}
+							/>
+						:	null}
+					</section>
+				);
+			})}
 		</div>
 	);
 }

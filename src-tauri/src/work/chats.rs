@@ -132,6 +132,9 @@ pub struct Chat {
     /// Websites the person said yes to, in this chat only.
     #[serde(default)]
     pub sites: Vec<String>,
+    /// Answers pinned as chapters, by their place in `messages`.
+    #[serde(default)]
+    pub chapters: Vec<usize>,
 }
 
 impl Chat {
@@ -214,6 +217,7 @@ pub fn create(app: &AppHandle, area: Area, project: Option<String>, mode: Mode) 
         used: 0,
         browser: false,
         sites: Vec::new(),
+        chapters: Vec::new(),
     };
     save_to(&dir(app)?, &chat)?;
     Ok(chat)
@@ -356,6 +360,7 @@ mod tests {
             used: 0,
             browser: false,
             sites: Vec::new(),
+            chapters: Vec::new(),
         };
         save_to(&dir, &chat).unwrap();
         let read = load_from(&dir, &chat.id).unwrap();

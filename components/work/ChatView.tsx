@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, FileDiff, FolderTree, Globe, Pencil, Trash2, X } from "lucide-react";
+import { ChevronDown, FileDiff, FolderTree, Globe, ListTree, Pencil, Pin, Trash2, X } from "lucide-react";
 
 import { useCommand } from "@/components/home/windowCommands";
 import { BrowserPane } from "@/components/work/BrowserPane";
@@ -11,8 +11,9 @@ import { Dialog, NameDialog } from "@/components/work/Dialog";
 import { DiffCount, DiffView } from "@/components/work/DiffView";
 import { FileEditor } from "@/components/work/FileEditor";
 import { FileTree } from "@/components/work/FileTree";
-import { MenuButton } from "@/components/work/Menu";
+import { MenuButton, type MenuItem } from "@/components/work/Menu";
 import { Messages } from "@/components/work/Messages";
+import { SideChat } from "@/components/work/SideChat";
 import { useChat } from "@/components/work/useChat";
 import { useFiles } from "@/components/work/useFiles";
 import type { LocalModel } from "@/components/work/useModel";
@@ -21,6 +22,7 @@ import {
 	answerStep,
 	deleteChat,
 	listenBrowserShow,
+	pinAnswer,
 	renameChat,
 	sendMessage,
 	setChatMode,
@@ -48,12 +50,14 @@ interface ChatViewProps {
 	onNew: () => void;
 	onOpenModels: () => void;
 	onOpenProject: (id: string) => void;
+	/** A side chat, in full. */
+	onOpenChat: (id: string) => void;
 }
 
 /** "document" is all that a chat shows beside itself; the rest is for Code. */
-type Pane = "document" | "files" | "changes" | "browser";
+type Pane = "document" | "files" | "changes" | "browser" | "side";
 
-const PANE_NAME: Record<Pane, string> = { document: "Document", files: "Files", changes: "Changes", browser: "Browser" };
+const PANE_NAME: Record<Pane, string> = { document: "Document", files: "Files", changes: "Changes", browser: "Browser", side: "Side chat" };
 
 const IDEAS: Record<WorkArea, string[]> = {
 	chat: ["Draft an email", "Make a one-page flyer", "What was decided in my last meeting?"],
@@ -62,6 +66,14 @@ const IDEAS: Record<WorkArea, string[]> = {
 
 const changed = (message: ChatMessage): message is ChatStep =>
 	message.kind === "step" && message.change !== null && (message.status === "done" || message.status === "waiting");
+
+const MOST_TITLE = 60;
+
+/** An answer's first line, without its marks. */
+function chapterTitle(text: string): string {
+	const line = (text.trim().split("\n")[0] ?? "").replace(/^(#{1,6}|[-*•]|\d+[.)])\s+/, "").replace(/\*\*|`/g, "");
+	return line.length > MOST_TITLE ? `${line.slice(0, MOST_TITLE).trimEnd()}…` : line;
+}
 
 /** A chat or a task: what was said, the message box, and its files beside it. */
 export function ChatView(props: ChatViewProps) {
@@ -101,6 +113,8 @@ export function ChatView(props: ChatViewProps) {
 		};
 	}, []);
 	const [openFile, setOpenFile] = useState<string | null>(null);
+	// The answer a side chat is about; a new one for each.
+	const [about, setAbout] = useState<{ text: string; at: number }>({ text: "", at: 0 });
 	const [fileProblem, setFileProblem] = useState<string>("");
 	const [dialog, setDialog] = useState<"room" | "summary" | "rename" | "delete" | null>(null);
 	const [seed, setSeed] = useState<{ text: string; at: number; isAdded?: boolean }>();
@@ -122,7 +136,7 @@ export function ChatView(props: ChatViewProps) {
 	const isAtEnd = useRef<boolean>(true);
 	useEffect(() => {
 		if (isAtEnd.current) feed.current?.scrollTo({ top: feed.current.scrollHeight });
-	}, [chat, live]);
+	}, [chat, live, pane]);
 	useEffect(() => {
 		isAtEnd.current = true;
 	}, [id]);
@@ -147,6 +161,19 @@ export function ChatView(props: ChatViewProps) {
 		},
 		[area],
 	);
+	const undoAll = async (id: string, steps: string[]) => {
+		for (const step of steps) {
+			let isUndone = false;
+			await act(async () => {
+				const next = await undoStep(id, step);
+				isUndone = true;
+				return next;
+			});
+			// The message says why; what is older stays as it is.
+			if (!isUndone) break;
+		}
+		await refresh();
+	};
 	const bring = async () => {
 		if (!place) {
 			setError("Say something first: this chat's folder is made with its first message.");
@@ -168,6 +195,16 @@ export function ChatView(props: ChatViewProps) {
 	});
 
 	const changes = (chat?.messages ?? []).filter(changed);
+	const chapters: MenuItem[] = (chat?.chapters ?? []).flatMap((at) => {
+		const message = chat?.messages[at];
+		if (message?.kind !== "assistant") return [];
+		return {
+			label: chapterTitle(message.text),
+			icon: Pin,
+			onPick: () =>
+				feed.current?.querySelector(`[data-message="${at}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+		};
+	});
 	const composer = (
 		<Composer
 			area={area}
@@ -289,6 +326,11 @@ export function ChatView(props: ChatViewProps) {
 					</button>
 				:	null}
 				<span className="work-space" data-tauri-drag-region />
+				{chapters.length > 0 ?
+					<MenuButton label="Chapters" tip="Chapters" items={chapters}>
+						<ListTree size={16} aria-hidden="true" />
+					</MenuButton>
+				:	null}
 				{area === "code" ? <>
 				<button
 					type="button"
@@ -336,7 +378,16 @@ export function ChatView(props: ChatViewProps) {
 								onShowSummary={() => setDialog("summary")}
 								onAnswer={(step, allow, always) => void act(() => answerStep(id, step, allow, always))}
 								onUndo={(step) => void act(() => undoStep(id, step)).then(refresh)}
+								onUndoAll={(steps) => void undoAll(id, steps)}
 								onOpenFile={openAt}
+								onViewChanges={area === "code" ? () => setPane("changes") : undefined}
+								onPin={(message) => void act(() => pinAnswer(id, message))}
+								onQuote={(text) => setSeed({ text, at: Date.now(), isAdded: true })}
+								onSideChat={(text) => {
+									setAbout({ text, at: Date.now() });
+									setPane("side");
+								}}
+								onProblem={setError}
 							/>
 						:	null}
 					</div>
@@ -361,6 +412,8 @@ export function ChatView(props: ChatViewProps) {
 								project={project?.id ?? null}
 								onNotes={(text) => setSeed({ text, at: Date.now(), isAdded: true })}
 							/>
+						: pane === "side" ?
+							<SideChat key={about.at} about={about.text} onOpenChat={props.onOpenChat} />
 						: pane === "document" ?
 							place && openFile && paths.includes(openFile) ?
 								<FileEditor key={openFile} place={place} path={openFile} changedAt={chat?.messages.length} />

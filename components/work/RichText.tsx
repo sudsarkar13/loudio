@@ -31,9 +31,9 @@ function block(text: string, key: string): ReactNode {
 	}
 	if (lines.every((line) => NUMBER.test(line))) {
 		return (
-			<ol key={key} start={Number.parseInt(lines[0], 10) || 1}>
+			<ol key={key}>
 				{lines.map((line, index) => (
-					<li key={index}>{inline(line.replace(NUMBER, ""))}</li>
+					<li key={index} value={Number.parseInt(line.trim(), 10)}>{inline(line.replace(NUMBER, ""))}</li>
 				))}
 			</ol>
 		);

@@ -10,6 +10,11 @@ publish a tag with no matching section.
 - On Linux, a menu button at the top left of the window holds File, Edit, View, Go,
   Developer, Window and Help, with Settings, About and Quit below them.
 - The icons in the window's top row are lighter, and Code has a new one.
+- **Chat and Code show their work.** Steps are ticked off in a list while Loudio
+  works and fold to one line after. A card lists the files an answer changed, with
+  one Undo for all of them.
+- Under each answer: copy it, put it in the message box, pin it as a chapter, have
+  it read aloud, or ask about it in a side chat.
 - On Linux, Settings offers a one-click fix when Print Screen does nothing while fn
   is held to dictate.
 - Menus, small windows, side panels and the change between Voice, Chat and Code fade
@@ -18,6 +23,9 @@ publish a tag with no matching section.
 ### 🐛 Fixed Bugs & Issues
 - On Ubuntu, a tap on the dock while the dictation key is held opens the app.
   Before, nothing came forward, or only an "is ready" notice did.
+- Text copied from a chat keeps the numbers and dots of its lists.
+- On Linux, the cursor is level with the text in the message box, and names with
+  their icons.
 - On Linux, Settings, Chat and other pages no longer stall the first time they open,
   and a long History opens without a hitch.
 

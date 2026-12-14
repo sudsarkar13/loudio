@@ -344,6 +344,12 @@ pub fn run() {
             #[cfg(desktop)]
             work::chats_rename,
             #[cfg(desktop)]
+            work::chats_pin,
+            #[cfg(target_os = "linux")]
+            work::read_aloud,
+            #[cfg(target_os = "linux")]
+            work::stop_reading,
+            #[cfg(desktop)]
             work::chats_delete,
             #[cfg(desktop)]
             work::projects_list,

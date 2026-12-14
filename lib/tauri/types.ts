@@ -398,6 +398,8 @@ export interface Chat {
 	browser: boolean;
 	/** Websites the person said yes to, in this chat only. */
 	sites: string[];
+	/** Answers pinned as chapters, by their place in `messages`. */
+	chapters: number[];
 }
 
 /** The page in Loudio's own browser. */

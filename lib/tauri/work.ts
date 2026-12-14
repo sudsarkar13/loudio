@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
+import { isLinuxDesktop } from "@/lib/tauri/window";
 import type {
 	ChatListing,
 	FileEntry,
@@ -66,6 +67,28 @@ export async function setChatMode(id: string, mode: WorkMode): Promise<OpenedCha
 
 export async function renameChat(id: string, title: string): Promise<void> {
 	await invokeCommand("chats_rename", { id, title });
+}
+
+/** Pins an answer as a chapter, or takes the pin off. */
+export async function pinAnswer(id: string, message: number): Promise<OpenedChat> {
+	return invokeCommand("chats_pin", { id, message });
+}
+
+/** Reads a text aloud on this computer, until it ends or is stopped. */
+export async function readAloud(text: string): Promise<void> {
+	if (isLinuxDesktop()) return invokeCommand("read_aloud", { text });
+	await stopReading();
+	await new Promise<void>((done) => {
+		const speech = new SpeechSynthesisUtterance(text);
+		speech.onend = () => done();
+		speech.onerror = () => done();
+		window.speechSynthesis.speak(speech);
+	});
+}
+
+export async function stopReading(): Promise<void> {
+	if (isLinuxDesktop()) await invokeCommand("stop_reading");
+	else window.speechSynthesis.cancel();
 }
 
 export async function deleteChat(id: string): Promise<void> {

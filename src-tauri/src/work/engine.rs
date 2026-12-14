@@ -760,6 +760,7 @@ mod tests {
             used: 0,
             browser: false,
             sites: Vec::new(),
+            chapters: Vec::new(),
         }
     }
 

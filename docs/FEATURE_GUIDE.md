@@ -2445,9 +2445,9 @@ the icons 25 px square without text; a name shows when one is pointed at.
 
 1. Press the folder button beside **Projects**: open a folder, or start an empty project.
 2. Press **New task** and say what to do: "The cart page shows 3 decimals. Please fix it."
-3. Loudio looks in the files. Each thing it does is one line; click it for the details.
+3. Loudio looks in the files. Each thing it does is ticked off in a list, which folds to one line when it is done.
 4. A change is shown line by line and waits: **Change it**, **Always in this task** or **Don't**.
-5. **Undo**, in the step, puts the file back.
+5. **Undo**, in the step or for the whole answer, puts the files back.
 
 After **Don't**, Loudio says "I did not change cart.js. What would you like instead?" The model is not asked: Gemma
 4 E2B said that it had made the change. For the same reason Loudio closes every plan: "This is a plan: no file was
@@ -2462,6 +2462,28 @@ changed. To go on, choose “Ask before changes” below and say “do it”."
 | All files | Opens the Files tab: open, correct, rename, copy, move to the Bin |
 | Instructions | `LOUDIO.md` in the folder, read before every task there |
 | Rename, Take off the list | Only in Loudio. The folder stays as it is |
+
+### While it works, and after
+
+- While an answer is being made, its steps show as a list with ticks, with the one going on and the time below
+  them. Afterwards they fold to one line, "Read 2 files, changed a file +24 −2"; click it for each step. The list
+  holds what was done: the model does not write its plan beforehand.
+- An answer that changed files ends with a card: each file with its lines added and taken out, **View changes** (in
+  Code) and **Undo**, which asks again when there are several. It goes back from the latest change, and stops at a
+  file that was changed since.
+- Under an answer, always for the last one and on pointing at the others:
+
+| Button | Does |
+| :-- | :-- |
+| Copy | The text as it is seen, with the numbers and dots of lists |
+| Put in the message box | The same, after what is there |
+| Pin as chapter | Lists the answer under **Chapters** at the top, to go back to. Kept in the chat's file |
+| Read aloud | Linux: `spd-say` (`work/aloud.rs`), with a Hindi or Bengali voice for those scripts. Mac and Windows: the web page's own speech |
+| Ask in side chat | A small chat beside this one about the answer (its first 6,000 characters). It changes nothing, and is kept in Chat. One chat is answered at a time |
+
+Text chosen and copied from a chat keeps its numbers and dots too; a browser leaves them out (`lib/shown-text.ts`).
+
+**Tried** on 15 December 2026 in a copy of the window with a made-up task; not yet with the model, nor heard.
 
 ### How much it does by itself
 
