@@ -79,37 +79,37 @@ or meeting.
 
 | Feature | macOS (Apple Silicon) | Linux (GNOME) | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Package | `.dmg` | `.deb`, snap | Installer, built in CI only, not released | Debug APK, built by hand |
-| App window | Works | Works | Built, untested | Last built 2 December, with an older screen |
-| Dictation, hold and hands-free | Works | Works | Not built | Partly: a floating button |
-| Cancel with Escape or another key | Works | Escape works with the Bar on GNOME; another key is not told | Not built | Not built |
-| A second dictation key | Works | Works | Not built | Not built |
-| Continue the text around the cursor | Works | Works with the GNOME extension; in terminals and LibreOffice, only straight after a dictation | Not built | Partly: only a space |
-| The Bar | Works | Works | Not built | Not built |
-| Learning from fixes, learned card | Works | Works, not in terminals | Not built | Not built |
-| Editing selected text by voice, "fix spelling" | Works | Works, not in terminals | Not built | Not built |
+| Package | `.dmg` | `.deb`, snap | Installer, built by hand or in CI, not released | Debug APK, built by hand |
+| App window | Works | Works | Works, tried on Windows 11 | Last built 2 December, with an older screen |
+| Dictation, hold and hands-free | Works | Works | Works: holding right Ctrl, tried with a voice. Hands-free built, untested | Partly: a floating button |
+| Cancel with Escape or another key | Works | Escape works with the Bar on GNOME; another key is not told | Built, untested | Not built |
+| A second dictation key | Works | Works | Built, untested | Not built |
+| Continue the text around the cursor | Works | Works with the GNOME extension; in terminals and LibreOffice, only straight after a dictation | Built, untested | Partly: only a space |
+| The Bar | Works | Works | Works | Not built |
+| Learning from fixes, learned card | Works | Works, not in terminals | Built, untested | Not built |
+| Editing selected text by voice, "fix spelling" | Works | Works, not in terminals | Built, untested | Not built |
 | Dictionary, Snippets, spoken punctuation | Works | Works | Built, untested (files and notes) | Partly: the shared rules run on each result; untested there |
-| Tones: Exact, Light | Works | Works | Built, untested | Partly: the shared rules run; untested |
-| Tones: Clearer, Shorter | Works | Works | Built, untested | Not built |
-| Transcribe a file | Partly: [format limits](#7-transcribe-a-file-in-history) | Partly: same limits | Built, untested | Not built |
-| Notes: microphone and call sound | Works | Works, tried on a short live call | Built, untested | Not built |
-| Import a recording | Works | Built, untested | Built, untested | Not built |
+| Tones: Exact, Light | Works | Works | Works | Partly: the shared rules run; untested |
+| Tones: Clearer, Shorter | Works | Works | Works | Not built |
+| Transcribe a file | Partly: [format limits](#7-transcribe-a-file-in-history) | Partly: same limits | Works, tried with a `.wav` | Not built |
+| Notes: microphone and call sound | Works | Works, tried on a short live call | Works: the computer's sound was tried | Not built |
+| Import a recording | Works | Built, untested | Works, tried with a `.wav` | Not built |
 | Correct a note's lines, learn from them | Works | Works | Built, untested | Not built |
-| Correct a note's lines by voice | Works | Works | Not built (needs dictation) | Not built |
-| Speaker labels | Works | Built, untested (64-bit Intel and AMD only) | Built, untested (64-bit Intel and AMD) | Not built |
+| Correct a note's lines by voice | Works | Works | Built, untested | Not built |
+| Speaker labels | Works | Built, untested (64-bit Intel and AMD only) | Works: two voices told apart | Not built |
 | Names from Google Meet | Works, tried on a short live call | Built, untested | Built, untested | Not built |
-| Offer to take notes in a call | Works (macOS 14 or later) | Works, with the GNOME extension | Not built | Not built |
-| Summaries | Works | Built, untested | Built, untested | Not built |
-| The window's own top row, back and forward | Built, untested | Works, tested on GNOME | The system's title bar and the icons show; moving and resizing untested | Not built |
-| Chat, with documents | Built, untested | Works, with Gemma 4 E2B | Built, untested with a model | Not built |
-| Code: projects, files, changes with your OK, undo | Built, untested | Works, with Gemma 4 E2B | Built, untested; no Recycle Bin | Not built |
-| Browser in Code, with notes on pages | Built, untested | Works by hand; Loudio using it works on a small site, [not yet on large ones](#still-open) | The pane opens; no page opened in it yet | Not built |
-| Dev servers | Built, untested | Works | Scripts could not start; [fixed, not tried in the app](#still-open) | Not built |
-| Models page | Works (no Pause) | Works, with Pause | Built, untested; memory unknown | Not built |
+| Offer to take notes in a call | Works (macOS 14 or later) | Works, with the GNOME extension | Built, untested | Not built |
+| Summaries | Works | Built, untested | Works | Not built |
+| The window's own top row, back and forward | Built, untested | Works, tested on GNOME | Works, tried on Windows 11 | Not built |
+| Chat, with documents | Built, untested | Works, with Gemma 4 E2B | Works, with Gemma 4 E2B | Not built |
+| Code: projects, files, changes with your OK, undo | Built, untested | Works, with Gemma 4 E2B | Works, with Gemma 4 E2B | Not built |
+| Browser in Code, with notes on pages | Built, untested | Works by hand; Loudio using it works on a small site, [not yet on large ones](#still-open) | Works by hand; Loudio using it works on a small site | Not built |
+| Dev servers | Built, untested | Works | Works | Not built |
+| Models page | Works (no Pause) | Works, with Pause | Works, with Pause | Not built |
 | Tray icon and menu | Works | Works | Built, untested | Not built |
-| Open at login | Works | Works (not the snap) | Not built | Not built |
+| Open at login | Works | Works (not the snap) | Built, untested | Not built |
 | Updates from inside the app | Works | Built, untested (`.deb`) | Built, untested | Not built |
-| Training examples | Works | Works | Not built (needs dictation) | Not built |
+| Training examples | Works | Works | Built, untested | Not built |
 
 The detail, and what to build next on each, is in
 [section 30](#30-what-does-not-work-yet).
@@ -342,12 +342,12 @@ the slots of the two keys and the typing permission token. No audio.
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Status | Works | Works on GNOME 50 (Wayland) | Not built: Settings says "Not available on this system yet." | Partly |
-| How | Key listener, `cpal`, ⌘V, Accessibility | Desktop portals, `pw-record`, Ctrl+V, D-Bus | | Accessibility service with a floating button |
-| Differences | | No other-key cancel: the portal reports only this shortcut. Escape and terminals need the GNOME extension. Needs a desktop with the GlobalShortcuts and RemoteDesktop portals | | Hold a 56 dp button, up to 120 s; a smaller model, no Clearer, Shorter or History |
+| Status | Works | Works on GNOME 50 (Wayland) | Works: tried with a voice in Notepad on Windows 11. Editing, learning and hands-free: built, untested | Partly |
+| How | Key listener, `cpal`, ⌘V, Accessibility | Desktop portals, `pw-record`, Ctrl+V, D-Bus | Keyboard hook, `cpal`, Ctrl+V, UI Automation | Accessibility service with a floating button |
+| Differences | | No other-key cancel: the portal reports only this shortcut. Escape and terminals need the GNOME extension. Needs a desktop with the GlobalShortcuts and RemoteDesktop portals | The key is right Ctrl: Windows never sees fn. It is kept from other apps while held, so a click or Alt+Tab changes windows as usual while you speak. It cannot type into an app run as administrator | Hold a 56 dp button, up to 120 s; a smaller model, no Clearer, Shorter or History |
 
 **Source.** `src-tauri/src/dictation/` (`machine.rs`, `service.rs`, `capture.rs`,
-`macos.rs`, `learn.rs`, `mod.rs`, `linux/`), `components/home/useDictationStatus.ts`,
+`macos.rs`, `windows.rs`, `typing.rs`, `learn.rs`, `mod.rs`, `linux/`), `components/home/useDictationStatus.ts`,
 `src-tauri/android/`.
 
 **Check it.** Run `cargo test --manifest-path src-tauri/Cargo.toml --lib machine`.
@@ -434,8 +434,7 @@ another language.
 `translationModelSize` = `small`.
 
 **Platforms.** macOS works. Linux: works for dictation; translation is untested.
-Windows: built, untested, and the Python engine looks in the wrong folder there
-([section 30](#30-what-does-not-work-yet)). Android: the engine's own translation to
+Windows: transcribing works, also with the Python engine installed; translation is untested. Android: the engine's own translation to
 English only.
 
 **Source.** `phrases.rs`, `transcription.rs`, `translation.rs`, `SettingsPage.tsx`.
@@ -478,8 +477,7 @@ list.
 **Stored.** The text, the file's name and the time, in `history/`. The file itself is
 not copied or changed.
 
-**Platforms.** macOS and Linux: works. Windows: built,
-untested. Android: not built.
+**Platforms.** macOS, Linux and Windows: works. Android: not built.
 
 **Source.** `components/home/pages/HistoryPage.tsx`, `useHistory.ts`,
 `transcribe_file_to_history` in `commands.rs`, `transcription.rs`.
@@ -669,11 +667,7 @@ of a corrected line to read it.
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
 | Typing, learning, change the rest | Works | Works | Built, untested | Not built |
-| By voice | Works: saying a word again, adding words at the cursor, and "make this shorter" were tried | Works: the same three were tried, hands-free with a computer voice. The GNOME extension is not needed for it | Not built: comes with dictation | Not built |
-
-**To build on Windows:** correcting by typing needs nothing. For voice, the code that reads a field asks
-`own_field::now()` first, as `dictation/learn.rs` and `dictation/linux/bar.rs` do. The hint under the box then
-names the key by itself.
+| By voice | Works: saying a word again, adding words at the cursor, and "make this shorter" were tried | Works: the same three were tried, hands-free with a computer voice. The GNOME extension is not needed for it | Built, untested | Not built |
 
 **Source.** `notes/correct.rs`, `learned.rs`, `line_corrections` in `vocabulary.rs`, `dictation/own_field.rs`,
 `TranscriptLine.tsx`, `useOwnField.ts`, `LessonsLearned` in `NotesPage.tsx`.
@@ -784,10 +778,10 @@ recording, two plain sound files are in `runtime/work/`; they are deleted once t
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Status | Works | Built, untested | Built, untested | Not built |
+| Status | Works | Built, untested | Works: a note of the computer's sound with two voices, its labels, summary and an import were tried | Not built |
 | How it records | Core Audio, with the System Audio Recording permission. Not tested on older versions of macOS | `pw-record` or `parec`: the microphone and the output's monitor | WASAPI through the same library as macOS | |
-| Call offer | Yes | Yes, with the GNOME extension | Not built | |
-| Where Take notes is | Bar, page, tray | Bar (extension), page, tray | Page, tray | |
+| Call offer | Yes | Yes, with the GNOME extension | Built, untested: from the list Windows keeps of apps using the microphone | |
+| Where Take notes is | Bar, page, tray | Bar (extension), page, tray | Bar, page, tray | |
 
 **Source.** `src-tauri/src/notes/` (`mod.rs`, `segmenter.rs`, `voice.rs`, `speakers.rs`,
 `people.rs`, `summarize.rs`, `store.rs`, `meetings.rs`, `linux_calls.rs`, `linux_capture.rs`), `NotesPage.tsx`,
@@ -835,7 +829,7 @@ sound is converted, then the note opens and fills in.
 | "There is no sound in that file." | Under 1 s |
 | "Loudio closed before this recording was written up. Import the file again for all of it." | Quit during an import |
 
-**Platforms.** macOS works. Linux and Windows: built, untested. Android: not built.
+**Platforms.** macOS and Windows work. Linux: built, untested. Android: not built.
 
 **Source.** `src-tauri/src/notes/import.rs`, `chooseRecording` in `lib/tauri/commands.ts`.
 
@@ -956,7 +950,8 @@ Beside exact copies of the mistake, Loudio finds words **spelled close** to the 
 - and **not a real English word**, by the system's list at `/usr/share/dict/words`.
 
 Where there is no word list, only exact mistakes are fixed. macOS has one. Ubuntu has one if
-the `wamerican` package is installed. Windows has none.
+the `wamerican` package is installed. Windows has no list; its own spell checker for English is asked
+instead.
 
 ### Fixing spelling later, by voice
 
@@ -987,12 +982,9 @@ corrections**); `editByVoice` = on for the voice commands.
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
 | Learned fixes applied to new text | Works | Works | Built, untested | Built, untested |
-| Noticing a fix, the card, the Fix button | Works | Works on GNOME with the extension, in apps that tell the desktop about their text (GTK, Chrome, Electron) | Not built | Not built |
-| "Fix spelling" by voice | Works | The same | Not built | Not built |
-| Close spellings | Works | Needs a word list (`wamerican`) | Not built | Not built |
-
-**To build on Windows:** `fixes.rs`, `vocabulary.rs` and `spelling.rs` need no change. Write one
-file that reads the field and puts text in it, as the two `learn.rs` files do.
+| Noticing a fix, the card, the Fix button | Works | Works on GNOME with the extension, in apps that tell the desktop about their text (GTK, Chrome, Electron) | Built, untested, in apps that tell Windows about their text | Not built |
+| "Fix spelling" by voice | Works | The same | Built, untested | Not built |
+| Close spellings | Works | Needs a word list (`wamerican`) | Built, with the spell checker of Windows; only its tests were run | Not built |
 
 **Source.** `dictation/fixes.rs`, `dictation/learn.rs`, `dictation/linux/learn.rs`, `spelling.rs`,
 `vocabulary.rs` (from `correction_candidates` to `learnable`), `LearnedFix` in
@@ -1147,7 +1139,8 @@ winget on Windows, a 37 MB download on Linux) and the model (1.1 GB for the defa
 **Memory.** The model stays loaded while a rewriting tone or the punctuation is on: about 1.3 GB
 for the default. After only comparing, it is freed after 5 minutes.
 
-**Platforms.** macOS and Linux work. Windows: built, untested. Android: not built.
+**Platforms.** macOS, Linux and Windows work: on Windows all four tones were compared with Qwen2.5 1.5B.
+Android: not built.
 
 **Source.** `TonePage.tsx`, `RewriteEngine.tsx`, `rewrite.rs`, `rewrite/linux_engine.rs`,
 `finish_response` in `commands.rs`.
@@ -1201,8 +1194,8 @@ pressed and the clipboard put back. Linux: through the GNOME extension. In Loudi
 
 **Settings.** `editByVoice` = on.
 
-**Platforms.** macOS works. Linux works on GNOME with the extension, not in terminals. Windows and
-Android: not built.
+**Platforms.** macOS works. Linux works on GNOME with the extension, not in terminals. Windows:
+built, untested. Android: not built.
 
 **Source.** `edit_selection` in `dictation/fixes.rs`, used by `dictation/service.rs` and
 `dictation/linux/mod.rs`; `edit_instruction` in
@@ -1350,10 +1343,10 @@ Made for GNOME 48, 49 and 50. KDE and other desktops get the notices only.
 
 **Settings.** `showBarAlways` = on, `showTips` = on.
 
-**Platforms.** macOS works. Linux works on GNOME. Windows and Android: not
-built.
+**Platforms.** macOS works. Linux works on GNOME. Windows works: a window above the others that takes no
+focus and is not in Alt+Tab. Android: not built.
 
-**Source.** Both: `dictation/tips.rs`. macOS: `dictation/bar.rs`, `components/bar/BarOverlay.tsx`, the
+**Source.** All: `dictation/tips.rs`. macOS and Windows: `dictation/bar.rs`, `dictation/bar/`, `components/bar/BarOverlay.tsx`, the
 `.bar-…` rules in `app/globals.css`. GNOME: `dictation/linux/bar.rs`,
 `dictation/linux/extension.rs`, `gnome-extension/loudio-bar@sudsarkar13.github.io/`.
 
@@ -1397,9 +1390,9 @@ A left or right click opens the menu. The order is the same on every system.
 
 | | macOS | Linux | Windows |
 | :-- | :-- | :-- | :-- |
-| Status | Works | Works | Built, untested |
+| Status | Works | Works | Shows; its items are not tried |
 | Open Loudio | Makes Loudio the active app | On Wayland the window is hidden and shown again, because an app may not bring its own window forward | |
-| Paste last dictation | Works | Works | Does nothing: no dictation |
+| Paste last dictation | Works | Works | Built, untested |
 | Extra | | The menu is set a second time after 2 s, because GNOME can read it before its words are there | |
 
 ### Closing, the Dock, and login
@@ -1408,7 +1401,7 @@ A left or right click opens the menu. The order is the same on every system.
 | :-- | :-- | :-- |
 | Keep running when the window is closed | `keepRunning` = on | Closing only hides the window. Off: closing ends Loudio |
 | Show Loudio in the Dock (macOS) | `showInDock` = on | Off: only the menu bar icon is left |
-| Open at login | Kept by the system | macOS: Login Items; starts hidden. Linux: `~/.config/autostart/loudio.desktop`; starts hidden |
+| Open at login | Kept by the system | macOS: Login Items; starts hidden. Linux: `~/.config/autostart/loudio.desktop`; starts hidden. Windows: the `Run` list of your account; starts hidden |
 
 - macOS says when it opened an app at login; then no window shows. Opened any other way, the
   window shows.
@@ -1416,7 +1409,7 @@ A left or right click opens the menu. The order is the same on every system.
   environment as it starts, so it is not there when Loudio starts itself again after an update and the window
   shows. An entry made by an older Loudio gets it at the next start, so the window still shows once.
 - The snap cannot set it: "For the Snap version, add Loudio in Startup Applications."
-- Windows: "Opening at login is not available on this system yet."
+- On Windows it starts hidden only when Windows itself opened it at login. Not tried with a real login.
 - On Linux and Windows, starting Loudio again shows the copy already running.
 
 **Source.** `src-tauri/src/tray.rs`, `scripts/tray-icons.py`, `OpenAtLoginSwitch` in
@@ -1429,14 +1422,14 @@ words change.
 
 ## 18. The app menu and shortcuts
 
-macOS puts it at the top of the screen. Windows draws it in the window. Linux has a button with three
+macOS puts it at the top of the screen. Linux and Windows have a button with three
 lines at the top left of the window, beside the sidebar's: the menus open beside it, and what a Mac has
 in the Loudio menu is below them. All systems read one list, `APP_MENUS` in `lib/app-menu.ts`.
 
 | Menu | Item | Shortcut |
 | :-- | :-- | :-- |
-| Loudio (Linux: at the foot of the list; Windows: Settings and Quit only, in File) | About Loudio, Check for Updates…, Services, Hide, Hide Others, Show All, Quit | ⌘H, ⌘Q |
-| | Settings… (in File on Windows) | ⌘, |
+| Loudio (Linux and Windows: at the foot of the list) | About Loudio, Check for Updates…, Services, Hide, Hide Others, Show All, Quit | ⌘H, ⌘Q |
+| | Settings… | ⌘, |
 | File | New Chat | ⌘N |
 | | New Task | ⇧⌘N |
 | | Open Project Folder… | ⇧⌘O |
@@ -1455,10 +1448,10 @@ in the Loudio menu is below them. All systems read one list, `APP_MENUS` in `lib
 | Window | Minimize, Zoom | ⌘M |
 | Help | Loudio Help, System Readiness…, Loudio on GitHub | |
 
-On Windows and Linux Ctrl takes the place of ⌘. On Linux Ctrl+Q quits. Settings closes with Escape, its ×
+On Windows and Linux Ctrl takes the place of ⌘. Ctrl+Q quits there. Settings closes with Escape, its ×
 or a click outside.
 
-On Linux the arrow keys move through the menus, → and ← open and leave one, and Escape closes them. The cursor
+On Linux and Windows the arrow keys move through the menus, → and ← open and leave one, and Escape closes them. The cursor
 and the selected text stay where they were, and Edit acts there (`edit_text`, through WebKitGTK's own editing
 commands). Back and Forward are grey when there is nowhere to go, and the panels outside Code. Browser, Files and
 Changes do nothing on a project's own page.
@@ -1467,7 +1460,8 @@ A menu sends a command (`windowCommands.ts`) and the part of the window that kno
 for pages, `AppShell` for the sidebar, `ChatView` for the panels. The menu is built once. Only the tick changes later:
 building it again made it flash.
 
-**Platforms.** macOS and Windows: built, not tried since it was rearranged. Linux: every menu
+**Platforms.** macOS: built, not tried since it was rearranged. Windows: the button, a submenu, Escape and
+some shortcuts were tried on 15 December 2026. Linux: every menu
 was opened, and Edit tried, in a copy of the window with sample data on 14 December 2026. Not yet tried in the
 installed app, like the shortcuts.
 
@@ -1504,7 +1498,7 @@ installed app, like the shortcuts.
 
 **Stored.** One file per entry, `history/<id>.json`.
 
-**Platforms.** macOS and Linux work. Windows: built, untested. Android: not tested.
+**Platforms.** macOS, Linux and Windows work. Android: not tested.
 
 **Source.** `HomePage.tsx`, `HistoryPage.tsx`, `Selection.tsx`, `OlderRecordings.tsx`,
 `useHistory.ts`, `history.rs`, `recordings.rs`.
@@ -1584,8 +1578,7 @@ the settings it holds at every change, so without that message it would put the 
 **Stored.** `runtime/models/ggml-<name>.bin`, `runtime/models/rewrite/*.gguf`, `runtime/speakers/`.
 NLLB is in `~/.cache/huggingface/hub`.
 
-**Platforms.** macOS and Linux work. Windows: built, untested; its memory is not read, so nothing is
-rated and the smaller models are suggested. Android: downloads `base` by itself; no page tested.
+**Platforms.** macOS, Linux and Windows work. Android: downloads `base` by itself; no page tested.
 
 **Source.** `ModelsHelp.tsx`, `ModelScoreboard.tsx`, `useDownloads.ts`, `model_info.rs`, `rewrite.rs`,
 `download.rs`, `download/`, `disk.rs`.
@@ -1622,7 +1615,7 @@ tick, delete any with details you would not share, then **Export approved**.
 
 **Stored.** `examples.json`. Exports are in `.gitignore`.
 
-**Platforms.** macOS and Linux work. Windows and Android: nothing to keep, since there is
+**Platforms.** macOS and Linux work. Windows: built, untested. Android: nothing to keep, since there is
 no dictation through this code.
 
 **Source.** `examples.rs`, `ExamplesPage.tsx`, `useExamples.ts`, `lib/examples.ts`.
@@ -1649,17 +1642,17 @@ change is saved at once and works at once.
 | General | Microphone for notes | `notesMicrophone` | `builtin` | All |
 | General | Names from Google Meet: a button, not a setting | | | All |
 | General | Language | `language` | `auto` | All |
-| General | Main language, Other languages you speak | `spokenLanguages` | `["en"]` | All, with Auto Detect |
+| General | Main language, Other languages you speak | `spokenLanguages` | `["en"]` | All, with Auto Detect. With one language only, nothing is guessed: that one is used |
 | General | Copy results automatically | `autoCopy` | on | All |
-| General | Offer to take notes in calls | `offerNotesForCalls` | on | macOS, Linux |
-| General | Edit selected text by voice | `editByVoice` | on | macOS, Linux |
-| General | Show tips after dictating | `showTips` | on | macOS, Linux; needs the Bar at all times |
-| General | Key to hold | `dictationKey` | `fn` | macOS, Linux. On Linux the desktop keeps it, and `Insert` is suggested |
-| General | Second key | `dictationKey2` | `none` | macOS, Linux. On Linux the desktop keeps it |
-| Dictation | Dictate in any app | `dictationEnabled` | off | macOS, Linux; greyed out on Windows |
-| Dictation | Show the Bar at all times | `showBarAlways` | on | macOS, Linux |
+| General | Offer to take notes in calls | `offerNotesForCalls` | on | All desktops |
+| General | Edit selected text by voice | `editByVoice` | on | All desktops |
+| General | Show tips after dictating | `showTips` | on | All desktops; needs the Bar at all times |
+| General | Key to hold | `dictationKey` | `fn` | All desktops. On Windows `fn` stands for right Ctrl. On Linux the desktop keeps it, and `Insert` is suggested |
+| General | Second key | `dictationKey2` | `none` | All desktops. On Linux the desktop keeps it |
+| Dictation | Dictate in any app | `dictationEnabled` | off | All desktops |
+| Dictation | Show the Bar at all times | `showBarAlways` | on | All desktops |
 | Dictation | Bar on GNOME | The extension's own state | | Linux |
-| Dictation | Punctuate with the local model | `smartPunctuation` | on | macOS, Linux |
+| Dictation | Punctuate with the local model | `smartPunctuation` | on | All desktops |
 | Speech | Runtime | `profileId` | `recommended-local` | All |
 | Speech | Model | `customModel` | empty: `small` | All |
 | Speech | Task | `task` | `transcribe` | All |
@@ -1667,12 +1660,12 @@ change is saved at once and works at once.
 | Speech | Translation model | `translationModelSize` | `small` | All, for other targets |
 | Speech | Search width | `beamSize` | 5 (1 to 10) | All |
 | Speech | Engine path | `manualEnginePath` | empty | All |
-| System | Open at login | Kept by the system | off | All; fails on Windows |
+| System | Open at login | Kept by the system | off | All |
 | System | Keep running when the window is closed | `keepRunning` | on | All |
 | System | Show Loudio in the Dock | `showInDock` | on | macOS |
 | System | Automatic updates | The window's own storage | on | All; greyed out for snap and Flatpak |
-| Privacy | Learn from my corrections | `learnFromCorrections` | on | macOS, Linux |
-| Privacy | Keep dictation history | `keepHistory` | on | macOS, Linux |
+| Privacy | Learn from my corrections | `learnFromCorrections` | on | All desktops |
+| Privacy | Keep dictation history | `keepHistory` | on | All desktops |
 | Privacy | Keep examples for training | `keepExamples` | off | macOS, Linux |
 | Tone page | Tone | `cleanupLevel` | `exact` | All |
 | Models page | Rewriting model | `rewriteModel` | `qwen2.5-1.5b` | All |
@@ -1712,7 +1705,7 @@ sidebar, Settings → System → System readiness, and the Help menu.
 | Tool | Needed | Version | macOS | Linux | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | FFmpeg | Required | 4.0 or later | `brew install ffmpeg` | `apt-get install ffmpeg` | `winget … Gyan.FFmpeg` |
-| whisper.cpp | Required | 1.5.0 or later | `brew install whisper-cpp` | `snap install whisper-cpp`, then an alias | `winget … ggml.whisper-cpp` |
+| whisper.cpp | Required | 1.5.0 or later | `brew install whisper-cpp` | `snap install whisper-cpp`, then an alias | A download from the whisper.cpp project, checked: winget has no package of it |
 | Models folder | Required | Can be written | Made by Loudio | Made by Loudio | Made by Loudio |
 | Python | Recommended | 3.10 or later | `brew install python@3.11` | `apt-get install python3 …` | `winget … Python 3.11` |
 | OpenAI Whisper | Recommended | Latest | Private environment | Private environment | Private environment |
@@ -1736,7 +1729,8 @@ sidebar, Settings → System → System readiness, and the Help menu.
 **Stored.** `readiness/snapshot.json` (the last good state) and `readiness/skipped.json`.
 
 **Platforms.** macOS and Linux work. On Linux an install needs rights: Loudio uses `sudo` without a
-password prompt of its own, and otherwise shows the command. Windows: installs are built, untested;
+password prompt of its own, and otherwise shows the command. Windows: every install was tried on
+Windows 11, and Loudio finds a new tool without a restart;
 **Update** is not supported there. Android: skipped, the engine is inside the app.
 
 **Source.** `components/readiness/`, `useSystemReadinessWizard.ts`, `system_readiness.rs`,
@@ -1783,8 +1777,8 @@ and open Loudio.
 ## 25. Help and About
 
 **Help** shows each feature with a drawing, the commands you can say, where Loudio keeps things on this
-computer, a short word list, and the steps a dictation goes through. Where Loudio cannot type into other
-apps the words change (Windows).
+computer, a short word list, and the steps a dictation goes through. The key it names is right Ctrl on
+Windows.
 
 ![Help](screenshots/guide/app-help.png)
 
@@ -2112,17 +2106,21 @@ of the recording's length; six phrases took 5.6 s in one split run.
 
 | File | What it does | On the Mac, and in each case |
 | :-- | :-- | :-- |
-| `dictation/mod.rs` | Chooses the code for the system; the Bar's commands; the key names; the status Settings shows | macOS and Linux share `machine.rs`, `fixes.rs` and `tips.rs`. Others get `unsupported.rs` |
-| `dictation/own_field.rs` | The text box in use in Loudio's own window, told by its page | Asked before the system is, on macOS and Linux |
+| `dictation/mod.rs` | Chooses the code for the system; the Bar's commands; the key names; the status Settings shows | All desktops share `machine.rs`, `fixes.rs` and `tips.rs`; macOS and Windows also `service.rs`, `bar.rs`, `learn.rs` and `typing.rs`. Android gets `unsupported.rs` |
+| `dictation/own_field.rs` | The text box in use in Loudio's own window, told by its page | Asked before the system is, on every desktop |
 | `dictation/fixes.rs` | What a correction teaches, and editing a selection: shared by every system that can dictate | Does not read or type itself. Each system gives it a way to |
 | `dictation/machine.rs` | The gesture rules: hold, tap, double tap, hands-free, cancel, 20-minute limit | Pure, no system calls. The same everywhere. Never change it for one system |
-| `dictation/service.rs` | The macOS worker: starts and stops the recorder, transcribes, types or edits, shows the Bar | Looks at the clock every 60 ms. One job at a time; each job has a number, so a late result of an old one is dropped. A crash in a job is caught and shown |
+| `dictation/service.rs` | The worker on macOS and Windows: starts and stops the recorder, transcribes, types or edits, shows the Bar | Looks at the clock every 60 ms. One job at a time; each job has a number, so a late result of an old one is dropped. A crash in a job is caught and shown |
 | `dictation/macos.rs` | Listens for the key, asks for permissions, pastes, copies a selection | Listens only. The right-hand keys are told apart from the left. Waits 40 ms before ⌘V. Puts the old clipboard back only once the text is seen in the field |
+| `dictation/windows.rs` | Listens for the key on Windows, presses Ctrl+V and Ctrl+C | Keeps the key from other apps while it is held, and gives it back when pressed with another key. Windows does not call it while a window of Loudio's is in front, unless the window library is told to let keys be (`set_device_event_filter` in `lib.rs`) |
+| `dictation/typing.rs` | Pastes a dictation and puts the old clipboard back | macOS and Windows |
+| `dictation/macos_field.rs`, `dictation/windows_field.rs` | Read the text field in use | Accessibility on macOS, UI Automation on Windows |
 | `dictation/capture.rs` | Records the microphone with `cpal` | The default input, any sample rate, mixed to mono. Works with the window closed |
-| `dictation/learn.rs` | Reads the field on macOS: text around the cursor, the selection, and fixes to learn | Needs Accessibility. Electron apps are asked once to show their text. Password fields are never read |
+| `dictation/learn.rs` | What is done with the field on macOS and Windows: text around the cursor, the selection, and fixes to learn | macOS needs Accessibility. Electron apps are asked once to show their text. Password fields are never read |
 | `dictation/bar.rs` | The Bar's window: where it is, the mouse, timers, cards | Turns the window into a panel that takes no focus. Reads the true screen area from AppKit; on an Intel Mac a less exact way |
 | `dictation/tips.rs` | The nine tips | One after each dictation, if tips and the Bar are on |
-| `dictation/unsupported.rs` | Answers "not available" | Windows and Android |
+| `dictation/bar/macos.rs`, `dictation/bar/windows.rs` | What the Bar needs of each system | On Windows its window is made on a thread of its own: made from a command, it never finished |
+| `dictation/unsupported.rs` | Answers "not available" | Android |
 | `dictation_jni.rs` | Lets the Android service call the engine | Android only |
 
 | Linux file | What it does | Cases |
@@ -2175,7 +2173,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `notes/summarize.rs` | Title, summary, decisions, actions; drops what was not said | Asks again once if the answer cannot be read |
 | `notes/store.rs` | Notes on disk; echo removal | Only names Loudio made can be opened, so a name cannot point outside the folder |
 | `notes/import.rs` | A note from a file | Two pieces wait at a time, so a long file does not fill memory |
-| `notes/meetings.rs` | Sees a call start and end | macOS 14 or later, and Linux through `linux_calls.rs`. On Windows it never finds a call |
+| `notes/meetings.rs` | Sees a call start and end | macOS 14 or later, and Linux through `linux_calls.rs`. On Windows from its list of apps using the microphone |
 | `notes/linux_calls.rs` | Says which call app uses the microphone | Linux only. Without `pw-dump` it never finds a call |
 | `notes/linux_capture.rs` | Records both sounds on Linux | Linux only |
 
@@ -2206,7 +2204,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `main.rs`, `lib.rs` | Start, the list of commands, the update feed, quitting | Quitting stops downloads and the model server |
 | `tray.rs` | The icon, its menu, the Dock, login, bringing the window forward | [Section 17](#17-the-menu-bar-icon-and-its-menu) |
 | `models.rs` | The settings and their defaults | Old files load: every new field has a default |
-| `model_info.rs` | The Models page: sizes, fit, suggestions, choose, delete | Reads the memory with `sysctl`; Linux `/proc/meminfo`; Windows not at all |
+| `model_info.rs` | The Models page: sizes, fit, suggestions, choose, delete | Reads the memory with `sysctl`; Linux `/proc/meminfo`; Windows asks the system |
 | `download.rs`, `download/split.rs`, `download/pause.rs` | Downloads that resume | macOS: one connection with `curl`. Linux and Windows: eight, with Pause |
 | `disk.rs` | Refuses a download that would fill the disk | Keeps 2 GB free |
 | `binaries.rs` | Finds ffmpeg, whisper, Python, Homebrew | Looks in `/opt/homebrew/bin` and `/usr/local/bin` itself, because an app opened from the Dock does not get the terminal's PATH |
@@ -2227,9 +2225,10 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `app/globals.css` | Every style and animation | [Section 27](#27-design-and-animation). It still holds styles of the old Studio |
 | `components/TranscriptionStudio.tsx` | The window: pages, notices, setup, updates | Opens setup by itself once per start if something is missing |
 | `components/AppErrorBoundary.tsx` | What shows if the page crashes | A Reload button; the error is logged |
-| `components/bar/BarOverlay.tsx` | The Bar's page | macOS only |
+| `components/bar/BarOverlay.tsx` | The Bar's page | macOS and Windows |
 | `components/home/AppShell.tsx`, `nav.ts`, `parts.tsx` | Sidebar, headers, rows, switches | |
 | `components/home/pages/`: `HomePage.tsx`, `HistoryPage.tsx`, `NotesPage.tsx`, `DictionaryPage.tsx`, `SnippetsPage.tsx`, `TonePage.tsx`, `ModelsPage.tsx`, `HelpPage.tsx`, `SettingsPage.tsx`, `ExamplesPage.tsx` | One file per page | Described in each section above |
+| `components/home/SidebarGrip.tsx` | Dragging the sidebar wider or narrower | [Section 33](#33-chat-and-code) |
 | `components/home/SettingsDialog.tsx` | Settings over the page | Escape, ×, or a click outside |
 | `components/home/GlassSelect.tsx` | The frosted drop-down | Linux, where the system's cannot be styled |
 | `components/home/Selection.tsx`, `WordFileButtons.tsx`, `OlderRecordings.tsx`, `RewriteEngine.tsx`, `ModelsHelp.tsx`, `ModelScoreboard.tsx`, `AboutLoudio.tsx` | Parts of the pages | |
@@ -2251,7 +2250,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `lib/tauri/commands.ts`, `types.ts`, `index.ts` | Every call to Rust, and the shape of its answer | In a plain browser most return safe empty answers |
 | `lib/tauri/runtime.ts` | Is this Tauri, or Android; every event | |
 | `lib/tauri/clipboard.ts`, `window.ts` | Copy; open and save a file; minimize, quit; is this Linux | |
-| `lib/desktop-menu.ts` | The app menu | macOS and Windows |
+| `lib/desktop-menu.ts` | The app menu | macOS |
 | `lib/types.ts`, `lib/defaults.ts`, `lib/word-files.ts`, `lib/examples.ts`, `lib/diagnostics.ts` | Types, defaults, import and export, the log | |
 
 ### Android, packaging and scripts
@@ -2289,7 +2288,7 @@ what is still to be tried.
 | 5 | Android did not compile: four notes commands, and the entry point's attribute was on the wrong item | Android | `lib.rs` | A full build and a phone. Only type checked |
 | 6 | Switches missing on Linux | Linux | `SettingsPage.tsx` | |
 | 7 | The window opened at login | Linux | `tray.rs`, `tauri.linux.conf.json` | Tried by running the login entry. A real login, and an update after it |
-| 8 | Python was not found: the wrong path, the wrong names, and the processor's name `AMD64` was not known | Windows | `binaries.rs` | A real Windows computer |
+| 8 | Python was not found: the wrong path, the wrong names, and the processor's name `AMD64` was not known | Windows | `binaries.rs` | Tried on Windows 11 |
 | 9 | Texts sent you to Settings → Dictation for things in General | macOS, Linux | `HelpPage.tsx`, `SettingsPage.tsx`, `portal.rs` | Nothing |
 | 10 | A page opened scrolled to where the last one was, and so did the parts of Settings | All | `AppShell.tsx`, `SettingsPage.tsx` | Nothing |
 | 11 | Notes that could not start from the Bar or tray gave no reason | macOS, Linux | `notes/mod.rs`, `meetings.rs`, `tray.rs`, `useNotes.ts` | Tried on Ubuntu without a recorder. macOS |
@@ -2309,11 +2308,10 @@ what is still to be tried.
 
 | Missing | Notes |
 | :-- | :-- |
-| All of dictation | A `windows` folder beside `linux`: a low-level key listener, WASAPI recording, `SendInput` for Ctrl+V, UI Automation for the field. Use `machine.rs`, `fixes.rs` and `tips.rs` as they are |
-| The Bar | `BarOverlay.tsx` can be used as it is, in a window that takes no focus (`WS_EX_NOACTIVATE`) |
-| Memory for the Models page | `memory_bytes` in `model_info.rs` |
-| Open at login, tool updates, a word list for close spellings | |
-| A first test of everything marked "Built, untested" | The window was opened on Windows 11 on 14 December 2026. Little else was tried |
+| A release | `.github/workflows/release.yml` makes nothing for Windows yet, so the app finds no update there |
+| Updates of the tools | The readiness page installs them; **Update** is not built |
+| Trying what is marked "Built, untested" | Most of it needs a voice: hands-free, a second key, cancelling, editing and learning. Also a real call, and opening at login |
+| A signed installer | Windows warns about an unknown publisher. Needs a paid certificate |
 
 **Android**
 
@@ -2346,7 +2344,7 @@ what is still to be tried.
 | macOS: the Bar over a real app while speaking | It needs a recording, which needs the user's go-ahead |
 | Linux: the Bar drawn by GNOME, each state | A real Ubuntu screen is needed |
 | Linux: the tray icon and menu, the shortcut and typing dialogs, the notices, the window with its own top row | The same |
-| Windows: everything | Opened on a real Windows computer once, on 14 December 2026; no pictures were taken |
+| Windows: everything | Used on Windows 11 on 15 December 2026; its pictures are not in this guide yet |
 | Android: the floating button in its three colours, the window | Needs a new build on the test phone |
 
 **Rules for a screenshot.** This repository is public. Never photograph a real History, Notes, Dictionary or Snippets
@@ -2418,15 +2416,23 @@ changes to the files of a project in **Code**. No account and no internet.
 
 ### The window's top row
 
-From the left: close, minimise, expand; the sidebar; back and forward; Voice, Chat and Code. All in one line,
-the icons 25 px square without text; a name shows when one is pointed at.
+From the left: close, minimise, expand (macOS and Linux); the menu with three lines (Linux and Windows); the
+sidebar; back and forward; Voice, Chat and Code. All in one line, the icons 25 px square without text; a name
+shows when one is pointed at.
 
-- The place is the same on every desktop, always at the left. macOS draws its own three buttons there. On Linux
-  the page draws them and rounds the window's corners, unless the window fills the screen.
+- macOS draws its own three buttons. On Linux the page draws them and rounds the window's corners, unless the
+  window fills the screen. On Windows there is no title bar either: the page draws minimise, maximise and close at
+  the right, as Windows has them, and the system rounds the corners and resizes the window.
+- On Windows the window opens in the middle, above the taskbar, and filling the screen stops at the taskbar.
 - The row is 46 px high and moves the window when dragged; a double click expands it.
 - On Linux the window is resized at its edges, 5 px wide, and at its corners, 14 px. The page draws the pointer for
   it: the window library changes the pointer only once the edge is left.
 - The row stays when the sidebar is hidden. Whether it is hidden is remembered.
+- The sidebar is made wider or narrower by dragging its right edge, or with ← and → when the edge has the
+  keyboard; a double click puts it back. It is never narrower than the buttons above it, and never wider than 480 px
+  or 40 % of the window. The width is remembered (`loudio:sidebar-width`); in a small window the sidebar shows
+  narrower, and gets its width back with the window's. When it is narrow, back and forward are left out of the row.
+  Tried on Windows; the same code runs on macOS and Linux, not tried there yet.
 - Back and forward go through pages, chats and projects, up to 100. Each area opens where it was left.
 - Voice holds every page Loudio had before.
 
@@ -2657,12 +2663,12 @@ from 1,900 to 200 MHz. Holding the chat while speech is turned into text saved 1
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Status | Built, untested | Works on GNOME, tested on 13 December 2026 | Opens on Windows 11, tried on 14 December 2026: Voice, Code, a task without a model, the browser's pane | Not built |
-| Window buttons | The system's, moved into the row | Drawn by the page | The system's title bar stays | |
-| Bin | `/usr/bin/trash`, macOS 15 or later | `gio trash`: works, and the file can be restored | Says it cannot | |
-| Browser | Child web view | `GtkOverlay`: works by hand. Loudio using it works on a small site, not yet on large ones | Child web view: its pane opens, no page opened in it yet | |
-| Dev servers | Built, untested | Work | A script was started in the Windows folder, and its server was left running at Stop. Fixed, not tried in the app | |
-| Missing | | | Undecorated window, Recycle Bin | All of it |
+| Status | Built, untested | Works on GNOME, tested on 13 December 2026 | Works on Windows 11, tested on 15 December 2026 | Not built |
+| Window buttons | The system's, moved into the row | Drawn by the page | Drawn by the page, at the right | |
+| Bin | `/usr/bin/trash`, macOS 15 or later | `gio trash`: works, and the file can be restored | The Recycle Bin: works, and the file can be restored | |
+| Browser | Child web view | `GtkOverlay`: works by hand. Loudio using it works on a small site, not yet on large ones | Child web view: works by hand, and with Loudio using it on a small site | |
+| Dev servers | Built, untested | Work | Work: plain pages and a `dev` script, in the project's own folder; both end at Stop and with Loudio | |
+| Missing | | | | All of it |
 
 **Tried on Linux:** moving, resizing, filling the screen, the three buttons and the corners; questions; Stop; a
 flyer and a letter; opening a project; refusing, allowing and undoing a change, also after a change by hand; Plan first;
@@ -2670,6 +2676,14 @@ the Bin; and dictating in another app while a chat is answered. In the browser: 
 is resized or filled and when the sidebar is hidden, and steps aside for a menu; phone width; all four tools for notes,
 and Add; plain pages and a `dev` script, which end with Loudio; staying signed in after a restart, and signing out
 everywhere. The rest is in [Still open](#still-open).
+
+**Tried on Windows:** moving, resizing by a corner and filling the screen; opening a project; allowing and undoing a change to a
+file; the Recycle Bin; a chat that writes a document, and one about a text file added to it; a site that keeps its place when the window is resized and the sidebar hidden, and steps aside for a menu; all
+four tools for notes, and Add; plain pages and a `dev` script; staying signed in after a restart. With Gemma 4 E2B, one
+booking on a small test site had the right train, day and passenger, asked before each button that books, and stopped at
+Your turn. Nothing was paid. One search on real sites (DuckDuckGo, MakeMyTrip) gave a train with its right times,
+but one that runs on Fridays, for a Tuesday: the page shows the days by colour only, which the model cannot see. Without
+a graphics card each step takes about half a minute.
 
 **Loudio using the browser, on Linux with Gemma 4 E2B.** On a small test site made for it, 9 of 10 bookings had the right
 train, day and passenger, and all 10 stopped at Your turn. None paid. On real sites (RailYatri, MakeMyTrip,
@@ -2686,7 +2700,8 @@ laptop to 97 °C. Then run a few at a time, with a break between them.
 | 1 | A dictation beside a chat is slow on Linux | 11 to 19 s instead of 5 to 7 s, on a laptop that reaches 100 °C and slows its graphics. Holding the chat saved 1 s; fewer processor threads saved nothing | It takes at most 8 s beside a chat, or what was tried is written here |
 | 2 | Loudio goes in circles on large sites | When the model said "I will open the link" and opened it, its template put those words after the page. It read them last, and opened it again. Built, not tried: the words are now a message of their own before the step, a page it asks for twice comes with "You have this page already", and a model that is stuck is told to answer in words | The same searches end with an answer in 8 of 10 tries, and steps 3 to 5 of the test of Chat and Code still pass, as every chat is told in the new way |
 | 3 | Not tried on Linux | The new menus and shortcuts, questions about meeting notes, Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, correcting a document beside the chat | Each is tried in the app, what fails is fixed, and the Linux column says so |
-| 4 | macOS and Windows | GitHub builds this branch on all three systems at each push, and keeps a Windows installer for 14 days. On Windows 11 the window, Code and a task were opened. To do there: moving and resizing, a page in the browser, the notes on it, plain pages, a `dev` script with the fix, staying signed in, and everything with a model. Nobody has used it on a Mac | The steps under "Check it" are done on a Mac and a Windows computer |
+| 4 | macOS | GitHub builds this branch on all three systems at each push, and keeps a Windows installer for 14 days. Nobody has used it on a Mac, nor the wider sidebar on a Mac or Linux | The steps under "Check it" are done on a Mac |
+| 5 | Windows | Not tried: what needs a voice beyond holding the key, a real call, opening at login | Each is tried in the app |
 
 ### What comes next
 
