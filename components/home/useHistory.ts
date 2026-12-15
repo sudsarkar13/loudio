@@ -34,7 +34,7 @@ export interface UseHistoryResult {
  * The list is re-read whenever the app reports a change, so a dictation made
  * in another app shows up here without a refresh.
  */
-export function useHistory(enabled: boolean, autoCopy: boolean): UseHistoryResult {
+export function useHistory(autoCopy: boolean): UseHistoryResult {
 	const [entries, setEntries] = useState<HistoryEntry[]>([]);
 	const [isLoading, setIsLoading] = useState<boolean>(true);
 	const [message, setMessage] = useState<string>("");
@@ -57,7 +57,6 @@ export function useHistory(enabled: boolean, autoCopy: boolean): UseHistoryResul
 	}, []);
 
 	useEffect(() => {
-		if (!enabled) return;
 		let disposed = false;
 		let unlisten: (() => void) | null = null;
 
@@ -71,7 +70,7 @@ export function useHistory(enabled: boolean, autoCopy: boolean): UseHistoryResul
 			disposed = true;
 			unlisten?.();
 		};
-	}, [enabled, refresh]);
+	}, [refresh]);
 
 	// Engine progress is only shown while this page asked for a transcription;
 	// dictation runs through the same engine and must not leak into it.

@@ -54,12 +54,23 @@ export function useRuntimeBootstrap({
 	 * Whether settings have been read from disk yet.
 	 *
 	 * `settings` starts as the defaults, and the persist effect below fires on
-	 * mount. Loading is gated behind the EULA check, so without this the
-	 * defaults were written over the stored settings before anything read them
-	 * — losing them outright for anyone who quit at the EULA screen, and
-	 * immediately undoing the bundle-id migration that runs at startup.
+	 * mount. Without this the defaults would be written over the stored
+	 * settings before they are read.
 	 */
 	const hasLoadedSettingsRef = useRef<boolean>(false);
+	const settingsReadRef = useRef<Promise<void> | null>(null);
+
+	// Read at once, not after the engine check: until then the window would say
+	// dictation is off, and a setting changed meanwhile would be lost.
+	useEffect(() => {
+		const read = getPersistedSettings().then((saved) => {
+			setSettings(mergeSettings(saved));
+			hasLoadedSettingsRef.current = true;
+		});
+		// A failure is reported by the runtime check below, which waits for this.
+		read.catch(() => undefined);
+		settingsReadRef.current = read;
+	}, []);
 
 	useEffect(() => {
 		if (isCheckingEula || !hasAcceptedEula || hasCompletedRuntimeSetup) {
@@ -83,16 +94,14 @@ export function useRuntimeBootstrap({
 						setStatus(event.message);
 					});
 
-				const [saved, runtimeProfiles, runtimeMessage] = await Promise.all([
-					getPersistedSettings(),
+				const [runtimeProfiles, runtimeMessage] = await Promise.all([
 					getRuntimeProfiles().catch(() => RUNTIME_PROFILES),
 					runRuntimeBootstrap(),
+					settingsReadRef.current,
 				]);
 
 				if (!mounted) return;
 
-				setSettings(mergeSettings(saved));
-				hasLoadedSettingsRef.current = true;
 				setProfiles(runtimeProfiles);
 				setRuntimeBootstrapPercent(100);
 				setRuntimeBootstrapMessage(runtimeMessage);

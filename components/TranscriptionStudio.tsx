@@ -144,6 +144,7 @@ export function TranscriptionStudio() {
 		needsWizard,
 		driftIds,
 		hasBlockingItems: hasReadinessIssues,
+		enterApp,
 	} = readiness;
 
 	const isTauri = isTauriRuntime();
@@ -220,11 +221,7 @@ export function TranscriptionStudio() {
 			unlisten?.();
 		};
 	}, [setSettings]);
-	// A web preview has nothing on disk; let it show an empty History at once.
-	const history = useHistory(
-		!isTauri || (hasAcceptedEula && !isCheckingEula),
-		settings.autoCopy,
-	);
+	const history = useHistory(settings.autoCopy);
 
 	const openReadiness = useCallback(() => {
 		setPage("setup");
@@ -247,6 +244,16 @@ export function TranscriptionStudio() {
 		// Started hidden at login, the window would keep setup out of sight.
 		void showMainWindow().catch(() => undefined);
 	}, [isCheckingEula, isTauri, needsWizard, setPage]);
+
+	// Leaving setup for any other place does what Continue does, at once or when
+	// what is still installing is done. Until then the engine is not prepared,
+	// with nothing to say so.
+	const isInSetup = place.area === "voice" && page === "setup";
+	const hasSeenSetup = useRef<boolean>(false);
+	useEffect(() => {
+		if (isInSetup) hasSeenSetup.current = true;
+		else if (hasSeenSetup.current && needsWizard && !hasReadinessIssues) enterApp();
+	}, [enterApp, hasReadinessIssues, isInSetup, needsWizard]);
 
 	const { transcribeFile } = history;
 	const onTranscribeFile = useCallback(async (): Promise<void> => {
