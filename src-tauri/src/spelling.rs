@@ -115,7 +115,8 @@ mod windows_words {
                 eprintln!("skipped: no English spell checker");
                 return;
             }
-            for word in ["report", "Friday", "friday", "colour", "color"] {
+            // No "colour" or "color": a Windows may have only one kind of English.
+            for word in ["report", "Friday", "friday", "window"] {
                 assert!(is_english_word(word), "{word}");
             }
             for word in ["Sudipta", "reprot", "loudoi"] {
