@@ -12,7 +12,7 @@ import {
 	closeDesktopAppWindow,
 	editText,
 	expandDesktopAppWindow,
-	isLinuxDesktop,
+	hasOwnWindowFrame,
 	minimizeDesktopAppWindow,
 	toggleDesktopAppFullscreen,
 } from "@/lib/tauri";
@@ -57,7 +57,7 @@ interface AppMenuProps {
 /** The app's menus behind one button, where no menu bar shows them. */
 export function AppMenu(props: AppMenuProps) {
 	const [isShown, setIsShown] = useState<boolean>(false);
-	useEffect(() => setIsShown(isLinuxDesktop()), []);
+	useEffect(() => setIsShown(hasOwnWindowFrame()), []);
 	const [isOpen, setIsOpen] = useState<boolean>(false);
 	const button = useRef<HTMLButtonElement>(null);
 	// Where the cursor was, for Cut, Copy and Paste.

@@ -2,7 +2,10 @@
 
 :root {
 	--window-top: 46px;
-	--side-width: 272px;
+	/* What the window's buttons take at the top left. */
+	--bar-room: 272px;
+	/* The person can pull it wider or narrower: components/home/SidebarGrip.tsx. */
+	--side-width: var(--bar-room);
 	--side-slide: 280ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -16,7 +19,7 @@
 
 /* Room for the menu button. */
 .own-window {
-	--side-width: 284px;
+	--bar-room: 284px;
 }
 
 /* WebKitGTK looks for every font in a list again at each new size, which held up
@@ -116,6 +119,60 @@
 	left: 0;
 }
 
+/* Windows: its buttons are at the top right, over every page and dialog, so the
+   place at the left is not kept free for them. */
+.caption-buttons {
+	position: fixed;
+	z-index: 10020;
+	top: 0;
+	right: 0;
+	display: flex;
+}
+
+.caption-buttons button {
+	display: grid;
+	place-items: center;
+	width: 46px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--text);
+	cursor: default;
+	transition: background-color 140ms var(--ease-out);
+}
+
+.caption-buttons button:hover {
+	background: rgba(255, 255, 255, 0.09);
+}
+
+.caption-buttons .caption-close:hover {
+	background: #c42b1c;
+	color: #fff;
+}
+
+.caption-buttons button:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: -2px;
+}
+
+/* Two windows, the front one at the lower left, as Windows draws it. */
+.caption-restore {
+	transform: scaleX(-1);
+}
+
+.caption-window .window-lights {
+	display: none;
+}
+
+.caption-window .window-bar {
+	padding-left: 12px;
+}
+
+.caption-window .work-head {
+	padding-right: calc(3 * 46px + 10px);
+}
+
 .app-root {
 	position: relative;
 }
@@ -137,6 +194,7 @@
 }
 
 .app-root .app-sidebar {
+	position: relative;
 	width: var(--side-width);
 	padding: var(--window-top) 0.6rem 0.6rem;
 	/* Seen until it is out of the window: visibility changes at the far end. */
@@ -148,6 +206,49 @@
 .app-root-wide .app-sidebar {
 	margin-left: calc(-1 * var(--side-width));
 	visibility: hidden;
+}
+
+/* Beside the buttons, the top of a wide sidebar moves the window too. */
+.side-top {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: 0;
+	height: var(--window-top);
+}
+
+.side-grip {
+	position: absolute;
+	z-index: 4;
+	top: 0;
+	right: -4px;
+	bottom: 0;
+	width: 8px;
+	cursor: ew-resize;
+	touch-action: none;
+}
+
+.side-grip::after {
+	content: "";
+	position: absolute;
+	inset: 0 3px;
+	background: var(--focus);
+	opacity: 0;
+	transition: opacity 140ms var(--ease-out);
+}
+
+.side-grip:hover::after,
+.side-grip:focus-visible::after,
+.side-grip-pulled::after {
+	opacity: 1;
+}
+
+.side-grip:focus-visible {
+	outline: none;
+}
+
+.side-narrow .app-root:not(.app-root-wide) .bar-step {
+	display: none;
 }
 
 .app-nav {
@@ -479,7 +580,7 @@
 }
 
 .app-root-wide .work-head {
-	padding-left: calc(var(--side-width) + 8px);
+	padding-left: calc(var(--bar-room) + 8px);
 }
 
 /* Opened with the sidebar hidden, it does not slide away first. */
@@ -1337,7 +1438,9 @@ button.work-chip[aria-expanded="true"] {
 
 .work-pane {
 	display: flex;
-	flex: none;
+	/* Gives way, rather than be cut off beside a wide sidebar. */
+	flex: 0 1 auto;
+	min-width: 0;
 	flex-direction: column;
 	width: clamp(320px, 48%, 760px);
 	border-left: 1px solid var(--border-soft);
@@ -1845,7 +1948,9 @@ button.work-chip[aria-expanded="true"] {
 /* A phone has no window buttons, and no Chat or Code yet. */
 @media (max-width: 760px) {
 	.window-bar,
-	.window-strip {
+	.window-strip,
+	.side-top,
+	.side-grip {
 		display: none;
 	}
 
@@ -1870,7 +1975,9 @@ button.work-chip[aria-expanded="true"] {
 
 	.bar-btn,
 	.work-icon,
-	.side-row {
+	.side-row,
+	.side-grip::after,
+	.caption-buttons button {
 		transition: none;
 	}
 

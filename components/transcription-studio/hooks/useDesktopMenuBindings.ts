@@ -2,7 +2,7 @@ import { useEffect } from "react";
 
 import { sendCommand } from "@/components/home/windowCommands";
 import { commandFor } from "@/lib/app-menu";
-import { closeDesktopApp, isAndroidRuntime, isLinuxDesktop, setupDesktopAppMenu } from "@/lib/tauri";
+import { closeDesktopApp, hasOwnWindowFrame, isAndroidRuntime, setupDesktopAppMenu } from "@/lib/tauri";
 
 /** The menus, and their keys where no menu bar carries them. */
 export function useDesktopMenuBindings(isAutoCopyEnabled: boolean): void {
@@ -14,14 +14,14 @@ export function useDesktopMenuBindings(isAutoCopyEnabled: boolean): void {
 	useEffect(() => {
 		const isMac = /mac/i.test(navigator.userAgent);
 		const onKeyDown = (event: KeyboardEvent): void => {
-			if (isLinuxDesktop() && event.ctrlKey && !event.shiftKey && !event.altKey && event.key === "q") {
+			if (hasOwnWindowFrame() && event.ctrlKey && !event.shiftKey && !event.altKey && event.key === "q") {
 				event.preventDefault();
 				void closeDesktopApp();
 				return;
 			}
 			const command = commandFor(event, isMac);
-			// Elsewhere the menu bar sends it, and it would be done twice.
-			if (!command || (!isLinuxDesktop() && command !== "settings")) return;
+			// On a Mac the menu bar sends it, and it would be done twice.
+			if (!command || (!hasOwnWindowFrame() && command !== "settings")) return;
 			event.preventDefault();
 			sendCommand(command);
 		};

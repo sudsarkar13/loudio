@@ -1,13 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, CodeXml, MessageCircle, Mic, PanelLeft, type LucideIcon } from "lucide-react";
+import {
+	ChevronLeft,
+	ChevronRight,
+	CodeXml,
+	Copy,
+	MessageCircle,
+	Mic,
+	Minus,
+	PanelLeft,
+	Square,
+	X,
+	type LucideIcon,
+} from "lucide-react";
 
 import { AppMenu } from "@/components/home/AppMenu";
 import {
 	closeDesktopAppWindow,
 	expandDesktopAppWindow,
 	isLinuxDesktop,
+	isWindowsDesktop,
 	minimizeDesktopAppWindow,
 	resizeDesktopAppWindow,
 	watchWindowFull,
@@ -33,8 +46,9 @@ interface WindowBarProps {
 	onForward: () => void;
 }
 
-/** Close, minimise and expand, where macOS puts its own. On a Mac the system
- *  draws them; here the place is only kept free. */
+/** Linux: close, minimise and expand, where macOS puts its own. On a Mac the
+ *  system draws them, and here the place is only kept free. Windows has them at
+ *  the other side: `CaptionButtons`. */
 function WindowButtons() {
 	const [isDrawn, setIsDrawn] = useState<boolean>(false);
 	useEffect(() => {
@@ -65,10 +79,39 @@ function WindowButtons() {
 	);
 }
 
+/** Windows: minimise, maximise and close at the top right of the window. */
+export function CaptionButtons() {
+	const [isDrawn, setIsDrawn] = useState<boolean>(false);
+	const [isFull, setIsFull] = useState<boolean>(false);
+	useEffect(() => {
+		if (!isWindowsDesktop()) return;
+		setIsDrawn(true);
+		document.documentElement.classList.add("caption-window");
+		return watchWindowFull(setIsFull);
+	}, []);
+	if (!isDrawn) return null;
+	const Expand = isFull ? Copy : Square;
+	return (
+		// As Windows' own: pressing one leaves the cursor in the text being written.
+		<div className="caption-buttons" onMouseDown={(event) => event.preventDefault()}>
+			<button type="button" aria-label="Minimise" onClick={() => void minimizeDesktopAppWindow()}>
+				<Minus size={16} strokeWidth={1.2} aria-hidden="true" />
+			</button>
+			<button type="button" aria-label={isFull ? "Restore" : "Maximise"} onClick={() => void expandDesktopAppWindow()}>
+				<Expand size={13} strokeWidth={1.4} className={isFull ? "caption-restore" : undefined} aria-hidden="true" />
+			</button>
+			<button type="button" className="caption-close" aria-label="Close" onClick={() => void closeDesktopAppWindow()}>
+				<X size={17} strokeWidth={1.2} aria-hidden="true" />
+			</button>
+		</div>
+	);
+}
+
 // The corners last, so that they lie over the sides.
 const EDGES = ["North", "South", "East", "West", "NorthEast", "NorthWest", "SouthEast", "SouthWest"] as const;
 
-/** Where a window without a frame is resized. Shown by the styles on Linux only. */
+/** Where a window without a frame is resized. Shown by the styles on Linux only:
+ *  on Windows the window itself has edges to pull. */
 export function WindowEdges() {
 	return EDGES.map((side) => (
 		<div
@@ -113,12 +156,18 @@ export function WindowBar({
 				onClick={onToggleSidebar}>
 				<PanelLeft size={16} strokeWidth={1.6} aria-hidden="true" />
 			</button>
-			<button type="button" className="bar-btn" data-tip="Back" aria-label="Back" disabled={!canGoBack} onClick={onBack}>
+			<button
+				type="button"
+				className="bar-btn bar-step"
+				data-tip="Back"
+				aria-label="Back"
+				disabled={!canGoBack}
+				onClick={onBack}>
 				<ChevronLeft size={18} strokeWidth={1.6} aria-hidden="true" />
 			</button>
 			<button
 				type="button"
-				className="bar-btn"
+				className="bar-btn bar-step"
 				data-tip="Forward"
 				aria-label="Forward"
 				disabled={!canGoForward}

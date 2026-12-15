@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { WindowBar, WindowEdges, type Area } from "@/components/home/WindowBar";
+import { CaptionButtons, WindowBar, WindowEdges, type Area } from "@/components/home/WindowBar";
+import { SidebarGrip } from "@/components/home/SidebarGrip";
 import { useCommand } from "@/components/home/windowCommands";
 
 import {
@@ -105,6 +106,13 @@ export function AppShell({
 		setIsStill(false);
 	};
 
+	// A smaller window can narrow the sidebar; hidden, it must not slide for that.
+	useEffect(() => {
+		const hold = () => setIsStill(true);
+		window.addEventListener("resize", hold);
+		return () => window.removeEventListener("resize", hold);
+	}, []);
+
 	useCommand((command) => {
 		if (command === "sidebar") toggleSidebar();
 	});
@@ -112,6 +120,7 @@ export function AppShell({
 	return (
 		<div className={`app-root${hasSidebar ? "" : " app-root-wide"}${isStill ? " app-root-still" : ""}`}>
 			<WindowEdges />
+			<CaptionButtons />
 			<WindowBar
 				area={area}
 				onArea={onArea}
@@ -124,6 +133,7 @@ export function AppShell({
 				onForward={trail.forward}
 			/>
 			<nav className="app-sidebar" aria-label="Loudio">
+				<div className="side-top" data-tauri-drag-region />
 				{sidebar ?? (
 				<div className="app-nav">
 					{NAV_GROUPS.map((group) => (
@@ -152,6 +162,7 @@ export function AppShell({
 						shortcut={settingsShortcut}
 					/>
 				</div>
+				<SidebarGrip />
 			</nav>
 			<div className="app-main">
 				{sidebar ? null : <div className="window-strip" data-tauri-drag-region />}

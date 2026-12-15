@@ -10,12 +10,22 @@ export function isLinuxDesktop(): boolean {
 	return isTauriRuntime() && /linux/i.test(navigator.userAgent);
 }
 
+export function isWindowsDesktop(): boolean {
+	if (typeof navigator === "undefined") return false;
+	return isTauriRuntime() && /windows/i.test(navigator.userAgent);
+}
+
 /**
- * Shows or hides the in-window menu bar.
- *
- * Linux and Windows draw the menu inside the window; macOS keeps it app-wide in
- * the system bar, where hiding it would strip the menu with nothing to replace
- * it. So this is a no-op off Linux.
+ * Whether the page draws the window's own buttons and menu: on Linux and
+ * Windows the window has no frame, and only macOS has a menu bar.
+ */
+export function hasOwnWindowFrame(): boolean {
+	return isLinuxDesktop() || isWindowsDesktop();
+}
+
+/**
+ * Shows or hides the in-window menu bar. Only Linux has one to hide; macOS
+ * keeps it in the system bar, and Windows has the menu button alone.
  */
 export async function setDesktopMenuBarVisible(
 	visible: boolean,
@@ -59,7 +69,9 @@ export function watchWindowFull(callback: (isFull: boolean) => void): () => void
 /** Fills the screen with the window, or puts it back. */
 export async function expandDesktopAppWindow(): Promise<void> {
 	if (!isTauriRuntime()) return;
-	await getCurrentWindow().toggleMaximize();
+	const shown = getCurrentWindow();
+	if (await shown.isFullscreen()) await shown.setFullscreen(false);
+	else await shown.toggleMaximize();
 }
 
 /** Covers the whole screen, top bar and all, or goes back. */
@@ -69,7 +81,7 @@ export async function toggleDesktopAppFullscreen(): Promise<void> {
 	await shown.setFullscreen(!(await shown.isFullscreen()));
 }
 
-/** Linux: does what the key would do, in the text box in use. */
+/** Linux and Windows: does what the key would do, in the text box in use. */
 export async function editText(command: "Undo" | "Redo" | "Cut" | "Copy" | "Paste" | "SelectAll"): Promise<void> {
 	await invokeCommand<void>("edit_text", { command });
 }

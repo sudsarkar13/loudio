@@ -115,7 +115,9 @@ export { copyToClipboard, exportTextFile, importTextFile } from "@/lib/tauri/cli
 
 export {
 	closeDesktopApp,
+	hasOwnWindowFrame,
 	isLinuxDesktop,
+	isWindowsDesktop,
 	closeDesktopAppWindow,
 	editText,
 	watchWindowFull,

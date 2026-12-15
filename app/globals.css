@@ -42,6 +42,12 @@ body {
 		linear-gradient(180deg, #0b111b, var(--bg));
 }
 
+/* Scroll bars and other parts the system draws. On the body, not the root,
+   which would also paint behind a see-through window. */
+body {
+	color-scheme: dark;
+}
+
 button,
 input,
 select,
@@ -1474,7 +1480,7 @@ summary:focus-visible {
 
 .readiness-card-aside {
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	justify-content: center;
 	/* Top-aligned with the title rather than centred on the whole card: a
 	   card with a long detail line used to float its icon halfway down,
