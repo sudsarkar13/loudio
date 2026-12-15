@@ -68,7 +68,7 @@ function Art({ children }: { children: ReactNode }) {
 	);
 }
 
-/** Windows never sees fn. Help is opened by a click, never on the first page drawn. */
+/** Right Ctrl is the first key on Windows. Help is opened by a click, never on the first page drawn. */
 const isWindows = (): boolean => /windows/i.test(navigator.userAgent);
 
 function HeldKey() {

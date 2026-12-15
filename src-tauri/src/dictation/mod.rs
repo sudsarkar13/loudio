@@ -10,6 +10,7 @@ use serde::Serialize;
 pub mod machine;
 #[cfg_attr(not(desktop), allow(dead_code))]
 pub mod own_field;
+pub mod shortcut;
 
 #[cfg(desktop)]
 mod fixes;
@@ -19,6 +20,8 @@ mod tips;
 mod bar;
 #[cfg(any(target_os = "macos", windows))]
 mod capture;
+#[cfg(any(target_os = "macos", windows))]
+mod hold;
 #[cfg(any(target_os = "macos", windows))]
 mod learn;
 #[cfg(any(target_os = "macos", windows))]
@@ -204,46 +207,6 @@ pub struct Status {
     pub fn_key_conflict: bool,
 }
 
-/// The key that is held to dictate. Fn first; the right-hand modifiers are for
-/// keyboards that have no Fn key, which is most that are not Apple's. Windows
-/// never sees Fn: there it stands for the right Ctrl.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HoldKey {
-    Fn,
-    RightOption,
-    RightCommand,
-    RightControl,
-}
-
-impl HoldKey {
-    /// From the saved setting; anything unknown means Fn.
-    pub fn from_setting(value: &str) -> Self {
-        match value {
-            "rightOption" => Self::RightOption,
-            "rightCommand" => Self::RightCommand,
-            "rightControl" => Self::RightControl,
-            _ => Self::Fn,
-        }
-    }
-
-    /// As it is printed on the keyboard.
-    pub fn label(self) -> &'static str {
-        #[cfg(windows)]
-        return match self {
-            Self::RightOption => "right Alt",
-            Self::RightCommand => "right Windows key",
-            Self::Fn | Self::RightControl => "right Ctrl",
-        };
-        #[cfg(not(windows))]
-        match self {
-            Self::Fn => "fn",
-            Self::RightOption => "right ⌥ option",
-            Self::RightCommand => "right ⌘ command",
-            Self::RightControl => "right ⌃ control",
-        }
-    }
-}
-
 impl Status {
     #[allow(dead_code)]
     pub fn unsupported() -> Self {
@@ -258,20 +221,5 @@ impl Status {
             problem: None,
             fn_key_conflict: false,
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::HoldKey;
-
-    #[test]
-    fn the_setting_names_each_key_and_defaults_to_fn() {
-        assert_eq!(HoldKey::from_setting("rightOption"), HoldKey::RightOption);
-        assert_eq!(HoldKey::from_setting("rightCommand"), HoldKey::RightCommand);
-        assert_eq!(HoldKey::from_setting("rightControl"), HoldKey::RightControl);
-        assert_eq!(HoldKey::from_setting("fn"), HoldKey::Fn);
-        assert_eq!(HoldKey::from_setting(""), HoldKey::Fn);
-        assert_eq!(HoldKey::from_setting("capsLock"), HoldKey::Fn);
     }
 }

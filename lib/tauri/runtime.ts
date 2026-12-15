@@ -144,6 +144,14 @@ export async function listenDictationKey(callback: (down: boolean) => void): Pro
 	return listen<boolean>("dictation://key", (event) => callback(event.payload));
 }
 
+/** A key pressed or let go while a shortcut is being chosen, where the page is not told itself. */
+export async function listenCapturedKey(
+	callback: (code: string, isDown: boolean) => void,
+): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<[string, boolean]>("dictation://captured", (event) => callback(...event.payload));
+}
+
 /** Progress of installing the rewrite engine or downloading its model. */
 export async function listenRewriteProgress(
 	callback: (payload: RewriteProgress) => void,

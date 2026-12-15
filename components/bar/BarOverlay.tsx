@@ -313,10 +313,10 @@ export function BarOverlay() {
 						<div className="bar-actions">
 							<button
 								type="button"
-								className="bar-button bar-button-mic"
+								className="bar-button"
 								aria-label="Start dictating"
 								onClick={() => void invoke("dictation_toggle")}>
-								<Mic size={18} />
+								<Mic size={16} />
 							</button>
 							<button
 								type="button"

@@ -9,6 +9,7 @@ import { Check, Info, X } from "lucide-react";
 
 import { AboutLoudio } from "@/components/home/AboutLoudio";
 import { KeyChip, Select, SettingRow, Switch } from "@/components/home/parts";
+import { ShortcutControl } from "@/components/home/ShortcutControl";
 import { useBarExtension } from "@/components/home/useBarExtension";
 import { revealDiagnosticsLogs } from "@/lib/diagnostics";
 import {
@@ -22,21 +23,7 @@ import {
 	showMeetExtension,
 } from "@/lib/tauri";
 import type { DictationStatus, Microphone } from "@/lib/tauri/types";
-import type { AppSettings, DictationKey, RuntimeProfile } from "@/lib/types";
-
-const DICTATION_KEYS: Array<{ value: DictationKey; label: string }> = [
-	{ value: "fn", label: "fn (🌐)" },
-	{ value: "rightOption", label: "Right Option ⌥" },
-	{ value: "rightCommand", label: "Right Command ⌘" },
-	{ value: "rightControl", label: "Right Control ⌃" },
-];
-
-/** Windows never sees fn: the keyboard keeps it to itself. */
-const WINDOWS_KEYS: typeof DICTATION_KEYS = [
-	{ value: "rightControl", label: "Right Ctrl" },
-	{ value: "rightOption", label: "Right Alt" },
-	{ value: "rightCommand", label: "Right Windows key" },
-];
+import type { AppSettings, RuntimeProfile } from "@/lib/types";
 
 export type SettingsSection =
 	| "general"
@@ -90,8 +77,8 @@ interface SettingsPageProps {
 		requestAccess: () => void;
 		openPrivacySettings: () => void;
 		openKeyboardSettings: () => void;
-		/** Linux: the desktop asks for the key in a window of its own. */
-		changeKey: (second: boolean) => void;
+		/** Linux: the desktop asks to confirm the key in a window of its own. */
+		changeKey: (second: boolean, setting: string) => void;
 		removeSecondKey: () => void;
 	};
 	updates: {
@@ -105,35 +92,6 @@ interface SettingsPageProps {
 	initialSection?: Section;
 	/** Closes the panel Settings is shown in. */
 	onClose: () => void;
-}
-
-/** A key chosen in the desktop's own window, which Linux asks for instead of a list. */
-function PickedKey({
-	name,
-	isDown = false,
-	onChange,
-	onRemove,
-}: {
-	name: string;
-	isDown?: boolean;
-	onChange: () => void;
-	onRemove?: () => void;
-}) {
-	return (
-		<div className="key-control">
-			{name ?
-				<kbd className={isDown ? "key-chip key-chip-down" : "key-chip"}>{name}</kbd>
-			:	<span className="muted">None</span>}
-			<button type="button" className="btn btn-ghost" onClick={onChange}>
-				Change
-			</button>
-			{name && onRemove ?
-				<button type="button" className="btn btn-ghost" onClick={onRemove}>
-					Remove
-				</button>
-			:	null}
-		</div>
-	);
 }
 
 /** A titled card of settings. `info` is an explanation, not a setting: it
@@ -403,9 +361,10 @@ export function SettingsPage(props: SettingsPageProps) {
 	const systemName = isMac ? "macOS" : isLinux ? "Ubuntu / Linux" : "Windows";
 	const trayName = isMac ? "menu bar" : isLinux ? "top bar" : "system tray";
 	const quitKeys = isMac ? "⌘Q" : "Ctrl+Q";
-	const keyChoices = isWindows ? WINDOWS_KEYS : DICTATION_KEYS;
-	// What is saved until a key is chosen is fn, which stands for right Ctrl on Windows.
-	const keyInUse = isWindows && settings.dictationKey === "fn" ? "rightControl" : settings.dictationKey;
+	const shortcutFootnote =
+		isWindows ? "Some keyboards do not tell Windows about fn. If it does not show up here, choose another key."
+		: isLinux ? "Your desktop then asks you to confirm."
+		: undefined;
 	const soundSettings =
 		isMac ? "System Settings > Sound > Input"
 		: isLinux ? "Settings > Sound > Input"
@@ -575,54 +534,39 @@ export function SettingsPage(props: SettingsPageProps) {
 											isLinux ?
 												`Most keyboards not made by Apple have no fn key; choose another key instead. Hold it now to check that Loudio sees it${keyDown ? ": it does" : ""}.`
 											: isWindows ?
-												"You can change apps while you hold it: the text goes where the cursor is when you let go. Pressing another key while holding it cancels, so shortcuts still work. If right Alt types letters like € on your keyboard, choose another."
-											:	"Most keyboards not made by Apple have no fn key; choose a right-hand key instead. Pressing another key while holding it cancels, so shortcuts still work."
+												"One key, or two or three together. You can change apps while you hold it: the text goes where the cursor is when you let go. Pressing another key while holding it cancels, so shortcuts still work. If right Alt types letters like € on your keyboard, choose another."
+											:	"One key, or two or three together. Most keyboards not made by Apple have no fn key; choose another instead. Pressing another key while holding it cancels, so shortcuts still work."
 										}>
-										{isLinux ?
-											<PickedKey
-												name={status.key}
-												isDown={keyDown}
-												onChange={() => dictation.changeKey(false)}
-											/>
-										:	<Select
-												label="Key to hold"
-												value={keyInUse}
-												onChange={(value) =>
-													patch({ dictationKey: value as DictationKey })
-												}>
-												{keyChoices.map((key) => (
-													<option key={key.value} value={key.value}>
-														{key.label}
-													</option>
-												))}
-											</Select>
-										}
+										<ShortcutControl
+											title="Key to hold"
+											setting={settings.dictationKey}
+											other={settings.dictationKey2 ?? "none"}
+											desktopKey={isLinux ? status.key : undefined}
+											isDown={isLinux && keyDown}
+											footnote={shortcutFootnote}
+											onSet={(setting) =>
+												isLinux ? dictation.changeKey(false, setting) : patch({ dictationKey: setting })
+											}
+										/>
 									</SettingRow>
 								:	null}
 								{status?.supported ?
 									<SettingRow
 										title="Second key"
 										hint="Another key that does the same, for a keyboard where the first is out of reach or missing.">
-										{isLinux ?
-											<PickedKey
-												name={status.secondKey}
-												onChange={() => dictation.changeKey(true)}
-												onRemove={dictation.removeSecondKey}
-											/>
-										:	<Select
-												label="Second key"
-												value={settings.dictationKey2 ?? "none"}
-												onChange={(value) =>
-													patch({ dictationKey2: value as DictationKey | "none" })
-												}>
-												<option value="none">None</option>
-												{keyChoices.filter((key) => key.value !== keyInUse).map((key) => (
-													<option key={key.value} value={key.value}>
-														{key.label}
-													</option>
-												))}
-											</Select>
-										}
+										<ShortcutControl
+											title="Second key"
+											setting={settings.dictationKey2 ?? "none"}
+											other={settings.dictationKey}
+											desktopKey={isLinux ? status.secondKey : undefined}
+											footnote={shortcutFootnote}
+											onSet={(setting) =>
+												isLinux ? dictation.changeKey(true, setting) : patch({ dictationKey2: setting })
+											}
+											onRemove={() =>
+												isLinux ? dictation.removeSecondKey() : patch({ dictationKey2: "none" })
+											}
+										/>
 									</SettingRow>
 								:	null}
 								{isLinux && (status?.key === "fn" || status?.secondKey === "fn") ? <ScreenshotKey /> : null}

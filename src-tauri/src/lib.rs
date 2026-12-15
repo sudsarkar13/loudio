@@ -233,6 +233,9 @@ pub fn run() {
             commands::dictation_change_key,
             #[cfg(target_os = "linux")]
             commands::dictation_remove_second_key,
+            dictation::shortcut::dictation_capture,
+            dictation::shortcut::dictation_check_shortcut,
+            dictation::shortcut::dictation_shortcut_keys,
             #[cfg(target_os = "linux")]
             commands::bar_extension_status,
             #[cfg(target_os = "linux")]

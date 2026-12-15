@@ -136,9 +136,15 @@ export function AppShell({
 				<div className="side-top" data-tauri-drag-region />
 				{sidebar ?? (
 				<div className="app-nav">
-					{NAV_GROUPS.map((group) => (
+					{NAV_GROUPS.map((group, index) => (
 						<div key={group.title} className="app-nav-group" role="group" aria-label={group.title}>
-							<span className="app-nav-group-title" aria-hidden="true">
+							<span
+								className={index === 0 ? "app-nav-group-title app-brand" : "app-nav-group-title"}
+								aria-hidden="true">
+								{index === 0 ?
+									// eslint-disable-next-line @next/next/no-img-element
+									<img src="/loudio-logo-mono-light.png" alt="" width={40} height={40} />
+								:	null}
 								{group.title}
 							</span>
 							{group.items.map((item) => (

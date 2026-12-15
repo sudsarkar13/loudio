@@ -69,8 +69,9 @@ pub struct AppSettings {
     /// until the person turns it on.
     #[serde(default)]
     pub keep_examples: bool,
-    /// The key held to dictate: "fn", "rightOption", "rightCommand" or
-    /// "rightControl".
+    /// The keys held to dictate, as `dictation::shortcut` writes them: "Fn",
+    /// "ControlLeft+Space". Older versions saved "fn", "rightOption",
+    /// "rightCommand" or "rightControl".
     #[serde(default = "default_dictation_key")]
     pub dictation_key: String,
     /// Add words the person fixes right after dictating to the dictionary.

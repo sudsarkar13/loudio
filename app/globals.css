@@ -48,6 +48,13 @@ body {
 	color-scheme: dark;
 }
 
+/* Scrolling past the end of a page would drag the whole window's content along
+   with two fingers, and leave only the window's own buttons in place. */
+html,
+body {
+	overscroll-behavior: none;
+}
+
 button,
 input,
 select,
@@ -226,6 +233,7 @@ textarea {
 	align-items: center;
 	justify-content: space-between;
 	gap: 0.5rem;
+	padding-right: 0.9rem;
 	text-align: left;
 	cursor: pointer;
 }
@@ -233,7 +241,7 @@ textarea {
 .glass-select-trigger svg {
 	flex: none;
 	opacity: 0.7;
-	transition: transform 160ms var(--ease-out);
+	transition: transform 200ms var(--ease-out);
 }
 
 .glass-select-trigger[aria-expanded="true"] {
@@ -244,8 +252,7 @@ textarea {
 	transform: rotate(180deg);
 }
 
-/* The frosted list under a drop-down, for desktops where the native one
-   cannot be styled. */
+/* The frosted list under a drop-down. */
 .glass-menu {
 	position: fixed;
 	z-index: 10010;
@@ -261,7 +268,17 @@ textarea {
 		0 18px 48px rgba(0, 0, 0, 0.45);
 	-webkit-backdrop-filter: blur(22px) saturate(160%);
 	backdrop-filter: blur(22px) saturate(160%);
-	animation: glass-menu-in 140ms var(--ease-out);
+	transform-origin: top;
+	animation: glass-menu-in 200ms var(--ease-out);
+}
+
+.glass-menu.is-above {
+	transform-origin: bottom;
+}
+
+.glass-menu.is-closing {
+	pointer-events: none;
+	animation: glass-menu-out 130ms ease-in forwards;
 }
 
 .glass-option {
@@ -273,6 +290,7 @@ textarea {
 	border-radius: 8px;
 	color: var(--text);
 	cursor: pointer;
+	transition: background-color 120ms ease;
 }
 
 .glass-option.is-active {
@@ -286,13 +304,25 @@ textarea {
 @keyframes glass-menu-in {
 	from {
 		opacity: 0;
-		transform: translateY(-4px) scale(0.98);
+		transform: scaleY(0.9);
+	}
+}
+
+@keyframes glass-menu-out {
+	to {
+		opacity: 0;
+		transform: scaleY(0.95);
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.glass-menu {
+	.glass-menu,
+	.glass-menu.is-closing {
 		animation: none;
+	}
+
+	.glass-menu.is-closing {
+		visibility: hidden;
 	}
 }
 
@@ -1073,7 +1103,8 @@ summary:focus-visible {
 	border-color: var(--focus);
 }
 
-.btn-ghost:disabled {
+.btn-ghost:disabled,
+.work-dialog .btn-primary:disabled {
 	opacity: 0.5;
 	cursor: not-allowed;
 }
@@ -2943,21 +2974,6 @@ summary:focus-visible {
 	background: rgba(13, 17, 23, 0.55);
 }
 
-.app-brand {
-	display: flex;
-	align-items: center;
-	gap: 0.55rem;
-	padding: 0.2rem 0.7rem;
-	font-size: 1.05rem;
-	font-weight: 700;
-	letter-spacing: 0.01em;
-}
-
-.app-brand-logo {
-	flex: none;
-	border-radius: 50%;
-}
-
 .app-nav,
 .app-nav-foot {
 	display: flex;
@@ -3406,11 +3422,78 @@ summary:focus-visible {
 	background: rgba(59, 130, 246, 0.25);
 }
 
+/* The window for choosing a shortcut. */
+.shortcut-stage {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0.6rem;
+	min-height: 110px;
+	margin-bottom: 0.9rem;
+	padding: 1rem;
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: rgba(10, 15, 23, 0.5);
+	color: var(--text-muted);
+	text-align: center;
+}
+
+.shortcut-stage.is-waiting {
+	border-style: dashed;
+	animation: shortcut-waiting 1.8s ease-in-out infinite;
+}
+
+.shortcut-key {
+	padding: 0.45rem 0.9rem;
+	border-radius: 9px;
+	font-size: 1.05rem;
+	transition:
+		transform 120ms var(--ease-out),
+		border-color 120ms ease,
+		background-color 120ms ease;
+	animation: dialog-in 160ms var(--ease-out);
+}
+
+.shortcut-key.key-chip-down {
+	transform: translateY(2px);
+}
+
+.shortcut-says {
+	min-height: 3.3rem;
+}
+
+.shortcut-says .setting-problem {
+	padding: 0;
+}
+
+@keyframes shortcut-waiting {
+	50% {
+		border-color: var(--focus);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.shortcut-stage.is-waiting,
+	.shortcut-key {
+		animation: none;
+	}
+}
+
 .key-control {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.7rem;
+	justify-content: flex-end;
+	gap: 0.5rem 0.7rem;
+	max-width: 22rem;
 	white-space: nowrap;
+}
+
+.key-control .btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 }
 
 .level-grid {
@@ -3653,10 +3736,6 @@ summary:focus-visible {
 		border-right: 0;
 	}
 
-	.app-brand {
-		display: none;
-	}
-
 	.app-nav,
 	.app-nav-foot {
 		flex: 1;
@@ -3673,7 +3752,7 @@ summary:focus-visible {
 		border: 0;
 	}
 
-	.app-nav-group-title {
+	.app-nav-group .app-nav-group-title {
 		display: none;
 	}
 
@@ -4279,10 +4358,6 @@ summary:focus-visible {
 	transform: scale(0.92);
 }
 
-.bar-button-mic {
-	width: 56px;
-}
-
 .bar-pill-stoppable {
 	pointer-events: auto;
 	cursor: pointer;
@@ -4334,6 +4409,19 @@ summary:focus-visible {
 	font-weight: 600;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
+}
+
+/* The picture has a clear edge of 3 px: its ring lines up with the titles below. */
+.app-brand {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0 0.7rem 0.4rem calc(0.7rem - 3px);
+	color: var(--text);
+	font-size: 1.05rem;
+	font-weight: 700;
+	letter-spacing: 0.01em;
+	text-transform: none;
 }
 
 .help {

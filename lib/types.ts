@@ -47,10 +47,10 @@ export interface AppSettings {
 	keepHistory: boolean;
 	/** Keep what was said and how it was written, to train a model with. */
 	keepExamples: boolean;
-	/** The key held to dictate. */
+	/** The key or keys held to dictate. */
 	dictationKey: DictationKey;
 	/** Another key that does the same, or "none". */
-	dictationKey2: DictationKey | "none";
+	dictationKey2: DictationKey;
 	/** Add words fixed right after dictating to the dictionary. */
 	learnFromCorrections: boolean;
 	/** Keep the Bar on screen while idle, as a dash that opens on hover. */
@@ -75,8 +75,9 @@ export interface AppSettings {
 
 export type CleanupLevel = "exact" | "light" | "clearer" | "shorter";
 
-/** Fn, or a right-hand modifier for keyboards without one. */
-export type DictationKey = "fn" | "rightOption" | "rightCommand" | "rightControl";
+/** Keys held together, by their `KeyboardEvent.code`: "Fn", "ControlLeft+Space".
+ *  Older versions saved "fn", "rightOption", "rightCommand" or "rightControl". */
+export type DictationKey = string;
 
 /** Saying `trigger` types `expansion`. */
 export interface Snippet {

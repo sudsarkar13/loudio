@@ -156,6 +156,34 @@
 	outline-offset: -2px;
 }
 
+/* Windows draws a wide scroll bar with arrows. Here it is a thin line that is
+   hardly there until the pointer is over what it scrolls. */
+.caption-window ::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+.caption-window ::-webkit-scrollbar-track,
+.caption-window ::-webkit-scrollbar-corner {
+	background: transparent;
+}
+
+.caption-window ::-webkit-scrollbar-thumb {
+	border: 3px solid transparent;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.07) padding-box;
+}
+
+.caption-window :hover::-webkit-scrollbar-thumb {
+	background-color: rgba(255, 255, 255, 0.2);
+}
+
+.caption-window ::-webkit-scrollbar-thumb:hover,
+.caption-window ::-webkit-scrollbar-thumb:active {
+	border-width: 2px;
+	background-color: rgba(255, 255, 255, 0.36);
+}
+
 /* Two windows, the front one at the lower left, as Windows draws it. */
 .caption-restore {
 	transform: scaleX(-1);
@@ -1900,6 +1928,11 @@ button.work-chip[aria-expanded="true"] {
 .work-dialog h2 {
 	margin: 0;
 	font-size: 1.05rem;
+}
+
+.work-dialog header .btn {
+	margin-left: auto;
+	margin-right: 0.5rem;
 }
 
 .work-dialog p {

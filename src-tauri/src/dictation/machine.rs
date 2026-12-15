@@ -18,6 +18,21 @@ pub const DOUBLE_TAP_MS: u64 = 450;
 /// A recording is stopped by itself after this long.
 pub const MAX_RECORDING_MS: u64 = 20 * 60 * 1000;
 
+/// How long to wait for a dictation of this many samples to be written down. One
+/// that takes longer is given up on, so one stuck job can never block every
+/// later one. A slow computer needs about as long as was spoken, and a busy one
+/// more.
+#[cfg_attr(not(desktop), allow(dead_code))]
+pub fn processing_limit_ms(samples: usize) -> u64 {
+    const AT_LEAST_MS: u64 = 3 * 60 * 1000;
+    const SAMPLES_PER_MS: u64 = 16;
+    AT_LEAST_MS + 3 * samples as u64 / SAMPLES_PER_MS
+}
+
+/// What the Bar says when a dictation that was given up on arrives after all.
+#[cfg_attr(not(desktop), allow(dead_code))]
+pub const LATE: &str = "The long dictation is ready. Use Paste last dictation.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Input {
     KeyDown,
@@ -204,6 +219,13 @@ impl Machine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_dictation_is_waited_for_longer() {
+        assert_eq!(processing_limit_ms(0), 180_000);
+        // Four minutes of speech, which took 233 s on a laptop.
+        assert_eq!(processing_limit_ms(4 * 60 * 16_000), 15 * 60 * 1000);
+    }
 
     fn machine() -> Machine {
         Machine::new()

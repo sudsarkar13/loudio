@@ -168,7 +168,10 @@ export function TranscriptionStudio() {
 		setStatus,
 	});
 
-	const dictation = useDictationStatus(settings.dictationEnabled);
+	const dictation = useDictationStatus(
+		settings.dictationEnabled,
+		`${settings.dictationKey} ${settings.dictationKey2}`,
+	);
 	// Pages word themselves for a system Loudio cannot type into other apps on.
 	const hasDictation = dictation.status?.supported !== false;
 	const notes = useNotes();

@@ -253,6 +253,9 @@ pub fn hide(app: &AppHandle) {
         show_idle(app);
     } else if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.hide();
+        if let Ok(mut now) = NOW.lock() {
+            now.state = None;
+        }
     }
 }
 
@@ -443,8 +446,15 @@ pub fn hide_learned(app: &AppHandle) {
     }
 }
 
-/// A short message on the Bar, such as "Notes saved".
+/// A short message on the Bar, such as "Notes saved". Not over a dictation: the
+/// Bar must show that the microphone is on.
 pub fn say(app: &AppHandle, text: String) {
+    let is_busy = NOW.lock().is_ok_and(|now| {
+        now.state.as_ref().is_some_and(|state| matches!(state.state, "listening" | "working"))
+    });
+    if is_busy {
+        return;
+    }
     let generation = show(app, "done", false, Some(text));
     hide_after(app, generation, Duration::from_secs(4));
 }

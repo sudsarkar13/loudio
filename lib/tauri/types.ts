@@ -106,6 +106,24 @@ export interface DictationStatus {
 	fnKeyConflict: boolean;
 }
 
+/** One key of a shortcut. */
+export interface ShortcutKey {
+	code: string;
+	/** As it is printed on this system's keyboards. */
+	label: string;
+}
+
+/** What came of pressing keys in the window for choosing a shortcut. */
+export interface CheckedShortcut {
+	keys: ShortcutKey[];
+	/** What to save; empty if it cannot be used. */
+	setting: string;
+	/** Why it cannot be used. */
+	problem: string | null;
+	/** What using it takes away. */
+	note: string | null;
+}
+
 /** Linux: the GNOME extension that draws the Bar. */
 export interface BarExtensionStatus {
 	/** Its files are in the extensions folder. */

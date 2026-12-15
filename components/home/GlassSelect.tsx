@@ -24,6 +24,8 @@ interface Choice {
 const MENU_MAX_HEIGHT = 320;
 const MENU_GAP = 6;
 const EDGE = 8;
+/** Matches the closing animation in globals.css. */
+const CLOSE_MS = 130;
 
 /** Reads the `<option>` children a native select would have been given. */
 function readChoices(children: ReactNode): Choice[] {
@@ -37,8 +39,8 @@ function readChoices(children: ReactNode): Choice[] {
 }
 
 /**
- * A drop-down with a frosted-glass list, for desktops whose native list cannot
- * be styled. Takes the same `<option>` children as a `<select>`.
+ * A drop-down with a frosted-glass list that opens and closes smoothly, which
+ * a desktop's own list does not. Takes the same `<option>` children as a `<select>`.
  */
 export function GlassSelect({
 	label,
@@ -56,6 +58,8 @@ export function GlassSelect({
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLUListElement>(null);
 	const [open, setOpen] = useState(false);
+	// Still on screen while it fades away.
+	const [isClosing, setIsClosing] = useState(false);
 	const [active, setActive] = useState(0);
 	const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
 
@@ -68,13 +72,25 @@ export function GlassSelect({
 		// Keys go to the button, so it has to hold focus however it was opened.
 		triggerRef.current?.focus();
 		setActive(selected);
+		setIsClosing(false);
 		setOpen(true);
 	}
+
+	function closeMenu(): void {
+		setOpen(false);
+		setIsClosing(true);
+	}
+
+	useEffect(() => {
+		if (!isClosing) return;
+		const timer = window.setTimeout(() => setIsClosing(false), CLOSE_MS);
+		return () => window.clearTimeout(timer);
+	}, [isClosing]);
 
 	function choose(index: number): void {
 		const choice = choices[index];
 		if (choice) onChange(choice.value);
-		setOpen(false);
+		closeMenu();
 	}
 
 	// Sits under the button, or above it when there is no room below.
@@ -101,9 +117,9 @@ export function GlassSelect({
 		const close = (event: Event): void => {
 			const target = event.target as Node;
 			if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
-			setOpen(false);
+			closeMenu();
 		};
-		const closeOnResize = (): void => setOpen(false);
+		const closeOnResize = (): void => closeMenu();
 		document.addEventListener("pointerdown", close);
 		document.addEventListener("scroll", close, true);
 		window.addEventListener("resize", closeOnResize);
@@ -147,10 +163,10 @@ export function GlassSelect({
 			case "Escape":
 				// Only the list closes, not the Settings window behind it.
 				event.stopPropagation();
-				setOpen(false);
+				closeMenu();
 				break;
 			case "Tab":
-				setOpen(false);
+				closeMenu();
 				return;
 			default: {
 				if (event.key.length !== 1 || event.ctrlKey || event.metaKey) return;
@@ -178,19 +194,19 @@ export function GlassSelect({
 				aria-expanded={open}
 				aria-controls={open ? listId : undefined}
 				aria-activedescendant={open ? `${listId}-${active}` : undefined}
-				onClick={() => (open ? setOpen(false) : openMenu())}
+				onClick={() => (open ? closeMenu() : openMenu())}
 				onKeyDown={onKeyDown}>
 				<span>{choices[selected]?.label}</span>
 				<ChevronDown size={14} aria-hidden="true" />
 			</button>
-			{open ?
+			{open || isClosing ?
 				createPortal(
 					<ul
 						ref={menuRef}
 						id={listId}
 						role="listbox"
 						aria-label={label}
-						className="glass-menu"
+						className={clsx("glass-menu", isClosing && "is-closing", menuStyle.bottom !== undefined && "is-above")}
 						style={menuStyle}>
 						{choices.map((choice, index) => (
 							<li

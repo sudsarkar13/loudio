@@ -81,9 +81,10 @@ or meeting.
 | :-- | :-- | :-- | :-- | :-- |
 | Package | `.dmg` | `.deb`, snap | Installer, built by hand or in CI, not released | Debug APK, built by hand |
 | App window | Works | Works | Works, tried on Windows 11 | Last built 2 December, with an older screen |
-| Dictation, hold and hands-free | Works | Works | Works: holding right Ctrl, tried with a voice. Hands-free built, untested | Partly: a floating button |
+| Dictation, hold and hands-free | Works | Works | Works, both tried with a voice | Partly: a floating button |
 | Cancel with Escape or another key | Works | Escape works with the Bar on GNOME; another key is not told | Built, untested | Not built |
-| A second dictation key | Works | Works | Built, untested | Not built |
+| A second dictation key | Works | Works | Works | Not built |
+| Any key, or two or three together, as the dictation key | Built, untested | Built, untested | Works: tried with fn, left Alt, left Ctrl + Space and the Windows key | Not built |
 | Continue the text around the cursor | Works | Works with the GNOME extension; in terminals and LibreOffice, only straight after a dictation | Built, untested | Partly: only a space |
 | The Bar | Works | Works | Works | Not built |
 | Learning from fixes, learned card | Works | Works, not in terminals | Built, untested | Not built |
@@ -227,8 +228,13 @@ in, so every rule has a test (20 of them).
 | No voice in it: a hum, a cough, a pause | Under 0.12 s that sounds like a voice | "Nothing was heard." |
 | Whisper made it up ("Thank you.") | Under 0.35 s of voice and a known silence phrase or a lone Dictionary word | "Nothing was heard." |
 | Empty result | | "Nothing was recognised." |
-| Stuck | 3 minutes | "That took too long and was given up on." |
+| Stuck, or very slow | 3 minutes, and 3 times as long as was spoken | "This is taking long. You can dictate again." |
 | A crash inside the job | | "Something went wrong. Try again." |
+
+A dictation that is ready after that limit is not typed, because the cursor may be elsewhere by then. It is
+kept in History, if history is on, and for **Paste last dictation** unless another was dictated meanwhile. The
+Bar then says "The long dictation is ready. Use Paste last dictation.", but not while it is listening or
+working. One into a password field, or one that was running when dictation was switched off, is dropped.
 
 "Sounds like a voice" means 20 ms frames at least 1.3 times louder than the
 recording's own quiet fifth, and above a small fixed level
@@ -284,8 +290,8 @@ clipboard."
 | System | Asked for | Why |
 | :-- | :-- | :-- |
 | macOS | Microphone | To hear you |
-| macOS | Input Monitoring | To see the key. Only "the key", "Escape" or "another key" is noted, never which letter |
-| macOS | Accessibility | To paste, and to read the field for spacing and learning |
+| macOS | Input Monitoring | To see the key. Only "the key", "Escape" or "another key" is noted, never which letter, except in the window where you choose a key |
+| macOS | Accessibility | To paste, to read the field for spacing and learning, and to keep a chosen key that writes, such as Space, from writing |
 | Linux | Global shortcut (desktop dialog) | To see the key pressed and let go |
 | Linux | Remote input with clipboard (desktop dialog) | To press Ctrl+V |
 
@@ -307,15 +313,30 @@ If macOS also uses `fn` ("Press 🌐 key to" is not "Do Nothing"), Settings show
 | Setting | Key = default | Effect |
 | :-- | :-- | :-- |
 | Dictate in any app | `dictationEnabled` = off | Everything here |
-| Key to hold | `dictationKey` = `fn` | `fn`, `rightOption`, `rightCommand`, `rightControl` (macOS) |
+| Key to hold | `dictationKey` = `fn` | One key, or two or three together, such as `AltLeft` or `ControlLeft+Space`. On Windows `fn` stands for right Ctrl |
 | Second key | `dictationKey2` = `none` | Another key that does the same |
-| Both on Linux | Kept by the desktop | **Change** opens the desktop's own window, where the key is pressed. Closing it keeps the old keys |
+| Both on Linux | Kept by the desktop | Loudio asks the desktop for the keys chosen. The desktop may show its own window to agree to them, and has the last word |
 | Keep dictation history | `keepHistory` = on | Saves the text in History |
 
 ### Stored
 
 The text, in `history/`, if history is on. On Linux, `dictation-linux.json` keeps
 the slots of the two keys and the typing permission token. No audio.
+
+### Choosing the keys
+
+**Add a shortcut key**, or **Change**, opens a small window that shows the keys as they are pressed. **Add
+this** or **Set this**, at its top right, keeps them. Pressing others chooses again.
+
+- Any key can be chosen, alone or with one or two more. Not Escape, Enter or Tab, and not the keys of the other
+  shortcut. The window says what is wrong, and what a key can no longer do while dictation is on.
+- A key that writes, such as Space or a letter, writes nothing while it is part of the shortcut.
+- Alt or the Windows key with another key still works as ever. Alone, the Windows key no longer opens Start.
+- `fn` can be chosen on Windows where the keyboard tells of it, as some laptops do (a Lenovo IdeaPad Flex 5:
+  code `0xFF`, scan code `E0 63`, down and up like any key). It is saved as `Fn`; the old `fn` is right Ctrl.
+  Where it does not show up in the window, the keyboard keeps it to itself.
+- The keys are read for this window only while it is open and Loudio is in front. Dictation waits only then.
+- Opening it while the dictation key is held cancels that recording.
 
 ### The key on GNOME
 
@@ -342,9 +363,9 @@ the slots of the two keys and the typing permission token. No audio.
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Status | Works | Works on GNOME 50 (Wayland) | Works: tried with a voice in Notepad on Windows 11. Editing, learning and hands-free: built, untested | Partly |
+| Status | Works | Works on GNOME 50 (Wayland) | Works: tried with a voice in Notepad on Windows 11. Editing and learning: built, untested | Partly |
 | How | Key listener, `cpal`, ⌘V, Accessibility | Desktop portals, `pw-record`, Ctrl+V, D-Bus | Keyboard hook, `cpal`, Ctrl+V, UI Automation | Accessibility service with a floating button |
-| Differences | | No other-key cancel: the portal reports only this shortcut. Escape and terminals need the GNOME extension. Needs a desktop with the GlobalShortcuts and RemoteDesktop portals | The key is right Ctrl: Windows never sees fn. It is kept from other apps while held, so a click or Alt+Tab changes windows as usual while you speak. It cannot type into an app run as administrator | Hold a 56 dp button, up to 120 s; a smaller model, no Clearer, Shorter or History |
+| Differences | | No other-key cancel: the portal reports only this shortcut. Escape and terminals need the GNOME extension. Needs a desktop with the GlobalShortcuts and RemoteDesktop portals | The key is right Ctrl until another is chosen. It is kept from other apps while held, so a click or Alt+Tab changes windows as usual while you speak. It cannot type into an app run as administrator | Hold a 56 dp button, up to 120 s; a smaller model, no Clearer, Shorter or History |
 
 **Source.** `src-tauri/src/dictation/` (`machine.rs`, `service.rs`, `capture.rs`,
 `macos.rs`, `windows.rs`, `typing.rs`, `learn.rs`, `mod.rs`, `linux/`), `components/home/useDictationStatus.ts`,
@@ -1647,8 +1668,8 @@ change is saved at once and works at once.
 | General | Offer to take notes in calls | `offerNotesForCalls` | on | All desktops |
 | General | Edit selected text by voice | `editByVoice` | on | All desktops |
 | General | Show tips after dictating | `showTips` | on | All desktops; needs the Bar at all times |
-| General | Key to hold | `dictationKey` | `fn` | All desktops. On Windows `fn` stands for right Ctrl. On Linux the desktop keeps it, and `Insert` is suggested |
-| General | Second key | `dictationKey2` | `none` | All desktops. On Linux the desktop keeps it |
+| General | Key to hold: a button that opens a small window | `dictationKey` | `fn` | All desktops. On Windows `fn` stands for right Ctrl. On Linux the desktop keeps it, and `Insert` is suggested |
+| General | Second key: the same | `dictationKey2` | `none` | All desktops. On Linux the desktop keeps it |
 | Dictation | Dictate in any app | `dictationEnabled` | off | All desktops |
 | Dictation | Show the Bar at all times | `showBarAlways` | on | All desktops |
 | Dictation | Bar on GNOME | The extension's own state | | Linux |
@@ -1851,8 +1872,10 @@ asked for on another computer over `ssh`, or inside `tmux`, and on macOS any in 
 version 7 of the GNOME extension, which types the password itself: clipboard history apps there keep
 everything copied. Chrome, GTK 4 apps and GNOME's own prompts say which field is a password.
 
-**Reading keys.** The listener can only listen, and passes on three things: the dictation key, Escape, or
-"another key". Never which.
+**Reading keys.** The listener passes on three things: the dictation key, Escape, or "another key". Never
+which, except to the window where a dictation key is chosen, while that is open and in front. It holds back
+only the keys of a shortcut that would write or open something, and on macOS it can only listen unless such
+a key is chosen.
 
 **The local model server** listens on `127.0.0.1` only, on a port chosen at each start.
 
@@ -2109,6 +2132,8 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `dictation/mod.rs` | Chooses the code for the system; the Bar's commands; the key names; the status Settings shows | All desktops share `machine.rs`, `fixes.rs` and `tips.rs`; macOS and Windows also `service.rs`, `bar.rs`, `learn.rs` and `typing.rs`. Android gets `unsupported.rs` |
 | `dictation/own_field.rs` | The text box in use in Loudio's own window, told by its page | Asked before the system is, on every desktop |
 | `dictation/fixes.rs` | What a correction teaches, and editing a selection: shared by every system that can dictate | Does not read or type itself. Each system gives it a way to |
+| `dictation/shortcut.rs` | The dictation keys: every key's name and number on each system, what a setting means, what cannot be chosen, and the window that reads them | Old settings (`fn`, `rightOption`…) must keep working |
+| `dictation/hold.rs` | When a shortcut of one to three keys counts as held, and which presses other apps do not get | Windows and macOS. Linux has the desktop do it |
 | `dictation/machine.rs` | The gesture rules: hold, tap, double tap, hands-free, cancel, 20-minute limit | Pure, no system calls. The same everywhere. Never change it for one system |
 | `dictation/service.rs` | The worker on macOS and Windows: starts and stops the recorder, transcribes, types or edits, shows the Bar | Looks at the clock every 60 ms. One job at a time; each job has a number, so a late result of an old one is dropped. A crash in a job is caught and shown |
 | `dictation/macos.rs` | Listens for the key, asks for permissions, pastes, copies a selection | Listens only. The right-hand keys are told apart from the left. Waits 40 ms before ⌘V. Puts the old clipboard back only once the text is seen in the field |
@@ -2310,7 +2335,7 @@ what is still to be tried.
 | :-- | :-- |
 | A release | `.github/workflows/release.yml` makes nothing for Windows yet, so the app finds no update there |
 | Updates of the tools | The readiness page installs them; **Update** is not built |
-| Trying what is marked "Built, untested" | Most of it needs a voice: hands-free, a second key, cancelling, editing and learning. Also a real call, and opening at login |
+| Trying what is marked "Built, untested" | Most of it needs a voice: hands-free, cancelling, editing and learning. Also a real call, and opening at login |
 | A signed installer | Windows warns about an unknown publisher. Needs a paid certificate |
 
 **Android**

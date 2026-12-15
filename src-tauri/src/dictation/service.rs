@@ -14,14 +14,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 use super::{
     bar,
     capture::{self, Clip, Recorder},
     fixes::{edit_selection, Edit},
-    machine::{Action, Input, Machine},
+    machine::{processing_limit_ms, Action, Input, Machine, LATE},
+    shortcut::{self, Key},
     system,
     typing::{self, Typed},
     Status,
@@ -31,6 +32,8 @@ use crate::{
     paths::{settings_path, work_dir},
 };
 
+/// Sent to the window for choosing a shortcut: the key, and whether it went down.
+const CAPTURED_EVENT: &str = "dictation://captured";
 /// How long a result or an error stays on the Bar.
 const RESULT_PAUSE: Duration = Duration::from_millis(1400);
 const ERROR_PAUSE: Duration = Duration::from_millis(3500);
@@ -38,13 +41,12 @@ const ERROR_PAUSE: Duration = Duration::from_millis(3500);
 const MIN_SAMPLES: usize = 16_000 / 4;
 /// How often the worker looks at the clock, the level and the key.
 const TICK: Duration = Duration::from_millis(60);
-/// A dictation that takes longer than this is given up on, so one stuck job can
-/// never block every later one.
-const PROCESSING_LIMIT_MS: u64 = 3 * 60 * 1000;
 
 enum Msg {
     /// A key event and the moment it happened.
     Key(Input, Instant),
+    /// A key pressed or let go in the window for choosing a shortcut.
+    Captured(Key, bool),
     Disable,
     /// The job with this number is finished, successfully or not.
     Delivered(u64),
@@ -93,9 +95,15 @@ impl Service {
 
         let (tx, rx) = mpsc::channel();
         let key_tx = tx.clone();
-        if let Err(error) = system::start_listener(move |input, at| {
-            let _ = key_tx.send(Msg::Key(input, at));
-        }) {
+        let captured_tx = tx.clone();
+        if let Err(error) = system::start_listener(
+            move |input, at| {
+                let _ = key_tx.send(Msg::Key(input, at));
+            },
+            move |key, is_down| {
+                let _ = captured_tx.send(Msg::Captured(key, is_down));
+            },
+        ) {
             self.set_problem(Some(format!("{error}")));
             return;
         }
@@ -110,6 +118,7 @@ impl Service {
             enabled: Arc::clone(&self.enabled),
             last_text: Arc::clone(&self.last_text),
             current_job: Arc::clone(&self.current_job),
+            given_up: GivenUp::default(),
         };
         thread::spawn(move || work(shared, rx));
         *sender = Some(tx);
@@ -126,16 +135,11 @@ pub fn init(app: &AppHandle, settings: &AppSettings) {
 pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
     let service = app.state::<Service>();
     // Read by the key listener on every event, so a new key works at once.
-    system::set_hold_key(super::HoldKey::from_setting(&settings.dictation_key));
-    system::set_second_key(
-        (settings.dictation_key_2 != "none" && !settings.dictation_key_2.is_empty())
-            .then(|| super::HoldKey::from_setting(&settings.dictation_key_2)),
-    );
+    shortcut::watch(&settings.dictation_key, &settings.dictation_key_2);
     service
         .enabled
         .store(settings.dictation_enabled, Ordering::SeqCst);
     // The key is kept from the other apps only while it dictates.
-    #[cfg(windows)]
     system::set_enabled(settings.dictation_enabled);
 
     if settings.dictation_enabled {
@@ -144,7 +148,7 @@ pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
         bar::set_always_on(
             app,
             running && settings.show_bar_always,
-            &system::keys_label(),
+            &shortcut::watched_label(),
         );
     } else {
         bar::set_always_on(app, false, "");
@@ -172,20 +176,24 @@ pub fn status(app: &AppHandle) -> Status {
             let wanted = crate::paths::settings_path(app)
                 .and_then(|path| AppSettings::load_or_default(&path))
                 .is_ok_and(|settings| settings.show_bar_always);
-            bar::set_always_on(app, wanted, &system::keys_label());
+            bar::set_always_on(app, wanted, &shortcut::watched_label());
         }
     }
+    #[cfg(target_os = "macos")]
+    system::choose_tap();
     let started = service.sender.lock().is_ok_and(|sender| sender.is_some());
+    let (first, second) = shortcut::watched();
+    let has_fn = [Some(first), second].into_iter().flatten().any(|keys| keys.has(Key::FN));
     Status {
         supported: true,
         running: started && service.enabled.load(Ordering::SeqCst),
-        key: system::hold_key().label().to_string(),
-        second_key: system::second_key().map_or_else(String::new, |key| key.label().to_string()),
+        key: first.label(),
+        second_key: second.map_or_else(String::new, |keys| keys.label()),
         input_monitoring: access.input_monitoring,
         accessibility: access.accessibility,
         microphone: system::microphone() == system::Microphone::Allowed,
         problem: service.problem.lock().ok().and_then(|slot| slot.clone()),
-        fn_key_conflict: system::hold_key() == super::HoldKey::Fn && system::fn_key_conflict(),
+        fn_key_conflict: has_fn && system::fn_key_conflict(),
     }
 }
 
@@ -236,7 +244,12 @@ struct Shared {
     enabled: Arc<AtomicBool>,
     last_text: Arc<Mutex<Option<String>>>,
     current_job: Arc<AtomicU64>,
+    given_up: GivenUp,
 }
+
+/// The dictations that took too long and may still finish. Switching dictation
+/// off forgets them, so what they write down then is dropped.
+type GivenUp = Arc<Mutex<Vec<u64>>>;
 
 fn work(shared: Shared, rx: Receiver<Msg>) {
     let app = &shared.app;
@@ -247,7 +260,8 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
     let mut recorder: Option<Recorder> = None;
     let mut next_tick = Instant::now() + TICK;
     let mut key_missing_ticks = 0_u8;
-    let mut processing_since: Option<u64> = None;
+    // When the dictation being written down is given up on.
+    let mut give_up_at: Option<u64> = None;
 
     loop {
         let mut actions: Vec<Action> = Vec::new();
@@ -258,18 +272,24 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
                     actions.extend(machine.handle(input, millis(at)));
                 }
             }
+            Ok(Msg::Captured(key, is_down)) => {
+                let _ = app.emit(CAPTURED_EVENT, (key.code(), is_down));
+            }
             Ok(Msg::Disable) => {
                 machine.reset();
                 recorder = None;
-                processing_since = None;
+                give_up_at = None;
                 // A result still on its way is now stale and will be dropped.
+                if let Ok(mut jobs) = shared.given_up.lock() {
+                    jobs.clear();
+                }
                 shared.current_job.fetch_add(1, Ordering::SeqCst);
                 bar::hide(app);
             }
             Ok(Msg::Delivered(job)) => {
                 if job == shared.current_job.load(Ordering::SeqCst) {
                     machine.handle(Input::Finished, millis(Instant::now()));
-                    processing_since = None;
+                    give_up_at = None;
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}
@@ -300,16 +320,19 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
 
             actions.extend(machine.handle(Input::Tick, millis(now)));
 
-            if let Some(since) = processing_since {
-                if millis(now).saturating_sub(since) > PROCESSING_LIMIT_MS {
+            if let Some(at) = give_up_at {
+                if millis(now) > at {
+                    if let Ok(mut jobs) = shared.given_up.lock() {
+                        jobs.push(shared.current_job.load(Ordering::SeqCst));
+                    }
                     shared.current_job.fetch_add(1, Ordering::SeqCst);
                     machine.reset();
-                    processing_since = None;
+                    give_up_at = None;
                     let generation = bar::show(
                         app,
                         "error",
                         false,
-                        Some("That took too long and was given up on.".into()),
+                        Some("This is taking long. You can dictate again.".into()),
                     );
                     bar::hide_after(app, generation, ERROR_PAUSE);
                 }
@@ -337,17 +360,22 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
                 Action::Stop => {
                     let clip = recorder.take().map(Recorder::finish);
                     let job = shared.current_job.fetch_add(1, Ordering::SeqCst) + 1;
-                    processing_since = Some(millis(Instant::now()));
+                    let samples = match &clip {
+                        Some(Ok(clip)) => clip.samples.len(),
+                        _ => 0,
+                    };
+                    give_up_at = Some(millis(Instant::now()) + processing_limit_ms(samples));
                     bar::show(app, "working", false, None);
 
                     let (app, tx) = (shared.app.clone(), shared.tx.clone());
                     let (last_text, current_job) =
                         (Arc::clone(&shared.last_text), Arc::clone(&shared.current_job));
+                    let given_up = Arc::clone(&shared.given_up);
                     thread::spawn(move || {
                         // Whatever happens in here, the worker must hear that
                         // the job ended, or dictation would stay blocked.
                         let outcome = catch_unwind(AssertUnwindSafe(|| {
-                            deliver(&app, clip, &last_text, job, &current_job);
+                            deliver(&app, clip, &last_text, job, &current_job, &given_up);
                         }));
                         if outcome.is_err() {
                             let generation = bar::show(
@@ -373,18 +401,33 @@ fn deliver(
     last_text: &Arc<Mutex<Option<String>>>,
     job: u64,
     current_job: &Arc<AtomicU64>,
+    given_up: &GivenUp,
 ) {
+    let was_given_up = || given_up.lock().is_ok_and(|jobs| jobs.contains(&job));
+    let is_wanted = || current_job.load(Ordering::SeqCst) == job || was_given_up();
     // What is said into a password field is typed but never saved. Asked when
     // the key is let go and again before saving: the cursor may move meanwhile.
     let password = super::learn::in_password_field();
     let outcome = match clip {
-        Some(Ok(clip)) => transcribe(app, &clip, password),
+        Some(Ok(clip)) => transcribe(app, &clip, password, is_wanted),
         Some(Err(error)) => Err(format!("{error}")),
         None => Err("Nothing was recorded.".to_string()),
     };
 
-    // Dictation was switched off, or this job was given up on, while it ran.
-    if current_job.load(Ordering::SeqCst) != job {
+    // Dictation was switched off, or this job was given up on, while it ran. Where
+    // the cursor is now is not where it was meant to go, but it is not lost.
+    let current = current_job.load(Ordering::SeqCst);
+    if current != job {
+        if let (true, false, Ok(text)) = (was_given_up(), password, outcome) {
+            crate::history::record_dictation(app, &text);
+            // Unless another one was dictated meanwhile.
+            if current == job + 1 {
+                if let Ok(mut slot) = last_text.lock() {
+                    *slot = Some(text);
+                }
+                bar::say(app, LATE.into());
+            }
+        }
         return;
     }
 
@@ -433,7 +476,7 @@ fn deliver(
             match typing::paste(&text, &known_names(app)) {
                 Ok((Typed::Pasted, typed)) => {
                     super::learn::watch(app, &typed);
-                    super::tips::after_dictation(app, RESULT_PAUSE, system::keys_label, bar::show_tip);
+                    super::tips::after_dictation(app, RESULT_PAUSE, shortcut::watched_label, bar::show_tip);
                     ("done", None, RESULT_PAUSE)
                 }
                 Ok((Typed::CopiedOnly(reason), _)) => ("error", Some(reason), ERROR_PAUSE),
@@ -463,7 +506,13 @@ fn known_names(app: &AppHandle) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn transcribe(app: &AppHandle, clip: &Clip, password: bool) -> Result<String, String> {
+/// `is_wanted` says whether dictation is still on for it, once it is written down.
+fn transcribe(
+    app: &AppHandle,
+    clip: &Clip,
+    password: bool,
+    is_wanted: impl Fn() -> bool,
+) -> Result<String, String> {
     if clip.peak < capture::SILENCE_PEAK {
         return Err("No sound came from the microphone. Check that Loudio may use it.".into());
     }
@@ -511,7 +560,7 @@ fn transcribe(app: &AppHandle, clip: &Clip, password: bool) -> Result<String, St
     } else if crate::speech::made_up(&text, voiced, &known_names(app)) {
         Err("Nothing was heard.".into())
     } else {
-        if !password && !super::learn::in_password_field() {
+        if is_wanted() && !password && !super::learn::in_password_field() {
             crate::examples::record_dictation(app, &response.said, &text);
         }
         Ok(text)

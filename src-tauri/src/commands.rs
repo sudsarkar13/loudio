@@ -332,8 +332,8 @@ pub fn dictation_request_access(app: tauri::AppHandle) -> crate::dictation::Stat
 /// Linux: the desktop asks again which key to hold.
 #[cfg(target_os = "linux")]
 #[tauri::command]
-pub fn dictation_change_key(app: tauri::AppHandle, second: bool) {
-    crate::dictation::change_key(&app, second);
+pub fn dictation_change_key(app: tauri::AppHandle, second: bool, setting: String) {
+    crate::dictation::change_key(&app, second, &setting);
 }
 
 /// Linux: back to one key to hold.

@@ -15,10 +15,10 @@ import type { DictationStatus } from "@/lib/tauri/types";
 /**
  * Whether dictating into other apps can work here, and what it still needs.
  *
- * Re-read when the switch changes and when the window comes back to the front,
+ * Re-read when the switch or the `keys` change and when the window comes back to the front,
  * because the person grants access in another window.
  */
-export function useDictationStatus(enabled: boolean) {
+export function useDictationStatus(enabled: boolean, keys: string) {
 	const [status, setStatus] = useState<DictationStatus | null>(null);
 
 	const refresh = useCallback(async (): Promise<void> => {
@@ -33,7 +33,7 @@ export function useDictationStatus(enabled: boolean) {
 		// The setting is saved a moment after it changes; look after that.
 		const timer = window.setTimeout(() => void refresh(), 700);
 		return () => window.clearTimeout(timer);
-	}, [enabled, refresh]);
+	}, [enabled, keys, refresh]);
 
 	// Access is granted in System Settings, often without coming back to this
 	// window; checking keeps dictation from waiting for a click to start.
@@ -65,8 +65,8 @@ export function useDictationStatus(enabled: boolean) {
 	}, []);
 
 	const changeKey = useCallback(
-		(second: boolean): void => {
-			void changeDictationKey(second)
+		(second: boolean, setting: string): void => {
+			void changeDictationKey(second, setting)
 				.then(() => refresh())
 				.catch(() => undefined);
 		},

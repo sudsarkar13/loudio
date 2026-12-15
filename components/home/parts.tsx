@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent, type ReactNode } from "react";
 import { Info, X } from "lucide-react";
 
 import { GlassSelect } from "@/components/home/GlassSelect";
-import { isLinuxDesktop } from "@/lib/tauri";
+import { isAndroidRuntime } from "@/lib/tauri";
 
 export function PageHeader({
 	title,
@@ -169,8 +169,8 @@ export function Select({
 	onChange: (value: string) => void;
 	children: ReactNode;
 }) {
-	// Linux cannot style the native list, so it gets the frosted one.
-	if (isLinuxDesktop()) {
+	// A phone has a list of its own, made for fingers.
+	if (!isAndroidRuntime()) {
 		return (
 			<GlassSelect label={label} value={value} onChange={onChange}>
 				{children}

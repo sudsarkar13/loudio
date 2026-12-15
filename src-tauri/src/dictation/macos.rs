@@ -1,10 +1,10 @@
-//! macOS: the held `Fn` key, the permissions it needs, and typing into the
+//! macOS: the held keys, the permissions it needs, and typing into the
 //! focused app.
 
 use std::{
     sync::{
-        atomic::{AtomicU8, AtomicUsize, Ordering},
-        mpsc, Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc, Arc, Mutex,
     },
     thread,
     time::{Duration, Instant},
@@ -24,7 +24,11 @@ use core_graphics::{
     event_source::{CGEventSource, CGEventSourceStateID},
 };
 
-use super::{machine::Input, HoldKey};
+use super::{
+    hold::{Hold, Press},
+    machine::Input,
+    shortcut::{self, Key},
+};
 
 const ESCAPE_KEYCODE: i64 = 53;
 const V_KEYCODE: u16 = 9;
@@ -88,87 +92,67 @@ extern "C" {
     fn CGPreflightPostEventAccess() -> bool;
     fn CGRequestPostEventAccess() -> bool;
     fn CGEventSourceFlagsState(state_id: i32) -> u64;
+    fn CGEventSourceKeyState(state_id: i32, key: u16) -> bool;
     fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
 }
 
-/// The key being watched, changed live from Settings.
-static HOLD_KEY: AtomicU8 = AtomicU8::new(0);
-/// A second key that does the same, or `NO_KEY`: not every keyboard has fn
-/// where the person expects it.
-static SECOND_KEY: AtomicU8 = AtomicU8::new(NO_KEY);
-const NO_KEY: u8 = u8::MAX;
+static ENABLED: AtomicBool = AtomicBool::new(false);
+/// Whether the keys are watched in the way that can keep them from other apps.
+static KEEPS_KEYS: AtomicBool = AtomicBool::new(false);
+static WATCHING: Mutex<Option<CFRunLoop>> = Mutex::new(None);
 
-pub fn set_hold_key(key: HoldKey) {
-    HOLD_KEY.store(key as u8, Ordering::SeqCst);
+pub fn set_enabled(enabled: bool) {
+    ENABLED.store(enabled, Ordering::SeqCst);
+    choose_tap();
 }
 
-/// The second key, if any; the same key as the first counts as none.
-pub fn set_second_key(key: Option<HoldKey>) {
-    let value = key.filter(|&key| key != hold_key()).map_or(NO_KEY, |key| key as u8);
-    SECOND_KEY.store(value, Ordering::SeqCst);
+/// A key that writes, like Space, has to be kept from the other apps while it
+/// dictates. That puts Loudio between the keyboard and every app, so it is done
+/// only for such a key; fn and the other modifiers are just listened to.
+fn must_keep_keys() -> bool {
+    let (first, second) = shortcut::watched();
+    let writes = [Some(first), second].into_iter().flatten().any(|keys| keys.main().is_some());
+    // SAFETY: argument-free system query.
+    writes && ENABLED.load(Ordering::SeqCst) && unsafe { AXIsProcessTrusted() }
 }
 
-pub fn second_key() -> Option<HoldKey> {
-    match SECOND_KEY.load(Ordering::SeqCst) {
-        NO_KEY => None,
-        value => Some(key_from(value)),
+/// Watches the keys in the other way, if the shortcut or the access changed.
+pub fn choose_tap() {
+    if must_keep_keys() != KEEPS_KEYS.load(Ordering::SeqCst) {
+        if let Some(watching) = WATCHING.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            watching.stop();
+        }
     }
 }
 
-fn key_from(value: u8) -> HoldKey {
-    match value {
-        1 => HoldKey::RightOption,
-        2 => HoldKey::RightCommand,
-        3 => HoldKey::RightControl,
-        _ => HoldKey::Fn,
+/// The flag bits of a modifier: the one for this exact key, and the one for the
+/// key on either side.
+fn flag_bits(key: Key) -> (u64, u64) {
+    match key.code() {
+        "Fn" => (0x0080_0000, 0x0080_0000),
+        "ControlLeft" => (0x0000_0001, 0x0004_0000),
+        "ControlRight" => (0x0000_2000, 0x0004_0000),
+        "ShiftLeft" => (0x0000_0002, 0x0002_0000),
+        "ShiftRight" => (0x0000_0004, 0x0002_0000),
+        "AltLeft" => (0x0000_0020, 0x0008_0000),
+        "AltRight" => (0x0000_0040, 0x0008_0000),
+        "MetaLeft" => (0x0000_0008, 0x0010_0000),
+        "MetaRight" => (0x0000_0010, 0x0010_0000),
+        _ => (0, 0),
     }
 }
 
-/// The keys as the Bar names them: "fn" or "fn or right ⌥ option".
-pub fn keys_label() -> String {
-    match second_key() {
-        Some(second) => format!("{} or {}", hold_key().label(), second.label()),
-        None => hold_key().label().to_string(),
-    }
-}
-
-/// The watched keys: the first, and the second if there is one.
-fn watched_keys() -> impl Iterator<Item = HoldKey> {
-    std::iter::once(hold_key()).chain(second_key())
-}
-
-pub fn hold_key() -> HoldKey {
-    key_from(HOLD_KEY.load(Ordering::SeqCst))
-}
-
-/// The key's virtual key code, as `FlagsChanged` reports it.
-fn keycode(key: HoldKey) -> i64 {
-    match key {
-        HoldKey::Fn => 63,
-        HoldKey::RightOption => 61,
-        HoldKey::RightCommand => 54,
-        HoldKey::RightControl => 62,
-    }
-}
-
-/// The flag bit that is set while this exact key, on this side, is down.
-fn side_mask(key: HoldKey) -> u64 {
-    match key {
-        HoldKey::Fn => 0x0080_0000,
-        HoldKey::RightOption => 0x0000_0040,
-        HoldKey::RightCommand => 0x0000_0010,
-        HoldKey::RightControl => 0x0000_2000,
-    }
-}
-
-/// The flag bit for the key on either side. Only used to check whether a held
-/// key is still down, where wrongly saying "up" would cut a dictation short.
-fn either_side_mask(key: HoldKey) -> u64 {
-    match key {
-        HoldKey::Fn => 0x0080_0000,
-        HoldKey::RightOption => 0x0008_0000,
-        HoldKey::RightCommand => 0x0010_0000,
-        HoldKey::RightControl => 0x0004_0000,
+/// Whether a key is down on the keyboard itself. For a modifier the one on the
+/// other side counts too: wrongly saying "up" would cut a dictation short.
+fn is_down(key: Key) -> bool {
+    const HID_SYSTEM_STATE: i32 = 1;
+    // SAFETY: plain state queries.
+    unsafe {
+        if key.is_modifier() {
+            CGEventSourceFlagsState(HID_SYSTEM_STATE) & flag_bits(key).1 != 0
+        } else {
+            CGEventSourceKeyState(HID_SYSTEM_STATE, key.mac())
+        }
     }
 }
 
@@ -281,92 +265,45 @@ pub fn open_privacy_settings() {
     }
 }
 
-/// Whether the dictation key is down right now, according to the system.
+/// Whether a shortcut is down right now, according to the system.
 ///
 /// Used to notice a release that was never reported (a locked screen, sleep).
 pub fn key_is_down() -> bool {
-    const HID_SYSTEM_STATE: i32 = 1;
-    let mask = watched_keys().fold(0, |mask, key| mask | either_side_mask(key));
-    // SAFETY: a plain state query with a constant argument.
-    unsafe { CGEventSourceFlagsState(HID_SYSTEM_STATE) & mask != 0 }
+    let (first, second) = shortcut::watched();
+    [Some(first), second].into_iter().flatten().any(|keys| keys.keys().all(is_down))
 }
 
-/// Starts watching the key on its own thread, which lives as long as the app.
+/// Starts watching the keys on a thread of their own, which lives as long as the
+/// app.
 ///
 /// Only the kind of key is passed on (the dictation key, Escape, or "something
 /// else"), never which letter was typed. Each input carries the moment it
 /// happened, so a busy worker cannot make a short tap look like a hold.
-pub fn start_listener(on_input: impl Fn(Input, Instant) + Send + 'static) -> Result<()> {
+///
+/// `on_captured` gets fn while a shortcut is being chosen; the window sees every
+/// other key by itself.
+pub fn start_listener(
+    on_input: impl Fn(Input, Instant) + Send + Sync + 'static,
+    on_captured: impl Fn(Key, bool) + Send + Sync + 'static,
+) -> Result<()> {
     let (ready, started) = mpsc::channel();
 
     thread::spawn(move || {
-        // The callback needs the tap to switch it back on, and the tap does not
-        // exist until the callback does; this carries it across.
-        let port = Arc::new(AtomicUsize::new(0));
-        let callback_port = Arc::clone(&port);
-
-        let tap = CGEventTap::new(
-            CGEventTapLocation::Session,
-            CGEventTapPlacement::HeadInsertEventTap,
-            CGEventTapOptions::ListenOnly,
-            vec![CGEventType::FlagsChanged, CGEventType::KeyDown],
-            move |_, kind, event| {
-                let at = Instant::now();
-                match kind {
-                    // macOS switches a tap off when it is slow or on some system
-                    // events. Switch it on again, and forget the key's state.
-                    CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput => {
-                        let raw = callback_port.load(Ordering::SeqCst);
-                        if raw != 0 {
-                            // SAFETY: the port outlives the tap that owns this callback.
-                            unsafe { CGEventTapEnable(raw as CFMachPortRef, true) };
-                        }
-                        on_input(Input::Reset, at);
-                    }
-                    CGEventType::FlagsChanged => {
-                        let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
-                        if let Some(key) = watched_keys().find(|&key| keycode(key) == code) {
-                            let down = event.get_flags().bits() & side_mask(key) != 0;
-                            on_input(if down { Input::KeyDown } else { Input::KeyUp }, at);
-                        }
-                    }
-                    CGEventType::KeyDown => {
-                        let keycode =
-                            event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
-                        on_input(
-                            if keycode == ESCAPE_KEYCODE {
-                                Input::Escape
-                            } else {
-                                Input::OtherKey
-                            },
-                            at,
-                        );
-                    }
-                    _ => {}
-                }
-                CallbackResult::Keep
-            },
-        );
-
-        let Ok(tap) = tap else {
-            let _ = ready.send(false);
-            return;
-        };
-        let Ok(source) = tap.mach_port().create_runloop_source(0) else {
-            let _ = ready.send(false);
-            return;
-        };
-        port.store(
-            tap.mach_port().as_concrete_TypeRef() as usize,
-            Ordering::SeqCst,
-        );
-        // SAFETY: the standard run loop mode constant.
-        CFRunLoop::get_current().add_source(&source, unsafe { kCFRunLoopCommonModes });
-        tap.enable();
-        let _ = ready.send(true);
-        CFRunLoop::run_current();
-        // Keeps the tap alive for as long as the loop runs.
-        drop(tap);
+        let (on_input, on_captured) = (Arc::new(on_input), Arc::new(on_captured));
+        loop {
+            let keeps = must_keep_keys();
+            KEEPS_KEYS.store(keeps, Ordering::SeqCst);
+            let is_ready = || {
+                let _ = ready.send(true);
+            };
+            let watched = watch_keys(keeps, &on_input, &on_captured, is_ready)
+                // Listening alone is allowed with less.
+                || keeps && watch_keys(false, &on_input, &on_captured, is_ready);
+            if !watched {
+                let _ = ready.send(false);
+                return;
+            }
+        }
     });
 
     match started.recv() {
@@ -375,6 +312,128 @@ pub fn start_listener(on_input: impl Fn(Input, Instant) + Send + 'static) -> Res
             "macOS did not allow Loudio to watch the key. Allow Input Monitoring, then reopen Loudio."
         )),
     }
+}
+
+/// Watches the keys until `choose_tap` ends it. False if macOS does not allow it.
+fn watch_keys(
+    keeps: bool,
+    on_input: &Arc<impl Fn(Input, Instant) + Send + Sync + 'static>,
+    on_captured: &Arc<impl Fn(Key, bool) + Send + Sync + 'static>,
+    is_ready: impl FnOnce(),
+) -> bool {
+    let (on_input, on_captured) = (Arc::clone(on_input), Arc::clone(on_captured));
+    let hold = Mutex::new(Hold::default());
+    let our_pid = i64::from(std::process::id());
+    // The callback needs the tap to switch it back on, and the tap does not
+    // exist until the callback does; this carries it across.
+    let port = Arc::new(AtomicUsize::new(0));
+    let callback_port = Arc::clone(&port);
+
+    let tap = CGEventTap::new(
+        CGEventTapLocation::Session,
+        CGEventTapPlacement::HeadInsertEventTap,
+        if keeps { CGEventTapOptions::Default } else { CGEventTapOptions::ListenOnly },
+        vec![CGEventType::FlagsChanged, CGEventType::KeyDown, CGEventType::KeyUp],
+        move |_, kind, event| {
+            let at = Instant::now();
+            let mut hold = hold.lock().unwrap_or_else(|e| e.into_inner());
+            // macOS switches a tap off when it is slow or on some system
+            // events. Switch it on again, and forget the keys' state.
+            if matches!(kind, CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput) {
+                let raw = callback_port.load(Ordering::SeqCst);
+                if raw != 0 {
+                    // SAFETY: the port outlives the tap that owns this callback.
+                    unsafe { CGEventTapEnable(raw as CFMachPortRef, true) };
+                }
+                *hold = Hold::default();
+                on_input(Input::Reset, at);
+                return CallbackResult::Keep;
+            }
+            // What Loudio presses itself, to paste.
+            if event.get_integer_value_field(EventField::EVENT_SOURCE_UNIX_PROCESS_ID) == our_pid {
+                return CallbackResult::Keep;
+            }
+
+            let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
+            let flags = event.get_flags().bits();
+            let key = u16::try_from(code).ok().and_then(Key::from_mac);
+            let is_modifier = matches!(kind, CGEventType::FlagsChanged);
+            let (key, goes_down) = match (is_modifier, key) {
+                (true, Some(key)) if key.is_modifier() => (Some(key), flags & flag_bits(key).0 != 0),
+                // Caps Lock: macOS tells only that it was turned on or off.
+                (true, _) => return CallbackResult::Keep,
+                (false, key) => (key, matches!(kind, CGEventType::KeyDown)),
+            };
+
+            if shortcut::is_capturing() {
+                // Held when the window opened: its release is not told any more.
+                if hold.is_held() {
+                    on_input(Input::Reset, at);
+                }
+                *hold = Hold::default();
+                if key == Some(Key::FN) {
+                    on_captured(Key::FN, goes_down);
+                }
+                return CallbackResult::Keep;
+            }
+
+            let repeats = !is_modifier
+                && event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT) != 0;
+            // Pressed anew while still held: its release was never reported.
+            if goes_down && !repeats && key.is_some_and(|key| hold.is_hidden(key)) {
+                *hold = Hold::default();
+            }
+            let press = Press {
+                key,
+                is_down: goes_down,
+                is_escape: code == ESCAPE_KEYCODE,
+                is_quiet: is_modifier,
+                is_switching: false,
+            };
+            let (first, second) = shortcut::watched();
+            let answer = hold.answer(
+                press,
+                &[first, second.unwrap_or(first)],
+                ENABLED.load(Ordering::SeqCst),
+                |other| {
+                    if Some(other) == key {
+                        repeats
+                    } else if other.is_modifier() && other != Key::FN {
+                        flags & flag_bits(other).0 != 0
+                    } else {
+                        // The arrows and F keys carry the flag of fn by themselves.
+                        is_down(other)
+                    }
+                },
+            );
+            if let Some(input) = answer.input {
+                on_input(input, at);
+            }
+            if keeps && answer.keep && !is_modifier {
+                CallbackResult::Drop
+            } else {
+                CallbackResult::Keep
+            }
+        },
+    );
+
+    let Ok(tap) = tap else {
+        return false;
+    };
+    let Ok(source) = tap.mach_port().create_runloop_source(0) else {
+        return false;
+    };
+    port.store(tap.mach_port().as_concrete_TypeRef() as usize, Ordering::SeqCst);
+    let run_loop = CFRunLoop::get_current();
+    // SAFETY: the standard run loop mode constant.
+    run_loop.add_source(&source, unsafe { kCFRunLoopCommonModes });
+    tap.enable();
+    *WATCHING.lock().unwrap_or_else(|e| e.into_inner()) = Some(run_loop.clone());
+    is_ready();
+    CFRunLoop::run_current();
+    // SAFETY: the same constant. The next tap starts with a clean loop.
+    run_loop.remove_source(&source, unsafe { kCFRunLoopCommonModes });
+    true
 }
 
 /// Why nothing can be typed now, if so. Without this the key events are dropped

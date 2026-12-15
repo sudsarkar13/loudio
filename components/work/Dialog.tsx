@@ -6,8 +6,22 @@ import { X } from "lucide-react";
 
 import { useCover } from "@/components/home/useCover";
 
-/** A small panel over the window. Escape, × and a click outside close it. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** A small panel over the window. Escape, × and a click outside close it.
+ *  `action` is a button beside the ×. */
+export function Dialog({
+	title,
+	describedBy,
+	action,
+	onClose,
+	children,
+}: {
+	title: string;
+	/** The id of what is read out with the title when it opens. */
+	describedBy?: string;
+	action?: ReactNode;
+	onClose: () => void;
+	children: ReactNode;
+}) {
 	useCover();
 	const panel = useRef<HTMLDivElement>(null);
 	useEffect(() => {
@@ -30,9 +44,17 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 			onMouseDown={(event) => {
 				if (event.target === event.currentTarget) onClose();
 			}}>
-			<div ref={panel} className="work-dialog" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+			<div
+				ref={panel}
+				className="work-dialog"
+				role="dialog"
+				aria-modal="true"
+				aria-label={title}
+				aria-describedby={describedBy}
+				tabIndex={-1}>
 				<header>
 					<h2>{title}</h2>
+					{action}
 					<button type="button" className="work-icon" aria-label="Close" onClick={onClose}>
 						<X size={16} aria-hidden="true" />
 					</button>

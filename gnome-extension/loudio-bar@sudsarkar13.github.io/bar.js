@@ -402,7 +402,7 @@ export class Bar {
             style_class: 'loudio-actions',
             x_align: Clutter.ActorAlign.CENTER,
         });
-        this._micButton = this._button('mic', 18, 'loudio-button-mic');
+        this._micButton = this._button('mic', 16);
         this._micButton.connect('clicked', () => this._call('ToggleDictationRemote'));
         this._notesButton = this._button('notes', 16);
         this._notesButton.connect('clicked', () => this._call('ToggleNotesRemote'));

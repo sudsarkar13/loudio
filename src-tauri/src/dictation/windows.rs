@@ -1,15 +1,15 @@
-//! Windows: the held key, and the keys pressed to type into the focused app.
+//! Windows: the held keys, and the keys pressed to type into the focused app.
 //!
 //! The dictation key is kept from the other apps while it is held, so talking
 //! and clicking or pressing Alt+Tab to change apps work together: with Ctrl seen
 //! as down, a click would select, the wheel would zoom, and Alt+Tab would stay
 //! open. Pressed together with another key it is given back, so that shortcuts
-//! made with it still work.
+//! made with it still work. Two keys held together go the same way (`hold`).
 
 use std::{
     cell::RefCell,
     sync::{
-        atomic::{AtomicBool, AtomicU16, AtomicU8, Ordering},
+        atomic::{AtomicBool, Ordering},
         mpsc,
     },
     thread,
@@ -37,7 +37,11 @@ use windows::Win32::{
     },
 };
 
-use super::{machine::Input, HoldKey};
+use super::{
+    hold::{Hold, Press},
+    machine::Input,
+    shortcut::{self, Key},
+};
 
 /// Marks the keys Loudio presses itself, so its own listener leaves them alone.
 const OURS: usize = 0x4C4F_5544;
@@ -47,70 +51,12 @@ const LISTEN_AGAIN_MS: u32 = 60_000;
 /// The Ctrl that Windows adds by itself before AltGr.
 const ALT_GR_SCAN: u32 = 0x21D;
 
-/// The key being watched, changed live from Settings.
-static HOLD_KEY: AtomicU8 = AtomicU8::new(HoldKey::RightControl as u8);
-static SECOND_KEY: AtomicU8 = AtomicU8::new(NO_KEY);
-const NO_KEY: u8 = u8::MAX;
 static ENABLED: AtomicBool = AtomicBool::new(false);
-/// The dictation key that is down, or 0. Windows cannot be asked: it was not
-/// told about the key.
-static HELD: AtomicU16 = AtomicU16::new(0);
-
-/// Windows never sees fn: the keyboard keeps it to itself.
-fn real(key: HoldKey) -> HoldKey {
-    if key == HoldKey::Fn {
-        HoldKey::RightControl
-    } else {
-        key
-    }
-}
-
-pub fn set_hold_key(key: HoldKey) {
-    HOLD_KEY.store(real(key) as u8, Ordering::SeqCst);
-}
-
-/// The second key, if any; the same key as the first counts as none.
-pub fn set_second_key(key: Option<HoldKey>) {
-    let value = key.map(real).filter(|&key| key != hold_key()).map_or(NO_KEY, |key| key as u8);
-    SECOND_KEY.store(value, Ordering::SeqCst);
-}
+/// Whether a shortcut is held. Windows cannot be asked: it was not told.
+static HELD: AtomicBool = AtomicBool::new(false);
 
 pub fn set_enabled(enabled: bool) {
     ENABLED.store(enabled, Ordering::SeqCst);
-}
-
-fn key_from(value: u8) -> HoldKey {
-    [HoldKey::RightOption, HoldKey::RightCommand]
-        .into_iter()
-        .find(|&key| key as u8 == value)
-        .unwrap_or(HoldKey::RightControl)
-}
-
-pub fn hold_key() -> HoldKey {
-    key_from(HOLD_KEY.load(Ordering::SeqCst))
-}
-
-pub fn second_key() -> Option<HoldKey> {
-    match SECOND_KEY.load(Ordering::SeqCst) {
-        NO_KEY => None,
-        value => Some(key_from(value)),
-    }
-}
-
-/// The keys as the Bar names them: "right Ctrl" or "right Ctrl or right Alt".
-pub fn keys_label() -> String {
-    match second_key() {
-        Some(second) => format!("{} or {}", hold_key().label(), second.label()),
-        None => hold_key().label().to_string(),
-    }
-}
-
-fn code(key: HoldKey) -> VIRTUAL_KEY {
-    match key {
-        HoldKey::RightOption => VK_RMENU,
-        HoldKey::RightCommand => VK_RWIN,
-        HoldKey::Fn | HoldKey::RightControl => VK_RCONTROL,
-    }
 }
 
 /// Windows has no switch for an app to see the keys or type; only the
@@ -168,11 +114,11 @@ pub fn fn_key_conflict() -> bool {
 /// Whether the dictation key is still held, as far as Loudio can tell. Over a
 /// locked screen or an administrator's window its release is never reported.
 pub fn key_is_down() -> bool {
-    if HELD.load(Ordering::SeqCst) == 0 {
+    if !HELD.load(Ordering::SeqCst) {
         return false;
     }
     if screen_is_locked() || front_is_out_of_reach() {
-        HELD.store(0, Ordering::SeqCst);
+        HELD.store(false, Ordering::SeqCst);
         return false;
     }
     true
@@ -232,80 +178,8 @@ unsafe fn is_elevated(process: HANDLE) -> bool {
     read.is_ok() && elevation.TokenIsElevated != 0
 }
 
-/// One key going down or up, as Windows reports it.
-#[derive(Debug, Clone, Copy)]
-struct Key {
-    code: VIRTUAL_KEY,
-    scan: u32,
-    extended: bool,
-    is_down: bool,
-}
-
-/// What to do about a key.
-#[derive(Debug, Default, PartialEq)]
-struct Answer {
-    input: Option<Input>,
-    /// No other app gets it.
-    keep: bool,
-    /// The dictation key is given back, and this key pressed after it.
-    give_back: Option<VIRTUAL_KEY>,
-}
-
-/// What the listener remembers about the dictation key.
-#[derive(Debug, Default)]
-struct Hold {
-    /// 0 when none is held.
-    held: u16,
-    /// The other apps were told it is down after all.
-    is_given_back: bool,
-}
-
-impl Hold {
-    /// `is_switching`: Alt or the Windows key is down, so the key changes apps
-    /// or windows.
-    fn answer(&mut self, key: Key, watched: &[VIRTUAL_KEY], is_enabled: bool, is_switching: bool) -> Answer {
-        let kept = Answer { keep: true, ..Answer::default() };
-        let passed = Answer::default();
-
-        if key.code == VK_LCONTROL && key.scan == ALT_GR_SCAN {
-            let ours = watched.contains(&VK_RMENU)
-                && (is_enabled || self.held == VK_RMENU.0)
-                && !self.is_given_back;
-            return if ours { kept } else { passed };
-        }
-        if self.held != 0 && key.code.0 == self.held {
-            if key.is_down {
-                // It repeats while held.
-                return Answer { keep: !self.is_given_back, ..Answer::default() };
-            }
-            let answer = Answer { input: Some(Input::KeyUp), keep: !self.is_given_back, give_back: None };
-            *self = Self::default();
-            return answer;
-        }
-        if !key.is_down {
-            return passed;
-        }
-        if self.held == 0 && is_enabled && watched.contains(&key.code) {
-            *self = Self { held: key.code.0, is_given_back: false };
-            return Answer { input: Some(Input::KeyDown), ..kept };
-        }
-        if is_switching || is_quiet(key.code) {
-            return passed;
-        }
-        if key.code == VK_ESCAPE {
-            return Answer { input: Some(Input::Escape), ..passed };
-        }
-        if self.held != 0 && !self.is_given_back {
-            self.is_given_back = true;
-            return Answer {
-                input: Some(Input::OtherKey),
-                keep: true,
-                give_back: Some(VIRTUAL_KEY(self.held)),
-            };
-        }
-        Answer { input: Some(Input::OtherKey), ..passed }
-    }
-}
+/// Windows' code for keys it has no name for, such as fn.
+const NAMELESS: VIRTUAL_KEY = VIRTUAL_KEY(0xFF);
 
 /// Keys that write nothing and start no shortcut alone: they do not cancel a
 /// dictation. Print Screen is here so the screen can be captured while talking.
@@ -314,6 +188,7 @@ fn is_quiet(code: VIRTUAL_KEY) -> bool {
         code,
         VK_SHIFT | VK_LSHIFT | VK_RSHIFT | VK_CONTROL | VK_LCONTROL | VK_RCONTROL | VK_MENU | VK_LMENU
             | VK_RMENU | VK_LWIN | VK_RWIN | VK_CAPITAL | VK_NUMLOCK | VK_SCROLL | VK_SNAPSHOT
+            | NAMELESS
     )
         // Volume, media and the like.
         || (VK_BROWSER_BACK.0..=VK_LAUNCH_APP2.0).contains(&code.0)
@@ -321,9 +196,10 @@ fn is_quiet(code: VIRTUAL_KEY) -> bool {
 
 struct Listener {
     on_input: Box<dyn Fn(Input, Instant)>,
+    on_captured: Box<dyn Fn(Key, bool)>,
     /// Keys to press, from a thread of their own: pressing one here would call
     /// the listener from inside itself.
-    give_back: mpsc::Sender<(VIRTUAL_KEY, Key)>,
+    to_press: mpsc::Sender<Vec<Stroke>>,
     hold: Hold,
 }
 
@@ -338,7 +214,7 @@ fn is_down(code: VIRTUAL_KEY) -> bool {
 
 /// Called by Windows for every key, before any app has it. Only the kind of key
 /// is passed on (the dictation key, Escape, or "something else"), never which
-/// letter was typed.
+/// letter was typed, except in the window for choosing a shortcut.
 unsafe extern "system" fn on_key(code: i32, kind: WPARAM, data: LPARAM) -> LRESULT {
     if code >= 0 {
         // SAFETY: Windows passes this struct with every key.
@@ -353,15 +229,11 @@ unsafe extern "system" fn on_key(code: i32, kind: WPARAM, data: LPARAM) -> LRESU
 /// Whether the key is kept from the other apps.
 fn heard(event: &KBDLLHOOKSTRUCT) -> bool {
     let at = Instant::now();
-    let key = Key {
-        code: VIRTUAL_KEY(event.vkCode as u16),
-        scan: event.scanCode,
-        extended: event.flags.contains(LLKHF_EXTENDED),
-        is_down: !event.flags.contains(LLKHF_UP),
-    };
-    let first = code(hold_key());
-    let watched = [first, second_key().map_or(first, code)];
-    let is_switching = [VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN].into_iter().any(is_down);
+    let code = VIRTUAL_KEY(event.vkCode as u16);
+    let goes_down = !event.flags.contains(LLKHF_UP);
+    let is_enabled = ENABLED.load(Ordering::SeqCst);
+    let (first, second) = shortcut::watched();
+    let shortcuts = [first, second.unwrap_or(first)];
     LISTENER.with(|listener| {
         let Ok(mut listener) = listener.try_borrow_mut() else {
             return false;
@@ -369,20 +241,86 @@ fn heard(event: &KBDLLHOOKSTRUCT) -> bool {
         let Some(listener) = listener.as_mut() else {
             return false;
         };
+        let is_choosing = shortcut::is_capturing() && is_own_window(window_in_front());
+        // It goes the way of the right Alt that it comes with.
+        if code == VK_LCONTROL && event.scanCode == ALT_GR_SCAN {
+            let will_be_hidden = || {
+                is_choosing
+                    || is_enabled
+                        && !is_seen_down(Key::ALT_RIGHT)
+                        && listener.hold.completed_by(Key::ALT_RIGHT, &shortcuts, is_seen_down).is_some()
+            };
+            return listener.hold.is_hidden(Key::ALT_RIGHT) || goes_down && will_be_hidden();
+        }
+        let key = Key::from_windows(code.0, event.scanCode, event.flags.contains(LLKHF_EXTENDED));
+        if let (true, Some(key)) = (is_choosing, key) {
+            // Held when the window opened: its release is not told any more.
+            if listener.hold.is_held() {
+                HELD.store(false, Ordering::SeqCst);
+                (listener.on_input)(Input::Reset, at);
+            }
+            let (is_told, keep) = listener.hold.capture(key, goes_down, is_seen_down(key));
+            if is_told {
+                (listener.on_captured)(key, goes_down);
+            }
+            return keep;
+        }
         // Forgotten meanwhile: its release was not reported.
-        if listener.hold.held != 0 && HELD.load(Ordering::SeqCst) == 0 {
+        if listener.hold.is_held() && !HELD.load(Ordering::SeqCst) {
             listener.hold = Hold::default();
         }
-        let answer = listener.hold.answer(key, &watched, ENABLED.load(Ordering::SeqCst), is_switching);
-        HELD.store(listener.hold.held, Ordering::SeqCst);
-        if let Some(held) = answer.give_back {
-            let _ = listener.give_back.send((held, key));
-        }
+        let press = Press {
+            key,
+            is_down: goes_down,
+            is_escape: code == VK_ESCAPE,
+            is_quiet: is_quiet(code),
+            is_switching: [VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN].into_iter().any(is_down),
+        };
+        let answer = listener.hold.answer(press, &shortcuts, is_enabled, is_seen_down);
+        HELD.store(listener.hold.is_held(), Ordering::SeqCst);
         if let Some(input) = answer.input {
             (listener.on_input)(input, at);
         }
-        answer.keep
+        if !answer.let_go.is_empty() {
+            let _ = listener.to_press.send(letting_go(&answer.let_go));
+        }
+        if answer.give_back.is_empty() {
+            return answer.keep;
+        }
+        let mut strokes: Vec<Stroke> =
+            answer.give_back.iter().map(|&key| stroke(key, true)).collect();
+        strokes.push((code, event.flags.contains(LLKHF_EXTENDED), true));
+        let _ = listener.to_press.send(strokes);
+        true
     })
+}
+
+/// Whether Windows, and so every app, takes the key to be down.
+fn is_seen_down(key: Key) -> bool {
+    key.windows() != 0 && is_down(VIRTUAL_KEY(key.windows()))
+}
+
+/// A key, whether it is an extended one, and whether it goes down.
+type Stroke = (VIRTUAL_KEY, bool, bool);
+
+fn stroke(key: Key, goes_down: bool) -> Stroke {
+    let code = VIRTUAL_KEY(key.windows());
+    let is_extended = matches!(
+        code,
+        VK_RCONTROL | VK_RMENU | VK_LWIN | VK_RWIN | VK_APPS | VK_INSERT | VK_DELETE | VK_HOME
+            | VK_END | VK_PRIOR | VK_NEXT | VK_LEFT | VK_UP | VK_RIGHT | VK_DOWN | VK_DIVIDE
+            | VK_NUMLOCK | VK_SNAPSHOT
+    );
+    (code, is_extended, goes_down)
+}
+
+/// Alt or the Windows key that comes up with nothing pressed meanwhile opens a
+/// menu or Start. A key that means nothing to any app is pressed first.
+fn letting_go(keys: &[Key]) -> Vec<Stroke> {
+    const NOTHING: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
+    let mut strokes = vec![(NOTHING, false, true), (NOTHING, false, false)];
+    strokes.extend(keys.iter().map(|&key| stroke(key, false)));
+    strokes
 }
 
 fn listen() -> Result<HHOOK> {
@@ -392,13 +330,18 @@ fn listen() -> Result<HHOOK> {
 }
 
 /// Starts watching the key on its own thread, which lives as long as the app.
-pub fn start_listener(on_input: impl Fn(Input, Instant) + Send + 'static) -> Result<()> {
+///
+/// `on_captured` gets the keys pressed in the window for choosing a shortcut.
+pub fn start_listener(
+    on_input: impl Fn(Input, Instant) + Send + 'static,
+    on_captured: impl Fn(Key, bool) + Send + 'static,
+) -> Result<()> {
     let (ready, started) = mpsc::channel();
-    let (give_back, given_back) = mpsc::channel::<(VIRTUAL_KEY, Key)>();
+    let (to_press, pressing) = mpsc::channel::<Vec<Stroke>>();
 
     thread::spawn(move || {
-        for (held, key) in given_back {
-            press(&[(held, true, true), (key.code, key.extended, true)]);
+        for strokes in pressing {
+            press(&strokes);
         }
     });
     thread::spawn(move || {
@@ -407,8 +350,12 @@ pub fn start_listener(on_input: impl Fn(Input, Instant) + Send + 'static) -> Res
             let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
         }
         LISTENER.with(|listener| {
-            *listener.borrow_mut() =
-                Some(Listener { on_input: Box::new(on_input), give_back, hold: Hold::default() });
+            *listener.borrow_mut() = Some(Listener {
+                on_input: Box::new(on_input),
+                on_captured: Box::new(on_captured),
+                to_press,
+                hold: Hold::default(),
+            });
         });
         let mut hook = match listen() {
             Ok(hook) => hook,
@@ -423,7 +370,7 @@ pub fn start_listener(on_input: impl Fn(Input, Instant) + Send + 'static) -> Res
             SetTimer(None, 0, LISTEN_AGAIN_MS, None);
             let mut message = MSG::default();
             while GetMessageW(&mut message, None, 0, 0).0 > 0 {
-                if message.message == WM_TIMER && HELD.load(Ordering::SeqCst) == 0 {
+                if message.message == WM_TIMER && !HELD.load(Ordering::SeqCst) {
                     // The new one first, so that no key falls between them.
                     if let Ok(again) = listen() {
                         let _ = UnhookWindowsHookEx(hook);
@@ -518,9 +465,8 @@ fn sent(all: bool) -> Result<()> {
     all.then_some(()).ok_or_else(|| anyhow!("Windows did not take the key presses"))
 }
 
-/// Presses keys in one go: each with whether it is an extended key, and whether
-/// it goes down. Whether Windows took them all.
-fn press(keys: &[(VIRTUAL_KEY, bool, bool)]) -> bool {
+/// Presses keys in one go. Whether Windows took them all.
+fn press(keys: &[Stroke]) -> bool {
     let inputs: Vec<INPUT> = keys
         .iter()
         .map(|&(code, is_extended, goes_down)| {
@@ -568,90 +514,10 @@ pub fn is_own_window(window: isize) -> bool {
 mod tests {
     use super::*;
 
-    const WATCHED: [VIRTUAL_KEY; 2] = [VK_RCONTROL, VK_RMENU];
-
-    fn key(code: VIRTUAL_KEY, is_down: bool) -> Key {
-        Key { code, scan: 0, extended: false, is_down }
-    }
-
-    fn tell(hold: &mut Hold, code: VIRTUAL_KEY, is_down: bool) -> Answer {
-        hold.answer(key(code, is_down), &WATCHED, true, false)
-    }
-
     #[test]
-    fn the_key_is_kept_from_other_apps_while_held() {
-        let mut hold = Hold::default();
-        let down = tell(&mut hold, VK_RCONTROL, true);
-        assert_eq!(down, Answer { input: Some(Input::KeyDown), keep: true, give_back: None });
-        // It repeats.
-        assert_eq!(tell(&mut hold, VK_RCONTROL, true), Answer { input: None, keep: true, give_back: None });
-        let up = tell(&mut hold, VK_RCONTROL, false);
-        assert_eq!(up, Answer { input: Some(Input::KeyUp), keep: true, give_back: None });
-        assert_eq!(hold.held, 0);
-    }
-
-    #[test]
-    fn changing_apps_while_talking_does_not_cancel() {
-        let mut hold = Hold::default();
-        tell(&mut hold, VK_RCONTROL, true);
-        assert_eq!(tell(&mut hold, VK_LMENU, true), Answer::default());
-        assert_eq!(hold.answer(key(VK_TAB, true), &WATCHED, true, true), Answer::default());
-        assert_eq!(hold.answer(key(VK_ESCAPE, true), &WATCHED, true, true), Answer::default());
-        assert_eq!(tell(&mut hold, VK_SNAPSHOT, true), Answer::default());
-        assert_eq!(tell(&mut hold, VK_VOLUME_UP, true), Answer::default());
-        assert_eq!(tell(&mut hold, VK_RCONTROL, false).input, Some(Input::KeyUp));
-    }
-
-    #[test]
-    fn a_shortcut_made_with_the_key_still_works() {
-        let mut hold = Hold::default();
-        tell(&mut hold, VK_RCONTROL, true);
-        let letter = tell(&mut hold, VK_C, true);
-        assert_eq!(
-            letter,
-            Answer { input: Some(Input::OtherKey), keep: true, give_back: Some(VK_RCONTROL) }
-        );
-        // From here on the apps see both, and the release.
-        assert!(!tell(&mut hold, VK_C, false).keep);
-        assert_eq!(tell(&mut hold, VK_V, true), Answer { input: Some(Input::OtherKey), ..Answer::default() });
-        assert!(!tell(&mut hold, VK_RCONTROL, true).keep);
-        assert!(!tell(&mut hold, VK_RCONTROL, false).keep);
-    }
-
-    #[test]
-    fn escape_cancels_and_still_reaches_the_app() {
-        let mut hold = Hold::default();
-        tell(&mut hold, VK_RCONTROL, true);
-        assert_eq!(tell(&mut hold, VK_ESCAPE, true), Answer { input: Some(Input::Escape), ..Answer::default() });
-    }
-
-    #[test]
-    fn the_ctrl_that_comes_with_alt_gr_goes_with_it() {
-        let added = |is_down| Key { code: VK_LCONTROL, scan: ALT_GR_SCAN, extended: false, is_down };
-        let mut hold = Hold::default();
-        assert!(hold.answer(added(true), &WATCHED, true, false).keep);
-        assert!(tell(&mut hold, VK_RMENU, true).keep);
-        assert!(hold.answer(added(false), &WATCHED, true, false).keep);
-        assert!(tell(&mut hold, VK_RMENU, false).keep);
-        // Not when right Alt is not a dictation key.
-        assert!(!hold.answer(added(true), &[VK_RCONTROL], true, false).keep);
-    }
-
-    #[test]
-    fn nothing_is_kept_while_dictation_is_off() {
-        let mut hold = Hold::default();
-        assert_eq!(hold.answer(key(VK_RCONTROL, true), &WATCHED, false, false), Answer::default());
-        // Switched off while held: the release is kept like the press was.
-        tell(&mut hold, VK_RCONTROL, true);
-        assert!(hold.answer(key(VK_RCONTROL, false), &WATCHED, false, false).keep);
-    }
-
-    #[test]
-    fn fn_stands_for_right_ctrl() {
-        assert_eq!(real(HoldKey::Fn), HoldKey::RightControl);
-        assert_eq!(code(HoldKey::RightOption), VK_RMENU);
-        for key in [HoldKey::RightOption, HoldKey::RightCommand, HoldKey::RightControl] {
-            assert_eq!(key_from(key as u8), key);
-        }
+    fn letting_go_of_alt_opens_no_menu() {
+        let strokes = letting_go(&[Key::ALT_RIGHT]);
+        assert_eq!(strokes.last(), Some(&(VK_RMENU, true, false)));
+        assert!(strokes.len() > 1);
     }
 }

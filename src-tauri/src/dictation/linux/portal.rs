@@ -65,6 +65,9 @@ struct Saved {
     second_slot: u32,
     /// Whether there is a second key.
     second_key: bool,
+    /// What was pressed in Loudio's window, for the desktop to suggest.
+    trigger: Option<String>,
+    second_trigger: Option<String>,
     /// The desktop hands out a new one each time the remote input is started.
     remote_token: Option<String>,
 }
@@ -94,6 +97,8 @@ impl Saved {
         self.shortcut_slot = other.shortcut_slot;
         self.second_slot = other.second_slot;
         self.second_key = other.second_key;
+        self.trigger = other.trigger;
+        self.second_trigger = other.second_trigger;
     }
 
     fn path(app: &AppHandle) -> Option<PathBuf> {
@@ -236,16 +241,26 @@ impl Link {
     }
 
     /// The person wants another key: the desktop asks again.
-    pub fn change_key(self: &Arc<Self>, app: &AppHandle, on_key: OnKey, which: Which) {
+    pub fn change_key(
+        self: &Arc<Self>,
+        app: &AppHandle,
+        on_key: OnKey,
+        which: Which,
+        trigger: Option<String>,
+    ) {
         if let Ok(mut before) = self.before.lock() {
             let saved = Saved::load(app);
             *before = saved.shortcut_bound.then_some(saved);
         }
         Saved::update(app, |saved| match which {
-            Which::First => saved.shortcut_slot += 1,
+            Which::First => {
+                saved.shortcut_slot += 1;
+                saved.trigger = trigger;
+            }
             Which::Second => {
                 saved.second_slot += 1;
                 saved.second_key = true;
+                saved.second_trigger = trigger;
             }
         });
         self.bind_again(app, on_key);
@@ -373,8 +388,11 @@ async fn watch_shortcut(link: &Arc<Link>, app: &AppHandle, on_key: OnKey) -> Res
     let mut changed = Box::pin(portal.receive_shortcuts_changed().await.map_err(describe)?);
 
     let mut wanted =
-        vec![NewShortcut::new(id.as_str(), "Key to hold").preferred_trigger(PREFERRED_TRIGGER)];
-    wanted.extend(second_id.as_deref().map(|id| NewShortcut::new(id, "Second key")));
+        vec![NewShortcut::new(id.as_str(), "Key to hold")
+            .preferred_trigger(saved.trigger.as_deref().unwrap_or(PREFERRED_TRIGGER))];
+    wanted.extend(second_id.as_deref().map(|id| {
+        NewShortcut::new(id, "Second key").preferred_trigger(saved.second_trigger.as_deref())
+    }));
     let bound = portal
         .bind_shortcuts(&session, &wanted, None, Default::default())
         .await

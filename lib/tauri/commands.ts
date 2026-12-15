@@ -19,6 +19,7 @@ import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
 import { isLinuxDesktop } from "@/lib/tauri/window";
 import type {
 	BarExtensionStatus,
+	CheckedShortcut,
 	DictationStatus,
 	InstallInfo,
 	MicrophoneTranscriptionPayload,
@@ -31,6 +32,7 @@ import type {
 	ReadinessCheck,
 	ReadinessReport,
 	RewriteStatus,
+	ShortcutKey,
 	LineFix,
 	Microphone,
 	NamesHelp,
@@ -372,10 +374,27 @@ export async function requestDictationAccess(): Promise<DictationStatus> {
 	return invokeCommand<DictationStatus>("dictation_request_access");
 }
 
-/** Linux: the desktop asks which key to hold to dictate, or for a second one. */
-export async function changeDictationKey(second: boolean): Promise<void> {
+/** Linux: the desktop asks which key to hold to dictate, or for a second one,
+ *  and suggests `setting`. */
+export async function changeDictationKey(second: boolean, setting: string): Promise<void> {
 	if (!isTauriRuntime()) return;
-	await invokeCommand<void>("dictation_change_key", { second });
+	await invokeCommand<void>("dictation_change_key", { second, setting });
+}
+
+/** Dictation waits, and the keys go only to the window for choosing a shortcut. */
+export async function captureKeys(isOpen: boolean): Promise<void> {
+	if (!isTauriRuntime()) return;
+	await invokeCommand<void>("dictation_capture", { isOpen });
+}
+
+/** Whether these keys can be a shortcut beside the `other` one. */
+export async function checkShortcut(codes: string[], other: string): Promise<CheckedShortcut> {
+	return invokeCommand<CheckedShortcut>("dictation_check_shortcut", { codes, other });
+}
+
+/** The keys of a saved shortcut, as they are printed; none for "none". */
+export async function getShortcutKeys(setting: string): Promise<ShortcutKey[]> {
+	return isTauriRuntime() ? invokeCommand<ShortcutKey[]>("dictation_shortcut_keys", { setting }) : [];
 }
 
 /** Linux: back to one key to hold. */
