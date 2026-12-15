@@ -3,15 +3,14 @@ use std::path::PathBuf;
 use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
-use tokio::process::Command;
 
 use crate::{
     binaries::{
         detect_ffmpeg_bin, detect_python_with_whisper, detect_whisper_cli,
-        ensure_homebrew_available, ensure_python_whisper_runtime, venv_python_path,
+        ensure_homebrew_available, ensure_python_whisper_runtime_telling, venv_python_path,
     },
     paths::{app_data_dir, runtime_dir},
-    process::{command_available, run_command_streaming},
+    process::{command_available, quiet_command, run_command_streaming},
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -181,6 +180,23 @@ async fn run_install(app: &AppHandle, id: &str, bin: &str, args: &[String]) -> R
     .map(|_| ())
 }
 
+/// Installs a package with winget. A failure counts only where the tool is not
+/// `there` afterwards: winget also fails when it was installed already.
+#[cfg(windows)]
+async fn winget_install<F>(app: &AppHandle, id: &str, package: &str, there: impl FnOnce() -> F) -> Result<()>
+where
+    F: std::future::Future<Output = bool>,
+{
+    emit_activity(app, id, &format!("Running: winget install -e --id {package}"), None);
+    let args = crate::windows_tools::winget_install_args(package);
+    let result = run_install(app, id, "winget", &args).await;
+    crate::windows_tools::refresh_path(app);
+    if result.is_err() && !there().await {
+        result.with_context(|| format!("winget could not install {package}"))?;
+    }
+    Ok(())
+}
+
 /// Runs a per-check detection future and emits a completion progress event so
 /// the wizard UI can settle the progress bar instead of getting stuck on the
 /// initial "Detecting …" event.
@@ -233,7 +249,7 @@ async fn check_ffmpeg(app: &AppHandle) -> ReadinessCheck {
     emit_activity(app, &id, "Detecting FFmpeg…", None);
 
     if let Some(bin) = detect_ffmpeg_bin().await {
-        let version = match Command::new(&bin).arg("-version").output().await {
+        let version = match quiet_command(&bin).arg("-version").output().await {
             Ok(output) if output.status.success() => {
                 let stdout = String::from_utf8_lossy(&output.stdout);
                 parse_ffmpeg_version(&stdout)
@@ -306,7 +322,7 @@ async fn check_ffmpeg(app: &AppHandle) -> ReadinessCheck {
 
 /// Runs `<bin> --version` and returns the parsed whisper.cpp version.
 async fn whisper_cpp_installed_version(bin: &str) -> Option<String> {
-    let output = Command::new(bin).arg("--version").output().await.ok()?;
+    let output = quiet_command(bin).arg("--version").output().await.ok()?;
     // whisper-cli prints its banner on stderr on some builds.
     let text = format!(
         "{}{}",
@@ -331,7 +347,7 @@ async fn stable_candidate_for(snap: &str, formula: &str, apt: Option<&str>) -> O
         // The failure was invisible: every check simply stopped advertising
         // updates once Loudio was installed rather than run from a terminal.
         let brew = crate::binaries::detect_brew_bin().await?;
-        let output = Command::new(brew)
+        let output = quiet_command(brew)
             .args(["info", "--json=v2", formula])
             .output()
             .await
@@ -342,7 +358,7 @@ async fn stable_candidate_for(snap: &str, formula: &str, apt: Option<&str>) -> O
     }
 
     if let Some(package) = apt {
-        if let Ok(output) = Command::new("apt-cache")
+        if let Ok(output) = quiet_command("apt-cache")
             .args(["policy", package])
             .output()
             .await
@@ -355,7 +371,7 @@ async fn stable_candidate_for(snap: &str, formula: &str, apt: Option<&str>) -> O
         }
     }
 
-    let output = Command::new("snap")
+    let output = quiet_command("snap")
         .args(["info", snap])
         .output()
         .await
@@ -431,7 +447,7 @@ async fn check_whisper_cpp(app: &AppHandle) -> ReadinessCheck {
 
 /// Runs `<bin> --version` and returns the parsed interpreter version.
 async fn python_installed_version(bin: &str) -> Option<String> {
-    let output = Command::new(bin).arg("--version").output().await.ok()?;
+    let output = quiet_command(bin).arg("--version").output().await.ok()?;
     // Older CPython prints the banner on stderr.
     let text = format!(
         "{}{}",
@@ -443,7 +459,7 @@ async fn python_installed_version(bin: &str) -> Option<String> {
 
 /// Version of a package as installed for the given interpreter.
 async fn pip_package_version(python: &str, package: &str) -> Option<String> {
-    let output = Command::new(python)
+    let output = quiet_command(python)
         .args(["-m", "pip", "show", package])
         .output()
         .await
@@ -645,7 +661,7 @@ pub fn manual_command_for(id: &str, action: &str) -> String {
         ("whisper-cpp", "install") => match os {
             "macos" => "brew install whisper-cpp".to_string(),
             "linux" => "sudo apt-get update && sudo apt-get install -y snapd && sudo snap install whisper-cpp && sudo snap alias whisper-cpp.cli whisper-cli".to_string(),
-            "windows" => "winget install -e --id ggml.whisper-cpp".to_string(),
+            "windows" => "Download whisper-bin-x64.zip from https://github.com/ggml-org/whisper.cpp/releases, unpack it, and add its Release folder to your PATH".to_string(),
             _ => "Install whisper.cpp from https://github.com/ggerganov/whisper.cpp".to_string(),
         },
         ("whisper-cpp", "update") => match os {
@@ -654,7 +670,6 @@ pub fn manual_command_for(id: &str, action: &str) -> String {
             // channel the snap tracks, which can be beta or edge. Updates are
             // only ever offered from the stable channel, so pin it explicitly.
             "linux" => "sudo snap refresh whisper-cpp --stable".to_string(),
-            "windows" => "winget upgrade -e --id ggml.whisper-cpp".to_string(),
             _ => "Update whisper.cpp from https://github.com/ggerganov/whisper.cpp".to_string(),
         },
         ("python", "install") => match os {
@@ -787,6 +802,9 @@ pub async fn check_system_readiness(
     app: AppHandle,
     force_full: Option<bool>,
 ) -> Result<ReadinessReport, String> {
+    // So that "Re-check" finds what was installed by hand meanwhile.
+    #[cfg(windows)]
+    crate::windows_tools::refresh_path(&app);
     let mut report = build_report(&app).await;
     apply_bundled_engine_state(&mut report);
     let skipped = load_skipped(&app);
@@ -980,6 +998,15 @@ pub async fn install_readiness_item(app: AppHandle, id: String) -> Result<Readin
         other => Err(anyhow!("Unknown readiness item: {other}")),
     };
 
+    // An installer can succeed and still leave nothing Loudio can find; "Done."
+    // beside "Missing" would explain nothing.
+    let result = result.and_then(|check| {
+        if check.state == ReadinessState::Missing {
+            return Err(anyhow!("{} was installed, but Loudio cannot find it. Start Loudio again.", check.name));
+        }
+        Ok(check)
+    });
+
     match result {
         Ok(check) => {
             emit_progress(&app, &id, 100, "Done.", true, false);
@@ -1025,19 +1052,9 @@ async fn install_ffmpeg(app: &AppHandle) -> Result<ReadinessCheck> {
                     .context("apt-get install ffmpeg failed")?;
             }
         }
+        #[cfg(windows)]
         "windows" => {
-            emit_activity(app, "ffmpeg", "Running: winget install -e --id Gyan.FFmpeg", None);
-            run_install(app, "ffmpeg", 
-                "winget",
-                &[
-                    "install".into(),
-                    "-e".into(),
-                    "--id".into(),
-                    "Gyan.FFmpeg".into(),
-                ],
-            )
-            .await
-            .context("winget install ffmpeg failed")?;
+            winget_install(app, "ffmpeg", "Gyan.FFmpeg", || async { detect_ffmpeg_bin().await.is_some() }).await?;
         }
         _ => return Err(anyhow!("Unsupported OS for automatic FFmpeg install")),
     }
@@ -1135,19 +1152,12 @@ async fn install_whisper_cpp(app: &AppHandle) -> Result<ReadinessCheck> {
                 }
             }
         }
+        #[cfg(windows)]
         "windows" => {
-            emit_activity(app, "whisper-cpp", "Running: winget install -e --id ggml.whisper-cpp", None);
-            run_install(app, "whisper-cpp", 
-                "winget",
-                &[
-                    "install".into(),
-                    "-e".into(),
-                    "--id".into(),
-                    "ggml.whisper-cpp".into(),
-                ],
-            )
-            .await
-            .context("winget install whisper-cpp failed")?;
+            crate::windows_tools::install_whisper_cpp(app, |message, percent| {
+                emit_activity(app, "whisper-cpp", message, percent);
+            })
+            .await?;
         }
         _ => return Err(anyhow!("Unsupported OS for automatic whisper.cpp install")),
     }
@@ -1202,19 +1212,9 @@ async fn install_python(app: &AppHandle) -> Result<ReadinessCheck> {
                 .context("apt-get install python failed")?;
             }
         }
+        #[cfg(windows)]
         "windows" => {
-            emit_activity(app, "python", "Running: winget install -e --id Python.Python.3.11", None);
-            run_install(app, "python", 
-                "winget",
-                &[
-                    "install".into(),
-                    "-e".into(),
-                    "--id".into(),
-                    "Python.Python.3.11".into(),
-                ],
-            )
-            .await
-            .context("winget install python failed")?;
+            winget_install(app, "python", "Python.Python.3.11", || command_available("python", &["--version"])).await?;
         }
         _ => return Err(anyhow!("Unsupported OS for automatic Python install")),
     }
@@ -1222,10 +1222,14 @@ async fn install_python(app: &AppHandle) -> Result<ReadinessCheck> {
 }
 
 async fn install_openai_whisper(app: &AppHandle) -> Result<ReadinessCheck> {
-    emit_activity(app, "openai-whisper", "Preparing venv…", None);
-    ensure_python_whisper_runtime(app)
-        .await
-        .context("Failed to install openai-whisper")?;
+    emit_activity(app, "openai-whisper", "Getting Python ready…", None);
+    let mut progress = crate::install_progress::InstallProgress::default();
+    ensure_python_whisper_runtime_telling(app, |line| {
+        let percent = progress.observe(line);
+        emit_activity(app, "openai-whisper", &crate::install_progress::summarize_line(line), percent);
+    })
+    .await
+    .context("Failed to install openai-whisper")?;
     Ok(check_openai_whisper(app).await)
 }
 

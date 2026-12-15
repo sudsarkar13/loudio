@@ -4,10 +4,7 @@ use std::{
     path::{Path, PathBuf},
     time::Instant,
 };
-use tokio::{
-    io::{AsyncBufReadExt, BufReader},
-    process::Command,
-};
+use tokio::io::{AsyncBufReadExt, BufReader};
 use uuid::Uuid;
 
 use crate::{
@@ -17,7 +14,7 @@ use crate::{
     },
     models::{AppSettings, RuntimeProfile, TranscriptionRequest, TranscriptionResponse},
     paths::{runtime_dir, work_dir},
-    process::{emit_transcription_progress, run_command},
+    process::{emit_transcription_progress, quiet_command, run_command},
 };
 
 /// Fallback size assumed when the server will not report one (offline, proxy).
@@ -395,7 +392,7 @@ async fn whisper_cpp(
     // like Translate for every non-English speaker. "auto" is a value the flag
     // accepts, so the fix is to stop treating it as "no flag".
     args.push("-l".into());
-    args.push(request.settings.language.clone());
+    args.push(language_to_hear(&request.settings).to_string());
 
     // Whisper's translate task only ever targets English; the model has no
     // other translation direction. Transcribe keeps the spoken language.
@@ -462,6 +459,17 @@ async fn whisper_cpp(
     Ok((response, words))
 }
 
+/// What whisper.cpp is told of the language. Auto Detect is left out for a
+/// person who speaks one: any other guess was thrown out for that one anyway,
+/// after a faint recording heard in the wrong language had kept the engine
+/// repeating itself for minutes, and guessing takes as long as a short dictation.
+fn language_to_hear(settings: &AppSettings) -> &str {
+    match settings.spoken_languages.as_slice() {
+        [only] if settings.language == "auto" => only,
+        _ => &settings.language,
+    }
+}
+
 /// Runs the engine over the recording once.
 async fn hear(
     whisper_cli: &str,
@@ -469,9 +477,10 @@ async fn hear(
     workspace: &EngineWorkspace,
     settings: &AppSettings,
 ) -> Result<Heard> {
+    let language = language_to_hear(settings);
     // With Auto Detect, each phrase is heard in its own language; see
     // `phrases`. Translation always produces English, so it gains nothing.
-    if settings.language == "auto" && settings.task != "translate" {
+    if language == "auto" && settings.task != "translate" {
         let work = workspace
             .output_root
             .parent()
@@ -491,10 +500,10 @@ async fn hear(
         workspace.output_root.to_string_lossy().to_string(),
     ];
     whole_args.extend_from_slice(args);
-    let spoken: &[String] = if settings.language == "auto" { &settings.spoken_languages } else { &[] };
+    let spoken: &[String] = if language == "auto" { &settings.spoken_languages } else { &[] };
     let mut heard = transcribe_whole(whisper_cli, &whole_args, &workspace.output_root, spoken).await?;
-    if settings.language != "auto" {
-        heard.language = Some(settings.language.clone());
+    if language != "auto" {
+        heard.language = Some(language.to_string());
     }
     Ok(heard)
 }
@@ -815,7 +824,7 @@ pub async fn transcribe_with_python(
         args.push(prompt);
     }
 
-    let mut child = Command::new(&python_bin)
+    let mut child = quiet_command(&python_bin)
         .args(&args)
         // Whisper's own model cache lives here; keep it stable across runs.
         .env("PYTHONUNBUFFERED", "1")
@@ -951,6 +960,20 @@ pub async fn transcribe_with_python(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn one_spoken_language_is_not_guessed() {
+        let with = |language: &str, spoken: &[&str]| {
+            let mut settings = crate::models::AppSettings::defaults();
+            settings.language = language.into();
+            settings.spoken_languages = spoken.iter().map(|code| code.to_string()).collect();
+            settings
+        };
+        assert_eq!(super::language_to_hear(&with("auto", &["en"])), "en");
+        assert_eq!(super::language_to_hear(&with("auto", &["en", "hi"])), "auto");
+        assert_eq!(super::language_to_hear(&with("auto", &[])), "auto");
+        assert_eq!(super::language_to_hear(&with("fr", &["en"])), "fr");
+    }
 
     #[test]
     fn auto_detect_keeps_to_the_languages_spoken() {

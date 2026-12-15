@@ -21,8 +21,9 @@ use super::{
     bar,
     capture::{self, Clip, Recorder},
     fixes::{edit_selection, Edit},
-    macos::{self, Typed},
     machine::{Action, Input, Machine},
+    system,
+    typing::{self, Typed},
     Status,
 };
 use crate::{
@@ -83,7 +84,7 @@ impl Service {
             return;
         }
 
-        if !macos::access().input_monitoring {
+        if !system::access().input_monitoring {
             self.set_problem(Some(
                 "Allow Input Monitoring so Loudio can see the key.".into(),
             ));
@@ -92,7 +93,7 @@ impl Service {
 
         let (tx, rx) = mpsc::channel();
         let key_tx = tx.clone();
-        if let Err(error) = macos::start_listener(move |input, at| {
+        if let Err(error) = system::start_listener(move |input, at| {
             let _ = key_tx.send(Msg::Key(input, at));
         }) {
             self.set_problem(Some(format!("{error}")));
@@ -125,14 +126,17 @@ pub fn init(app: &AppHandle, settings: &AppSettings) {
 pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
     let service = app.state::<Service>();
     // Read by the key listener on every event, so a new key works at once.
-    macos::set_hold_key(super::HoldKey::from_setting(&settings.dictation_key));
-    macos::set_second_key(
+    system::set_hold_key(super::HoldKey::from_setting(&settings.dictation_key));
+    system::set_second_key(
         (settings.dictation_key_2 != "none" && !settings.dictation_key_2.is_empty())
             .then(|| super::HoldKey::from_setting(&settings.dictation_key_2)),
     );
     service
         .enabled
         .store(settings.dictation_enabled, Ordering::SeqCst);
+    // The key is kept from the other apps only while it dictates.
+    #[cfg(windows)]
+    system::set_enabled(settings.dictation_enabled);
 
     if settings.dictation_enabled {
         service.start_if_needed(app);
@@ -140,7 +144,7 @@ pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
         bar::set_always_on(
             app,
             running && settings.show_bar_always,
-            &macos::keys_label(),
+            &system::keys_label(),
         );
     } else {
         bar::set_always_on(app, false, "");
@@ -155,7 +159,7 @@ pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
 
 pub fn status(app: &AppHandle) -> Status {
     let service = app.state::<Service>();
-    let access = macos::access();
+    let access = system::access();
     // Input Monitoring is usually granted after dictation was switched on, while
     // Loudio is open. Starting here means the key works as soon as the user
     // comes back, instead of only after Loudio is reopened.
@@ -168,34 +172,34 @@ pub fn status(app: &AppHandle) -> Status {
             let wanted = crate::paths::settings_path(app)
                 .and_then(|path| AppSettings::load_or_default(&path))
                 .is_ok_and(|settings| settings.show_bar_always);
-            bar::set_always_on(app, wanted, &macos::keys_label());
+            bar::set_always_on(app, wanted, &system::keys_label());
         }
     }
     let started = service.sender.lock().is_ok_and(|sender| sender.is_some());
     Status {
         supported: true,
         running: started && service.enabled.load(Ordering::SeqCst),
-        key: macos::hold_key().label().to_string(),
-        second_key: macos::second_key().map_or_else(String::new, |key| key.label().to_string()),
+        key: system::hold_key().label().to_string(),
+        second_key: system::second_key().map_or_else(String::new, |key| key.label().to_string()),
         input_monitoring: access.input_monitoring,
         accessibility: access.accessibility,
-        microphone: macos::microphone() == macos::Microphone::Allowed,
+        microphone: system::microphone() == system::Microphone::Allowed,
         problem: service.problem.lock().ok().and_then(|slot| slot.clone()),
-        fn_key_conflict: macos::hold_key() == super::HoldKey::Fn && macos::fn_key_conflict(),
+        fn_key_conflict: system::hold_key() == super::HoldKey::Fn && system::fn_key_conflict(),
     }
 }
 
 pub fn request_access(app: &AppHandle) -> Status {
-    macos::request_access();
+    system::request_access();
     status(app)
 }
 
 pub fn open_keyboard_settings() {
-    macos::open_keyboard_settings();
+    system::open_keyboard_settings();
 }
 
 pub fn open_privacy_settings() {
-    macos::open_privacy_settings();
+    system::open_privacy_settings();
 }
 
 /// A click on the Bar's microphone: starts hands-free dictation, or finishes it.
@@ -220,7 +224,7 @@ pub fn paste_last(app: &AppHandle) -> Result<(), String> {
         .ok()
         .and_then(|slot| slot.clone())
         .ok_or_else(|| "There is nothing to paste yet.".to_string())?;
-    macos::paste(&text, &known_names(app))
+    typing::paste(&text, &known_names(app))
         .map(|_| ())
         .map_err(|error| format!("{error}"))
 }
@@ -284,7 +288,7 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
 
             // A key release that was never reported (a locked screen, sleep)
             // would otherwise leave the microphone open until the time limit.
-            if machine.is_holding() && !macos::key_is_down() {
+            if machine.is_holding() && !system::key_is_down() {
                 key_missing_ticks += 1;
                 if key_missing_ticks >= 2 {
                     key_missing_ticks = 0;
@@ -317,7 +321,7 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
                 Action::Start { locked } => match Recorder::start() {
                     Ok(active) => {
                         recorder = Some(active);
-                        super::learn::wake_front_app();
+                        super::field::wake_front_app();
                         bar::show(app, "listening", locked, None);
                     }
                     Err(error) => {
@@ -389,7 +393,7 @@ fn deliver(
         Ok(text) => match edit_selection(
             app,
             &text,
-            || super::learn::selected_text().or_else(macos::copy_selection),
+            || super::learn::selected_text().or_else(typing::copy_selection),
             || {
                 bar::show(app, "working", false, Some("Editing…".into()));
             },
@@ -403,7 +407,7 @@ fn deliver(
                 if let Ok(mut slot) = last_text.lock() {
                     *slot = Some(edited.clone());
                 }
-                let (state, message, pause) = match macos::paste_as_is(&edited) {
+                let (state, message, pause) = match typing::paste_as_is(&edited) {
                     Ok(Typed::Pasted) => ("done", Some(message), RESULT_PAUSE),
                     Ok(Typed::CopiedOnly(reason)) => ("error", Some(reason), ERROR_PAUSE),
                     Err(error) => ("error", Some(format!("Could not type it: {error}")), ERROR_PAUSE),
@@ -426,10 +430,10 @@ fn deliver(
             if !password && !super::learn::in_password_field() {
                 crate::history::record_dictation(app, &text);
             }
-            match macos::paste(&text, &known_names(app)) {
+            match typing::paste(&text, &known_names(app)) {
                 Ok((Typed::Pasted, typed)) => {
                     super::learn::watch(app, &typed);
-                    super::tips::after_dictation(app, RESULT_PAUSE, macos::keys_label, bar::show_tip);
+                    super::tips::after_dictation(app, RESULT_PAUSE, system::keys_label, bar::show_tip);
                     ("done", None, RESULT_PAUSE)
                 }
                 Ok((Typed::CopiedOnly(reason), _)) => ("error", Some(reason), ERROR_PAUSE),

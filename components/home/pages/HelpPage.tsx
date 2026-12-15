@@ -68,11 +68,22 @@ function Art({ children }: { children: ReactNode }) {
 	);
 }
 
+/** Windows never sees fn. Help is opened by a click, never on the first page drawn. */
+const isWindows = (): boolean => /windows/i.test(navigator.userAgent);
+
+function HeldKey() {
+	return (
+		<text x="33" y="71" textAnchor="middle" className="help-art-label">
+			{isWindows() ? "Ctrl" : "fn"}
+		</text>
+	);
+}
+
 const ART: Record<string, ReactNode> = {
 	dictation: (
 		<Art>
 			<rect x="18" y="56" width="30" height="22" rx="5" className="help-art-key" />
-			<text x="33" y="71" textAnchor="middle" className="help-art-label">fn</text>
+			<HeldKey />
 			<rect x="60" y="64" width="44" height="6" rx="3" className="help-art-accent" />
 			<rect x="60" y="22" width="82" height="8" rx="4" className="help-art-line" />
 			<rect x="60" y="36" width="64" height="8" rx="4" className="help-art-line" />
@@ -394,6 +405,7 @@ export function HelpPage({ hasDictation }: { hasDictation: boolean }) {
 		hasDictation ? FEATURES : (
 			FEATURES.map((feature) => ({ ...feature, ...WITHOUT_DICTATION[feature.id] }))
 		);
+	const inWords = (step: string): string => (isWindows() ? step.replace("Hold fn ", "Hold right Ctrl ") : step);
 	const commands = COMMANDS.filter((group) => hasDictation || !group.needsDictation);
 	const terms = TERMS.flatMap(([term, meaning, without]) => {
 		const shown = hasDictation || without === undefined ? meaning : without;
@@ -413,7 +425,7 @@ export function HelpPage({ hasDictation }: { hasDictation: boolean }) {
 							<ul>
 								{feature.how.map((step) => (
 									<li key={step} className="muted">
-										{step}
+										{inWords(step)}
 									</li>
 								))}
 							</ul>

@@ -6,7 +6,7 @@ use std::{
 
 use crate::{
     paths::runtime_dir,
-    process::{command_available, run_command},
+    process::{command_available, quiet_command, run_command, run_command_streaming},
 };
 
 pub async fn detect_brew_bin() -> Option<String> {
@@ -125,13 +125,14 @@ pub async fn convert_audio_to_wav_16k(input_path: &Path, output_path: &Path) -> 
 /// Resolves a command name to an absolute path by scanning `PATH`, so callers
 /// can inspect *where* a binary actually lives rather than just whether it runs.
 pub fn resolve_binary_path(bin: &str) -> Option<PathBuf> {
-    if bin.contains('/') {
+    if Path::new(bin).components().count() > 1 {
         let candidate = PathBuf::from(bin);
         return candidate.exists().then_some(candidate);
     }
 
     env::split_paths(&env::var_os("PATH")?)
-        .map(|dir| dir.join(bin))
+        // Windows programs are found by name with ".exe" added.
+        .map(|dir| dir.join(format!("{bin}{}", env::consts::EXE_SUFFIX)))
         .find(|path| path.exists())
 }
 
@@ -361,6 +362,17 @@ pub async fn installed_python_whisper(app: &tauri::AppHandle) -> Option<String> 
 }
 
 pub async fn ensure_python_whisper_runtime(app: &tauri::AppHandle) -> Result<String> {
+    ensure_python_whisper_runtime_telling(app, |_| {}).await
+}
+
+/// One install at a time: two would replace pip under each other.
+static PYTHON_INSTALL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// As [`ensure_python_whisper_runtime`], handing on each line the install prints.
+pub async fn ensure_python_whisper_runtime_telling(
+    app: &tauri::AppHandle,
+    mut on_line: impl FnMut(&str),
+) -> Result<String> {
     if let Some(system_python) = detect_python_with_whisper().await {
         return Ok(system_python);
     }
@@ -378,6 +390,19 @@ pub async fn ensure_python_whisper_runtime(app: &tauri::AppHandle) -> Result<Str
     {
         return Ok(venv_python_str);
     }
+
+    // Asked for twice: the second waits, and finds it installed.
+    let _installing = match PYTHON_INSTALL.try_lock() {
+        Ok(guard) => guard,
+        Err(_) => {
+            on_line("Waiting for the install that is already running…");
+            let guard = PYTHON_INSTALL.lock().await;
+            if command_available(&venv_python_str, &["-m", "whisper", "--help"]).await {
+                return Ok(venv_python_str);
+            }
+            guard
+        }
+    };
 
     // openai-whisper pulls torch, which is the single largest thing Loudio ever
     // installs. Checked up front so a half-written venv cannot be what fills the
@@ -414,21 +439,15 @@ pub async fn ensure_python_whisper_runtime(app: &tauri::AppHandle) -> Result<Str
         })?;
     }
 
-    run_command(
-        &venv_python.to_string_lossy(),
-        &[
-            "-m".into(),
-            "pip".into(),
-            "install".into(),
-            "-U".into(),
-            "pip".into(),
-        ],
+    // A newer pip helps an old Python; the one Python brings mostly does too.
+    let _ = run_command(
+        &venv_python_str,
+        &["-m".into(), "pip".into(), "install".into(), "-U".into(), "pip".into()],
     )
-    .await
-    .context("Failed to upgrade pip in app-local virtual environment")?;
+    .await;
 
-    run_command(
-        &venv_python.to_string_lossy(),
+    run_command_streaming(
+        &venv_python_str,
         &[
             "-m".into(),
             "pip".into(),
@@ -436,6 +455,7 @@ pub async fn ensure_python_whisper_runtime(app: &tauri::AppHandle) -> Result<Str
             "-U".into(),
             "openai-whisper".into(),
         ],
+        &mut on_line,
     )
     .await
     .context("Failed to install openai-whisper in app-local virtual environment")?;
@@ -481,7 +501,7 @@ pub async fn detect_whisper_cli(manual_engine_path: Option<&str>) -> Option<Stri
     if let Some(path) = manual_engine_path {
         let trimmed = path.trim();
         if !trimmed.is_empty() {
-            let ok = tokio::process::Command::new(trimmed)
+            let ok = quiet_command(trimmed)
                 .arg("-h")
                 .output()
                 .await
@@ -494,7 +514,7 @@ pub async fn detect_whisper_cli(manual_engine_path: Option<&str>) -> Option<Stri
 
     // Bundled first, for the same reason as ffmpeg above.
     for candidate in crate::install_flavor::bundled_binary_candidates("whisper-cli") {
-        let ok = tokio::process::Command::new(&candidate)
+        let ok = quiet_command(&candidate)
             .arg("-h")
             .output()
             .await
@@ -512,7 +532,7 @@ pub async fn detect_whisper_cli(manual_engine_path: Option<&str>) -> Option<Stri
         "/snap/bin/whisper-cli",
         "/snap/bin/whisper-cpp.cli",
     ] {
-        let ok = tokio::process::Command::new(candidate)
+        let ok = quiet_command(candidate)
             .arg("-h")
             .output()
             .await

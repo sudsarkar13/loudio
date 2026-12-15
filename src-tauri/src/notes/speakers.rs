@@ -17,9 +17,9 @@ use std::{
 use anyhow::{anyhow, Context, Result};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
-use tokio::process::Command;
 
 use crate::paths::runtime_dir;
+use crate::process::quiet_command;
 use crate::transcription::TimedWord;
 
 pub const PROGRESS_EVENT: &str = "notes://speakers-download";
@@ -224,7 +224,11 @@ async fn fetch(app: &AppHandle, asset: &Asset, done_before: u64, total: u64) -> 
 
     if file_name(asset).ends_with(".tar.bz2") {
         // macOS, Linux and Windows 10 and later all ship a tar that reads bzip2.
-        let status = Command::new("tar")
+        #[cfg(windows)]
+        let tar = crate::windows_tools::system_tar();
+        #[cfg(not(windows))]
+        let tar = "tar";
+        let status = quiet_command(tar)
             .arg("-xjf")
             .arg(&part)
             .arg("-C")
@@ -312,7 +316,7 @@ pub async fn diarize(app: &AppHandle, wav: &Path, count: Option<u32>) -> Result<
     // On an M1: 5 minutes of sound take 61 s on one core, 27 s on four, and
     // longer again on six. The result is the same.
     let threads = std::thread::available_parallelism().map_or(1, |cores| cores.get() / 2).clamp(1, 4);
-    let mut command = Command::new(&binary);
+    let mut command = quiet_command(&binary);
     command
         .arg(format!("--segmentation.num-threads={threads}"))
         .arg(format!("--embedding.num-threads={threads}"))

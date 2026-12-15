@@ -3,7 +3,7 @@
 //! next time.
 //!
 //! Only the text field the dictation was typed into is read, for a short while
-//! after it was typed, through the Accessibility access dictation already has.
+//! after it was typed, through what the system offers to screen readers.
 //! Password fields are never read. Nothing read around the dictation is kept:
 //! only a learned word pair, and the dictation as fixed for the Bar's card,
 //! leave this module, and only when it looks like a mishearing
@@ -12,7 +12,6 @@
 //! the text around it are kept, for two minutes.
 
 use std::{
-    ffi::c_void,
     hash::{Hash, Hasher},
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -22,15 +21,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use core_foundation::{
-    base::{CFGetTypeID, CFRelease, CFTypeRef, TCFType},
-    string::{CFString, CFStringGetTypeID, CFStringRef},
-};
 use tauri::AppHandle;
 
 use super::{
-    bar, own_field,
+    bar,
+    field::{self, Element},
     fixes::{describe, enabled, leftovers, mostly_kept, remember, seen_before},
+    own_field, typing,
 };
 
 /// How long after typing a correction is still looked for.
@@ -40,143 +37,6 @@ const POLL: Duration = Duration::from_secs(1);
 const SETTLED_POLLS: u32 = 3;
 /// How long after a fix its leftovers can still be fixed from the Bar.
 const FIX_FOR: Duration = Duration::from_secs(120);
-
-type AxElement = *const c_void;
-
-#[link(name = "ApplicationServices", kind = "framework")]
-extern "C" {
-    fn AXUIElementCreateSystemWide() -> AxElement;
-    fn AXUIElementCreateApplication(pid: i32) -> AxElement;
-    fn AXUIElementSetAttributeValue(element: AxElement, attribute: CFStringRef, value: CFTypeRef) -> i32;
-    fn AXUIElementCopyAttributeValue(
-        element: AxElement,
-        attribute: CFStringRef,
-        value: *mut CFTypeRef,
-    ) -> i32;
-}
-
-/// An accessibility element this module owns a reference to.
-struct Element(AxElement);
-
-// SAFETY: AXUIElement references may be used from any thread.
-unsafe impl Send for Element {}
-
-impl Drop for Element {
-    fn drop(&mut self) {
-        // SAFETY: created or copied with a +1 count, released once here.
-        unsafe { CFRelease(self.0 as CFTypeRef) };
-    }
-}
-
-fn copy_attribute(element: AxElement, name: &str) -> Option<CFTypeRef> {
-    let attribute = CFString::new(name);
-    let mut value: CFTypeRef = std::ptr::null();
-    // SAFETY: a valid element and attribute; the result is owned by the caller.
-    let status = unsafe {
-        AXUIElementCopyAttributeValue(element, attribute.as_concrete_TypeRef(), &mut value)
-    };
-    (status == 0 && !value.is_null()).then_some(value)
-}
-
-fn string_attribute(element: AxElement, name: &str) -> Option<String> {
-    let value = copy_attribute(element, name)?;
-    // SAFETY: the type is checked before the value is used as a string, and
-    // ownership of the copied value passes to the wrapper or is released.
-    unsafe {
-        if CFGetTypeID(value) == CFStringGetTypeID() {
-            Some(CFString::wrap_under_create_rule(value as CFStringRef).to_string())
-        } else {
-            CFRelease(value);
-            None
-        }
-    }
-}
-
-/// Apps already asked to open up their text to accessibility.
-static WOKEN: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
-
-/// Electron apps (Claude, Slack, Obsidian, VS Code) only describe their text
-/// fields to accessibility once something asks, so Loudio could not see the
-/// text before the cursor in them: no space after a full stop. This asks the
-/// app in front, once; apps that do not know the request ignore it. Called
-/// when dictation starts, which gives the app time to build its description.
-pub fn wake_front_app() {
-    use core_foundation::boolean::CFBoolean;
-
-    let pid = bar::frontmost_app();
-    if pid <= 0 || pid == std::process::id() as i32 {
-        return;
-    }
-    let Ok(mut woken) = WOKEN.lock() else {
-        return;
-    };
-    if woken.contains(&pid) {
-        return;
-    }
-    woken.push(pid);
-    // SAFETY: an application element made with a +1 count, given a CFBoolean,
-    // and released.
-    unsafe {
-        let app = AXUIElementCreateApplication(pid);
-        if app.is_null() {
-            return;
-        }
-        let attribute = CFString::new("AXManualAccessibility");
-        AXUIElementSetAttributeValue(
-            app,
-            attribute.as_concrete_TypeRef(),
-            CFBoolean::true_value().as_CFTypeRef(),
-        );
-        CFRelease(app);
-    }
-}
-
-fn focused_element() -> Option<Element> {
-    // SAFETY: the system-wide element is created with a +1 count and released
-    // after use; the focused element is copied with its own +1 count.
-    unsafe {
-        let system = AXUIElementCreateSystemWide();
-        if system.is_null() {
-            return None;
-        }
-        let focused = copy_attribute(system, "AXFocusedUIElement");
-        CFRelease(system as CFTypeRef);
-        focused.map(|value| Element(value as AxElement))
-    }
-}
-
-#[repr(C)]
-struct CfRange {
-    location: isize,
-    length: isize,
-}
-
-#[link(name = "ApplicationServices", kind = "framework")]
-extern "C" {
-    fn AXValueGetValue(value: CFTypeRef, the_type: u32, out: *mut c_void) -> bool;
-    fn AXValueCreate(the_type: u32, value: *const c_void) -> CFTypeRef;
-}
-
-/// Selects `length` UTF-16 units from `location` in a text field. Whether the
-/// app took it is for the caller to check.
-fn select_range(field: &Element, location: usize, length: usize) -> bool {
-    let range = CfRange { location: location as isize, length: length as isize };
-    // SAFETY: an AXValue made from a CFRange with a +1 count, handed to the
-    // field, and released.
-    unsafe {
-        let value = AXValueCreate(AX_RANGE, (&range as *const CfRange).cast());
-        if value.is_null() {
-            return false;
-        }
-        let attribute = CFString::new("AXSelectedTextRange");
-        let status = AXUIElementSetAttributeValue(field.0, attribute.as_concrete_TypeRef(), value);
-        CFRelease(value);
-        status == 0
-    }
-}
-
-/// `kAXValueCFRangeType`.
-const AX_RANGE: u32 = 4;
 
 /// Text on either side of the cursor in the focused field.
 pub struct AroundCursor {
@@ -190,8 +50,8 @@ pub struct AroundCursor {
 
 /// How much is read, in UTF-16 units. Enough to see the sentence the cursor is
 /// in and the names used in it; it is only held while the dictation is typed.
-const BEFORE_UNITS: usize = 600;
-const AFTER_UNITS: usize = 40;
+pub const BEFORE_UNITS: usize = 600;
+pub const AFTER_UNITS: usize = 40;
 
 /// The selected text in the focused field, if the app exposes it. Password
 /// fields are never read.
@@ -199,25 +59,15 @@ pub fn selected_text() -> Option<String> {
     if let Some(own) = own_field::now() {
         return Some(own.selected).filter(|text| !text.trim().is_empty());
     }
-    let field = focused_element()?;
-    if [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
-        .iter()
-        .flatten()
-        .any(|role| role == "AXSecureTextField")
-    {
-        return None;
-    }
-    string_attribute(field.0, "AXSelectedText").filter(|text| !text.trim().is_empty())
+    field::focused()
+        .filter(|field| !field.is_secret())?
+        .selected_text()
+        .filter(|text| !text.trim().is_empty())
 }
 
 /// Whether the focused field is a password field.
 pub fn in_password_field() -> bool {
-    focused_element().is_some_and(|field| {
-        [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
-            .iter()
-            .flatten()
-            .any(|role| role == "AXSecureTextField")
-    })
+    field::focused().is_some_and(|field| field.is_secret())
 }
 
 /// The text around the cursor in the focused text field, if it can be read.
@@ -231,39 +81,7 @@ pub fn text_around_cursor() -> Option<AroundCursor> {
             selecting: !own.selected.is_empty(),
         });
     }
-    let field = focused_element()?;
-    if [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
-        .iter()
-        .flatten()
-        .any(|role| role == "AXSecureTextField")
-    {
-        return None;
-    }
-    let range_value = copy_attribute(field.0, "AXSelectedTextRange")?;
-    let mut range = CfRange { location: 0, length: 0 };
-    // SAFETY: the value is an AXValue holding a CFRange, read into one, and
-    // released once read.
-    let read = unsafe {
-        let read = AXValueGetValue(range_value, AX_RANGE, (&mut range as *mut CfRange).cast());
-        CFRelease(range_value);
-        read
-    };
-    if !read || range.location < 0 || range.length < 0 {
-        return None;
-    }
-    let text = string_attribute(field.0, "AXValue")?;
-    // Positions count UTF-16 units. A character cut in half at the far edge
-    // decodes to a replacement mark, which nothing here looks at.
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let cursor = (range.location as usize).min(units.len());
-    let selection_end = (cursor + range.length as usize).min(units.len());
-    Some(AroundCursor {
-        before: String::from_utf16_lossy(&units[cursor.saturating_sub(BEFORE_UNITS)..cursor]),
-        after: String::from_utf16_lossy(
-            &units[selection_end..(selection_end + AFTER_UNITS).min(units.len())],
-        ),
-        selecting: range.length > 0,
-    })
+    field::focused().filter(|field| !field.is_secret())?.around_cursor()
 }
 
 /// Where the last learned fix was made, to fix the same word again there
@@ -310,15 +128,10 @@ pub fn fix_leftovers() -> Result<String, String> {
         .and_then(|context| context.clone())
         .filter(|context| context.at.elapsed() < FIX_FOR)
         .ok_or_else(|| SELECT.to_string())?;
-    let field = focused_element().ok_or_else(|| SELECT.to_string())?;
-    let secret = [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
-        .iter()
-        .flatten()
-        .any(|role| role == "AXSecureTextField");
-    if secret {
-        return Err(SELECT.into());
-    }
-    let now = string_attribute(field.0, "AXValue").ok_or_else(|| SELECT.to_string())?;
+    let field: Element = field::focused()
+        .filter(|field| !field.is_secret())
+        .ok_or_else(|| SELECT.to_string())?;
+    let now = field.text().ok_or_else(|| SELECT.to_string())?;
     let units: Vec<u16> = now.encode_utf16().collect();
     let end = units
         .len()
@@ -336,20 +149,20 @@ pub fn fix_leftovers() -> Result<String, String> {
     if fixes.is_empty() {
         return Ok("Nothing left to fix".into());
     }
-    if !select_range(&field, context.prefix_units, end - context.prefix_units) {
+    if !field.select(context.prefix_units, end - context.prefix_units) {
         return Err(SELECT.into());
     }
     thread::sleep(Duration::from_millis(80));
     // Typed only over exactly the dictation, never over anything else.
-    if string_attribute(field.0, "AXSelectedText").as_deref() != Some(region.as_str()) {
+    if field.selected_text().as_deref() != Some(region.as_str()) {
         return Err(SELECT.into());
     }
     if let Ok(mut typed) = TYPED_BY_US.lock() {
         *typed = Some(fixed.clone());
     }
-    match super::macos::paste_as_is(&fixed) {
-        Ok(super::macos::Typed::Pasted) => Ok(describe(&fixes)),
-        Ok(super::macos::Typed::CopiedOnly(reason)) => Err(reason),
+    match typing::paste_as_is(&fixed) {
+        Ok(typing::Typed::Pasted) => Ok(describe(&fixes)),
+        Ok(typing::Typed::CopiedOnly(reason)) => Err(reason),
         Err(error) => Err(format!("Could not type it: {error}")),
     }
 }
@@ -372,17 +185,10 @@ pub fn watch(app: &AppHandle, typed: &str) {
         }
         // Let the paste land before reading the field.
         thread::sleep(Duration::from_millis(500));
-        let Some(field) = focused_element() else {
+        let Some(field) = field::focused().filter(|field| !field.is_secret()) else {
             return;
         };
-        let is_secret = [string_attribute(field.0, "AXRole"), string_attribute(field.0, "AXSubrole")]
-            .iter()
-            .flatten()
-            .any(|role| role == "AXSecureTextField");
-        if is_secret {
-            return;
-        }
-        let Some(before) = string_attribute(field.0, "AXValue") else {
+        let Some(before) = field.text() else {
             return;
         };
         // The latest copy of the words is the one just typed.
@@ -408,7 +214,7 @@ pub fn watch(app: &AppHandle, typed: &str) {
 
         while started.elapsed() < WATCH_FOR {
             thread::sleep(POLL);
-            let Some(now) = string_attribute(field.0, "AXValue") else {
+            let Some(now) = field.text() else {
                 stop_learning(&app, &mut learning);
                 return;
             };

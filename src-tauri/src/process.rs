@@ -4,8 +4,24 @@ use tokio::process::Command;
 
 use crate::models::{RuntimeBootstrapProgressEvent, TranscriptionProgressEvent};
 
+/// No black window beside Loudio's (`CREATE_NO_WINDOW`).
+#[cfg(windows)]
+pub const NO_WINDOW: u32 = 0x0800_0000;
+
+/// A program to run behind the scenes: on Windows, without a window of its own.
+pub fn quiet_command(bin: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut command = Command::new(bin);
+    // Python would otherwise write in Windows' own character set, and stop at the
+    // first letter that set does not have, such as any in Hindi. Whisper's own
+    // help text has one.
+    #[cfg(windows)]
+    command.creation_flags(NO_WINDOW).env("PYTHONUTF8", "1");
+    command
+}
+
 pub async fn run_command(bin: &str, args: &[String]) -> Result<(String, String)> {
-    let output = Command::new(bin)
+    let output = quiet_command(bin)
         .args(args)
         .output()
         .await
@@ -43,7 +59,7 @@ pub async fn run_command_streaming(
     use std::process::Stdio;
     use tokio::io::AsyncReadExt;
 
-    let mut child = Command::new(bin)
+    let mut child = quiet_command(bin)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -116,7 +132,7 @@ pub async fn run_command_streaming(
 }
 
 pub async fn command_available(bin: &str, args: &[&str]) -> bool {
-    Command::new(bin)
+    quiet_command(bin)
         .args(args)
         .output()
         .await

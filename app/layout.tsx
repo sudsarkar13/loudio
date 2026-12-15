@@ -5,7 +5,7 @@ import "@/app/work.css";
 
 export const metadata: Metadata = {
   title: "Loudio | Offline Whisper Transcription",
-  description: "Modern offline speech-to-text for Linux and Apple Silicon Macs, powered by Whisper."
+  description: "Modern offline speech-to-text for Linux, Windows and Apple Silicon Macs, powered by Whisper."
 };
 
 interface RootLayoutProps {

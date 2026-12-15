@@ -17,6 +17,11 @@ import {
 
 import type { ReadinessCheck, ReadinessProgressEvent } from "@/lib/tauri/types";
 
+/** A folder's path, as macOS and Linux write it or as Windows does. */
+function isPath(text: string): boolean {
+	return /^(\/|[a-z]:\\)/i.test(text);
+}
+
 interface ReadinessCheckCardProps {
 	check: ReadinessCheck;
 	progress: ReadinessProgressEvent | undefined;
@@ -192,16 +197,17 @@ export function ReadinessCheckCard({
 						{/* In words, not ">=4.0": "Version 9.1 · needs 4.0 or later".
 						    A folder's path is long and only matters when it fails,
 						    so it is kept for the tooltip. */}
-						{check.current && !check.current.startsWith("/") ?
+						{check.current && !isPath(check.current) ?
 							<span className="readiness-current" title={`Current: ${check.current}`}>
 								Version {check.current}
 							</span>
 						:	null}
 						<span
 							className="readiness-required"
-							title={check.current?.startsWith("/") ? check.current : undefined}>
+							title={check.current && isPath(check.current) ? check.current : undefined}>
 							{check.required.startsWith(">=") ?
 								`needs ${check.required.slice(2).trim()} or later`
+							: check.required === "latest" ? "any version works"
 							:	`must be ${check.required}`}
 						</span>
 						{check.available ?

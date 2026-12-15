@@ -123,3 +123,23 @@ where
         None,
     )?)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Kept in `DICTATION_OUT` when that is set, to try the engine on it.
+    #[test]
+    #[ignore = "opens the microphone for twelve seconds"]
+    fn the_microphone_is_heard() {
+        let recorder = Recorder::start().expect("start");
+        let rate = recorder.sample_rate;
+        std::thread::sleep(std::time::Duration::from_secs(12));
+        let clip = recorder.finish().expect("finish");
+        if let Ok(path) = std::env::var("DICTATION_OUT") {
+            save(&clip, Path::new(&path)).expect("save");
+        }
+        eprintln!("{rate} Hz, {} samples at 16 kHz, peak {:.4}", clip.samples.len(), clip.peak);
+        assert!(clip.samples.len() > 16_000);
+    }
+}

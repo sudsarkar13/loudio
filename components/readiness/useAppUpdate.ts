@@ -32,6 +32,8 @@ export interface UseAppUpdateResult {
 	/** 0–100 while downloading; -1 when the total size is unknown. */
 	downloadPercent: number;
 	errorMessage: string;
+	/** The newest release has no file for this system. */
+	isLeftOut: boolean;
 	installInfo: InstallInfo | null;
 	/** True when this install may update itself at all. */
 	canSelfUpdate: boolean;
@@ -55,6 +57,7 @@ export function useAppUpdate(): UseAppUpdateResult {
 	const [releaseNotes, setReleaseNotes] = useState<string>("");
 	const [downloadPercent, setDownloadPercent] = useState<number>(0);
 	const [errorMessage, setErrorMessage] = useState<string>("");
+	const [isLeftOut, setIsLeftOut] = useState<boolean>(false);
 	const [installInfo, setInstallInfo] = useState<InstallInfo | null>(null);
 
 	// The pending Update handle. Held in a ref rather than state because it is
@@ -108,6 +111,7 @@ export function useAppUpdate(): UseAppUpdateResult {
 
 		setStage("checking");
 		setErrorMessage("");
+		setIsLeftOut(false);
 		try {
 			const update = await check();
 			if (!mountedRef.current) return;
@@ -130,9 +134,10 @@ export function useAppUpdate(): UseAppUpdateResult {
 			if (!mountedRef.current) return;
 			updateRef.current = null;
 			setStage("error");
-			setErrorMessage(
-				error instanceof Error ? error.message : String(error),
-			);
+			const message = error instanceof Error ? error.message : String(error);
+			// The server answered, but the release has no file for this system.
+			setIsLeftOut(/platform/i.test(message));
+			setErrorMessage(message);
 			logDiagnostic("warn", "update", "Update check failed", {
 				...describeError(error),
 			});
@@ -209,6 +214,7 @@ export function useAppUpdate(): UseAppUpdateResult {
 		releaseNotes,
 		downloadPercent,
 		errorMessage,
+		isLeftOut,
 		installInfo,
 		canSelfUpdate,
 		checkForUpdate,

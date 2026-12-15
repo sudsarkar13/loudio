@@ -5,7 +5,6 @@
 use std::{
     fs,
     path::{Component, Path, PathBuf},
-    process::Command,
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -222,15 +221,18 @@ pub fn bin(root: &Path, path: &str) -> Result<()> {
     if full.symlink_metadata().is_err() {
         return Err(anyhow!("There is no {path} in this folder."));
     }
+    #[cfg(windows)]
+    let moved = crate::windows_tools::recycle(&full);
+    #[cfg(not(windows))]
     let moved = if cfg!(target_os = "macos") {
-        Command::new("/usr/bin/trash").arg(&full).output()
+        std::process::Command::new("/usr/bin/trash").arg(&full).output().map(|output| output.status.success())
     } else if cfg!(target_os = "linux") {
-        Command::new("gio").args(["trash", "--"]).arg(&full).output()
+        std::process::Command::new("gio").args(["trash", "--"]).arg(&full).output().map(|output| output.status.success())
     } else {
-        return Err(anyhow!("Loudio cannot use the Recycle Bin yet. Delete it in Explorer."));
+        return Err(anyhow!("This system has no Bin."));
     };
     match moved {
-        Ok(output) if output.status.success() && full.symlink_metadata().is_err() => Ok(()),
+        Ok(true) if full.symlink_metadata().is_err() => Ok(()),
         _ => Err(anyhow!("It could not be moved to the Bin, so it was left where it is.")),
     }
 }

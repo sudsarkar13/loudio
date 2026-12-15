@@ -2444,6 +2444,8 @@ dependencies = [
  "uuid",
  "webkit2gtk",
  "whisper-rs",
+ "windows 0.61.3",
+ "windows-registry",
  "wry",
  "zbus 5.19.0",
 ]

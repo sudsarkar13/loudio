@@ -3,7 +3,8 @@
 //! recorded without a click: notes record the others on the call too.
 //!
 //! macOS says which apps are using the microphone (CoreAudio's process
-//! objects), and on Linux PipeWire does (`linux_calls`). An app being open says
+//! objects), on Linux PipeWire does (`linux_calls`), and Windows keeps a list for
+//! its privacy settings. An app being open says
 //! nothing; Zoom open between calls is not a call. Loudio's own use of the
 //! microphone is left out.
 
@@ -52,6 +53,88 @@ pub fn call_app(bundle_id: &str) -> Option<&'static str> {
     APPS.iter()
         .find(|(prefix, _)| bundle_id.starts_with(prefix))
         .map(|(_, name)| *name)
+}
+
+/// The name to show for a call app, from the entry Windows keeps for it: the
+/// path of its program with `#` for `\`, or the name of its Store package.
+#[cfg(any(windows, test))]
+pub fn windows_call_app(entry: &str) -> Option<&'static str> {
+    const PROGRAMS: [(&str, &str); 14] = [
+        ("zoom.exe", "Zoom"),
+        ("ms-teams.exe", "Microsoft Teams"),
+        ("teams.exe", "Microsoft Teams"),
+        ("webex.exe", "Webex"),
+        ("ciscocollabhost.exe", "Webex"),
+        ("atmgr.exe", "Webex"),
+        ("slack.exe", "Slack"),
+        ("discord.exe", "Discord"),
+        ("skype.exe", "Skype"),
+        // A call in a browser: Google Meet, Teams or Zoom on the web.
+        ("chrome.exe", "Chrome"),
+        ("msedge.exe", "Edge"),
+        ("brave.exe", "Brave"),
+        ("arc.exe", "Arc"),
+        ("firefox.exe", "Firefox"),
+    ];
+    const PACKAGES: [(&str, &str); 6] = [
+        ("msteams_", "Microsoft Teams"),
+        ("microsoft.skypeapp_", "Skype"),
+        ("91750d7e.slack_", "Slack"),
+        ("5319275a.whatsappdesktop_", "WhatsApp"),
+        ("thebrowsercompany.arc_", "Arc"),
+        ("mozilla.firefox_", "Firefox"),
+    ];
+    let entry = entry.to_lowercase();
+    let program = entry.rsplit('#').next().unwrap_or_default();
+    PROGRAMS
+        .iter()
+        .find(|(name, _)| program == *name)
+        .or_else(|| PACKAGES.iter().find(|(prefix, _)| entry.starts_with(prefix)))
+        .map(|(_, name)| *name)
+}
+
+#[cfg(windows)]
+mod mic {
+    use windows::Win32::System::SystemInformation::GetTickCount64;
+    use windows_registry::{Key, CURRENT_USER};
+
+    const LIST: &str =
+        r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
+    /// From 1601, where Windows counts from, to 1970, in its units of 100 ns.
+    const EPOCH: u64 = 116_444_736_000_000_000;
+
+    /// When the computer was started, as Windows writes a time.
+    fn started() -> u64 {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |passed| passed.as_millis() as u64);
+        // SAFETY: an argument-free query.
+        let up = unsafe { GetTickCount64() };
+        EPOCH + now.saturating_sub(up) * 10_000
+    }
+
+    /// Whether the app uses the microphone now: it started, and has not stopped.
+    /// One from before the computer was started was cut off, not stopped.
+    fn is_using(app: &Key, started: u64) -> bool {
+        app.get_u64("LastUsedTimeStop").is_ok_and(|stop| stop == 0)
+            && app.get_u64("LastUsedTimeStart").is_ok_and(|start| start > started)
+    }
+
+    /// The entries of the apps using the microphone now.
+    pub fn apps_using_microphone() -> Vec<String> {
+        let started = started();
+        let mut using = Vec::new();
+        for list in [LIST.to_string(), format!(r"{LIST}\NonPackaged")] {
+            let Ok(list) = CURRENT_USER.open(list) else {
+                continue;
+            };
+            let Ok(names) = list.keys() else {
+                continue;
+            };
+            using.extend(names.filter(|name| list.open(name).is_ok_and(|app| is_using(&app, started))));
+        }
+        using
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -159,7 +242,9 @@ fn call_on_microphone() -> Option<&'static str> {
     return mic::apps_using_microphone().iter().find_map(|bundle| call_app(bundle));
     #[cfg(target_os = "linux")]
     return super::linux_calls::current();
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    return mic::apps_using_microphone().iter().find_map(|entry| windows_call_app(entry));
+    #[cfg(not(desktop))]
     None
 }
 
@@ -256,6 +341,16 @@ pub fn forget_offer() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_apps_are_known_by_their_program_or_package() {
+        assert_eq!(windows_call_app("C:#Program Files#Google#Chrome#Application#chrome.exe"), Some("Chrome"));
+        assert_eq!(windows_call_app("C:#Users#me#AppData#Roaming#Zoom#bin#Zoom.exe"), Some("Zoom"));
+        assert_eq!(windows_call_app("MSTeams_8wekyb3d8bbwe"), Some("Microsoft Teams"));
+        // Loudio's own recording, and an app that only sounds like one.
+        assert_eq!(windows_call_app("D:#apps#loudio.exe"), None);
+        assert_eq!(windows_call_app("C:#tools#notzoom.exe"), None);
+    }
 
     #[test]
     fn call_apps_and_their_helpers_are_named() {

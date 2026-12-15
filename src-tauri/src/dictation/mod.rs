@@ -2,31 +2,42 @@
 //! where the cursor is.
 //!
 //! The gesture rules are pure ([`machine`]) and shared by every platform. What
-//! reads the key, records, and types differs per system; macOS and Linux have
-//! it, and the other systems report that it is not available yet.
+//! reads the key, records, and types differs per system. macOS and Windows share
+//! all but their `system` and `field` modules.
 
 use serde::Serialize;
 
 pub mod machine;
-// Windows has no dictation to use it yet.
-#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
+#[cfg_attr(not(desktop), allow(dead_code))]
 pub mod own_field;
 
-#[cfg(target_os = "macos")]
-mod bar;
-#[cfg(target_os = "macos")]
-mod capture;
-#[cfg(target_os = "macos")]
-mod learn;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(desktop)]
 mod fixes;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(desktop)]
 mod tips;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
+mod bar;
+#[cfg(any(target_os = "macos", windows))]
+mod capture;
+#[cfg(any(target_os = "macos", windows))]
+mod learn;
+#[cfg(any(target_os = "macos", windows))]
 mod service;
+#[cfg(any(target_os = "macos", windows))]
+mod typing;
 #[cfg(target_os = "macos")]
+#[path = "macos.rs"]
+mod system;
+#[cfg(target_os = "macos")]
+#[path = "macos_field.rs"]
+mod field;
+#[cfg(windows)]
+#[path = "windows.rs"]
+pub mod system;
+#[cfg(windows)]
+#[path = "windows_field.rs"]
+mod field;
+#[cfg(any(target_os = "macos", windows))]
 pub use service::{
     apply_settings, init, open_keyboard_settings, open_privacy_settings, paste_last,
     request_access, status, toggle,
@@ -41,21 +52,21 @@ pub use linux::{
     screenshot_key_is_lost, status, toggle,
 };
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn dismiss_tip(app: &tauri::AppHandle) {
     bar::hide_tip(app);
     // The call offer's "Not now" too; it is not offered again in that call.
     bar::show_offer(app, None);
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn dismiss_tip(_app: &tauri::AppHandle) {}
 
 /// The Bar's "Fix them" on a learned fix: the same mistake fixed again
 /// wherever it is left in that dictation.
 #[tauri::command]
 pub async fn bar_fix_learned(app: tauri::AppHandle, window: tauri::Window) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     {
         tauri::async_runtime::spawn_blocking(move || {
             give_back_focus(&window);
@@ -72,7 +83,7 @@ pub async fn bar_fix_learned(app: tauri::AppHandle, window: tauri::Window) -> Re
         .await
         .map_err(|error| error.to_string())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = (app, window);
         Ok(())
@@ -82,9 +93,9 @@ pub async fn bar_fix_learned(app: tauri::AppHandle, window: tauri::Window) -> Re
 /// Closes the learned card.
 #[tauri::command]
 pub fn dismiss_learned(app: tauri::AppHandle) {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     bar::hide_learned(&app);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     let _ = app;
 }
 
@@ -92,23 +103,23 @@ pub fn dismiss_learned(app: tauri::AppHandle) {
 /// of its window takes the mouse.
 #[tauri::command]
 pub fn bar_box(width: f64, height: f64) {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     bar::set_box(width, height);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     let _ = (width, height);
 }
 
 /// What the Bar shows now, read by its page when it loads.
 #[tauri::command]
 pub fn bar_snapshot() -> serde_json::Value {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     return serde_json::to_value(bar::snapshot()).unwrap_or_default();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     serde_json::Value::Null
 }
 
 /// Offers to take notes in a call, above the Bar; `None` takes it away.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn offer_notes(app: &tauri::AppHandle, text: Option<String>) -> bool {
     bar::show_offer(app, text)
 }
@@ -118,13 +129,13 @@ pub fn offer_notes(_app: &tauri::AppHandle, text: Option<String>) -> bool {
     linux::offer_notes(text)
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(desktop))]
 pub fn offer_notes(_app: &tauri::AppHandle, _text: Option<String>) -> bool {
     false
 }
 
 /// A short message on the Bar.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn say(app: &tauri::AppHandle, text: String) {
     bar::say(app, text);
 }
@@ -134,16 +145,16 @@ pub fn say(_app: &tauri::AppHandle, text: String) {
     linux::say(text);
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(desktop))]
 pub fn say(_app: &tauri::AppHandle, _text: String) {}
 
 /// Why a button on the Bar did nothing, on the Bar. Linux's Bar says so itself.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn say_problem(app: &tauri::AppHandle, text: String) {
     bar::say_problem(app, text);
 }
 
-#[cfg(all(desktop, not(target_os = "macos")))]
+#[cfg(target_os = "linux")]
 pub fn say_problem(_app: &tauri::AppHandle, _text: String) {}
 
 /// What a dictation being worked on is doing, on the Bar.
@@ -158,17 +169,17 @@ pub fn working(_text: String) {}
 /// Clicking the Bar makes Loudio the active app; this makes the app that was
 /// in front active again. Called by each Bar button before it acts.
 pub fn give_back_focus(window: &tauri::Window) {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     if window.label() == "bar" {
         bar::give_back_focus();
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     let _ = window;
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(desktop))]
 mod unsupported;
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(desktop))]
 pub use unsupported::{
     apply_settings, init, open_keyboard_settings, open_privacy_settings, paste_last,
     request_access, status, toggle,
@@ -194,7 +205,8 @@ pub struct Status {
 }
 
 /// The key that is held to dictate. Fn first; the right-hand modifiers are for
-/// keyboards that have no Fn key, which is most that are not Apple's.
+/// keyboards that have no Fn key, which is most that are not Apple's. Windows
+/// never sees Fn: there it stands for the right Ctrl.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HoldKey {
     Fn,
@@ -216,6 +228,13 @@ impl HoldKey {
 
     /// As it is printed on the keyboard.
     pub fn label(self) -> &'static str {
+        #[cfg(windows)]
+        return match self {
+            Self::RightOption => "right Alt",
+            Self::RightCommand => "right Windows key",
+            Self::Fn | Self::RightControl => "right Ctrl",
+        };
+        #[cfg(not(windows))]
         match self {
             Self::Fn => "fn",
             Self::RightOption => "right ⌥ option",

@@ -87,18 +87,8 @@ fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && name.len() < 60 && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_:.".contains(c)) && !name.starts_with('-')
 }
 
-/// No black window beside Loudio's (`CREATE_NO_WINDOW`).
 #[cfg(windows)]
-const NO_WINDOW: u32 = 0x0800_0000;
-
-/// A folder as `cmd` takes it. `canonicalize` gives `\\?\C:\…` on Windows;
-/// `cmd` refuses that and works in the Windows folder instead.
-fn for_cmd(root: &Path) -> PathBuf {
-    match root.to_str().and_then(|path| path.strip_prefix(r"\\?\")) {
-        Some(plain) if plain.as_bytes().get(1) == Some(&b':') => PathBuf::from(plain),
-        _ => root.to_path_buf(),
-    }
-}
+use crate::process::NO_WINDOW;
 
 fn runner(root: &Path) -> &'static str {
     [("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("bun.lock", "bun"), ("bun.lockb", "bun")]
@@ -222,7 +212,7 @@ pub async fn start(app: &AppHandle, project: &str, root: &Path, name: &str) -> R
         command
     };
     command
-        .current_dir(for_cmd(root))
+        .current_dir(root)
         // Loudio's browser shows it, not a new window of another.
         .env("BROWSER", "none")
         .env("FORCE_COLOR", "0")
@@ -429,14 +419,6 @@ mod tests {
         std::fs::write(root.join("yarn.lock"), "").unwrap();
         assert_eq!(runner(&root), "yarn");
         std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn cmd_gets_a_folder_it_can_work_in() {
-        assert_eq!(for_cmd(Path::new(r"\\?\C:\Users\asha\shop")), Path::new(r"C:\Users\asha\shop"));
-        for same in [r"C:\shop", r"\\?\UNC\office\shop", "/home/asha/shop"] {
-            assert_eq!(for_cmd(Path::new(same)), Path::new(same));
-        }
     }
 
     #[test]

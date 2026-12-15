@@ -20,11 +20,11 @@ use tauri::{AppHandle, Emitter};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
-    process::{Child, Command},
+    process::Child,
     sync::Mutex,
 };
 
-use crate::{model_info::Capability, models::AppSettings, paths::runtime_dir};
+use crate::{model_info::Capability, models::AppSettings, paths::runtime_dir, process::quiet_command};
 
 #[cfg(desktop)]
 pub mod converse;
@@ -471,7 +471,7 @@ async fn find_engine(app: &AppHandle) -> (Option<PathBuf>, bool) {
         if !candidate.exists() {
             continue;
         }
-        let runs = Command::new(&candidate)
+        let runs = quiet_command(&candidate)
             .arg("--version")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -559,10 +559,11 @@ pub async fn install_engine(app: &AppHandle) -> Result<()> {
             // Reinstall also repairs a copy whose ggml library went missing.
             (brew, vec!["reinstall".into(), "llama.cpp".into()])
         } else {
-            (
-                "winget".into(),
-                vec!["install".into(), "-e".into(), "--id".into(), "ggml.llamacpp".into()],
-            )
+            #[cfg(windows)]
+            let args = crate::windows_tools::winget_install_args("ggml.llamacpp");
+            #[cfg(not(windows))]
+            let args = Vec::new();
+            ("winget".into(), args)
         };
 
         let mut progress = crate::install_progress::InstallProgress::default();
@@ -578,6 +579,9 @@ pub async fn install_engine(app: &AppHandle) -> Result<()> {
         })
         .await
     };
+    // What winget installed is on the PATH only for programs started later.
+    #[cfg(windows)]
+    crate::windows_tools::refresh_path(app);
 
     let (message, error) = match &result {
         Ok(_) if find_engine(app).await.0.is_some() => ("The rewrite engine is ready.".to_string(), false),
@@ -752,7 +756,7 @@ async fn ensure_started_with(app: &AppHandle, context: u32) -> Result<u16> {
         stop_leftovers(&runtime, &engine);
     }
     let port = free_port()?;
-    let child = Command::new(engine)
+    let child = quiet_command(engine)
         .args([
             "-m",
             &model.to_string_lossy(),
@@ -846,6 +850,10 @@ async fn wait_until_healthy(port: u16) -> Result<()> {
             if status == 200 {
                 return Ok(());
             }
+        }
+        // Stopped, or another model was chosen: this one will never answer.
+        if SERVER.lock().await.as_ref().is_none_or(|server| server.port != port) {
+            return Err(anyhow!("Another rewrite model was chosen while this one loaded"));
         }
         tokio::time::sleep(Duration::from_millis(400)).await;
     }

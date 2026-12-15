@@ -956,7 +956,7 @@ pub fn set_window_menu_visible(window: tauri::WebviewWindow, visible: bool) -> R
 }
 
 /// Undo, Redo, Cut, Copy, Paste or SelectAll in the text box in use, for the
-/// menu on Linux. The other systems' menus do it themselves.
+/// menu on Linux and Windows. The menu bar on a Mac does it itself.
 #[tauri::command]
 pub fn edit_text(window: tauri::WebviewWindow, command: String) -> Result<(), String> {
     #[cfg(target_os = "linux")]
@@ -964,7 +964,25 @@ pub fn edit_text(window: tauri::WebviewWindow, command: String) -> Result<(), St
         .with_webview(move |page| webkit2gtk::WebViewExt::execute_editing_command(&page.inner(), &command))
         .map_err(|error| error.to_string());
 
-    #[cfg(not(target_os = "linux"))]
+    // A page may not paste by itself on Windows, so the key is pressed.
+    #[cfg(windows)]
+    {
+        let key = match command.as_str() {
+            "Undo" => 'Z',
+            "Redo" => 'Y',
+            "Cut" => 'X',
+            "Copy" => 'C',
+            "Paste" => 'V',
+            "SelectAll" => 'A',
+            _ => return Err(format!("There is no editing command called {command}.")),
+        };
+        if !window.is_focused().unwrap_or(false) {
+            return Ok(());
+        }
+        crate::dictation::system::press_shortcut(key).map_err(|error| error.to_string())
+    }
+
+    #[cfg(not(any(target_os = "linux", windows)))]
     {
         let _ = (window, command);
         Ok(())

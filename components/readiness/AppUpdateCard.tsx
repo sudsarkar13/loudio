@@ -50,6 +50,7 @@ export function AppUpdateCard(update: UseAppUpdateResult) {
 		availableVersion,
 		releaseNotes,
 		downloadPercent,
+		isLeftOut,
 		installInfo,
 		canSelfUpdate,
 		checkForUpdate,
@@ -80,7 +81,7 @@ export function AppUpdateCard(update: UseAppUpdateResult) {
 			case "unsupported":
 				return `Updates are managed by ${installInfo?.label ?? "your package manager"}`;
 			case "error":
-				return "Update check unavailable";
+				return isLeftOut ? "No update for this system yet" : "Update check unavailable";
 			case "idle":
 			default:
 				return "Application updates";
@@ -102,6 +103,7 @@ export function AppUpdateCard(update: UseAppUpdateResult) {
 			case "unsupported":
 				return `${installInfo?.label ?? "This package"} installs Loudio updates for you, so there is nothing to do here.`;
 			case "error":
+				if (isLeftOut) return "The newest release has no version for this computer's system.";
 				return (
 					"Could not reach the release server. This does not affect " +
 					"transcription — try again later."

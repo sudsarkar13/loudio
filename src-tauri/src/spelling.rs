@@ -4,6 +4,7 @@
 //! Only on request ("fix spelling" over a selection, or the Bar's button after
 //! a fix), so the person sees what changed and can undo it in their app.
 
+#[cfg(not(windows))]
 use std::{collections::HashSet, sync::OnceLock};
 
 use crate::{
@@ -27,6 +28,7 @@ const MIN_CLOSE_LEN: usize = 4;
 /// The system's English word list, lowercased: a word in it is a real word,
 /// never "fixed" into a name. Empty where there is none, and then only exact
 /// learned fixes are made.
+#[cfg(not(windows))]
 fn english_words() -> &'static HashSet<String> {
     static WORDS: OnceLock<HashSet<String>> = OnceLock::new();
     WORDS.get_or_init(|| {
@@ -37,13 +39,90 @@ fn english_words() -> &'static HashSet<String> {
 }
 
 /// Whether `word` is an ordinary English word, by the system's list.
+#[cfg(not(windows))]
 pub fn is_english_word(word: &str) -> bool {
     english_words().contains(&word.to_lowercase())
 }
 
 /// Whether the system has a word list, so close matches are safe to make.
+#[cfg(not(windows))]
 pub fn can_match_close() -> bool {
     !english_words().is_empty()
+}
+
+/// Windows has no list to read, but a spell checker to ask.
+#[cfg(windows)]
+pub use windows_words::{can_match_close, is_english_word};
+
+#[cfg(windows)]
+mod windows_words {
+    use windows::{
+        core::HSTRING,
+        Win32::{
+            Foundation::S_OK,
+            Globalization::{ISpellChecker, ISpellCheckerFactory, SpellCheckerFactory},
+            System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED},
+        },
+    };
+
+    thread_local! {
+        /// For American and British spelling, or whichever English Windows has.
+        static CHECKERS: Vec<ISpellChecker> = checkers().unwrap_or_default();
+    }
+
+    fn checkers() -> windows::core::Result<Vec<ISpellChecker>> {
+        // SAFETY: COM is started on this thread first. If the thread has it
+        // already, in either way, that does as well.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let factory: ISpellCheckerFactory = CoCreateInstance(&SpellCheckerFactory, None, CLSCTX_INPROC_SERVER)?;
+            let english = ["en-US", "en-GB", "en-IN", "en-AU", "en-CA"];
+            Ok(english.iter().filter_map(|language| factory.CreateSpellChecker(&HSTRING::from(*language)).ok()).take(2).collect())
+        }
+    }
+
+    fn passes(checker: &ISpellChecker, word: &str) -> bool {
+        // SAFETY: plain calls on an object of this thread; `mistake` outlives its call.
+        unsafe {
+            let Ok(mistakes) = checker.Check(&HSTRING::from(word)) else { return false };
+            let mut mistake = None;
+            mistakes.Next(&mut mistake) != S_OK
+        }
+    }
+
+    /// Whether `word` is an ordinary English word, or a name Windows knows.
+    pub fn is_english_word(word: &str) -> bool {
+        let lower = word.to_lowercase();
+        let mut letters = lower.chars();
+        // "friday" is a mistake to Windows, "Friday" is not.
+        let name: String = letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default();
+        CHECKERS.with(|all| all.iter().any(|checker| passes(checker, &lower) || passes(checker, &name)))
+    }
+
+    /// Whether Windows can check English, so close matches are safe to make.
+    pub fn can_match_close() -> bool {
+        CHECKERS.with(|all| !all.is_empty())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn windows_tells_words_from_mistakes() {
+            // A Windows without English has nothing to ask.
+            if !can_match_close() {
+                eprintln!("skipped: no English spell checker");
+                return;
+            }
+            for word in ["report", "Friday", "friday", "colour", "color"] {
+                assert!(is_english_word(word), "{word}");
+            }
+            for word in ["Sudipta", "reprot", "loudoi"] {
+                assert!(!is_english_word(word), "{word}");
+            }
+        }
+    }
 }
 
 /// The term `word` looks like a misspelling of: same first letter, one letter

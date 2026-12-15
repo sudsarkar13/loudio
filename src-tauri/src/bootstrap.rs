@@ -35,6 +35,10 @@ async fn install_with_progress(app: &AppHandle, bin: &str, args: &[String]) -> a
     .map(|_| ())
 }
 
+/// Windows has no Homebrew to fall back on, and nothing is installed there
+/// uninvited.
+const INSTALLED_FROM_SETUP: &str = "press Install on the System Readiness page";
+
 /// The whisper.cpp model the saved settings ask for, if whisper.cpp is the
 /// engine in use.
 fn selected_ggml_model(app: &AppHandle) -> Option<String> {
@@ -92,6 +96,8 @@ pub async fn bootstrap_runtime(app: AppHandle) -> Result<String, String> {
 
         let installed = if cfg!(target_os = "linux") {
             apt_install(&["ffmpeg"]).await.map_err(|e| e.to_string())
+        } else if cfg!(target_os = "windows") {
+            Err(INSTALLED_FROM_SETUP.into())
         } else {
             match ensure_homebrew_available().await {
                 Ok(brew_bin) => {
@@ -151,6 +157,8 @@ pub async fn bootstrap_runtime(app: AppHandle) -> Result<String, String> {
 
         let installed = if cfg!(target_os = "linux") {
             install_whisper_cpp_linux().await.map_err(|e| e.to_string())
+        } else if cfg!(target_os = "windows") {
+            Err(INSTALLED_FROM_SETUP.into())
         } else {
             match ensure_homebrew_available().await {
                 Ok(brew_bin) => {

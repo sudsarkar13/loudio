@@ -131,11 +131,49 @@ pub struct Microphone {
 /// macOS names a Mac's own microphone this way, whatever the model.
 const BUILT_IN_MICROPHONE: &str = "BuiltInMicrophoneDevice";
 
+/// How likely a microphone is the one in the computer, lower being likelier; not
+/// at all for one on USB, on Bluetooth, or made by a program. `bus` is what it
+/// hangs on and `form` its kind, as Windows keeps them.
+#[cfg(any(windows, test))]
+fn built_in_rank(name: &str, bus: &str, form: u32) -> Option<u8> {
+    const A_MICROPHONE: u32 = 4;
+    let bus = bus.to_ascii_uppercase();
+    if form != A_MICROPHONE || bus.is_empty() || ["USB", "BTH", "ROOT", "SWD"].iter().any(|other| bus.starts_with(other)) {
+        return None;
+    }
+    let name = name.to_lowercase();
+    let says = |words: &[&str]| words.iter().any(|word| name.contains(word));
+    Some(match () {
+        _ if says(&["array", "internal"]) => 0,
+        _ if says(&["external", "headset", "jack"]) => 2,
+        _ => 1,
+    })
+}
+
+/// The computer's own microphone among these, from what Windows keeps of each.
+#[cfg(windows)]
+fn find_built_in(found: &mut [Microphone]) {
+    const KEPT: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture";
+    let rank = |mic: &Microphone| {
+        let key = mic.id.rsplit('.').next()?;
+        let kept = windows_registry::LOCAL_MACHINE.open(format!(r"{KEPT}\{key}\Properties")).ok()?;
+        built_in_rank(
+            &kept.get_string("{a45c254e-df1c-4efd-8020-67d146a850e0},2").ok()?,
+            &kept.get_string("{a45c254e-df1c-4efd-8020-67d146a850e0},24").ok()?,
+            kept.get_u32("{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0").ok()?,
+        )
+    };
+    if let Some((_, mic)) = found.iter_mut().filter_map(|mic| Some((rank(mic)?, mic))).min_by_key(|(rank, _)| *rank) {
+        mic.built_in = true;
+    }
+}
+
 fn microphones() -> Vec<Microphone> {
     let Ok(catalog) = discover_query(&DiscoveryQuery::default()) else {
         return Vec::new();
     };
-    catalog
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut found: Vec<Microphone> = catalog
         .input_devices
         .iter()
         .filter_map(|device| {
@@ -143,21 +181,22 @@ fn microphones() -> Vec<Microphone> {
             let name = device.name().map_or_else(|| id.clone(), |name| name.to_string());
             Some(Microphone { built_in: id == BUILT_IN_MICROPHONE, id, name })
         })
-        .collect()
+        .collect();
+    #[cfg(windows)]
+    find_built_in(&mut found);
+    found
 }
 
 /// Where your voice is recorded from: the microphone chosen in Settings while
 /// it is connected, otherwise whatever the system uses.
 fn microphone_target(choice: &str) -> CaptureTarget {
     let follow = || CaptureTarget::microphone(DefaultDeviceMode::Follow);
-    let wanted = match choice {
-        "system" => return follow(),
-        "builtin" => BUILT_IN_MICROPHONE,
-        id => id,
-    };
+    if choice == "system" {
+        return follow();
+    }
     microphones()
         .iter()
-        .find(|mic| mic.id == wanted)
+        .find(|mic| if choice == "builtin" { mic.built_in } else { mic.id == choice })
         .and_then(|mic| CaptureTarget::input_device(mic.id.as_str()).ok())
         .unwrap_or_else(follow)
 }
@@ -1078,4 +1117,64 @@ pub fn notes_delete(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn notes_resummarize(app: AppHandle, id: String) -> Result<Note, String> {
     resummarize(&app, &id).await.map_err(text_error)
+}
+
+#[cfg(test)]
+mod sound_tests {
+    use super::*;
+
+    #[test]
+    fn the_computers_own_microphone_is_told_from_others() {
+        let own = built_in_rank("Microphone", "HDAUDIO", 4);
+        assert!(own.is_some());
+        assert!(built_in_rank("Microphone Array", "INTELAUDIO", 4) < own);
+        assert!(built_in_rank("External Microphone", "HDAUDIO", 4) > own);
+        for (name, bus, form) in [("Microphone", "USB", 4), ("Headset", "BTHHFENUM", 5), ("Microphone", "BTHENUM", 4), ("Microphone", "ROOT", 4), ("Stereo Mix", "HDAUDIO", 10)] {
+            assert_eq!(built_in_rank(name, bus, form), None, "{name} on {bus}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "lists this computer's microphones"]
+    fn microphones_of_this_computer() {
+        for mic in microphones() {
+            println!("{} {} {}", mic.built_in, mic.name, mic.id);
+        }
+    }
+
+    /// Run while something plays: `NOTES_OUT` is where the computer's sound is
+    /// written. The microphone is only measured, never kept.
+    #[test]
+    #[ignore = "records this computer's sound and microphone for ten seconds"]
+    fn a_call_is_heard_on_both_sides() {
+        let out = std::env::var("NOTES_OUT").expect("NOTES_OUT");
+        let listen = |source: Source, mut keep: Option<AudioFile>| {
+            thread::spawn(move || {
+                let mut capture = open(target_for(source, "")).expect("open");
+                let mut bytes = vec![0u8; RATE / 10 * 4];
+                let (started, mut frames, mut peak) = (std::time::Instant::now(), 0, 0f32);
+                while started.elapsed() < Duration::from_secs(10) {
+                    let read = capture.read_into(&mut bytes, RATE / 10, Duration::from_millis(250)).expect("read");
+                    frames += read.frames;
+                    for sample in bytes[..read.frames * 4].as_chunks::<4>().0 {
+                        let sample = f32::from_le_bytes(*sample);
+                        peak = peak.max(sample.abs());
+                        if let Some(file) = keep.as_mut() {
+                            file.write_sample((sample.clamp(-1.0, 1.0) * 32767.0) as i16).expect("write");
+                        }
+                    }
+                }
+                if let Some(file) = keep {
+                    file.finalize().expect("finish");
+                }
+                eprintln!("{}: {frames} frames, peak {peak:.4}", source.name());
+                frames
+            })
+        };
+        let others = listen(Source::Others, Some(hound::WavWriter::create(out, wav_spec()).expect("file")));
+        let you = listen(Source::You, None);
+        assert!(others.join().expect("others") > 0);
+        assert!(you.join().expect("you") > 0);
+    }
 }

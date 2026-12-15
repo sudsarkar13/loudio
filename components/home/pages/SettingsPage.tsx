@@ -31,6 +31,13 @@ const DICTATION_KEYS: Array<{ value: DictationKey; label: string }> = [
 	{ value: "rightControl", label: "Right Control ⌃" },
 ];
 
+/** Windows never sees fn: the keyboard keeps it to itself. */
+const WINDOWS_KEYS: typeof DICTATION_KEYS = [
+	{ value: "rightControl", label: "Right Ctrl" },
+	{ value: "rightOption", label: "Right Alt" },
+	{ value: "rightCommand", label: "Right Windows key" },
+];
+
 export type SettingsSection =
 	| "general"
 	| "speech"
@@ -386,14 +393,19 @@ export function SettingsPage(props: SettingsPageProps) {
 	// Known only once running in the window, like the ⌘, chip.
 	const [isMac, setIsMac] = useState<boolean>(false);
 	const [isLinux, setIsLinux] = useState<boolean>(false);
+	const [isWindows, setIsWindows] = useState<boolean>(false);
 	useEffect(() => {
 		setIsMac(/mac/i.test(navigator.userAgent));
 		setIsLinux(/linux/i.test(navigator.userAgent) && !/android/i.test(navigator.userAgent));
+		setIsWindows(/windows/i.test(navigator.userAgent));
 	}, []);
 	// The same setting is worded for the system it runs on.
 	const systemName = isMac ? "macOS" : isLinux ? "Ubuntu / Linux" : "Windows";
 	const trayName = isMac ? "menu bar" : isLinux ? "top bar" : "system tray";
 	const quitKeys = isMac ? "⌘Q" : "Ctrl+Q";
+	const keyChoices = isWindows ? WINDOWS_KEYS : DICTATION_KEYS;
+	// What is saved until a key is chosen is fn, which stands for right Ctrl on Windows.
+	const keyInUse = isWindows && settings.dictationKey === "fn" ? "rightControl" : settings.dictationKey;
 	const soundSettings =
 		isMac ? "System Settings > Sound > Input"
 		: isLinux ? "Settings > Sound > Input"
@@ -562,6 +574,8 @@ export function SettingsPage(props: SettingsPageProps) {
 										hint={
 											isLinux ?
 												`Most keyboards not made by Apple have no fn key; choose another key instead. Hold it now to check that Loudio sees it${keyDown ? ": it does" : ""}.`
+											: isWindows ?
+												"You can change apps while you hold it: the text goes where the cursor is when you let go. Pressing another key while holding it cancels, so shortcuts still work. If right Alt types letters like € on your keyboard, choose another."
 											:	"Most keyboards not made by Apple have no fn key; choose a right-hand key instead. Pressing another key while holding it cancels, so shortcuts still work."
 										}>
 										{isLinux ?
@@ -572,11 +586,11 @@ export function SettingsPage(props: SettingsPageProps) {
 											/>
 										:	<Select
 												label="Key to hold"
-												value={settings.dictationKey}
+												value={keyInUse}
 												onChange={(value) =>
 													patch({ dictationKey: value as DictationKey })
 												}>
-												{DICTATION_KEYS.map((key) => (
+												{keyChoices.map((key) => (
 													<option key={key.value} value={key.value}>
 														{key.label}
 													</option>
@@ -602,7 +616,7 @@ export function SettingsPage(props: SettingsPageProps) {
 													patch({ dictationKey2: value as DictationKey | "none" })
 												}>
 												<option value="none">None</option>
-												{DICTATION_KEYS.filter((key) => key.value !== settings.dictationKey).map((key) => (
+												{keyChoices.filter((key) => key.value !== keyInUse).map((key) => (
 													<option key={key.value} value={key.value}>
 														{key.label}
 													</option>
@@ -632,22 +646,27 @@ export function SettingsPage(props: SettingsPageProps) {
 								<Group title="Access this needs">
 									<ul className="access-list">
 										<Access granted={status.microphone} label="Microphone: hears you" />
-										<Access
-											granted={status.inputMonitoring}
-											label={isLinux ? "Keyboard: sees the key" : "Input Monitoring: sees the key"}
-										/>
-										<Access
-											granted={status.accessibility}
-											label={isLinux ? "Typing: types the text" : "Accessibility: types the text"}
-										/>
+										{/* Windows asks for the microphone alone. */}
+										{isWindows ? null : (
+											<>
+												<Access
+													granted={status.inputMonitoring}
+													label={isLinux ? "Keyboard: sees the key" : "Input Monitoring: sees the key"}
+												/>
+												<Access
+													granted={status.accessibility}
+													label={isLinux ? "Typing: types the text" : "Accessibility: types the text"}
+												/>
+											</>
+										)}
 									</ul>
 									<div className="setting-actions">
 										{missingAccess ?
 											<>
 												<button type="button" className="btn btn-primary" onClick={dictation.requestAccess}>
-													Allow access
+													{isWindows ? "Open Microphone settings" : "Allow access"}
 												</button>
-												{isLinux ? null : (
+												{isLinux || isWindows ? null : (
 													<button type="button" className="btn btn-ghost" onClick={dictation.openPrivacySettings}>
 														Open Privacy settings
 													</button>
@@ -658,6 +677,8 @@ export function SettingsPage(props: SettingsPageProps) {
 									<p className="setting-note">
 										{isLinux ?
 											"Your desktop asks once, in its own dialogs, and remembers. Dictation starts by itself after that. Escape while recording, and dictating into a terminal, need the Bar on GNOME."
+										: isWindows ?
+											"Windows lets no app type into one that runs as administrator: there the text stays on the clipboard, for you to paste."
 										:	"Dictation starts by itself once access is allowed. If another dictation app uses the same key, quit it or choose another key."}
 									</p>
 									{status.problem ?

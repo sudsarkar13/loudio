@@ -365,7 +365,7 @@ pub async fn translate_text(
 async fn run_python_with_stdin(python: &str, script: &PathBuf, job: &str) -> Result<String> {
     use tokio::io::AsyncWriteExt;
 
-    let mut child = tokio::process::Command::new(python)
+    let mut child = crate::process::quiet_command(python)
         .arg(script)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

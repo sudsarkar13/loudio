@@ -125,7 +125,7 @@ fn activate(app: &AppHandle) {
 
 /// Shows the window when Loudio is opened, but not when it is opened
 /// at login: then it waits in the menu bar or tray. The window starts hidden
-/// (tauri.macos.conf.json, tauri.linux.conf.json) so it never flashes up first.
+/// (tauri.macos.conf.json, tauri.linux.conf.json, tauri.windows.conf.json) so it never flashes up first.
 pub fn show_at_start(app: &AppHandle) {
     let at_login = launched_at_login(app);
     if !at_login {
@@ -135,7 +135,7 @@ pub fn show_at_start(app: &AppHandle) {
 
 /// Whether Loudio was opened by logging in.
 ///
-/// Linux: its own autostart entry says so. macOS says so on the "open
+/// Linux and Windows: their own autostart entry says so. macOS says so on the "open
 /// application" Apple event it sends at launch, which is still being handled
 /// while the app finishes launching.
 fn launched_at_login(app: &AppHandle) -> bool {
@@ -217,7 +217,12 @@ fn launched_at_login(app: &AppHandle) -> bool {
         );
         at_login
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    {
+        let _ = app;
+        windows_login::opened()
+    }
+    #[cfg(not(desktop))]
     {
         let _ = app;
         false
@@ -523,6 +528,51 @@ mod linux_login {
     }
 }
 
+/// Windows starts what is listed in the registry's Run key, which the installer
+/// clears when Loudio is removed.
+#[cfg(windows)]
+mod windows_login {
+    use windows_registry::CURRENT_USER;
+
+    const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    /// What Task Manager's "Startup apps" page keeps: an odd first byte is off.
+    const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    const NAME: &str = "Loudio";
+    const MARK: &str = "--at-login";
+
+    /// Whether logging in opened this copy. After an update Loudio is started
+    /// again with the same arguments, and the window is wanted then: only what
+    /// the desktop itself started counts.
+    pub fn opened() -> bool {
+        std::env::args().any(|argument| argument == MARK)
+            && crate::windows_tools::parent_program().is_some_and(|name| name.eq_ignore_ascii_case("explorer.exe"))
+    }
+
+    pub fn enabled() -> bool {
+        let is_listed = CURRENT_USER.open(RUN).and_then(|key| key.get_string(NAME)).is_ok();
+        let is_off = CURRENT_USER
+            .open(APPROVED)
+            .and_then(|key| key.get_value(NAME))
+            .is_ok_and(|value| value.first().is_some_and(|byte| byte % 2 == 1));
+        is_listed && !is_off
+    }
+
+    pub fn set(enabled: bool) -> Result<(), String> {
+        let key = CURRENT_USER.create(RUN).map_err(|error| error.to_string())?;
+        if !enabled {
+            let is_listed = key.get_string(NAME).is_ok();
+            return if is_listed { key.remove_value(NAME).map_err(|error| error.to_string()) } else { Ok(()) };
+        }
+        let program = std::env::current_exe().map_err(|error| error.to_string())?;
+        key.set_string(NAME, format!("\"{}\" {MARK}", program.display())).map_err(|error| error.to_string())?;
+        // Asked for here, it is no longer off in Task Manager.
+        if let Ok(approved) = CURRENT_USER.create(APPROVED) {
+            let _ = approved.remove_value(NAME);
+        }
+        Ok(())
+    }
+}
+
 /// Set by the autostart entry on Linux: logging in opened Loudio.
 #[cfg(any(target_os = "linux", test))]
 const LOGIN_MARK: &str = "LOUDIO_AT_LOGIN";
@@ -549,7 +599,9 @@ pub fn open_at_login_enabled() -> bool {
     return login::enabled();
     #[cfg(target_os = "linux")]
     return linux_login::enabled();
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    return windows_login::enabled();
+    #[cfg(not(desktop))]
     false
 }
 
@@ -559,7 +611,9 @@ pub fn set_open_at_login(enabled: bool) -> Result<(), String> {
     return login::set(enabled);
     #[cfg(target_os = "linux")]
     return linux_login::set(enabled);
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    return windows_login::set(enabled);
+    #[cfg(not(desktop))]
     {
         let _ = enabled;
         Err("Opening at login is not available on this system yet.".into())

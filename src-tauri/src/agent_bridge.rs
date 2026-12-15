@@ -464,6 +464,7 @@ async fn capture_window(app: &tauri::AppHandle, label: &str) -> Result<String> {
     let dir = crate::paths::app_data_dir(app)?.join("agent-screenshots");
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(format!("{}.png", uuid::Uuid::new_v4()));
+    #[cfg_attr(windows, allow(unused_variables))]
     let target = path.to_string_lossy().to_string();
 
     // Raised and focused first. The capture below takes a *screen region*, not a

@@ -241,7 +241,7 @@ export function BarOverlay() {
 	if (payload === null) return null;
 
 	if (payload.state === "idle") {
-		const key = payload.message || "fn";
+		const key = payload.message || (/windows/i.test(navigator.userAgent) ? "right Ctrl" : "fn");
 		const tipCard =
 			learned ?
 				<LearnedFix

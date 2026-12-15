@@ -17,7 +17,9 @@ use std::{
 };
 
 use anyhow::{anyhow, Context, Result};
-use tokio::{process::Command, task::JoinSet};
+use tokio::task::JoinSet;
+
+use crate::process::quiet_command;
 
 use super::{backoff_secs, size_of, DownloadEvent, Tracked, MAX_FRUITLESS_ATTEMPTS, STALL_SECONDS};
 
@@ -31,7 +33,7 @@ pub async fn possible(url: &str, part_path: &Path, total: u64) -> bool {
         return false;
     }
     let nowhere = if cfg!(windows) { "NUL" } else { "/dev/null" };
-    Command::new("curl")
+    quiet_command("curl")
         .args(["-sL", "--connect-timeout", "15", "--max-time", "30"])
         .args(["--range", "0-0", "-o", nowhere, "-w", "%{http_code}", url])
         .stdin(Stdio::null())
@@ -166,7 +168,7 @@ async fn fetch_piece(url: String, path: PathBuf, start: u64, end: u64) -> Result
             continue;
         }
         let file = OpenOptions::new().create(true).append(true).open(&path)?;
-        let mut child = Command::new("curl")
+        let mut child = quiet_command("curl")
             .args(["-fsSL", "--connect-timeout", "15"])
             .args(["--speed-limit", "1", "--speed-time", STALL_SECONDS])
             .arg("--range")

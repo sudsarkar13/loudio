@@ -14,7 +14,9 @@ use std::{
 };
 
 use anyhow::{anyhow, Context, Result};
-use tokio::{io::AsyncReadExt, process::Command};
+use tokio::io::AsyncReadExt;
+
+use crate::process::quiet_command;
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod pause;
@@ -73,9 +75,13 @@ pub fn stop_all() {
             libc::kill(pid as i32, libc::SIGTERM);
         }
         #[cfg(windows)]
-        let _ = std::process::Command::new("taskkill")
-            .args(["/F", "/PID", &pid.to_string()])
-            .output();
+        {
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new("taskkill")
+                .args(["/F", "/PID", &pid.to_string()])
+                .creation_flags(crate::process::NO_WINDOW)
+                .output();
+        }
     }
 }
 
@@ -209,7 +215,7 @@ async fn attempt(
     expected_len: Option<u64>,
     on_event: &mut impl FnMut(DownloadEvent),
 ) -> Result<()> {
-    let mut child = Command::new("curl")
+    let mut child = quiet_command("curl")
         .args([
             // -f: an HTTP error is a failure, never saved as the file.
             "-fsSL",

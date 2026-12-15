@@ -42,6 +42,8 @@ mod translation;
 mod versions;
 mod vocabulary;
 mod wav;
+#[cfg(windows)]
+mod windows_tools;
 #[cfg(desktop)]
 mod work;
 
@@ -142,6 +144,12 @@ pub fn run() {
 
     builder
         .setup(|app| {
+            // The window library reads the keyboard itself while one of our windows
+            // is in front, and Windows then keeps the keys from the dictation key's
+            // listener: it worked in every app but Loudio.
+            #[cfg(windows)]
+            app.handle().set_device_event_filter(tauri::DeviceEventFilter::Always);
+
             // Runs before the webview exists, which is the point. The frontend
             // persists its default settings as soon as it mounts, so anything
             // that migrates settings has to be finished before that first save
@@ -162,6 +170,10 @@ pub fn run() {
                     source.display()
                 );
             }
+
+            // Before anything looks for a tool.
+            #[cfg(windows)]
+            windows_tools::refresh_path(app.handle());
 
             // After the settings are in place: dictation starts from them.
             let saved = crate::paths::settings_path(app.handle())

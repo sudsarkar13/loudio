@@ -23,9 +23,21 @@ fn list_path(app: &AppHandle) -> Result<PathBuf> {
     Ok(app_data_dir(app)?.join("projects.json"))
 }
 
+/// A folder as a person writes it. `canonicalize` gives `\\?\C:\…` on Windows;
+/// `cmd` refuses that and works in the Windows folder instead.
+fn plain_folder(path: &str) -> &str {
+    path.strip_prefix(r"\\?\").filter(|plain| plain.as_bytes().get(1) == Some(&b':')).unwrap_or(path)
+}
+
 pub fn list(app: &AppHandle) -> Result<Vec<Project>> {
     match fs::read(list_path(app)?) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Ok(bytes) => {
+            let mut projects: Vec<Project> = serde_json::from_slice(&bytes)?;
+            for project in &mut projects {
+                project.path = plain_folder(&project.path).to_string();
+            }
+            Ok(projects)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(error.into()),
     }
@@ -64,7 +76,7 @@ pub fn add(app: &AppHandle, path: &str) -> Result<Project> {
     if let Some(reason) = too_wide(&folder, home.as_deref(), &kept.canonicalize().unwrap_or(kept)) {
         return Err(anyhow!(reason));
     }
-    let path = folder.to_string_lossy().to_string();
+    let path = plain_folder(&folder.to_string_lossy()).to_string();
     let mut projects = list(app)?;
     if let Some(known) = projects.iter().find(|project| project.path == path) {
         return Ok(known.clone());
@@ -123,5 +135,13 @@ mod tests {
         }
         assert!(!refused("/Users/asha/Projects/shop"));
         assert!(!refused("/Volumes/work"));
+    }
+
+    #[test]
+    fn a_folder_is_kept_as_a_person_writes_it() {
+        assert_eq!(plain_folder(r"\\?\C:\Users\asha\shop"), r"C:\Users\asha\shop");
+        for same in [r"C:\shop", r"\\?\UNC\office\shop", "/home/asha/shop"] {
+            assert_eq!(plain_folder(same), same);
+        }
     }
 }

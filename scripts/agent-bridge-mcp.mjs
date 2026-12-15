@@ -33,6 +33,9 @@ function handshakePath() {
 			"agent-bridge.json",
 		);
 	}
+	if (platform() === "win32") {
+		return join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"), BUNDLE_ID, "agent-bridge.json");
+	}
 	const xdg = process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
 	return join(xdg, BUNDLE_ID, "agent-bridge.json");
 }
