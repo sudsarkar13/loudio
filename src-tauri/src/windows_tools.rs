@@ -254,6 +254,57 @@ pub fn recycle(path: &Path) -> windows::core::Result<bool> {
     .unwrap_or(Ok(false))
 }
 
+/// Windows ends all programs in a job like this when its last handle closes.
+fn job_that_ends_its_programs() -> windows::core::Result<windows::Win32::Foundation::HANDLE> {
+    use windows::Win32::System::JobObjects::{
+        CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    // SAFETY: `limits` is of the kind and size that is named.
+    unsafe {
+        let job = CreateJobObjectW(None, None)?;
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            std::ptr::from_ref(&limits).cast(),
+            std::mem::size_of_val(&limits) as u32,
+        )?;
+        Ok(job)
+    }
+}
+
+fn put_in_job(job: windows::Win32::Foundation::HANDLE, child: &tokio::process::Child) -> windows::core::Result<()> {
+    let Some(process) = child.raw_handle() else { return Ok(()) };
+    // SAFETY: `child` keeps its handle open during the call.
+    unsafe {
+        windows::Win32::System::JobObjects::AssignProcessToJobObject(job, windows::Win32::Foundation::HANDLE(process))
+    }
+}
+
+/// Ends `child`, and what it starts, when Loudio ends in any way: a crash and
+/// an installer that closes Loudio leave no time to stop it, and it would keep
+/// a model in memory and its files locked.
+///
+/// Not for all that Loudio starts: an update's installer has to outlive it.
+pub fn end_with_loudio(child: &tokio::process::Child) {
+    // The handle is never closed here: Windows does it when Loudio is gone.
+    static JOB: std::sync::OnceLock<Option<isize>> = std::sync::OnceLock::new();
+    let job = JOB.get_or_init(|| match job_that_ends_its_programs() {
+        Ok(job) => Some(job.0 as isize),
+        Err(error) => {
+            tracing::warn!("helpers may outlive Loudio: {error}");
+            None
+        }
+    });
+    if let Some(job) = job {
+        if let Err(error) = put_in_job(windows::Win32::Foundation::HANDLE(*job as *mut _), child) {
+            tracing::warn!("a helper may outlive Loudio: {error}");
+        }
+    }
+}
+
 /// The program that started this one, such as "explorer.exe".
 pub fn parent_program() -> Option<String> {
     use windows::Win32::{
@@ -293,6 +344,23 @@ mod tests {
         assert!(recycle(&file).unwrap());
         assert!(!file.exists());
         assert!(recycle(&file).is_err());
+    }
+
+    #[tokio::test]
+    async fn a_helper_ends_with_the_job_it_is_in() {
+        let mut child = quiet_command("ping")
+            .args(["-n", "60", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let job = job_that_ends_its_programs().unwrap();
+        put_in_job(job, &child).unwrap();
+        assert!(child.try_wait().unwrap().is_none());
+        // SAFETY: the job is of this test, and not used again.
+        unsafe { windows::Win32::Foundation::CloseHandle(job).unwrap() };
+        let ended = tokio::time::timeout(std::time::Duration::from_secs(10), child.wait()).await;
+        assert!(ended.is_ok(), "still running");
     }
 
     #[test]

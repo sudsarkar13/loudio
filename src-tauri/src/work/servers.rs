@@ -226,6 +226,8 @@ pub async fn start(app: &AppHandle, project: &str, root: &Path, name: &str) -> R
     #[cfg(windows)]
     command.creation_flags(NO_WINDOW);
     let mut child = command.spawn().with_context(|| format!("Could not start {line}"))?;
+    #[cfg(windows)]
+    crate::windows_tools::end_with_loudio(&child);
     let (out, err) = (child.stdout.take(), child.stderr.take());
     let server = Server {
         shown: Running { log: VecDeque::from([format!("$ {line}")]), ..shown },

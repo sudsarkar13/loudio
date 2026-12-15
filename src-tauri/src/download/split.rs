@@ -297,10 +297,18 @@ mod tests {
         let part = scratch("paused");
         let total = file.len() as u64;
 
-        // Paused: the download is dropped partway.
+        // Paused: the download is dropped once some of it is there, however long
+        // a busy computer takes to start curl.
         let mut ignore = |_| {};
-        let first = download(&url, &part, total, SIZE, &mut ignore);
-        assert!(tokio::time::timeout(Duration::from_millis(900), first).await.is_err());
+        let some_arrived = async {
+            while received(&part) == 0 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::select! {
+            _ = download(&url, &part, total, SIZE, &mut ignore) => panic!("it ended before it was paused"),
+            arrived = tokio::time::timeout(Duration::from_secs(30), some_arrived) => arrived.expect("nothing arrived"),
+        }
         tokio::time::sleep(Duration::from_millis(200)).await;
         let kept = received(&part);
         assert!(kept > 0 && kept < total, "kept {kept} bytes");

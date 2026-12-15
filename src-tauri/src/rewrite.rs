@@ -789,6 +789,8 @@ async fn ensure_started_with(app: &AppHandle, context: u32) -> Result<u16> {
         .kill_on_drop(true)
         .spawn()
         .context("Could not start llama-server")?;
+    #[cfg(windows)]
+    crate::windows_tools::end_with_loudio(&child);
     *slot = Some(Server { child, port, context, ready: false });
     drop(slot);
 

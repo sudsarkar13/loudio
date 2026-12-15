@@ -1754,6 +1754,24 @@ password prompt of its own, and otherwise shows the command. Windows: every inst
 Windows 11, and Loudio finds a new tool without a restart;
 **Update** is not supported there. Android: skipped, the engine is inside the app.
 
+**On a computer with nothing installed.** Looked into on Windows on 15 December 2026, by reading the
+code and what each program asks Windows for. None of it is built yet; macOS and Linux follow after Windows.
+
+| # | Problem | Windows | macOS | Linux |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | whisper.cpp needs Microsoft's runtime files (`MSVCP140`, `VCRUNTIME140`, `VCRUNTIME140_1`, `VCOMP140`). Loudio does not bring them, so without them the engine cannot start. Most computers have them from another program, which hides this | Open | Not needed | Not needed |
+| 2 | Installing depends on a package manager that may be missing, and brings whatever version is newest that day | winget | Homebrew | `apt` and `snap`, with administrator rights |
+| 3 | Every tool has its own Install button; there is no one step for all of them | Open | Open | Open |
+| 4 | The first start downloads the speech model, 465 MB for `small`, before it asks | Open | Open | Open |
+| 5 | FFmpeg is called required, but dictation works without it. It is for m4a, aac and Opus files, and for the sound of notes | Open | Open | Open |
+| 6 | The rewrite helper kept running when Loudio was closed by force, and kept its files locked | Fixed | To check | Its own copy is stopped at the next start |
+| 7 | Uninstalling Loudio leaves the tools it installed | Open | Open | Open |
+
+The plan: one setup page lists what is missing with its size, asks once, and puts everything into Loudio's
+own folder, in fixed versions that are checked. No package manager, administrator rights, Node.js or
+Python are needed for the basics: the speech engine and one speech model, which the person chooses.
+Everything else is offered where it is used.
+
 **Source.** `components/readiness/`, `useSystemReadinessWizard.ts`, `system_readiness.rs`,
 `bootstrap.rs`, `binaries.rs`, `versions.rs`, `install_progress.rs`, `install_flavor.rs`.
 
@@ -2335,6 +2353,7 @@ what is still to be tried.
 | :-- | :-- |
 | A release | `.github/workflows/release.yml` makes nothing for Windows yet, so the app finds no update there |
 | Updates of the tools | The readiness page installs them; **Update** is not built |
+| Setup on a computer with nothing installed | See the table in [section 23](#23-system-readiness) |
 | Trying what is marked "Built, untested" | Most of it needs a voice: hands-free, cancelling, editing and learning. Also a real call, and opening at login |
 | A signed installer | Windows warns about an unknown publisher. Needs a paid certificate |
 
