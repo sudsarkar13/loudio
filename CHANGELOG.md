@@ -6,6 +6,35 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+## [v1.1.0-alpha.8] - 2026-12-16
+
+An alpha for developers and testers: the first Loudio for Windows, set up with one
+click. Tried on one PC with Windows 11; the macOS and Linux builds pass their
+automatic tests, but the new parts were not tried there by hand.
+
+### 🚀 Highlights & Features
+- **Loudio for Windows.** Dictation in any app, the Bar, notes with the microphone and
+  the computer's sound, speaker labels, summaries, Chat, Code and the Models page.
+- **One click sets it up (Windows).** The setup file asks nothing and opens Loudio. One
+  button downloads whisper.cpp, FFmpeg and a speech model into Loudio's own folder,
+  turns dictation on and opens Home. No Node.js, Python or administrator rights needed.
+- On Windows, System Readiness has Repair, which gets the tools again. Uninstalling
+  removes the tools and models; notes, History and settings stay unless you say so.
+- Any key can be the dictation key, alone or up to three together: Settings → General →
+  Add a shortcut key.
+- A long dictation is given longer, and one that was given up on is kept in History.
+- The sidebar can be dragged wider or narrower, and Windows has the same top row as
+  macOS and Linux.
+- Chat has one button that gets the suggested model.
+- Releases have a Windows installer, and Loudio on Windows updates itself.
+
+### 🐛 Fixed Bugs & Issues
+- Settings and History are read at once when Loudio opens; a setting changed in the
+  first seconds is no longer lost.
+- Choosing another rewriting model while one loads no longer ends in a timeout.
+- On Windows, helpers end with Loudio, however it ends.
+- Two fingers past the end of a page no longer move the whole app.
+
 ## [v1.1.0-alpha.7] - 2026-12-15
 
 An alpha for developers and testers: Chat and Code show their work, a menu and

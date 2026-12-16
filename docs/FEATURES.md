@@ -1,6 +1,6 @@
 # Loudio features
 
-The short list of what Loudio does on `main` (December 2026, as of v1.1.0-alpha.7).
+The short list of what Loudio does on `main` (December 2026, as of v1.1.0-alpha.8).
 Everything runs on the computer it is installed on: no account, nothing uploaded.
 Dictation audio is never kept.
 
@@ -9,8 +9,8 @@ what is missing on each system: [FEATURE_GUIDE.md](FEATURE_GUIDE.md).** Build fr
 one.
 
 Platform status is at the end. In short: everything below is built for macOS, and
-nearly all of it for Ubuntu with GNOME. On Windows 11 the app window was opened,
-but little else was tried, and dictation is not built yet. Android is an early experiment
+nearly all of it for Ubuntu with GNOME and for Windows 11, where some parts are not
+tried yet. Android is an early experiment
 (see [ANDROID_PLAN.md](ANDROID_PLAN.md)).
 
 ## Dictation, in any app
@@ -19,7 +19,8 @@ but little else was tried, and dictation is not built yet. Android is an early e
   typed where the cursor is, in any app.
 - **Hands-free.** Press the key twice quickly to keep listening; press once more
   to finish.
-- **Two dictation keys** (macOS, Linux). A second key can do the same job.
+- **Two dictation keys.** A second key can do the same job.
+- **Any key.** One key, or up to three together, chosen by pressing them.
 - **Typed the right way for the field.** A space before the text only when
   needed, a capital only at the start of a sentence, names keep their capitals.
 - **Stop and carry on.** Stop halfway and dictate the rest: the two join
@@ -215,19 +216,19 @@ Select text, hold the dictation key and say what to do with it:
 
 Everything above is built for macOS, and Linux has it on GNOME. Learning from fixes
 and editing by voice work there in apps that tell the desktop about their text, as
-GTK apps, Chrome and Electron apps do. Terminals do not: there the words are typed, and one dictation carries on from the last. On Windows holding a key to dictate into other apps does nothing yet.
+GTK apps, Chrome and Electron apps do. Terminals do not: there the words are typed, and one dictation carries on from the last. Windows has nearly all of it; the table says what was tried.
 
 | | macOS (Apple Silicon) | Linux (Ubuntu, GNOME) | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Builds | Yes | Yes (.deb, snap) | CI build only | Debug APK only |
-| App window, History, file transcription | Works | Works | Built, untested | Last built with an older screen |
-| Dictation in any app, the Bar, learning from fixes, editing by voice | Works | Works on GNOME 50 (Wayland). In terminals, dictation only | **Not built** | Floating button, experimental |
-| Notes for calls | Works | Built, untested | Built, untested | Not built |
-| Call offer | Works | Works on GNOME | **Not built** | Not built |
+| Builds | Yes | Yes (.deb, snap) | Yes (installer, alpha) | Debug APK only |
+| App window, History, file transcription | Works | Works | Works on Windows 11 | Last built with an older screen |
+| Dictation in any app, the Bar, learning from fixes, editing by voice | Works | Works on GNOME 50 (Wayland). In terminals, dictation only | Dictation and the Bar work; learning and editing by voice are built, untested | Floating button, experimental |
+| Notes for calls | Works | Built, untested | Works; a real call is untested | Not built |
+| Call offer | Works | Works on GNOME | Built, untested | Not built |
 | Updates | Works | Built, untested | Built, untested | Not built |
 
 The full table, and what to build on each system, is in
 [FEATURE_GUIDE.md](FEATURE_GUIDE.md#2-what-works-on-each-system).
 
-The order is: macOS (done), Linux (done on GNOME), then Windows, then back to
+The order is: macOS (done), Linux (done on GNOME), then Windows (in alpha), then back to
 Android.

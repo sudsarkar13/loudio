@@ -1,7 +1,6 @@
-# v1.1.0-alpha.7 — Alpha
+# v1.1.0-alpha.8 — Alpha
 
-**For developers and testers.** Chat and Code now show what they do, step by step,
-and Loudio feels quicker on Linux.
+**For developers and testers.** The first Loudio for Windows, beside macOS and Ubuntu.
 
 Stable installs (v1.0.7) are not offered this build. Alpha installs get the next
 alpha, beta and finally the stable 1.1 automatically.
@@ -10,45 +9,48 @@ alpha, beta and finally the stable 1.1 automatically.
 
 ### 🚀 Highlights & Features
 
-- **See the work.** In Chat and Code, steps are ticked off in a list while Loudio
-  works and fold to one line when it is done.
-- **What changed, in one card.** Each file with its lines added and taken out, and
-  one Undo for all of them.
-- **Buttons under each answer:** copy it, put it in the message box, pin it as a
-  chapter, have it read aloud, or ask about it in a side chat.
-- **A menu on Linux.** The button with three lines at the top left holds File, Edit,
-  View, Go, Developer, Window and Help, with Settings, About and Quit.
-- **Print Screen while you hold fn (Linux).** On laptops where it does nothing,
-  Settings → General shows a Fix button.
-- Lighter icons in the top row, and softer movement of menus, panels and pages.
+- **Loudio for Windows.** Dictation in any app, the Bar, notes with the computer's
+  sound, Chat, Code and the Models page. Hold right Ctrl, speak, let go.
+- **One click sets it up (Windows).** The setup file asks nothing and opens Loudio.
+  One button there gets everything Loudio needs, turns dictation on and opens Home.
+  Nothing has to be installed first.
+- **Any key can be the dictation key.** Settings → General → Add a shortcut key shows
+  the keys as you press them: one, or up to three together.
+- **Long dictations are kept.** Loudio waits longer for a long one. If it gives up,
+  the recording is in History.
+- **A sidebar you can drag** wider or narrower. It keeps its width.
+- **Chat gets its model with one button,** without a visit to the Models page.
 
 ### 🐛 Fixed Bugs & Issues
 
-- On Ubuntu, apps open from the dock while the dictation key is held.
-- Text copied from a chat keeps the numbers and dots of its lists.
-- On Linux, pages no longer stall the first time they open, and text is level with
-  the cursor and the icons.
-- The compressed large-v3-turbo speech model can be downloaded, chosen and deleted.
+- Settings and History are there at once when Loudio opens. Before, a setting changed
+  in the first seconds could be lost.
+- Choosing another rewriting model while one loads no longer ends in a timeout.
+- Two fingers past the end of a page no longer move the whole app.
 
 ### ⚠️ Known issues
 
-- **The new parts of Chat and Code were tried with sample data, not with a model.**
-  Please report what you find.
-- **Large booking sites are not reliable yet.** In the last test Loudio found the
-  trains in 1 of 8 searches. Check every detail before you pay.
+- **Windows was tried on one PC with Windows 11.** Not tried there: a real call,
+  editing by voice, learning from fixes, opening at login, and a PC that never had
+  developer tools. Please report what you find.
+- **The setup file for Windows is not signed,** so Windows warns once. How to go on is
+  under Install below.
+- **The new dictation keys and the sidebar were not tried on macOS or Linux yet.**
+- **Large booking sites are not reliable yet.** Check every detail before you pay.
 - **Use the Standard model (Gemma 4 E2B) for Chat and Code.** Quick (Qwen2.5 1.5B)
   is for questions only.
 - **On Linux, dictation is slower while a chat is answering.**
 
 ### 🧪 Platforms in this alpha
 
-- **Linux (.deb):** for Ubuntu with GNOME. Dictation needs a desktop with the
-  GlobalShortcuts and RemoteDesktop portals, and the Bar is for GNOME only. The dock
-  fix is in the Bar's extension: if Settings → Dictation shows **Update** beside
-  **Bar on GNOME**, press it, then log out and back in once.
+- **Windows (64-bit):** new. Later alphas arrive through Loudio's own update.
 - **macOS (Apple Silicon):** builds and passes the automatic tests, but **nobody has
   used Chat, Code or the browser on a Mac yet**.
-- **Windows and Android:** not part of these downloads.
+- **Linux (.deb):** for Ubuntu with GNOME. Dictation needs a desktop with the
+  GlobalShortcuts and RemoteDesktop portals, and the Bar is for GNOME only.
+- **Android:** not part of these downloads.
+
+One-click setup for macOS and Linux comes in a later alpha.
 
 ### 🔐 First run on macOS
 

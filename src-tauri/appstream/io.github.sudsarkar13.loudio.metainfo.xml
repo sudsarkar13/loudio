@@ -113,6 +113,21 @@
   </screenshots>
 
   <releases>
+    <release version="1.1.0-alpha.8" date="2026-12-16" type="development">
+      <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.8</url>
+      <description>
+        <p>
+          An alpha for developers and testers: more freedom in choosing the
+          dictation key, and the first Loudio for Windows.
+        </p>
+        <ul>
+          <li>Any key, or up to three together, can be the dictation key</li>
+          <li>Long dictations are given more time, and kept if they fail</li>
+          <li>A sidebar that can be dragged wider or narrower</li>
+          <li>Chat gets its model with one button</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.0-alpha.7" date="2026-12-15" type="development">
       <url>https://github.com/sudsarkar13/loudio/releases/tag/v1.1.0-alpha.7</url>
       <description>

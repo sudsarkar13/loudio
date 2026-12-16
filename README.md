@@ -24,7 +24,7 @@
 <p align="center">
   <img alt="macOS (Apple Silicon)" src="https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white" />
   <img alt="Linux" src="https://img.shields.io/badge/Linux-.deb%20%7C%20snap-FCC624?logo=linux&logoColor=black" />
-  <img alt="Windows: in testing" src="https://img.shields.io/badge/Windows-in%20testing-lightgrey?logo=windows&logoColor=white" />
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-alpha-0078D4?logo=windows&logoColor=white" />
   <img alt="Android: experimental" src="https://img.shields.io/badge/Android-experimental-lightgrey?logo=android&logoColor=white" />
   <img alt="Built with Tauri" src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" />
   <img alt="Next.js" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white" />
@@ -47,7 +47,7 @@ Loudio 1.1 moves through four channels, one after the other:
 
 | Channel | For | Status |
 | :-- | :-- | :-- |
-| **Alpha** (`v1.1.0-alpha.N`) | Developers and testers | **Now:** being tested on macOS, then Linux, then Windows |
+| **Alpha** (`v1.1.0-alpha.N`) | Developers and testers | **Now:** being tested on macOS, Linux and Windows |
 | **Beta** (`v1.1.0-beta.N`) | Early users | After alpha is confirmed on all three |
 | **Release candidate** (`v1.1.0-rc.N`) | Everyone, last checks | After beta |
 | **Stable** (`v1.1.0`) | Everyone | Final |
@@ -101,11 +101,11 @@ pictures and what is missing on each system, is in the
 
 | | macOS (Apple Silicon) | Linux (Ubuntu) | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Package | `.dmg` | `.deb`, snap | CI build | Debug APK |
-| App window, History, files | Tested | Tested | After Linux | Older screen |
-| Dictation in any app | Tested | Tested on GNOME (Wayland) | Not built yet | Experimental ([plan](docs/ANDROID_PLAN.md)) |
-| Bar | Tested | Tested on GNOME 50 | Not built yet | None |
-| Learning from fixes, editing by voice | Tested | Tested on GNOME 50, not in terminals | Not built yet | None |
+| Package | `.dmg` | `.deb`, snap | Installer (alpha) | Debug APK |
+| App window, History, files | Tested | Tested | Tested on Windows 11 | Older screen |
+| Dictation in any app | Tested | Tested on GNOME (Wayland) | Tested on Windows 11 | Experimental ([plan](docs/ANDROID_PLAN.md)) |
+| Bar | Tested | Tested on GNOME 50 | Tested on Windows 11 | None |
+| Learning from fixes, editing by voice | Tested | Tested on GNOME 50, not in terminals | Built, not tested | None |
 
 On Linux, dictation uses the desktop's portals for the held key and for typing,
 so it works on Wayland without extra permissions. It is tested on GNOME 50. It
@@ -116,6 +116,17 @@ continue your sentence, learn from your fixes and edit what you select; password
 fields are never read.
 
 ## Install
+
+### Windows
+
+Part of the alphas from v1.1.0-alpha.8 on, not of the stable release yet. Download
+`Loudio_<version>_x64-setup.exe` from the
+[releases](https://github.com/sudsarkar13/loudio/releases) and open it. It asks nothing
+and opens Loudio. Press **Set up Loudio** there: it downloads what Loudio needs into
+Loudio's own folder and turns dictation on. Hold right Ctrl to dictate.
+
+The file is not signed with a Microsoft certificate. If Windows shows "Windows
+protected your PC", choose **More info**, then **Run anyway**.
 
 ### macOS
 

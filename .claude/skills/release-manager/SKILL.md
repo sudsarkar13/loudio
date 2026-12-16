@@ -217,7 +217,10 @@ The pipeline then runs:
    be re-added as one entry. **Do not use `macos-13` or `macos-14`** — GitHub retired both (`macos-14` cancels the job before it starts: "configuration … is not supported"), and
    `actionlint` will reject it. Signing and notarization are gated on secrets
    and skip cleanly when unset.
-4. **publish** — downloads every artifact, generates `SHA256SUMS`, composes the
+4. **build-windows** — the NSIS installer on `windows-latest`. It is not signed
+   with a Microsoft certificate, so SmartScreen warns once; the release body
+   says what to do. Its `.sig` is for Loudio's own updater.
+5. **publish** — downloads every artifact, generates `SHA256SUMS`, composes the
    body, and creates the release.
 
 **Builds run before anything is published.** A failed build produces no release
@@ -230,8 +233,8 @@ gh run watch --exit-status
 gh release view v1.1.0 --repo sudsarkar13/loudio
 ```
 
-Confirm the asset list carries all three files: `.deb`, the aarch64 `.dmg`,
-and `SHA256SUMS`. Then install the **published** artifact — not your local
+Confirm the asset list carries the `.deb`, the aarch64 `.dmg`, the
+`x64-setup.exe` and `SHA256SUMS`, and that `latest.json` names all three systems. Then install the **published** artifact — not your local
 build — and transcribe once:
 
 ```bash

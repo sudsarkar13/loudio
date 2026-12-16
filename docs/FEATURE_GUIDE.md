@@ -4,7 +4,7 @@ Everything Loudio does, how each part behaves, how it looks and moves, and which
 code does it. It is the reference for building the same feature the same way on
 macOS, Linux, Windows and Android.
 
-- **Describes:** the `main` branch on 15 December 2026, released as v1.1.0-alpha.7.
+- **Describes:** the `main` branch on 16 December 2026, released as v1.1.0-alpha.8.
 - **Short list:** [FEATURES.md](FEATURES.md) is the checklist. This is the detail.
 - **Source of truth:** the code. Times, limits and messages below were read from
   it. If the two disagree, the code is right and this guide needs a fix.
@@ -79,7 +79,7 @@ or meeting.
 
 | Feature | macOS (Apple Silicon) | Linux (GNOME) | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Package | `.dmg` | `.deb`, snap | Installer, built by hand or in CI, not released | Debug APK, built by hand |
+| Package | `.dmg` | `.deb`, snap | Installer, from v1.1.0-alpha.8 on | Debug APK, built by hand |
 | App window | Works | Works | Works, tried on Windows 11 | Last built 2 December, with an older screen |
 | Dictation, hold and hands-free | Works | Works | Works, both tried with a voice | Partly: a floating button |
 | Cancel with Escape or another key | Works | Escape works with the Bar on GNOME; another key is not told | Built, untested | Not built |
@@ -2334,7 +2334,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `Info.plist`, `Entitlements.plist` | What macOS shows when it asks for the microphone and the call's sound |
 | `capabilities/*.json` | What each window may do. The Bar may only listen |
 | `snap/`, `flatpak/`, `src-tauri/appstream/` | Store packages |
-| `.github/workflows/` | CI on Linux, macOS and Windows, for `main` and `feat/` branches; releases for macOS and Linux |
+| `.github/workflows/` | CI on Linux, macOS and Windows, for `main` and `feat/` branches; releases for macOS, Linux and Windows |
 | `scripts/version.mjs`, `tray-icons.py`, `logo-mono.py`, `build-android.sh` | Versions, icons, the APK |
 | `src-tauri/android/res/values/dictation.xml`, `res/xml/dictation_service.xml` | The name and the rights of the Android service |
 | `scripts/android/arm64.toolchain.cmake` | Build settings for 64-bit ARM phones |
@@ -2379,7 +2379,7 @@ what is still to be tried.
 
 | Missing | Notes |
 | :-- | :-- |
-| A release | `.github/workflows/release.yml` makes nothing for Windows yet, so the app finds no update there |
+| Trying an update | Releases have a Windows installer since v1.1.0-alpha.8. The first update from inside Loudio comes with the release after it |
 | Updates of the tools | A new version comes with a new Loudio, and **Repair** gets it. Loudio does not say so by itself yet |
 | Trying the setup on a Windows that never had a developer tool | It was built and tried on a PC whose tools were removed first |
 | Trying what is marked "Built, untested" | Most of it needs a voice: hands-free, cancelling, editing and learning. Also a real call, and opening at login |
@@ -2764,7 +2764,7 @@ round in circles or stopped early. Check what it says against the page beside it
 
 ### Still open
 
-Open in v1.1.0-alpha.7. Tests with the model wait until the owner asks for them: it heats the test
+Open in v1.1.0-alpha.8. Tests with the model wait until the owner asks for them: it heats the test
 laptop to 97 °C. Then run a few at a time, with a break between them.
 
 | # | What | What is known | Done when |
