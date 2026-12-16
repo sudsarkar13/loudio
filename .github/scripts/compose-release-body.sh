@@ -20,6 +20,7 @@ asset() {
 
 DEB=$(asset '*.deb')
 DMG_ARM=$(asset '*aarch64.dmg')
+EXE=$(asset '*x64-setup.exe')
 
 if [ -f RELEASE_NOTES.md ]; then
   cat RELEASE_NOTES.md
@@ -32,6 +33,7 @@ echo "## Downloads"
 echo
 echo "| Platform | File |"
 echo "| :-- | :-- |"
+[ -n "$EXE" ]      && echo "| Windows (64-bit) | [\`$EXE\`]($BASE/$EXE) |"
 [ -n "$DMG_ARM" ]  && echo "| macOS — Apple Silicon (M1 and later) | [\`$DMG_ARM\`]($BASE/$DMG_ARM) |"
 [ -n "$DEB" ]      && echo "| Ubuntu / Debian | [\`$DEB\`]($BASE/$DEB) |"
 echo "| Checksums | [\`SHA256SUMS\`]($BASE/SHA256SUMS) |"
@@ -39,6 +41,22 @@ echo
 
 echo "## Install"
 echo
+
+if [ -n "$EXE" ]; then
+  cat <<INSTALL
+### Windows
+
+Open \`$EXE\`. It asks nothing and opens Loudio when it is done. Then press
+**Set up Loudio**: it downloads what Loudio needs (533 MB with the suggested
+speech model) into Loudio's own folder and turns dictation on. Nothing has to be
+installed first, and no administrator rights are needed.
+
+The file is not signed with a Microsoft certificate, so Windows may show
+"Windows protected your PC" once. Check that you downloaded it from this page,
+then choose **More info** and **Run anyway**. Updates install without this step.
+
+INSTALL
+fi
 
 if [ -n "$DEB" ]; then
   cat <<INSTALL

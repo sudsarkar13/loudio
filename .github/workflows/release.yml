@@ -603,11 +603,74 @@ jobs:
             src-tauri/target/release/bundle/macos/*.app.tar.gz.sig
           if-no-files-found: error
 
+  build-windows:
+    name: Build Windows installer
+    needs: validate
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout tagged commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          package-manager-cache: false
+
+      - name: Enable Corepack and install JS dependencies
+        shell: bash
+        run: |
+          corepack enable
+          yarn install --immutable
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Typecheck
+        run: yarn typecheck
+
+      # Not signed for Windows itself, so SmartScreen warns once. The key below
+      # only signs updates.
+      - name: Build the installer
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: yarn tauri build --bundles nsis
+
+      - name: Verify artifact versions
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          bash .github/scripts/verify-artifacts.sh "$EXPECTED_VERSION" \
+            src-tauri/target/release/bundle/nsis
+          # A second pattern in the upload below would not notice this missing.
+          ls src-tauri/target/release/bundle/nsis/*-setup.exe.sig
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: loudio-windows
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/nsis/*-setup.exe.sig
+          if-no-files-found: error
+
   publish:
     name: Publish GitHub Release
     # Every build must succeed before anything becomes visible. Publishing first
     # would leave a live release with no downloads whenever a build broke.
-    needs: [validate, build-linux, build-macos]
+    needs: [validate, build-linux, build-macos, build-windows]
     runs-on: ubuntu-latest
 
     steps:
@@ -627,7 +690,7 @@ jobs:
           mkdir -p dist
           # .tar.gz and .sig are the updater's artifacts; without them the
           # release publishes but no installed copy can ever update itself.
-          find staging -type f \( -name '*.deb' -o -name '*.dmg' \
+          find staging -type f \( -name '*.deb' -o -name '*.dmg' -o -name '*.exe' \
             -o -name '*.tar.gz' -o -name '*.sig' \) \
             -exec mv -n {} dist/ \;
           ls -la dist

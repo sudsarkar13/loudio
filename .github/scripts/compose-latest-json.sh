@@ -4,7 +4,7 @@
 #
 # The updater does not install a .dmg or a bare .deb — it installs the updater
 # artifacts the bundler emits alongside them (`.app.tar.gz` on macOS, the `.deb`
-# on Linux), each paired with a `.sig` produced by the signing key. This script
+# on Linux, the installer on Windows), each paired with a `.sig` produced by the signing key. This script
 # pairs every signature in the release directory with its artifact and emits one
 # entry per platform target.
 #
@@ -34,6 +34,7 @@ platform_for() {
 	*.app.tar.gz) echo "darwin-aarch64" ;;
 	*arm64.deb | *aarch64.deb) echo "linux-aarch64" ;;
 	*amd64.deb | *x86_64.deb) echo "linux-x86_64" ;;
+	*x64-setup.exe) echo "windows-x86_64" ;;
 	*) echo "" ;;
 	esac
 }

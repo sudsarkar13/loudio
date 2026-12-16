@@ -94,8 +94,8 @@ jobs:
       - name: Check screenshot URLs (advisory)
         run: bash .github/scripts/check-screenshots.sh --warn-only
 
-  # An installable Windows build for testing on a real PC. Not part of releases
-  # yet: CI cannot tell whether the microphone or the engines work there.
+  # An installable Windows build for testing on a real PC: CI cannot tell
+  # whether the microphone or the engines work there.
   windows:
     name: Build & test on Windows
     runs-on: windows-latest

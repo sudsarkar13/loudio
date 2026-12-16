@@ -19,7 +19,7 @@ for dir in "$@"; do
   # real output — bundle_dmg.sh in bundle/dmg, and a temporary rw.*.dmg while
   # converting — and treating every file in the directory as an artifact made
   # the macOS builds fail on bundle_dmg.sh, which carries no version.
-  files=("$dir"/*.dmg "$dir"/*.deb "$dir"/*.AppImage)
+  files=("$dir"/*.dmg "$dir"/*.deb "$dir"/*.AppImage "$dir"/*.exe)
   if [ "${#files[@]}" -eq 0 ]; then
     echo "::error::No artifacts produced in $dir"
     exit 1
