@@ -1,6 +1,6 @@
-//! The rewrite engine on Linux and Windows. Loudio downloads the build
-//! llama.cpp's authors publish: the Vulkan one, which uses the graphics card
-//! where it can and the processor otherwise.
+//! The rewrite engine. Loudio downloads the build llama.cpp's authors publish:
+//! on Linux and Windows the Vulkan one, which uses the graphics card where it
+//! can and the processor otherwise; on macOS the one with Metal.
 
 use std::path::PathBuf;
 
@@ -49,6 +49,18 @@ fn archive() -> Option<Archive> {
             29_453_160,
             "000aa90ee03c28ccdbec8056675185f18f23177b9e172e24b3e3ec3ae66b6758",
         )
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        (
+            file!("macos-arm64.tar.gz"),
+            17_266_103,
+            "32af61fb235f2cced4a291977c425926884e6f2dc59bdd72017fa8285cabe7db",
+        )
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        (
+            file!("macos-x64.tar.gz"),
+            12_840_545,
+            "74bfdbd08e8443ed6773c5027c9b2b9b71a5c557da68e95fffae665fa7d7cc34",
+        )
     } else {
         return None;
     };
@@ -73,7 +85,7 @@ pub fn binary(app: &AppHandle) -> Result<PathBuf> {
 /// Downloads the build, checks it and unpacks it, replacing any earlier copy.
 pub async fn install(app: &AppHandle) -> Result<()> {
     let archive = archive().ok_or_else(|| anyhow!("There is no llama.cpp download for this processor."))?;
-    // The one for Linux holds everything in a folder of the same name.
+    // The others hold everything in a folder of the same name.
     let pick: &[&str] = if cfg!(windows) { &[] } else { &["--strip-components", "1"] };
     crate::download::archive::install(&archive, "the rewrite engine", &dir(app)?, pick, |message, percent| {
         emit(app, Progress { part: "engine", message, percent, done: false, error: false });

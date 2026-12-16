@@ -278,8 +278,11 @@ async fn check_ffmpeg(app: &AppHandle) -> ReadinessCheck {
             };
         }
 
-        let available =
-            stable_update_for(version.as_deref(), "ffmpeg", "ffmpeg", Some("ffmpeg")).await;
+        let available = if is_own(&bin) {
+            None
+        } else {
+            stable_update_for(version.as_deref(), "ffmpeg", "ffmpeg", Some("ffmpeg")).await
+        };
 
         return ReadinessCheck {
             id,
@@ -376,6 +379,17 @@ async fn stable_candidate_for(snap: &str, formula: &str, apt: Option<&str>) -> O
     crate::versions::parse_snap_stable_version(&String::from_utf8_lossy(&output.stdout))
 }
 
+/// Whether `bin` came with Loudio, and is updated with it.
+fn is_own(bin: &str) -> bool {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    return crate::own_tools::is_own(bin);
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = bin;
+        false
+    }
+}
+
 /// The candidate to advertise, or `None` when it is not a newer stable release.
 async fn stable_update_for(
     current: Option<&str>,
@@ -396,8 +410,11 @@ async fn check_whisper_cpp(app: &AppHandle) -> ReadinessCheck {
         // Report the version, not the binary path: the path told the user
         // nothing about whether the engine was current.
         let installed = whisper_cpp_installed_version(&bin).await;
-        let available =
-            stable_update_for(installed.as_deref(), "whisper-cpp", "whisper-cpp", None).await;
+        let available = if is_own(&bin) {
+            None
+        } else {
+            stable_update_for(installed.as_deref(), "whisper-cpp", "whisper-cpp", None).await
+        };
 
         return ReadinessCheck {
             id,
@@ -442,18 +459,6 @@ async fn check_whisper_cpp(app: &AppHandle) -> ReadinessCheck {
     }
 }
 
-/// Runs `<bin> --version` and returns the parsed interpreter version.
-async fn python_installed_version(bin: &str) -> Option<String> {
-    let output = quiet_command(bin).arg("--version").output().await.ok()?;
-    // Older CPython prints the banner on stderr.
-    let text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    crate::versions::parse_python_version(&text)
-}
-
 /// Version of a package as installed for the given interpreter.
 async fn pip_package_version(python: &str, package: &str) -> Option<String> {
     let output = quiet_command(python)
@@ -464,54 +469,7 @@ async fn pip_package_version(python: &str, package: &str) -> Option<String> {
     crate::versions::parse_pip_show_version(&String::from_utf8_lossy(&output.stdout))
 }
 
-async fn check_python(app: &AppHandle) -> ReadinessCheck {
-    let id = "python".to_string();
-    emit_activity(app, &id, "Detecting Python…", None);
-
-    let candidates = if current_os() == "windows" {
-        vec!["python", "py", "python3"]
-    } else {
-        vec!["python3", "python"]
-    };
-
-    for candidate in candidates {
-        if command_available(candidate, &["--version"]).await {
-            return ReadinessCheck {
-                id,
-                name: "Python".to_string(),
-                description: "Runtime for the OpenAI Whisper fallback engine.".to_string(),
-                required: ">=3.10".to_string(),
-                current: Some(
-                    python_installed_version(candidate)
-                        .await
-                        .unwrap_or_else(|| candidate.to_string()),
-                ),
-                state: ReadinessState::Installed,
-                action_kind: ReadinessActionKind::None,
-                severity: ReadinessSeverity::Recommended,
-                manual_command: None,
-                detail: None,
-                platform_supported: true,
-                available: None,
-            };
-        }
-    }
-
-    ReadinessCheck {
-        id,
-        name: "Python".to_string(),
-        description: "Runtime for the OpenAI Whisper fallback engine.".to_string(),
-        required: ">=3.10".to_string(),
-        current: None,
-        state: ReadinessState::Missing,
-        action_kind: ReadinessActionKind::Install,
-        severity: ReadinessSeverity::Recommended,
-        manual_command: Some(manual_command_for("python", "install")),
-        detail: None,
-        platform_supported: true,
-        available: None,
-    }
-}
+const OPENAI_WHISPER: &str = "A second speech engine, and the translation into other languages. It takes about 1 GB.";
 
 async fn check_openai_whisper(app: &AppHandle) -> ReadinessCheck {
     let id = "openai-whisper".to_string();
@@ -522,12 +480,12 @@ async fn check_openai_whisper(app: &AppHandle) -> ReadinessCheck {
         return ReadinessCheck {
             id,
             name: "OpenAI Whisper (Python)".to_string(),
-            description: "Fallback engine. Used when whisper.cpp is unavailable.".to_string(),
+            description: OPENAI_WHISPER.to_string(),
             required: "latest".to_string(),
             current: Some(version.unwrap_or_else(|| "system".to_string())),
             state: ReadinessState::Installed,
             action_kind: ReadinessActionKind::None,
-            severity: ReadinessSeverity::Recommended,
+            severity: ReadinessSeverity::Optional,
             manual_command: None,
             detail: None,
             platform_supported: true,
@@ -546,12 +504,12 @@ async fn check_openai_whisper(app: &AppHandle) -> ReadinessCheck {
             return ReadinessCheck {
                 id,
                 name: "OpenAI Whisper (Python)".to_string(),
-                description: "Fallback engine. Used when whisper.cpp is unavailable.".to_string(),
+                description: OPENAI_WHISPER.to_string(),
                 required: "latest".to_string(),
                 current: Some(version.unwrap_or_else(|| "app-local venv".to_string())),
                 state: ReadinessState::Installed,
                 action_kind: ReadinessActionKind::None,
-                severity: ReadinessSeverity::Recommended,
+                severity: ReadinessSeverity::Optional,
                 manual_command: None,
                 detail: None,
                 platform_supported: true,
@@ -563,13 +521,13 @@ async fn check_openai_whisper(app: &AppHandle) -> ReadinessCheck {
     ReadinessCheck {
         id,
         name: "OpenAI Whisper (Python)".to_string(),
-        description: "Fallback engine. Used when whisper.cpp is unavailable.".to_string(),
+        description: OPENAI_WHISPER.to_string(),
         required: "latest".to_string(),
         current: None,
         state: ReadinessState::Missing,
         action_kind: ReadinessActionKind::Install,
-        severity: ReadinessSeverity::Recommended,
-        manual_command: Some(manual_command_for("openai-whisper", "install")),
+        severity: ReadinessSeverity::Optional,
+        manual_command: None,
         detail: None,
         platform_supported: true,
         available: None,
@@ -595,64 +553,6 @@ async fn check_speech_model(app: &AppHandle) -> Option<ReadinessCheck> {
         platform_supported: true,
         available: None,
     })
-}
-
-async fn check_models_dir(app: &AppHandle) -> ReadinessCheck {
-    let id = "models-dir".to_string();
-    emit_activity(app, &id, "Checking models directory…", None);
-
-    match runtime_dir(app) {
-        Ok(dir) => {
-            let models = dir.join("models");
-            if models.exists() && models.is_dir() {
-                ReadinessCheck {
-                    id,
-                    name: "Models directory".to_string(),
-                    description: "Whisper model weights are downloaded here on first use."
-                        .to_string(),
-                    required: "writable".to_string(),
-                    current: Some(models.to_string_lossy().to_string()),
-                    state: ReadinessState::Installed,
-                    action_kind: ReadinessActionKind::None,
-                    severity: ReadinessSeverity::Required,
-                    manual_command: None,
-                    detail: None,
-                    platform_supported: true,
-                    available: None,
-                }
-            } else {
-                ReadinessCheck {
-                    id,
-                    name: "Models directory".to_string(),
-                    description: "Whisper model weights are downloaded here on first use."
-                        .to_string(),
-                    required: "writable".to_string(),
-                    current: None,
-                    state: ReadinessState::Missing,
-                    action_kind: ReadinessActionKind::Install,
-                    severity: ReadinessSeverity::Required,
-                    manual_command: Some(manual_command_for("models-dir", "install")),
-                    detail: None,
-                    platform_supported: true,
-                    available: None,
-                }
-            }
-        }
-        Err(error) => ReadinessCheck {
-            id,
-            name: "Models directory".to_string(),
-            description: "Whisper model weights are downloaded here on first use.".to_string(),
-            required: "writable".to_string(),
-            current: None,
-            state: ReadinessState::Failed,
-            action_kind: ReadinessActionKind::Reinstall,
-            severity: ReadinessSeverity::Required,
-            manual_command: Some(manual_command_for("models-dir", "install")),
-            detail: Some(error.to_string()),
-            platform_supported: true,
-            available: None,
-        },
-    }
 }
 
 fn parse_semver_major(input: &str) -> Option<u32> {
@@ -688,25 +588,6 @@ pub fn manual_command_for(id: &str, action: &str) -> String {
             // only ever offered from the stable channel, so pin it explicitly.
             "linux" => "sudo snap refresh whisper-cpp --stable".to_string(),
             _ => "Update whisper.cpp from https://github.com/ggerganov/whisper.cpp".to_string(),
-        },
-        ("python", "install") => match os {
-            "macos" => "brew install python@3.11".to_string(),
-            "linux" => "sudo apt-get install -y python3 python3-pip python3-venv".to_string(),
-            _ => "Install Python 3.10+ from https://www.python.org/downloads/".to_string(),
-        },
-        ("openai-whisper", "install") => match os {
-            "macos" | "linux" => {
-                "python3 -m venv .venv && source .venv/bin/activate && pip install -U openai-whisper"
-                    .to_string()
-            }
-            _ => "Install openai-whisper from https://github.com/openai/whisper".to_string(),
-        },
-        ("models-dir", "install") => match os {
-            "macos" => "mkdir -p \"$HOME/Library/Application Support/io.github.sudsarkar13.loudio/runtime/models\""
-                .to_string(),
-            "linux" => "mkdir -p \"$HOME/.local/share/io.github.sudsarkar13.loudio/runtime/models\""
-                .to_string(),
-            _ => "Create a writable runtime/models directory in the app data folder.".to_string(),
         },
         _ => format!("No manual command known for {id}/{action}."),
     }
@@ -747,21 +628,8 @@ pub async fn build_report(app: &AppHandle) -> ReadinessReport {
     let ffmpeg = run_check(app, "ffmpeg", check_ffmpeg(app)).await;
     let whisper_cpp = run_check(app, "whisper-cpp", check_whisper_cpp(app)).await;
     let mut items = vec![ffmpeg, whisper_cpp];
-    if cfg!(target_os = "windows") {
-        // Everything comes from Loudio there, a Python for OpenAI Whisper too,
-        // so there is none to check for and no folder to make.
-        items.extend(check_speech_model(app).await);
-        let mut openai_whisper = run_check(app, "openai-whisper", check_openai_whisper(app)).await;
-        openai_whisper.severity = ReadinessSeverity::Optional;
-        openai_whisper.description =
-            "A second speech engine, and the translation into other languages. It takes about 1 GB.".to_string();
-        openai_whisper.manual_command = None;
-        items.push(openai_whisper);
-    } else {
-        items.push(run_check(app, "python", check_python(app)).await);
-        items.push(run_check(app, "openai-whisper", check_openai_whisper(app)).await);
-        items.push(run_check(app, "models-dir", check_models_dir(app)).await);
-    }
+    items.extend(check_speech_model(app).await);
+    items.push(run_check(app, "openai-whisper", check_openai_whisper(app)).await);
 
     let snapshot = load_snapshot(app);
     let drift = snapshot
@@ -783,19 +651,23 @@ pub async fn build_report(app: &AppHandle) -> ReadinessReport {
     }
 }
 
-#[cfg(windows)]
+/// `None` where a tool is missing that Loudio cannot get by itself.
 fn setup_offer(app: &AppHandle) -> Option<SetupOffer> {
-    let (models, model) = crate::model_info::speech_offers(app, &crate::bootstrap::selected_ggml_model(app)?);
+    #[cfg(windows)]
     let tools = ["whisper-cpp", "ffmpeg"]
         .into_iter()
         .filter_map(|id| Some((id.to_string(), crate::windows_tools::download_bytes(id)?)))
         .collect();
+    // They came with Loudio: only a speech model is left to get.
+    #[cfg(not(windows))]
+    let tools = {
+        let are_here = crate::install_flavor::detect().engines_are_bundled();
+        #[cfg(desktop)]
+        let are_here = are_here || crate::own_tools::are_here();
+        are_here.then(Default::default)?
+    };
+    let (models, model) = crate::model_info::speech_offers(app, &crate::bootstrap::selected_ggml_model(app)?);
     Some(SetupOffer { tools, models, model })
-}
-
-#[cfg(not(windows))]
-fn setup_offer(_: &AppHandle) -> Option<SetupOffer> {
-    None
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -861,7 +733,7 @@ pub async fn check_system_readiness(
 }
 
 /// Engine checks the store packages satisfy themselves.
-const BUNDLED_ENGINE_IDS: &[&str] = &["ffmpeg", "whisper-cpp", "python", "openai-whisper"];
+const BUNDLED_ENGINE_IDS: &[&str] = &["ffmpeg", "whisper-cpp", "openai-whisper"];
 
 /// Strips install and update actions when the engines ship inside the package.
 ///
@@ -1028,9 +900,7 @@ pub async fn install_readiness_item(app: AppHandle, id: String) -> Result<Readin
     let result = match id.as_str() {
         "ffmpeg" => install_ffmpeg(&app).await,
         "whisper-cpp" => install_whisper_cpp(&app).await,
-        "python" => install_python(&app).await,
         "openai-whisper" => install_openai_whisper(&app).await,
-        "models-dir" => install_models_dir(&app).await,
         "speech-model" => install_speech_model(&app).await,
         other => Err(anyhow!("Unknown readiness item: {other}")),
     };
@@ -1204,59 +1074,6 @@ async fn install_whisper_cpp(app: &AppHandle) -> Result<ReadinessCheck> {
     Ok(check_whisper_cpp(app).await)
 }
 
-async fn install_python(app: &AppHandle) -> Result<ReadinessCheck> {
-    emit_activity(app, "python", "Preparing installer…", None);
-    match current_os() {
-        "macos" => {
-            let brew = ensure_homebrew_available()
-                .await
-                .context("Homebrew is required to install Python on macOS")?;
-            emit_activity(app, "python", "Running: brew install python@3.11", None);
-            run_install(app, "python", &brew, &["install".into(), "python@3.11".into()])
-                .await
-                .context("brew install python failed")?;
-        }
-        "linux" => {
-            ensure_linux_privilege_app(
-                app,
-                "python",
-                "apt-get install -y python3 python3-pip python3-venv",
-            )
-            .await?;
-            emit_activity(app, "python", "Running: sudo apt-get install -y python3 python3-pip python3-venv", None);
-            let sudo_result = run_install(app, "python", 
-                "sudo",
-                &[
-                    "-n".into(),
-                    "apt-get".into(),
-                    "install".into(),
-                    "-y".into(),
-                    "python3".into(),
-                    "python3-pip".into(),
-                    "python3-venv".into(),
-                ],
-            )
-            .await;
-            if sudo_result.is_err() {
-                run_install(app, "python", 
-                    "apt-get",
-                    &[
-                        "install".into(),
-                        "-y".into(),
-                        "python3".into(),
-                        "python3-pip".into(),
-                        "python3-venv".into(),
-                    ],
-                )
-                .await
-                .context("apt-get install python failed")?;
-            }
-        }
-        _ => return Err(anyhow!("Unsupported OS for automatic Python install")),
-    }
-    Ok(check_python(app).await)
-}
-
 async fn install_openai_whisper(app: &AppHandle) -> Result<ReadinessCheck> {
     emit_activity(app, "openai-whisper", "Getting Python ready…", None);
     let mut progress = crate::install_progress::InstallProgress::default();
@@ -1291,17 +1108,31 @@ async fn install_speech_model(app: &AppHandle) -> Result<ReadinessCheck> {
     // The Models page shows the same download.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     let download = crate::download::pause::named(format!("whisper:{model}"), download);
-    download.await?;
+    let file = download.await?;
+    #[cfg(target_os = "macos")]
+    {
+        emit_activity(app, "speech-model", "Getting the graphics ready…", Some(99));
+        get_graphics_ready(app, &file).await;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = file;
     check_speech_model(app).await.ok_or_else(|| anyhow!("The speech model is not in use any more."))
 }
 
-async fn install_models_dir(app: &AppHandle) -> Result<ReadinessCheck> {
-    emit_activity(app, "models-dir", "Creating models directory…", None);
-    let dir = runtime_dir(app)?.join("models");
-    if !dir.exists() {
-        std::fs::create_dir_all(&dir).context("Failed to create models directory")?;
+/// Lets whisper.cpp hear one second of silence. The first time it runs, a Mac
+/// prepares the code for its graphics, which takes about 10 s; the first
+/// dictation would wait for that. If it fails, the dictation does it.
+#[cfg(target_os = "macos")]
+async fn get_graphics_ready(app: &AppHandle, model: &std::path::Path) {
+    let Some(engine) = detect_whisper_cli(None).await else { return };
+    let Ok(silence) = crate::paths::work_dir(app).map(|dir| dir.join(format!("silence-{}.wav", uuid::Uuid::new_v4()))) else {
+        return;
+    };
+    if crate::wav::write_mono_16k(&silence, &[0.0; 16_000]).is_ok() {
+        let run = quiet_command(engine).arg("-m").arg(model).arg("-f").arg(&silence).kill_on_drop(true).output();
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(90), run).await;
     }
-    Ok(check_models_dir(app).await)
+    let _ = std::fs::remove_file(silence);
 }
 
 async fn ensure_linux_privilege_app(app: &AppHandle, id: &str, action: &str) -> Result<()> {

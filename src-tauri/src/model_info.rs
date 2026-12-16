@@ -134,7 +134,6 @@ pub struct SpeechOffer {
 
 /// The models the setup page offers besides `chosen`, and the one it suggests:
 /// `chosen`, or a smaller one where nobody chose and there is little memory.
-#[cfg(windows)]
 pub fn speech_offers(app: &AppHandle, chosen: &str) -> (Vec<SpeechOffer>, String) {
     let offers = SPEECH_MODELS
         .iter()

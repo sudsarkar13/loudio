@@ -10,6 +10,9 @@ yarn-error.log
 /src-tauri/gen
 # Copied from Visual Studio by build.rs.
 /src-tauri/windows-runtime
+# made by scripts/build-tools.sh
+/src-tauri/tools
+/.tools-cache
 /src-tauri/.cargo
 out
 # flatpak-builder's cache — 11 GB after a single build

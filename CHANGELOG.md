@@ -6,6 +6,20 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+### 🚀 Highlights & Features
+- **One click sets up Loudio on a Mac.** whisper.cpp and FFmpeg are now inside Loudio,
+  so the one button downloads only a speech model, turns dictation on and opens Home.
+  No Homebrew needed. Tools you installed yourself are still used first.
+- Nothing is downloaded at the first start any more before you press a button.
+- On macOS, Chat and the rewriting tones get llama.cpp by themselves (17 MB), without
+  Homebrew.
+- OpenAI Whisper brings its own Python where the computer has none that can be used.
+- Home says what is left to allow when dictation is on but may not hear you or type yet.
+
+### 🐛 Fixed Bugs & Issues
+- On a new Mac, Loudio no longer makes macOS ask to install Apple's developer tools.
+- The first dictation on a new Mac no longer waits about 10 s for the graphics.
+
 ## [v1.1.0-alpha.8] - 2026-12-16
 
 An alpha for developers and testers: the first Loudio for Windows, set up with one

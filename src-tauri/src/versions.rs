@@ -22,14 +22,6 @@ pub fn parse_whisper_cpp_version(output: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// `Python 3.12.3` -> `3.12.3`
-pub fn parse_python_version(output: &str) -> Option<String> {
-    output
-        .split_whitespace()
-        .find(|token| token.chars().next().is_some_and(|c| c.is_ascii_digit()))
-        .map(str::to_string)
-}
-
 /// The `Version:` field of `pip show <package>`.
 pub fn parse_pip_show_version(output: &str) -> Option<String> {
     output
@@ -161,10 +153,6 @@ ffmpeg:
         assert_eq!(
             parse_whisper_cpp_version("whisper.cpp version: 1.9.2").as_deref(),
             Some("1.9.2")
-        );
-        assert_eq!(
-            parse_python_version("Python 3.12.3").as_deref(),
-            Some("3.12.3")
         );
         assert_eq!(
             parse_pip_show_version("Name: openai-whisper\nVersion: 20250625\n").as_deref(),

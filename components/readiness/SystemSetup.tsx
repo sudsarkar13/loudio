@@ -155,6 +155,8 @@ export function SystemSetup({ wizard, onDone }: SystemSetupProps) {
 	const isDetecting = !isInitialCheckComplete;
 	// Until everything is there, the page is only the one button that gets it.
 	const offer = summary.blocking > 0 || setupIds.length > 0 ? report?.setup : null;
+	// Tools that came inside Loudio are repaired by installing Loudio again.
+	const canRepair = Object.keys(report?.setup?.tools ?? {}).length > 0;
 
 	return (
 		<div className="rw-root rw-embedded">
@@ -181,7 +183,7 @@ export function SystemSetup({ wizard, onDone }: SystemSetupProps) {
 					</div>
 				</div>
 
-				{report?.setup && !offer ?
+				{canRepair && !offer ?
 					<button
 						type="button"
 						className="btn btn-ghost rw-recheck rw-repair"

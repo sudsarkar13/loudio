@@ -472,6 +472,7 @@ export function TranscriptionStudio() {
 							history={history}
 							onNavigate={navigate}
 							onOpenSettings={openSettings}
+							onAllowAccess={dictation.requestAccess}
 						/>
 					: page === "history" ?
 						<HistoryPage

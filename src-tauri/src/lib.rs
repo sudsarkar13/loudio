@@ -27,6 +27,8 @@ mod models;
 mod learned;
 #[cfg(desktop)]
 mod notes;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod own_tools;
 mod paths;
 mod phrases;
 mod process;
@@ -174,6 +176,8 @@ pub fn run() {
             // Before anything looks for a tool.
             #[cfg(windows)]
             windows_tools::refresh_path(app.handle());
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            own_tools::add_to_path(app.handle());
 
             // After the settings are in place: dictation starts from them.
             let saved = crate::paths::settings_path(app.handle())

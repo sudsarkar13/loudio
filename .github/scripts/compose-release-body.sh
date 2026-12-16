@@ -99,16 +99,10 @@ open **System Settings → Privacy & Security** and click **Open Anyway** next t
 Loudio. On macOS 13 and 14, right-click Loudio, choose **Open**, then **Open**
 again. Updates install without this step.
 
-To dictate into other apps, turn on **Dictate in any app** in **Settings →
-Dictation** and click **Allow access**. macOS asks once each for Microphone,
-Input Monitoring and Accessibility; updates keep them.
-
-Runtime dependencies install through Homebrew, either by hand or via
-**Help → Run Runtime Bootstrap**:
-
-```bash
-brew install ffmpeg whisper-cpp
-```
+Press **Set up Loudio**. It downloads a speech model (488 MB for the suggested
+one) and turns dictation on. Then click **Allow access** on Home: macOS asks once
+each for Microphone, Input Monitoring and Accessibility, and updates keep them.
+Homebrew is not needed.
 
 INSTALL
 fi

@@ -18,7 +18,7 @@ use tokio::io::AsyncReadExt;
 
 use crate::process::quiet_command;
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(desktop)]
 pub mod archive;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod pause;

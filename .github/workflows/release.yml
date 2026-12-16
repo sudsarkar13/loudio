@@ -304,6 +304,17 @@ jobs:
       - name: Typecheck
         run: yarn typecheck
 
+      # whisper.cpp and FFmpeg go inside Loudio, so that a new Mac needs no
+      # Homebrew. Built only when the script changes.
+      - name: Cache Loudio's own tools
+        uses: actions/cache@v4
+        with:
+          path: .tools-cache
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
+
+      - name: Build Loudio's own tools
+        run: bash scripts/build-tools.sh
+
       - name: Select macOS signing mode
         id: signing
         env:
@@ -441,7 +452,7 @@ jobs:
           unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
           # `app` alongside `dmg`: the updater installs the .app.tar.gz emitted
           # for the app target, never the .dmg.
-          yarn tauri build --bundles app,dmg
+          yarn tauri build --bundles app,dmg --config src-tauri/tauri.tools.conf.json
 
       - name: Verify the .app carries a signature
         if: steps.signing.outputs.enabled != 'true'
@@ -473,7 +484,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # See the ad-hoc step above.
           TAURI_BUNDLER_DMG_IGNORE_CI: "true"
-        run: yarn tauri build --bundles app,dmg
+        run: yarn tauri build --bundles app,dmg --config src-tauri/tauri.tools.conf.json
 
       - name: Notarize and staple
         if: steps.signing.outputs.enabled == 'true'
@@ -570,6 +581,17 @@ jobs:
             echo "::error::No .app bundle found to verify."
             exit 1
           fi
+
+      - name: Verify the .app carries its tools
+        run: |
+          for tool in whisper-cli ffmpeg; do
+            for app in src-tauri/target/release/bundle/macos/*.app; do
+              if [ ! -x "$app/Contents/Resources/tools/$tool" ]; then
+                echo "::error::$app has no $tool that may be started"
+                exit 1
+              fi
+            done
+          done
 
       # The bundler names the updater archive `Loudio.app.tar.gz` with no
       # architecture in it, so two matrix legs would produce the same filename,

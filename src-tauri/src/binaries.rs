@@ -220,6 +220,10 @@ pub async fn detect_python_with_whisper() -> Option<String> {
     }
 
     for candidate in ["python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3"] {
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if crate::own_tools::only_offers_developer_tools(candidate) {
+            continue;
+        }
         if command_available(candidate, &["-m", "whisper", "--help"]).await {
             return Some(candidate.to_string());
         }
@@ -321,6 +325,10 @@ pub async fn resolve_venv_python() -> Option<String> {
     let host = host_machine();
 
     for candidate in venv_python_candidates() {
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if crate::own_tools::only_offers_developer_tools(&candidate) {
+            continue;
+        }
         let probe = run_command(
             &candidate,
             &[
@@ -341,18 +349,6 @@ pub async fn resolve_venv_python() -> Option<String> {
     }
 
     None
-}
-
-/// The Python Whisper interpreter if it is already installed. Never installs.
-pub async fn installed_python_whisper(app: &tauri::AppHandle) -> Option<String> {
-    if let Some(system_python) = detect_python_with_whisper().await {
-        return Some(system_python);
-    }
-    let venv_python = venv_python_path(&runtime_dir(app).ok()?.join("python-venv"));
-    let venv_python = venv_python.to_string_lossy().to_string();
-    command_available(&venv_python, &["-m", "whisper", "--help"])
-        .await
-        .then_some(venv_python)
 }
 
 pub async fn ensure_python_whisper_runtime(app: &tauri::AppHandle) -> Result<String> {
@@ -413,39 +409,32 @@ pub async fn ensure_python_whisper_runtime_telling(
     }
 
     if !venv_python.exists() {
-        #[cfg(windows)]
-        let base_python = {
-            on_line("Downloading Python…");
-            let python = crate::windows_tools::ensure_python(app, |message, _| {
-                on_line(&format!("Downloading Python: {message}"));
-            })
-            .await?;
-            python.to_string_lossy().to_string()
-        };
+        let venv = ["-m".to_string(), "venv".into(), "--clear".into(), venv_dir.to_string_lossy().to_string()];
+        // The person's own Python, where there is one that can: Debian's and
+        // Ubuntu's cannot without a package that is often missing.
         #[cfg(not(windows))]
-        let base_python = resolve_venv_python().await.ok_or_else(|| {
-            anyhow!(
-                "No suitable Python found. Loudio's Whisper fallback needs Python {}.{} or newer, \
-                 built for this machine's CPU architecture.",
-                MIN_PYTHON.0,
-                MIN_PYTHON.1
-            )
-        })?;
+        let is_made = match resolve_venv_python().await {
+            Some(python) => run_command(&python, &venv).await.is_ok(),
+            None => false,
+        };
+        #[cfg(windows)]
+        let is_made = false;
 
-        run_command(
-            &base_python,
-            &[
-                "-m".into(),
-                "venv".into(),
-                venv_dir.to_string_lossy().to_string(),
-            ],
-        )
-        .await
-        .context(if cfg!(target_os = "linux") {
-            "Failed to create app-local Python virtual environment. On Debian/Ubuntu this usually means the `python3-venv` package is missing: sudo apt-get install -y python3-venv"
-        } else {
-            "Failed to create app-local Python virtual environment"
-        })?;
+        #[cfg(desktop)]
+        if !is_made {
+            #[cfg(not(windows))]
+            use crate::own_tools::ensure_python;
+            #[cfg(windows)]
+            use crate::windows_tools::ensure_python;
+
+            on_line("Downloading Python…");
+            let python = ensure_python(app, |message, _| on_line(&format!("Downloading Python: {message}"))).await?;
+            run_command(&python.to_string_lossy(), &venv)
+                .await
+                .context("Failed to create app-local Python virtual environment")?;
+        }
+        #[cfg(not(desktop))]
+        let _ = is_made;
     }
 
     // A newer pip helps an old Python; the one Python brings mostly does too.

@@ -1144,8 +1144,8 @@ not answer."
 **Punctuate with the local model** (Settings → Dictation, on) adds marks and capitals in every
 tone. Its answer is used only if every word is the same, in the same order.
 
-**Setting it up.** The page shows what is missing: the engine (llama.cpp: Homebrew on macOS,
-a 39 MB download on Windows, 37 MB on Linux; there it comes along with the model) and the model (1.1 GB for the default).
+**Setting it up.** The page shows what is missing: the engine (llama.cpp: a
+download of 17 MB on macOS, 37 MB on Linux, 39 MB on Windows, which comes along with the model) and the model (1.1 GB for the default).
 
 | Message on a tone | Means |
 | :-- | :-- |
@@ -1719,18 +1719,19 @@ Models page. A saved `large`, which can no longer be downloaded, becomes `large-
 **Where.** It opens by itself when something needed is missing. Also the red **Action needed** in the
 sidebar, Settings → System → System readiness, and the Help menu.
 
-![Something is missing](screenshots/guide/app-readiness-missing.png)
+![The speech model is missing: one button gets it](screenshots/guide/app-readiness-missing.png)
 
 ![Everything is there](screenshots/guide/app-readiness.png)
 
 | Tool | Needed | Version | macOS | Linux | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| FFmpeg | Required | 4.0 or later | `brew install ffmpeg` | `apt-get install ffmpeg` | Loudio's own download |
-| whisper.cpp | Required | 1.5.0 or later | `brew install whisper-cpp` | `snap install whisper-cpp`, then an alias | Loudio's own download |
-| Speech model | Required | Whole | Downloaded at the first start | Downloaded at the first start | Downloaded by **Set up Loudio** |
-| Models folder | Required | Can be written | Made by Loudio | Made by Loudio | Not listed |
-| Python | Recommended | 3.10 or later | `brew install python@3.11` | `apt-get install python3 …` | Not listed: Loudio brings one for OpenAI Whisper |
-| OpenAI Whisper | Recommended (optional on Windows) | Latest | Private environment | Private environment | Private environment |
+| FFmpeg | Required | 4.0 or later | Inside Loudio | `apt-get install ffmpeg` | Loudio's own download |
+| whisper.cpp | Required | 1.5.0 or later | Inside Loudio | `snap install whisper-cpp`, then an alias | Loudio's own download |
+| Speech model | Required | Whole | Downloaded by **Set up Loudio** | Its own card, **Install** | Downloaded by **Set up Loudio** |
+| OpenAI Whisper | Optional | Latest | Private environment | Private environment | Private environment |
+
+On macOS, tools the person installed themself, with Homebrew, are used first. Loudio's own are for a computer without
+them.
 
 **Behaviour**
 
@@ -1750,15 +1751,28 @@ sidebar, Settings → System → System readiness, and the Help menu.
 
 **Stored.** `readiness/snapshot.json` (the last good state) and `readiness/skipped.json`.
 
-**Platforms.** macOS and Linux work. On Linux an install needs rights: Loudio uses `sudo` without a
-password prompt of its own, and otherwise shows the command. Windows: one button gets everything, see
-below; **Update** is not offered there, new versions come with Loudio. Android: skipped, the engine is inside the app.
+**Platforms.** One button gets everything on macOS and Windows, see below. Linux still has a card for each tool:
+[what is left for Ubuntu](#one-click-setup-what-is-left-for-ubuntu). **Update** is offered only for a tool that came
+from Homebrew, apt or snap; on Linux an install or update needs rights, and where `sudo` would ask for a password the
+command is shown instead. New versions of Loudio's own tools come with Loudio. Android: skipped, the engine is inside the app.
 
-**On a computer with nothing installed.** On Windows, two clicks set up everything:
+**On a Mac or a Windows computer with nothing installed.** Two steps set up everything:
 
-1. Open the setup file. It asks nothing, shows its progress, and opens Loudio.
-2. Press **Set up Loudio**. Loudio downloads what it needs, about 530 MB with the suggested speech
-   model, turns dictation on, and opens Home by itself when that is done.
+1. Install Loudio and open it. On Windows the setup file opens it by itself.
+2. Press **Set up Loudio**. Loudio downloads what it needs, turns dictation on, and opens Home by itself when that is
+   done. With the suggested speech model that is 488 MB on macOS, and about 530 MB on Windows.
+
+macOS then asks whether Loudio may hear you and type. Home says **One thing left** until that is allowed, and its
+**Allow access** asks for it.
+
+On a Mac whisper.cpp and FFmpeg are inside Loudio (27 MB), so only the speech model is downloaded.
+`scripts/build-tools.sh` puts them there when the `.dmg` is made. Both are built from their authors' source: FFmpeg
+with nothing but its own code in it, and whisper.cpp because its authors publish no program for macOS. The setup ends
+with one second of silence for whisper.cpp to
+hear: the first time it runs, macOS prepares the code for the graphics, about 10 s that the first dictation would
+otherwise wait for.
+
+On Windows these are downloaded:
 
 | Part | Size | For |
 | :-- | :-- | :-- |
@@ -1768,15 +1782,18 @@ below; **Update** is not offered there, new versions come with Loudio. Android: 
 | Microsoft's runtime files | In the setup file, under 1 MB | whisper.cpp, llama.cpp and the speaker engine do not start without them |
 
 - Everything goes into Loudio's own folder, in fixed versions, checked against the digest their authors
-  publish. No package manager, administrator rights, Node.js or Python are needed, and the person's own
-  Python is never used.
+  publish. No package manager, administrator rights, Node.js or Python are needed. On Windows the person's own
+  Python is never used; on macOS and Linux it is, where it can make a private environment.
 - A lost connection is waited out, and what has arrived is kept.
 - The rest comes with what needs it: Chat and Code have one button for the suggested model, and any
-  chat or rewriting model brings llama.cpp (39 MB) along, speaker labels bring their engine, and OpenAI Whisper brings a Python of its own.
+  chat or rewriting model brings llama.cpp (39 MB on Windows, 37 MB on Linux, 17 MB on macOS) along, speaker labels bring their engine, and OpenAI Whisper brings a Python of its own.
 - **Not now** opens Loudio without them. Nothing is downloaded unasked, and **Action needed** stays in
   the sidebar.
-- **Repair**, beside Re-check, downloads whisper.cpp and FFmpeg again over the ones that are there.
-- Uninstalling Loudio removes the tools and models it downloaded into its own folder. What OpenAI Whisper
+- **Repair** (Windows), beside Re-check, downloads whisper.cpp and FFmpeg again over the ones that are there. On
+  macOS installing Loudio again does that.
+- On a new Mac `/usr/bin/python3` only opens a window that offers Apple's developer tools. Loudio does not start it
+  until those are installed.
+- On Windows, uninstalling Loudio removes the tools and models it downloaded into its own folder. What OpenAI Whisper
   and the translation model keep in the person's `.cache` folder stays. Notes, History, settings and speech models the
   person added themself stay, unless **Delete the application data** is ticked. Opening the setup file
   of any version over an installed Loudio keeps all of it, models included.
@@ -1788,21 +1805,76 @@ What each system still lacks for this:
 | # | Problem | Windows | macOS | Linux |
 | :-- | :-- | :-- | :-- | :-- |
 | 1 | whisper.cpp needs Microsoft's runtime files, which a new Windows does not have | Solved: in the setup file | Not needed | Not needed |
-| 2 | Installing depends on a package manager that may be missing, and brings whatever version is newest that day | Solved | Homebrew | `apt` and `snap`, with administrator rights |
-| 3 | Every tool has its own Install button; there is no one step for all of them | Solved | Open | Open |
-| 4 | The first start downloads the speech model, 488 MB for `small`, before it asks | Solved | Open | Open |
+| 2 | Installing depends on a package manager that may be missing, and brings whatever version is newest that day | Solved | Solved, not tried on a new Mac | Open: `apt` and `snap`, with administrator rights |
+| 3 | Every tool has its own Install button; there is no one step for all of them | Solved | Solved | Open |
+| 4 | The first start downloads the speech model, 488 MB for `small`, before it asks | Solved | Solved | Solved |
 | 5 | The rewrite helper kept running when Loudio was closed by force, and kept its files locked | Solved | To check | Its own copy is stopped at the next start |
-| 6 | Uninstalling Loudio leaves the tools it installed | Solved, but for the `.cache` of OpenAI Whisper | Open | Open |
+| 6 | Uninstalling Loudio leaves what it downloaded | Solved, but for the `.cache` of OpenAI Whisper | The tools go with Loudio; the models stay | Open |
+| 7 | llama.cpp's build for macOS needs 13.3, and Loudio runs from 13.0 | Not needed | Open: on 13.0 to 13.2 a chat or rewriting model says that llama-server does not start | Not needed |
 
-To bring it to macOS or Linux, `setup_offer` in `system_readiness.rs` has to return an offer there, and
-the installs of whisper.cpp and FFmpeg have to download Loudio's own copies. The screen needs no change.
+A build made without `scripts/build-tools.sh`, as while developing, has no tools inside, and so has the `.deb` for now. It uses the ones that are
+installed, and shows a card with **Install** for each that is missing.
 
 **Source.** `components/readiness/`, `useSystemReadinessWizard.ts`, `system_readiness.rs`,
-`windows_tools.rs`, `download/archive.rs`, `build.rs`, `windows/installer.nsh`,
+`own_tools.rs`, `scripts/build-tools.sh`, `tauri.tools.conf.json`, `windows_tools.rs`, `download/archive.rs`,
+`build.rs`, `windows/installer.nsh`,
 `bootstrap.rs`, `binaries.rs`, `versions.rs`, `install_progress.rs`, `install_flavor.rs`.
 
-**Check it.** `cargo test --lib -- versions:: install_progress:: install_flavor::`. Rename `whisper-cli`
-and open Loudio.
+**Check it.** `cargo test --lib -- versions:: install_progress:: install_flavor:: own_tools::`.
+`bash scripts/build-tools.sh && bash .github/scripts/try-tools.sh` has the tools hear a sentence. Then open Loudio on a
+Mac without Homebrew, or after `brew uninstall ffmpeg whisper-cpp`, with no speech model, and press **Set up Loudio**.
+
+**Tried on a Mac on 16 and 17 December 2026**, without opening the new Loudio: both tools were built, read 12 kinds of
+sound and video file, and gave the same text as Homebrew's copies at the same speed (1.0 s for 5 s of speech, `small`,
+M1). They are in the app bundle, and its signature holds. Loudio's downloader unpacked llama.cpp and Python; llama.cpp
+answered a question. The pages were clicked through with invented data. Not tried: the whole way on a real new Mac.
+
+### One-click setup: what is left for Ubuntu
+
+To be done on the Ubuntu computer. The code is shared, so most of it is there; **no part of it has run on Linux**.
+The next release waits for this: it is made once macOS, Ubuntu and Windows are all ready.
+
+**What this commit already changes on Linux**
+
+| Before | Now |
+| :-- | :-- |
+| The first start ran `apt` and `snap` by itself, and downloaded the speech model | It only looks. System Readiness opens, with a card and **Install** for each thing that is missing, the speech model too |
+| Cards for Python and the models folder | Gone. OpenAI Whisper is optional. It uses the person's Python, and downloads one of its own (31 MB) where that cannot make an environment, as on Ubuntu without `python3-venv` |
+| Home said "Turn it on" after dictation was on but not allowed | **One thing left**, with **Allow access** |
+| In the snap, the speech model was downloaded at the first start | **Set up Loudio** offers it, as whisper.cpp and FFmpeg are inside the snap |
+
+**What is ready, and waits for the tools to be in the `.deb`**
+
+- `scripts/build-tools.sh` has the part for Linux: FFmpeg from source, and the `ubuntu-x64` build of whisper.cpp that its
+  authors publish (b5907, which is 1.9.6). It was looked into on the Mac: it needs glibc 2.34 or later, so Ubuntu 22.04
+  is enough; it finds its own libraries beside itself (`$ORIGIN`); it picks the code for the processor when it starts;
+  and it needs `libgomp.so.1`, which the script copies beside it.
+- `own_tools.rs` looks for `tools/whisper-cli` and `tools/ffmpeg` in Loudio's resource folder, which should be
+  `/usr/lib/Loudio/tools`, and puts them at the end of the PATH. If both are there, the page with the one button shows
+  by itself. Nothing in the window has to change.
+
+**Steps**
+
+1. `bash scripts/build-tools.sh`, best on Ubuntu 22.04, or its libraries tie it to a newer one. It needs `gcc`, `make`,
+   `curl` and `xz-utils`. Then `bash .github/scripts/try-tools.sh`: it downloads a 78 MB model and has the tools hear a
+   sentence.
+2. Compare the speed with the snap's `whisper-cli` on the same file. This build uses the processor only. If it is much
+   slower, choose another build before going on.
+3. `yarn tauri build --bundles deb --config src-tauri/tauri.tools.conf.json`. In the package, check that both programs
+   are there, may be started, and that the folder is the one `own_tools.rs` looks in.
+4. In `.github/workflows/release.yml`, give the job `build-linux` the two steps "Cache Loudio's own tools" and "Build
+   Loudio's own tools" of `build-macos`, and the same `--config`. In `verify-deb-metadata.sh`, have a package without the
+   two programs fail. In `ci.yml`, add a job on `ubuntu-22.04` that runs both scripts. These were left out on purpose: a
+   step that never ran would stop the Mac's release with it.
+5. Install the `.deb` where neither `ffmpeg` nor `whisper-cli` is installed and no model is there: a new user account is
+   not enough, as apt and snap install for everyone. A virtual machine is. Press **Set up Loudio**, allow access, dictate.
+6. On a computer that has the snap, check that it is still the one that is used, and that dictation is as before.
+7. Without `python3-venv`, install OpenAI Whisper.
+8. Then correct the texts that still tell of apt and snap: the part for Ubuntu in `README.md` and in
+   `.github/scripts/compose-release-body.sh`, the tables above, `FEATURES.md` and the changelog.
+
+**Done when** a new Ubuntu goes from the `.deb` to a first dictation with **Set up Loudio** and the desktop's own
+questions, without a terminal.
 
 ---
 
@@ -2211,7 +2283,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 
 | File | What it does | On the Mac, and in each case |
 | :-- | :-- | :-- |
-| `transcription.rs` | Runs `whisper-cli`, downloads a speech model, hears a wrong language again, reads word times; the Python engine | Uses Metal through Homebrew's whisper.cpp. On Ubuntu a snap `whisper-cli` cannot see Loudio's folder, so files are linked into the snap's own. [Format limits](#7-transcribe-a-file-in-history) |
+| `transcription.rs` | Runs `whisper-cli`, downloads a speech model, hears a wrong language again, reads word times; the Python engine | Uses Metal on macOS. On Ubuntu a snap `whisper-cli` cannot see Loudio's folder, so files are linked into the snap's own. [Format limits](#7-transcribe-a-file-in-history) |
 | `phrases.rs` | Splits at pauses | Compares with this recording's own quiet and loud parts, so a noisy room works |
 | `speech.rs` | Is there a voice; was the text made up | Steady noise gave 0.00 s of voice in every clip tested |
 | `vocabulary.rs` | Every rule on text: the hint, fixes, clean-up, marks, capitals, snippets, what can be learned | Pure. 48 tests. The same everywhere |
@@ -2219,7 +2291,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `spelling.rs` | Close spellings; the "fix spelling" commands | Uses `/usr/share/dict/words`, which macOS has |
 | `rewrite.rs` | The rewriting models, `llama-server`, the tones and their checks, editing | Starts the server when wanted and stops it when not. The model stays in memory. On 8 GB of memory Loudio suggests Qwen2.5 1.5B |
 | `rewrite/converse.rs` | A conversation with the same model: the answer as it is written, and the tools it asks for | The larger room is given back after 5 minutes |
-| `rewrite/downloaded_engine.rs` | Downloads llama.cpp and checks it | Linux and Windows; uses the graphics card through Vulkan where it can |
+| `rewrite/downloaded_engine.rs` | Downloads llama.cpp and checks it | Uses the graphics card: Metal on macOS, Vulkan on Linux and Windows where it can |
 | `translation.rs` | NLLB-200, in Python | Only for targets other than English |
 | `embedded_engine.rs` | whisper.cpp inside the app | Android only |
 | `wav.rs` | Reads, writes and resamples sound | Everywhere |
@@ -2275,11 +2347,12 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `models.rs` | The settings and their defaults | Old files load: every new field has a default |
 | `model_info.rs` | The Models page: sizes, fit, suggestions, choose, delete | Reads the memory with `sysctl`; Linux `/proc/meminfo`; Windows asks the system |
 | `download.rs`, `download/split.rs`, `download/pause.rs` | Downloads that resume | macOS: one connection with `curl`. Linux and Windows: eight, with Pause |
-| `download/archive.rs` | A tool's archive: downloaded, checked, unpacked, put in place of the old one | Linux and Windows |
+| `download/archive.rs` | A tool's archive: downloaded, checked, unpacked, put in place of the old one | macOS, Linux and Windows |
 | `disk.rs` | Refuses a download that would fill the disk | Keeps 2 GB free |
 | `binaries.rs` | Finds ffmpeg, whisper, Python, Homebrew | Looks in `/opt/homebrew/bin` and `/usr/local/bin` itself, because an app opened from the Dock does not get the terminal's PATH |
-| `bootstrap.rs` | Prepares the speech engine at start | Installs with Homebrew if missing |
-| `system_readiness.rs` | The checks, installs and updates | Homebrew; apt and snap on Linux; Loudio's own downloads on Windows |
+| `bootstrap.rs` | Looks at start whether everything is there | Downloads nothing: the setup page offers it |
+| `own_tools.rs` | Finds the whisper.cpp and FFmpeg inside Loudio, after any the person installed; Loudio's own Python | macOS; on Linux once the `.deb` has the tools |
+| `system_readiness.rs` | The checks, the setup offer, installs and updates | Homebrew, apt and snap only in a build without its own tools; Loudio's own downloads on Windows |
 | `versions.rs`, `install_progress.rs`, `install_flavor.rs` | Read versions and progress; know a snap or Flatpak | Only stable versions are offered |
 | `process.rs` | Runs programs and passes on their output | |
 | `paths.rs`, `locations.rs` | Where everything is | Shown in Help |
@@ -2309,7 +2382,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `useRewrite.ts`, `useSpeakerLabels.ts` | Is the rewriting or speaker engine there; its download | |
 | `useDownloads.ts` | Running and paused downloads, looked up once a second | Linux and Windows; always empty on a Mac |
 | `useBarExtension.ts` | Is the GNOME Bar installed, looked up every 3 s | Linux |
-| `components/readiness/OneClickSetup.tsx` | The one button that sets up everything | Windows only, where `setup` is in the report |
+| `components/readiness/OneClickSetup.tsx` | The one button that sets up everything | Where `setup` is in the report: macOS, Windows and the snap, not a build without its own tools |
 | `components/readiness/SystemSetup.tsx` | The System Readiness page | [Section 23](#23-system-readiness) |
 | `ReadinessCheckCard.tsx`, `ReadinessStatusRing.tsx`, `summary.ts` | One tool's card; the ring; what the ring says | Only required tools count |
 | `ReadinessDriftBanner.tsx` | "1 system update is available." | Can be closed for the session |
@@ -2774,6 +2847,7 @@ laptop to 97 °C. Then run a few at a time, with a break between them.
 | 3 | Not tried on Linux | The new menus and shortcuts, questions about meeting notes, Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, correcting a document beside the chat | Each is tried in the app, what fails is fixed, and the Linux column says so |
 | 4 | macOS | GitHub builds this branch on all three systems at each push, and keeps a Windows installer for 14 days. Nobody has used it on a Mac, nor the wider sidebar on a Mac or Linux | The steps under "Check it" are done on a Mac |
 | 5 | Windows | Not tried: what needs a voice beyond holding the key, a real call, opening at login | Each is tried in the app |
+| 6 | One-click setup on Ubuntu | Built for macOS and Windows. The steps for Ubuntu are in [section 23](#one-click-setup-what-is-left-for-ubuntu) | A new Ubuntu goes from the `.deb` to a first dictation without a terminal |
 
 ### What comes next
 

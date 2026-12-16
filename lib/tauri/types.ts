@@ -157,7 +157,7 @@ export interface RewriteStatus {
 	/** Loaded and answering. */
 	loaded: boolean;
 	canInstallEngine: boolean;
-	/** Set where installing is a download of this size, not a package manager. */
+	/** The size of the download, where there is one for this processor. */
 	engineDownloadBytes: number | null;
 	manualCommand: string;
 }

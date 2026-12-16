@@ -28,7 +28,7 @@ use crate::{model_info::Capability, models::AppSettings, paths::runtime_dir, pro
 
 #[cfg(desktop)]
 pub mod converse;
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(desktop)]
 mod downloaded_engine;
 
 /// A rewriting model Loudio can run. One is used at a time.
@@ -445,7 +445,7 @@ fn model_ready(app: &AppHandle) -> bool {
     model_path(app).is_ok_and(|path| is_whole(&path, chosen_model(app).bytes))
 }
 
-#[cfg_attr(not(any(target_os = "linux", windows)), allow(unused_variables))]
+#[cfg_attr(not(desktop), allow(unused_variables))]
 fn engine_candidates(app: &AppHandle) -> Vec<PathBuf> {
     let mut candidates = vec![
         PathBuf::from("/opt/homebrew/bin/llama-server"),
@@ -457,7 +457,7 @@ fn engine_candidates(app: &AppHandle) -> Vec<PathBuf> {
     }
     // Loudio's own download: after any the person installed themselves, but on
     // Windows first, as with the other tools there.
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(desktop)]
     if let Ok(downloaded) = downloaded_engine::binary(app) {
         candidates.insert(if cfg!(windows) { 0 } else { candidates.len() }, downloaded);
     }
@@ -488,20 +488,16 @@ async fn find_engine(app: &AppHandle) -> (Option<PathBuf>, bool) {
 }
 
 fn install_command() -> (bool, &'static str) {
-    if cfg!(target_os = "macos") {
-        (true, "brew reinstall llama.cpp")
-    } else {
-        (
-            engine_download_bytes().is_some(),
-            "Install llama.cpp from https://github.com/ggml-org/llama.cpp/releases and put llama-server on your PATH",
-        )
-    }
+    (
+        engine_download_bytes().is_some(),
+        "Install llama.cpp from https://github.com/ggml-org/llama.cpp/releases and put llama-server on your PATH",
+    )
 }
 
 fn engine_download_bytes() -> Option<u64> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(desktop)]
     return downloaded_engine::download_bytes();
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(desktop))]
     None
 }
 
@@ -556,14 +552,13 @@ async fn ensure_engine(app: &AppHandle) -> Result<()> {
     install_engine(app).await
 }
 
-/// Installs or repairs llama.cpp, showing the package manager's output, or on
-/// Linux and Windows the download's progress.
+/// Downloads llama.cpp, or repairs it, showing the download's progress.
 pub async fn install_engine(app: &AppHandle) -> Result<()> {
     let (can_install, _) = install_command();
     if !can_install {
         return Err(anyhow!("Loudio cannot install llama.cpp on this system by itself."));
     }
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(desktop)]
     let result = {
         // Windows does not replace a program that runs.
         stop().await;
@@ -574,27 +569,8 @@ pub async fn install_engine(app: &AppHandle) -> Result<()> {
         installed
     };
 
-    #[cfg(not(any(target_os = "linux", windows)))]
-    let result = {
-        let brew = crate::binaries::ensure_homebrew_available()
-            .await
-            .context("Homebrew is needed to install llama.cpp")?;
-        // Reinstall also repairs a copy whose ggml library went missing.
-        let args: Vec<String> = vec!["reinstall".into(), "llama.cpp".into()];
-
-        let mut progress = crate::install_progress::InstallProgress::default();
-        crate::process::run_command_streaming(&brew, &args, |line| {
-            let percent = progress.observe(line);
-            emit(app, Progress {
-                part: "engine",
-                message: crate::install_progress::summarize_line(line),
-                percent,
-                done: false,
-                error: false,
-            });
-        })
-        .await
-    };
+    #[cfg(not(desktop))]
+    let result: Result<()> = Err(anyhow!("There is no llama.cpp for this system."));
 
     let (message, error) = match &result {
         Ok(_) if find_engine(app).await.0.is_some() => ("The rewrite engine is ready.".to_string(), false),

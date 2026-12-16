@@ -12,6 +12,8 @@ interface HomePageProps {
 	history: UseHistoryResult;
 	onNavigate: (page: PageId) => void;
 	onOpenSettings: (section: SettingsSection) => void;
+	/** Has the system ask for what dictation may still not do. */
+	onAllowAccess: () => void;
 }
 
 const RECENT_COUNT = 6;
@@ -20,7 +22,8 @@ function DictationCard({
 	settings,
 	dictation,
 	onOpenSettings,
-}: Pick<HomePageProps, "settings" | "dictation" | "onOpenSettings">) {
+	onAllowAccess,
+}: Pick<HomePageProps, "settings" | "dictation" | "onOpenSettings" | "onAllowAccess">) {
 	if (dictation === null) return null;
 
 	if (!dictation.supported) {
@@ -43,6 +46,25 @@ function DictationCard({
 					Hold <KeyChip>{dictation.key}</KeyChip> in any text field, speak, and
 					let go. Press it twice quickly to keep recording hands-free.
 				</p>
+			</section>
+		);
+	}
+
+	// On, as after the setup, but not allowed yet to hear or to type.
+	const needsAccess =
+		settings.dictationEnabled &&
+		!(dictation.microphone && dictation.inputMonitoring && dictation.accessibility);
+	if (needsAccess) {
+		return (
+			<section className="hero-card">
+				<h2>One thing left</h2>
+				<p>
+					Dictation is on, but Loudio may not hear you and type for you yet.
+					Press the button and say yes to what your computer asks.
+				</p>
+				<button type="button" className="btn btn-primary" onClick={onAllowAccess}>
+					Allow access
+				</button>
 			</section>
 		);
 	}
@@ -70,6 +92,7 @@ export function HomePage({
 	history,
 	onNavigate,
 	onOpenSettings,
+	onAllowAccess,
 }: HomePageProps) {
 	const recent = history.entries.slice(0, RECENT_COUNT);
 
@@ -81,6 +104,7 @@ export function HomePage({
 				settings={settings}
 				dictation={dictation}
 				onOpenSettings={onOpenSettings}
+				onAllowAccess={onAllowAccess}
 			/>
 
 			<section>

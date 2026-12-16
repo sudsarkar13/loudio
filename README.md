@@ -145,8 +145,8 @@ macOS blocks the first launch once:
 
 Updates install without this step.
 
-To dictate into other apps, turn on dictation in **Settings → Dictation**, then
-click **Allow access** in **Settings → General**. macOS asks once each for **Microphone** (to hear you),
+Press **Set up Loudio**: it downloads a speech model and turns dictation on. Then
+click **Allow access** on Home. macOS asks once each for **Microphone** (to hear you),
 **Input Monitoring** (to see the key you hold) and **Accessibility** (to type at
 your cursor). Updates keep the permissions. If pressing fn also opens the emoji
 picker, set **Press 🌐 key to** to **Do Nothing** in **System Settings →
@@ -237,6 +237,14 @@ yarn tauri:build     # build packages for this system
 yarn tauri:build:deb # Ubuntu/Debian package only
 ```
 
+A build of your own uses the `ffmpeg` and `whisper-cli` on your computer. To put
+them inside it, as a release for macOS does, build them first (this needs `cmake`):
+
+```bash
+bash scripts/build-tools.sh
+yarn tauri build --config src-tauri/tauri.tools.conf.json
+```
+
 Other scripts:
 
 - `yarn dev`: the web interface alone, on port 3000
@@ -266,8 +274,8 @@ the exact command to run yourself.
 
 ### Microphone audio could not be converted
 
-Check that `ffmpeg` is installed and on your PATH, or set `LOUDIO_FFMPEG_PATH` if
-it is somewhere else.
+Open **Help → System Readiness…** to see whether FFmpeg is found. In a build of
+your own, check that `ffmpeg` is on your PATH, or set `LOUDIO_FFMPEG_PATH`.
 
 ### Loudio keeps asking for microphone access
 

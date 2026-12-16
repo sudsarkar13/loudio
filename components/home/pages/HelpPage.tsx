@@ -283,6 +283,7 @@ const FEATURES: Feature[] = [
 		how: [
 			"The Models page lists every model Loudio can run, with its size and the memory it needs, and suggests one of each for this computer.",
 			"Click a model for its details, then Use this to switch, or download and delete it.",
+			"Action needed at the bottom left? Click it, then press Set up Loudio: it gets what is missing and turns dictation on.",
 		],
 	},
 	{

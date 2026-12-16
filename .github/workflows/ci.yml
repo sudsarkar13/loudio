@@ -168,9 +168,23 @@ jobs:
         with:
           workspaces: src-tauri -> target
 
+      # whisper.cpp and FFmpeg go inside Loudio, so that a new Mac needs no
+      # Homebrew. Built only when the script changes.
+      - name: Cache Loudio's own tools
+        uses: actions/cache@v4
+        with:
+          path: .tools-cache
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
+
+      - name: Build Loudio's own tools
+        run: bash scripts/build-tools.sh
+
       # The Rust code compiles against the built frontend.
       - name: Build the frontend
         run: yarn build
+
+      - name: Hear a sentence with Loudio's own tools
+        run: bash .github/scripts/try-tools.sh
 
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml

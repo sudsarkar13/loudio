@@ -55,9 +55,7 @@ export function RewriteEngineRow({ rewrite }: { rewrite: UseRewriteResult }) {
 					: status.engineBroken ?
 						"Installed, but it no longer starts. Reinstalling fixes this."
 					: status.canInstallEngine ?
-						downloadMb ?
-							`Runs the rewrite model. A one-time ${downloadMb} MB download.`
-						:	"Runs the rewrite model. Installed with your package manager."
+						`Runs the rewrite model. A one-time ${downloadMb} MB download.`
 					:	status.manualCommand}
 				</p>
 				<ProgressLine progress={rewrite.engineProgress} />
@@ -72,9 +70,7 @@ export function RewriteEngineRow({ rewrite }: { rewrite: UseRewriteResult }) {
 						"Installing…"
 					: status.engineBroken ?
 						"Repair"
-					: downloadMb ?
-						`Download ${downloadMb} MB`
-					:	"Install"}
+					:	`Download ${downloadMb} MB`}
 				</button>
 			:	null}
 		</div>

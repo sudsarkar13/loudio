@@ -183,19 +183,6 @@ pub fn emit_runtime_bootstrap_progress(
     );
 }
 
-/// Measured start-up progress, such as bytes of a download.
-pub fn emit_runtime_bootstrap_measured(app: &AppHandle, percent: u8, message: impl Into<String>) {
-    let _ = app.emit(
-        "runtime-bootstrap-progress",
-        RuntimeBootstrapProgressEvent {
-            percent: percent.min(99),
-            message: message.into(),
-            done: false,
-            indeterminate: false,
-        },
-    );
-}
-
 pub fn emit_transcription_progress(
     app: &AppHandle,
     partial_text: Option<String>,
