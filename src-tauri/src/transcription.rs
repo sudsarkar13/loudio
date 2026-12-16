@@ -68,6 +68,14 @@ fn is_whole(len: u64, known: Option<u64>) -> bool {
     known.is_none_or(|known| len == known)
 }
 
+/// Whether the weights of `model` are here, and whole as far as Loudio knows.
+pub fn has_ggml_model(app: &tauri::AppHandle, model: &str) -> bool {
+    runtime_dir(app)
+        .ok()
+        .and_then(|dir| fs::metadata(dir.join("models").join(format!("ggml-{model}.bin"))).ok())
+        .is_some_and(|file| is_whole(file.len(), crate::model_info::whisper_download_bytes(model)))
+}
+
 /// Downloads the ggml weights for `model` if they are not already present and
 /// complete.
 ///
@@ -323,6 +331,12 @@ async fn whisper_cpp(
     profile: &RuntimeProfile,
     timed: bool,
 ) -> Result<(TranscriptionResponse, Vec<TimedWord>)> {
+    // Before the model, which is not worth its download without an engine.
+    let whisper_cli = known_whisper_cli(request.settings.manual_engine_path.as_deref())
+        .await
+        .ok_or_else(|| {
+            anyhow!("The speech engine is not installed. Open Help > System Readiness to set it up.")
+        })?;
     let model = model_name(&request.settings, profile);
     let mut reported: Option<u64> = None;
     let model_path = ensure_ggml_model(app, &model, |event| match event {
@@ -355,12 +369,6 @@ async fn whisper_cpp(
         ),
     })
     .await?;
-
-    let whisper_cli = known_whisper_cli(request.settings.manual_engine_path.as_deref())
-        .await
-        .ok_or_else(|| {
-            anyhow!("whisper-cli not found. Bootstrap runtime first or set manual engine path.")
-        })?;
 
     let original = Path::new(&request.audio_path);
     let converted = converted_for_engine(original, &work_dir(app)?).await?;

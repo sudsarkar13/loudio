@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpCircle, Cpu, RefreshCw, RotateCcw, ShieldCheck } from "lucide-react";
+import { ArrowUpCircle, Cpu, RefreshCw, RotateCcw, ShieldCheck, Wrench } from "lucide-react";
 
 import type { SystemReadinessWizard } from "@/components/transcription-studio/hooks/useSystemReadinessWizard";
+import { OneClickSetup } from "@/components/readiness/OneClickSetup";
 import { ReadinessCheckCard } from "@/components/readiness/ReadinessCheckCard";
 import { ReadinessStatusRing } from "@/components/readiness/ReadinessStatusRing";
 import { AppUpdateCard } from "@/components/readiness/AppUpdateCard";
@@ -78,7 +79,9 @@ export function SystemSetup({ wizard, onDone }: SystemSetupProps) {
 		progressById,
 		installingId,
 		isInitialCheckComplete,
+		setupIds,
 		check,
+		repair,
 		install,
 		update,
 		skip,
@@ -150,6 +153,8 @@ export function SystemSetup({ wizard, onDone }: SystemSetupProps) {
 	}, [enterApp, onDone]);
 
 	const isDetecting = !isInitialCheckComplete;
+	// Until everything is there, the page is only the one button that gets it.
+	const offer = summary.blocking > 0 || setupIds.length > 0 ? report?.setup : null;
 
 	return (
 		<div className="rw-root rw-embedded">
@@ -176,6 +181,17 @@ export function SystemSetup({ wizard, onDone }: SystemSetupProps) {
 					</div>
 				</div>
 
+				{report?.setup && !offer ?
+					<button
+						type="button"
+						className="btn btn-ghost rw-recheck rw-repair"
+						title="Downloads Loudio's own tools again, if something stopped working"
+						onClick={() => void repair()}
+						disabled={isInstalling || isDetecting}>
+						<Wrench size={14} aria-hidden="true" />
+						<span>Repair</span>
+					</button>
+				:	null}
 				<button
 					type="button"
 					className="btn btn-ghost rw-recheck"
@@ -190,6 +206,11 @@ export function SystemSetup({ wizard, onDone }: SystemSetupProps) {
 				</button>
 			</header>
 
+			{offer ?
+				<div className="rw-body">
+					<OneClickSetup wizard={wizard} offer={offer} onNotNow={onContinue} />
+				</div>
+			:	<>
 			<div className="rw-body">
 				<section className={`rw-hero rw-hero-${summary.tone}`}>
 					<ReadinessStatusRing
@@ -289,6 +310,7 @@ export function SystemSetup({ wizard, onDone }: SystemSetupProps) {
 					</button>
 				</div>
 			</footer>
+			</>}
 
 			{!isDesktop ?
 				<p className="rw-web-note">

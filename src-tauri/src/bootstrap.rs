@@ -35,13 +35,9 @@ async fn install_with_progress(app: &AppHandle, bin: &str, args: &[String]) -> a
     .map(|_| ())
 }
 
-/// Windows has no Homebrew to fall back on, and nothing is installed there
-/// uninvited.
-const INSTALLED_FROM_SETUP: &str = "press Install on the System Readiness page";
-
 /// The whisper.cpp model the saved settings ask for, if whisper.cpp is the
 /// engine in use.
-fn selected_ggml_model(app: &AppHandle) -> Option<String> {
+pub fn selected_ggml_model(app: &AppHandle) -> Option<String> {
     let settings = settings_path(app)
         .and_then(|path| AppSettings::load_or_default(&path))
         .ok()?;
@@ -81,6 +77,22 @@ pub async fn bootstrap_runtime(app: AppHandle) -> Result<String, String> {
         return Ok("The speech engine is built in.".into());
     }
 
+    // Nothing is downloaded there unasked: the setup page offers it all at once.
+    if cfg!(target_os = "windows") {
+        emit_runtime_bootstrap_progress(&app, 0, "Looking for what Loudio needs…", false);
+        let model = selected_ggml_model(&app);
+        let ready = detect_ffmpeg_bin().await.is_some()
+            && detect_whisper_cli(None).await.is_some()
+            && model.is_none_or(|model| crate::transcription::has_ggml_model(&app, &model));
+        let message = if ready {
+            "Everything Loudio needs is here."
+        } else {
+            "Something Loudio needs is missing. Open Help > System Readiness to set it up."
+        };
+        emit_runtime_bootstrap_progress(&app, 100, message, true);
+        return Ok(message.into());
+    }
+
     emit_runtime_bootstrap_progress(&app, 20, "Checking FFmpeg availability…", false);
     if let Some(ffmpeg_bin) = detect_ffmpeg_bin().await {
         messages.push(format!("FFmpeg detected at {ffmpeg_bin}."));
@@ -96,8 +108,6 @@ pub async fn bootstrap_runtime(app: AppHandle) -> Result<String, String> {
 
         let installed = if cfg!(target_os = "linux") {
             apt_install(&["ffmpeg"]).await.map_err(|e| e.to_string())
-        } else if cfg!(target_os = "windows") {
-            Err(INSTALLED_FROM_SETUP.into())
         } else {
             match ensure_homebrew_available().await {
                 Ok(brew_bin) => {
@@ -157,8 +167,6 @@ pub async fn bootstrap_runtime(app: AppHandle) -> Result<String, String> {
 
         let installed = if cfg!(target_os = "linux") {
             install_whisper_cpp_linux().await.map_err(|e| e.to_string())
-        } else if cfg!(target_os = "windows") {
-            Err(INSTALLED_FROM_SETUP.into())
         } else {
             match ensure_homebrew_available().await {
                 Ok(brew_bin) => {

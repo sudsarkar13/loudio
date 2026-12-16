@@ -86,8 +86,16 @@ export function useRewrite(): UseRewriteResult {
 		});
 		try {
 			await downloadRewriteModel();
-		} catch {
-			// As above.
+		} catch (failure) {
+			// What went wrong may have been the engine, which comes first.
+			const message = String(failure);
+			setModelProgress({
+				part: "model",
+				message,
+				percent: null,
+				done: true,
+				error: !message.includes("Paused."),
+			});
 		} finally {
 			setIsDownloading(false);
 			await refresh();

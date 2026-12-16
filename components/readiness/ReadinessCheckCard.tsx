@@ -208,6 +208,7 @@ export function ReadinessCheckCard({
 							{check.required.startsWith(">=") ?
 								`needs ${check.required.slice(2).trim()} or later`
 							: check.required === "latest" ? "any version works"
+							: check.state === "installed" && !check.current ? null
 							:	`must be ${check.required}`}
 						</span>
 						{check.available ?
@@ -330,7 +331,7 @@ export function ReadinessCheckCard({
 						:	null}
 
 						{/* Install steps only matter for something not installed. */}
-						{check.state !== "installed" ?
+						{check.state !== "installed" && manualCommand ?
 							<button
 								type="button"
 								className={`btn btn-ghost readiness-cmd-toggle${showCommand ? " readiness-cmd-toggle-open" : ""}`}

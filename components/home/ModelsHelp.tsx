@@ -5,7 +5,7 @@ import { ChevronRight, Eye, Mic, Trash2, Type, type LucideIcon } from "lucide-re
 
 import { openAllowedLink } from "@/components/home/AboutLoudio";
 import { ModelScoreboard } from "@/components/home/ModelScoreboard";
-import { ProgressLine, RewriteEngineRow } from "@/components/home/RewriteEngine";
+import { comesWithModel, ProgressLine, RewriteEngineRow } from "@/components/home/RewriteEngine";
 import { useDownloads } from "@/components/home/useDownloads";
 import { useRewrite } from "@/components/home/useRewrite";
 import {
@@ -488,7 +488,7 @@ function MissingEngine() {
 	const rewrite = useRewrite();
 	const status = rewrite.status;
 	// Stays after installing, to say that it worked.
-	if (!status || (status.engineReady && !rewrite.engineProgress)) return null;
+	if (!status || comesWithModel(status) || (status.engineReady && !rewrite.engineProgress)) return null;
 	return (
 		<>
 			{status.engineReady ? null : (

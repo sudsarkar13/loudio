@@ -1,5 +1,5 @@
 import type { UseRewriteResult } from "@/components/home/useRewrite";
-import type { RewriteProgress } from "@/lib/tauri/types";
+import type { RewriteProgress, RewriteStatus } from "@/lib/tauri/types";
 
 export function ProgressLine({ progress }: { progress: RewriteProgress | null }) {
 	if (!progress) return null;
@@ -32,11 +32,16 @@ export function ProgressLine({ progress }: { progress: RewriteProgress | null })
 	);
 }
 
+/** Where Loudio downloads the engine itself, it comes along with the model. */
+export function comesWithModel(status: RewriteStatus): boolean {
+	return Boolean(status.engineDownloadBytes) && !status.engineReady && !status.engineBroken && !status.modelReady;
+}
+
 /** The engine that runs the rewrite model: whether it is there, and the button
  *  that gets it. */
 export function RewriteEngineRow({ rewrite }: { rewrite: UseRewriteResult }) {
 	const status = rewrite.status;
-	if (!status) return null;
+	if (!status || comesWithModel(status)) return null;
 	const downloadMb =
 		status.engineDownloadBytes ? Math.round(status.engineDownloadBytes / 1e6) : null;
 

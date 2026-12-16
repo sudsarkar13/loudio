@@ -78,6 +78,7 @@ export async function checkSystemReadiness(
 			arch: "unknown",
 			items: [],
 			drift: [],
+			setup: null,
 		};
 	}
 	return invokeCommand<ReadinessReport>("check_system_readiness", {

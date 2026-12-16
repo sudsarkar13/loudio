@@ -145,6 +145,7 @@ export function TranscriptionStudio() {
 		driftIds,
 		hasBlockingItems: hasReadinessIssues,
 		enterApp,
+		setupIds,
 	} = readiness;
 
 	const isTauri = isTauriRuntime();
@@ -257,6 +258,19 @@ export function TranscriptionStudio() {
 		if (isInSetup) hasSeenSetup.current = true;
 		else if (hasSeenSetup.current && needsWizard && !hasReadinessIssues) enterApp();
 	}, [enterApp, hasReadinessIssues, isInSetup, needsWizard]);
+
+	// The one click of the setup page is the only one: dictation is on and Home
+	// is open once everything has arrived, wherever the person went meanwhile.
+	const isSettingUp = setupIds.length > 0;
+	const wasSettingUp = useRef<boolean>(false);
+	useEffect(() => {
+		if (wasSettingUp.current && !isSettingUp && !hasReadinessIssues) {
+			enterApp();
+			setSettings((prev) => ({ ...prev, dictationEnabled: true }));
+			if (isInSetup) setPage("home");
+		}
+		wasSettingUp.current = isSettingUp;
+	}, [enterApp, hasReadinessIssues, isInSetup, isSettingUp, setPage, setSettings]);
 
 	const { transcribeFile } = history;
 	const onTranscribeFile = useCallback(async (): Promise<void> => {
@@ -424,7 +438,14 @@ export function TranscriptionStudio() {
 					</>
 				}
 				sidebarFoot={
-					hasReadinessIssues ?
+					isSettingUp ?
+						<button
+							type="button"
+							className="btn btn-ghost"
+							onClick={openReadiness}>
+							Setting up Loudio…
+						</button>
+					: hasReadinessIssues ?
 						<button
 							type="button"
 							className="app-nav-alert"

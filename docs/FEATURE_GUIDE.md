@@ -1145,7 +1145,7 @@ not answer."
 tone. Its answer is used only if every word is the same, in the same order.
 
 **Setting it up.** The page shows what is missing: the engine (llama.cpp: Homebrew on macOS,
-winget on Windows, a 37 MB download on Linux) and the model (1.1 GB for the default).
+a 39 MB download on Windows, 37 MB on Linux; there it comes along with the model) and the model (1.1 GB for the default).
 
 | Message on a tone | Means |
 | :-- | :-- |
@@ -1163,7 +1163,7 @@ for the default. After only comparing, it is freed after 5 minutes.
 **Platforms.** macOS, Linux and Windows work: on Windows all four tones were compared with Qwen2.5 1.5B.
 Android: not built.
 
-**Source.** `TonePage.tsx`, `RewriteEngine.tsx`, `rewrite.rs`, `rewrite/linux_engine.rs`,
+**Source.** `TonePage.tsx`, `RewriteEngine.tsx`, `rewrite.rs`, `rewrite/downloaded_engine.rs`,
 `finish_response` in `commands.rs`.
 
 **Check it.** `cargo test --lib -- rewrite::`. Then compare the sample on the page.
@@ -1725,11 +1725,12 @@ sidebar, Settings → System → System readiness, and the Help menu.
 
 | Tool | Needed | Version | macOS | Linux | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| FFmpeg | Required | 4.0 or later | `brew install ffmpeg` | `apt-get install ffmpeg` | `winget … Gyan.FFmpeg` |
-| whisper.cpp | Required | 1.5.0 or later | `brew install whisper-cpp` | `snap install whisper-cpp`, then an alias | A download from the whisper.cpp project, checked: winget has no package of it |
-| Models folder | Required | Can be written | Made by Loudio | Made by Loudio | Made by Loudio |
-| Python | Recommended | 3.10 or later | `brew install python@3.11` | `apt-get install python3 …` | `winget … Python 3.11` |
-| OpenAI Whisper | Recommended | Latest | Private environment | Private environment | Private environment |
+| FFmpeg | Required | 4.0 or later | `brew install ffmpeg` | `apt-get install ffmpeg` | Loudio's own download |
+| whisper.cpp | Required | 1.5.0 or later | `brew install whisper-cpp` | `snap install whisper-cpp`, then an alias | Loudio's own download |
+| Speech model | Required | Whole | Downloaded at the first start | Downloaded at the first start | Downloaded by **Set up Loudio** |
+| Models folder | Required | Can be written | Made by Loudio | Made by Loudio | Not listed |
+| Python | Recommended | 3.10 or later | `brew install python@3.11` | `apt-get install python3 …` | Not listed: Loudio brings one for OpenAI Whisper |
+| OpenAI Whisper | Recommended (optional on Windows) | Latest | Private environment | Private environment | Private environment |
 
 **Behaviour**
 
@@ -1750,29 +1751,54 @@ sidebar, Settings → System → System readiness, and the Help menu.
 **Stored.** `readiness/snapshot.json` (the last good state) and `readiness/skipped.json`.
 
 **Platforms.** macOS and Linux work. On Linux an install needs rights: Loudio uses `sudo` without a
-password prompt of its own, and otherwise shows the command. Windows: every install was tried on
-Windows 11, and Loudio finds a new tool without a restart;
-**Update** is not supported there. Android: skipped, the engine is inside the app.
+password prompt of its own, and otherwise shows the command. Windows: one button gets everything, see
+below; **Update** is not offered there, new versions come with Loudio. Android: skipped, the engine is inside the app.
 
-**On a computer with nothing installed.** Looked into on Windows on 15 December 2026, by reading the
-code and what each program asks Windows for. None of it is built yet; macOS and Linux follow after Windows.
+**On a computer with nothing installed.** On Windows, two clicks set up everything:
+
+1. Open the setup file. It asks nothing, shows its progress, and opens Loudio.
+2. Press **Set up Loudio**. Loudio downloads what it needs, about 530 MB with the suggested speech
+   model, turns dictation on, and opens Home by itself when that is done.
+
+| Part | Size | For |
+| :-- | :-- | :-- |
+| whisper.cpp 1.9.6 | 9 MB | Turning speech into text |
+| FFmpeg 9.1 | 37 MB (119 MB on an older Windows 10) | Audio files, and the sound of notes |
+| A speech model | 78 MB `tiny`, 148 MB `base`, 488 MB `small` | Hearing. `small` is suggested, or `base` with less than 6 GB of memory |
+| Microsoft's runtime files | In the setup file, under 1 MB | whisper.cpp, llama.cpp and the speaker engine do not start without them |
+
+- Everything goes into Loudio's own folder, in fixed versions, checked against the digest their authors
+  publish. No package manager, administrator rights, Node.js or Python are needed, and the person's own
+  Python is never used.
+- A lost connection is waited out, and what has arrived is kept.
+- The rest comes with what needs it: Chat and Code have one button for the suggested model, and any
+  chat or rewriting model brings llama.cpp (39 MB) along, speaker labels bring their engine, and OpenAI Whisper brings a Python of its own.
+- **Not now** opens Loudio without them. Nothing is downloaded unasked, and **Action needed** stays in
+  the sidebar.
+- **Repair**, beside Re-check, downloads whisper.cpp and FFmpeg again over the ones that are there.
+- Uninstalling Loudio removes the tools and models it downloaded into its own folder. What OpenAI Whisper
+  and the translation model keep in the person's `.cache` folder stays. Notes, History, settings and speech models the
+  person added themself stay, unless **Delete the application data** is ticked. Opening the setup file
+  of any version over an installed Loudio keeps all of it, models included.
+- Loudio needs the internet for this once. Windows warns about an unknown publisher, because the setup
+  file is not signed: press **More info**, then **Run anyway**.
+
+What each system still lacks for this:
 
 | # | Problem | Windows | macOS | Linux |
 | :-- | :-- | :-- | :-- | :-- |
-| 1 | whisper.cpp needs Microsoft's runtime files (`MSVCP140`, `VCRUNTIME140`, `VCRUNTIME140_1`, `VCOMP140`). Loudio does not bring them, so without them the engine cannot start. Most computers have them from another program, which hides this | Open | Not needed | Not needed |
-| 2 | Installing depends on a package manager that may be missing, and brings whatever version is newest that day | winget | Homebrew | `apt` and `snap`, with administrator rights |
-| 3 | Every tool has its own Install button; there is no one step for all of them | Open | Open | Open |
-| 4 | The first start downloads the speech model, 465 MB for `small`, before it asks | Open | Open | Open |
-| 5 | FFmpeg is called required, but dictation works without it. It is for m4a, aac and Opus files, and for the sound of notes | Open | Open | Open |
-| 6 | The rewrite helper kept running when Loudio was closed by force, and kept its files locked | Fixed | To check | Its own copy is stopped at the next start |
-| 7 | Uninstalling Loudio leaves the tools it installed | Open | Open | Open |
+| 1 | whisper.cpp needs Microsoft's runtime files, which a new Windows does not have | Solved: in the setup file | Not needed | Not needed |
+| 2 | Installing depends on a package manager that may be missing, and brings whatever version is newest that day | Solved | Homebrew | `apt` and `snap`, with administrator rights |
+| 3 | Every tool has its own Install button; there is no one step for all of them | Solved | Open | Open |
+| 4 | The first start downloads the speech model, 488 MB for `small`, before it asks | Solved | Open | Open |
+| 5 | The rewrite helper kept running when Loudio was closed by force, and kept its files locked | Solved | To check | Its own copy is stopped at the next start |
+| 6 | Uninstalling Loudio leaves the tools it installed | Solved, but for the `.cache` of OpenAI Whisper | Open | Open |
 
-The plan: one setup page lists what is missing with its size, asks once, and puts everything into Loudio's
-own folder, in fixed versions that are checked. No package manager, administrator rights, Node.js or
-Python are needed for the basics: the speech engine and one speech model, which the person chooses.
-Everything else is offered where it is used.
+To bring it to macOS or Linux, `setup_offer` in `system_readiness.rs` has to return an offer there, and
+the installs of whisper.cpp and FFmpeg have to download Loudio's own copies. The screen needs no change.
 
 **Source.** `components/readiness/`, `useSystemReadinessWizard.ts`, `system_readiness.rs`,
+`windows_tools.rs`, `download/archive.rs`, `build.rs`, `windows/installer.nsh`,
 `bootstrap.rs`, `binaries.rs`, `versions.rs`, `install_progress.rs`, `install_flavor.rs`.
 
 **Check it.** `cargo test --lib -- versions:: install_progress:: install_flavor::`. Rename `whisper-cli`
@@ -2193,7 +2219,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `spelling.rs` | Close spellings; the "fix spelling" commands | Uses `/usr/share/dict/words`, which macOS has |
 | `rewrite.rs` | The rewriting models, `llama-server`, the tones and their checks, editing | Starts the server when wanted and stops it when not. The model stays in memory. On 8 GB of memory Loudio suggests Qwen2.5 1.5B |
 | `rewrite/converse.rs` | A conversation with the same model: the answer as it is written, and the tools it asks for | The larger room is given back after 5 minutes |
-| `rewrite/linux_engine.rs` | Downloads llama.cpp on Linux and checks it | Linux only; uses the graphics card through Vulkan where it can |
+| `rewrite/downloaded_engine.rs` | Downloads llama.cpp and checks it | Linux and Windows; uses the graphics card through Vulkan where it can |
 | `translation.rs` | NLLB-200, in Python | Only for targets other than English |
 | `embedded_engine.rs` | whisper.cpp inside the app | Android only |
 | `wav.rs` | Reads, writes and resamples sound | Everywhere |
@@ -2249,10 +2275,11 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `models.rs` | The settings and their defaults | Old files load: every new field has a default |
 | `model_info.rs` | The Models page: sizes, fit, suggestions, choose, delete | Reads the memory with `sysctl`; Linux `/proc/meminfo`; Windows asks the system |
 | `download.rs`, `download/split.rs`, `download/pause.rs` | Downloads that resume | macOS: one connection with `curl`. Linux and Windows: eight, with Pause |
+| `download/archive.rs` | A tool's archive: downloaded, checked, unpacked, put in place of the old one | Linux and Windows |
 | `disk.rs` | Refuses a download that would fill the disk | Keeps 2 GB free |
 | `binaries.rs` | Finds ffmpeg, whisper, Python, Homebrew | Looks in `/opt/homebrew/bin` and `/usr/local/bin` itself, because an app opened from the Dock does not get the terminal's PATH |
 | `bootstrap.rs` | Prepares the speech engine at start | Installs with Homebrew if missing |
-| `system_readiness.rs` | The checks, installs and updates | Homebrew; apt and snap on Linux; winget on Windows |
+| `system_readiness.rs` | The checks, installs and updates | Homebrew; apt and snap on Linux; Loudio's own downloads on Windows |
 | `versions.rs`, `install_progress.rs`, `install_flavor.rs` | Read versions and progress; know a snap or Flatpak | Only stable versions are offered |
 | `process.rs` | Runs programs and passes on their output | |
 | `paths.rs`, `locations.rs` | Where everything is | Shown in Help |
@@ -2282,6 +2309,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `useRewrite.ts`, `useSpeakerLabels.ts` | Is the rewriting or speaker engine there; its download | |
 | `useDownloads.ts` | Running and paused downloads, looked up once a second | Linux and Windows; always empty on a Mac |
 | `useBarExtension.ts` | Is the GNOME Bar installed, looked up every 3 s | Linux |
+| `components/readiness/OneClickSetup.tsx` | The one button that sets up everything | Windows only, where `setup` is in the report |
 | `components/readiness/SystemSetup.tsx` | The System Readiness page | [Section 23](#23-system-readiness) |
 | `ReadinessCheckCard.tsx`, `ReadinessStatusRing.tsx`, `summary.ts` | One tool's card; the ring; what the ring says | Only required tools count |
 | `ReadinessDriftBanner.tsx` | "1 system update is available." | Can be closed for the session |
@@ -2352,8 +2380,8 @@ what is still to be tried.
 | Missing | Notes |
 | :-- | :-- |
 | A release | `.github/workflows/release.yml` makes nothing for Windows yet, so the app finds no update there |
-| Updates of the tools | The readiness page installs them; **Update** is not built |
-| Setup on a computer with nothing installed | See the table in [section 23](#23-system-readiness) |
+| Updates of the tools | A new version comes with a new Loudio, and **Repair** gets it. Loudio does not say so by itself yet |
+| Trying the setup on a Windows that never had a developer tool | It was built and tried on a PC whose tools were removed first |
 | Trying what is marked "Built, untested" | Most of it needs a voice: hands-free, cancelling, editing and learning. Also a real call, and opening at login |
 | A signed installer | Windows warns about an unknown publisher. Needs a paid certificate |
 
@@ -2692,7 +2720,7 @@ from 1,900 to 200 MHz. Holding the chat while speech is turned into text saved 1
 
 | Message | When |
 | :-- | :-- |
-| "No model is downloaded yet. Get one on the Models page." | Chat without a model |
+| "No model is downloaded yet. Get one on the Models page." | Chat without a model. Above the message box, one button downloads the suggested model (`GetModel.tsx`) |
 | "Another chat is being answered. Wait for it, or stop it." | Sending in a second one |
 | "That is your whole home folder, or more. Choose the folder of one project." | Opening too much |
 | "The file was changed meanwhile. Look at the change again." | OK for a change that is out of date |

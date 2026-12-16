@@ -11,6 +11,7 @@ import { Dialog, NameDialog } from "@/components/work/Dialog";
 import { DiffCount, DiffView } from "@/components/work/DiffView";
 import { FileEditor } from "@/components/work/FileEditor";
 import { FileTree } from "@/components/work/FileTree";
+import { GetModel } from "@/components/work/GetModel";
 import { MenuButton, type MenuItem } from "@/components/work/Menu";
 import { Messages } from "@/components/work/Messages";
 import { SideChat } from "@/components/work/SideChat";
@@ -269,12 +270,7 @@ export function ChatView(props: ChatViewProps) {
 				<p className="app-status">This task&rsquo;s project was taken off the list. Open its folder again to go on.</p>
 			:	null}
 			{model.isLoaded && !model.current ?
-				<p className="app-status">
-					Chat needs a model on this computer.{" "}
-					<button type="button" className="link-btn" onClick={props.onOpenModels}>
-						Get one on the Models page
-					</button>
-				</p>
+				<GetModel model={model} onOpenModels={props.onOpenModels} />
 			:	null}
 		</>
 	);

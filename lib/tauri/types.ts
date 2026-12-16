@@ -65,6 +65,18 @@ export interface ReadinessReport {
 	arch: string;
 	items: ReadinessCheck[];
 	drift: string[];
+	/** Set where Loudio brings everything itself, so that one button does it. */
+	setup: SetupOffer | null;
+}
+
+/** What the one button of the setup page gets. */
+export interface SetupOffer {
+	/** What each tool downloads, in bytes, by check id. */
+	tools: Record<string, number>;
+	/** The speech models to choose from. */
+	models: { id: string; bytes: number; detail: string }[];
+	/** The one that is chosen, or suggested for this computer. */
+	model: string;
 }
 
 export interface ReadinessProgressEvent {

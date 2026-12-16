@@ -227,7 +227,13 @@ function RewriteSetup({ rewrite }: { rewrite: UseRewriteResult }) {
 							"Downloaded."
 						:	`A one-time ${sizeGb} GB download. It adds a few seconds to a dictation and stays in memory while a rewriting tone is chosen.`}
 					</p>
-					<ProgressLine progress={rewrite.modelProgress} />
+					<ProgressLine
+						progress={
+							rewrite.isDownloading && !status.engineReady && rewrite.engineProgress?.done === false ?
+								rewrite.engineProgress
+							:	rewrite.modelProgress
+						}
+					/>
 				</div>
 				{status.modelReady ? null
 				: downloading ?

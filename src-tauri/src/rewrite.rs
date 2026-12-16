@@ -28,8 +28,8 @@ use crate::{model_info::Capability, models::AppSettings, paths::runtime_dir, pro
 
 #[cfg(desktop)]
 pub mod converse;
-#[cfg(target_os = "linux")]
-mod linux_engine;
+#[cfg(any(target_os = "linux", windows))]
+mod downloaded_engine;
 
 /// A rewriting model Loudio can run. One is used at a time.
 pub struct RewriteModel {
@@ -445,7 +445,7 @@ fn model_ready(app: &AppHandle) -> bool {
     model_path(app).is_ok_and(|path| is_whole(&path, chosen_model(app).bytes))
 }
 
-#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(unused_variables))]
 fn engine_candidates(app: &AppHandle) -> Vec<PathBuf> {
     let mut candidates = vec![
         PathBuf::from("/opt/homebrew/bin/llama-server"),
@@ -455,10 +455,11 @@ fn engine_candidates(app: &AppHandle) -> Vec<PathBuf> {
     if let Some(found) = crate::binaries::resolve_binary_path("llama-server") {
         candidates.insert(0, found);
     }
-    // Loudio's own download, after any the person installed themselves.
-    #[cfg(target_os = "linux")]
-    if let Ok(downloaded) = linux_engine::binary(app) {
-        candidates.push(downloaded);
+    // Loudio's own download: after any the person installed themselves, but on
+    // Windows first, as with the other tools there.
+    #[cfg(any(target_os = "linux", windows))]
+    if let Ok(downloaded) = downloaded_engine::binary(app) {
+        candidates.insert(if cfg!(windows) { 0 } else { candidates.len() }, downloaded);
     }
     candidates
 }
@@ -489,8 +490,6 @@ async fn find_engine(app: &AppHandle) -> (Option<PathBuf>, bool) {
 fn install_command() -> (bool, &'static str) {
     if cfg!(target_os = "macos") {
         (true, "brew reinstall llama.cpp")
-    } else if cfg!(target_os = "windows") {
-        (true, "winget install -e --id ggml.llamacpp")
     } else {
         (
             engine_download_bytes().is_some(),
@@ -500,9 +499,9 @@ fn install_command() -> (bool, &'static str) {
 }
 
 fn engine_download_bytes() -> Option<u64> {
-    #[cfg(target_os = "linux")]
-    return linux_engine::download_bytes();
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(any(target_os = "linux", windows))]
+    return downloaded_engine::download_bytes();
+    #[cfg(not(any(target_os = "linux", windows)))]
     None
 }
 
@@ -540,34 +539,51 @@ fn emit(app: &AppHandle, progress: Progress) {
     let _ = app.emit(DOWNLOAD_EVENT, progress);
 }
 
+/// Where the engine is, if there is one.
+pub async fn engine_path(app: &AppHandle) -> Option<PathBuf> {
+    find_engine(app).await.0
+}
+
+/// Gets the engine where it is missing and Loudio can download it, so that a
+/// model is of use as soon as it has arrived.
+async fn ensure_engine(app: &AppHandle) -> Result<()> {
+    // Two models may ask at once; the second finds what the first one got.
+    static ASKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _asking = ASKING.lock().await;
+    if engine_download_bytes().is_none() || find_engine(app).await.0.is_some() {
+        return Ok(());
+    }
+    install_engine(app).await
+}
+
 /// Installs or repairs llama.cpp, showing the package manager's output, or on
-/// Linux the download's progress.
+/// Linux and Windows the download's progress.
 pub async fn install_engine(app: &AppHandle) -> Result<()> {
     let (can_install, _) = install_command();
     if !can_install {
         return Err(anyhow!("Loudio cannot install llama.cpp on this system by itself."));
     }
-    #[cfg(target_os = "linux")]
-    let result = linux_engine::install(app).await;
-
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(any(target_os = "linux", windows))]
     let result = {
-        let (bin, args): (String, Vec<String>) = if cfg!(target_os = "macos") {
-            let brew = crate::binaries::ensure_homebrew_available()
-                .await
-                .context("Homebrew is needed to install llama.cpp")?;
-            // Reinstall also repairs a copy whose ggml library went missing.
-            (brew, vec!["reinstall".into(), "llama.cpp".into()])
-        } else {
-            #[cfg(windows)]
-            let args = crate::windows_tools::winget_install_args("ggml.llamacpp");
-            #[cfg(not(windows))]
-            let args = Vec::new();
-            ("winget".into(), args)
-        };
+        // Windows does not replace a program that runs.
+        stop().await;
+        let installed = downloaded_engine::install(app).await;
+        if installed.as_ref().is_err_and(crate::download::was_paused) {
+            return installed;
+        }
+        installed
+    };
+
+    #[cfg(not(any(target_os = "linux", windows)))]
+    let result = {
+        let brew = crate::binaries::ensure_homebrew_available()
+            .await
+            .context("Homebrew is needed to install llama.cpp")?;
+        // Reinstall also repairs a copy whose ggml library went missing.
+        let args: Vec<String> = vec!["reinstall".into(), "llama.cpp".into()];
 
         let mut progress = crate::install_progress::InstallProgress::default();
-        crate::process::run_command_streaming(&bin, &args, |line| {
+        crate::process::run_command_streaming(&brew, &args, |line| {
             let percent = progress.observe(line);
             emit(app, Progress {
                 part: "engine",
@@ -579,9 +595,6 @@ pub async fn install_engine(app: &AppHandle) -> Result<()> {
         })
         .await
     };
-    // What winget installed is on the PATH only for programs started later.
-    #[cfg(windows)]
-    crate::windows_tools::refresh_path(app);
 
     let (message, error) = match &result {
         Ok(_) if find_engine(app).await.0.is_some() => ("The rewrite engine is ready.".to_string(), false),
@@ -603,6 +616,7 @@ pub async fn download_model(app: &AppHandle) -> Result<()> {
 
 /// Downloads one rewriting model, chosen or not (from the Models page).
 pub async fn download_model_named(app: &AppHandle, model: &'static RewriteModel) -> Result<()> {
+    ensure_engine(app).await?;
     let dir = models_dir(app)?;
     std::fs::create_dir_all(&dir)?;
     if is_downloaded(app, model) {

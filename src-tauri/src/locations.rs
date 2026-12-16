@@ -54,7 +54,7 @@ pub async fn all(app: &AppHandle) -> Vec<Location> {
     };
     let ffmpeg = crate::binaries::detect_ffmpeg_bin().await.and_then(|bin| full_path(&bin));
     let whisper = crate::binaries::detect_whisper_cli(None).await.and_then(|bin| full_path(&bin));
-    let llama = full_path("llama-server");
+    let llama = crate::rewrite::engine_path(app).await;
     vec![
         entry("settings", "Settings", "Your settings, Dictionary and snippets", settings_path(app).ok()),
         entry("history", "History", "The text of each dictation; never audio", data.as_ref().map(|dir| dir.join("history"))),

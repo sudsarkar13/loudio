@@ -92,7 +92,12 @@ pub fn bundled_paths_for(flavor: InstallFlavor, root: Option<&str>, name: &str) 
 pub fn bundled_binary_candidates(name: &str) -> Vec<String> {
     let flavor = detect();
     let root = std::env::var("SNAP").ok();
-    bundled_paths_for(flavor, root.as_deref(), name)
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut candidates = bundled_paths_for(flavor, root.as_deref(), name);
+    // On Windows, Loudio's own download: it is the version Loudio was made for.
+    #[cfg(windows)]
+    candidates.extend(crate::windows_tools::own(name).map(|path| path.to_string_lossy().to_string()));
+    candidates
 }
 
 /// What the UI shows about this install.

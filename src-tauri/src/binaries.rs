@@ -213,18 +213,13 @@ pub fn stage_file(source: &Path, dir: &Path, file_name: &str) -> Result<PathBuf>
     Ok(dest)
 }
 
-/// What Python is called on Windows: `python`, or the `py` launcher that comes
-/// with it. `python3` there is often only a link to the Microsoft Store.
-const WINDOWS_PYTHONS: &[&str] = &["python", "py", "python3"];
-
 pub async fn detect_python_with_whisper() -> Option<String> {
-    let python_candidates: &[&str] = if cfg!(target_os = "windows") {
-        WINDOWS_PYTHONS
-    } else {
-        &["python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3"]
-    };
+    // On Windows Loudio brings a Python of its own, and leaves the person's alone.
+    if cfg!(target_os = "windows") {
+        return None;
+    }
 
-    for candidate in python_candidates {
+    for candidate in ["python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3"] {
         if command_available(candidate, &["-m", "whisper", "--help"]).await {
             return Some(candidate.to_string());
         }
@@ -303,9 +298,6 @@ fn python_machine(arch: &'static str, os: &str) -> &'static str {
 /// That is exactly how this project's reference machine ended up building its
 /// venv from a Python its own readiness check rejects as too old.
 fn venv_python_candidates() -> Vec<String> {
-    if cfg!(target_os = "windows") {
-        return WINDOWS_PYTHONS.iter().map(|name| name.to_string()).collect();
-    }
     let prefixes = ["/opt/homebrew/bin/", "/usr/local/bin/", "/usr/bin/", ""];
     let mut candidates = Vec::new();
 
@@ -322,7 +314,9 @@ fn venv_python_candidates() -> Vec<String> {
     candidates
 }
 
-/// Picks an interpreter suitable for building the fallback venv.
+/// Picks an interpreter suitable for building the fallback venv. Not asked on
+/// Windows, where Loudio brings one.
+#[cfg_attr(windows, allow(dead_code))]
 pub async fn resolve_venv_python() -> Option<String> {
     let host = host_machine();
 
@@ -413,7 +407,22 @@ pub async fn ensure_python_whisper_runtime_telling(
         "the Python Whisper runtime (PyTorch and its dependencies)",
     )?;
 
+    // One made from a Python that is gone does not start.
+    if venv_python.exists() && !command_available(&venv_python_str, &["--version"]).await {
+        fs::remove_dir_all(&venv_dir).context("Could not remove the earlier Python runtime")?;
+    }
+
     if !venv_python.exists() {
+        #[cfg(windows)]
+        let base_python = {
+            on_line("Downloading Python…");
+            let python = crate::windows_tools::ensure_python(app, |message, _| {
+                on_line(&format!("Downloading Python: {message}"));
+            })
+            .await?;
+            python.to_string_lossy().to_string()
+        };
+        #[cfg(not(windows))]
         let base_python = resolve_venv_python().await.ok_or_else(|| {
             anyhow!(
                 "No suitable Python found. Loudio's Whisper fallback needs Python {}.{} or newer, \

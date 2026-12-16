@@ -123,6 +123,31 @@ pub(crate) fn whisper_download_bytes(size: &str) -> Option<u64> {
 
 const GIB: u64 = 1 << 30;
 
+/// A speech model as the setup page offers it.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeechOffer {
+    pub id: String,
+    pub bytes: u64,
+    pub detail: String,
+}
+
+/// The models the setup page offers besides `chosen`, and the one it suggests:
+/// `chosen`, or a smaller one where nobody chose and there is little memory.
+#[cfg(windows)]
+pub fn speech_offers(app: &AppHandle, chosen: &str) -> (Vec<SpeechOffer>, String) {
+    let offers = SPEECH_MODELS
+        .iter()
+        .filter(|model| ["tiny", "base", "small", chosen].contains(&model.name))
+        .map(|model| SpeechOffer { id: model.name.into(), bytes: model.bytes, detail: model.detail.into() })
+        .collect();
+    let own_choice = settings_path(app)
+        .and_then(|path| AppSettings::load_or_default(&path))
+        .is_ok_and(|settings| settings.custom_model.is_some_and(|model| !model.trim().is_empty()));
+    let small_memory = recommended_speech(device(app).memory) == "base";
+    (offers, if small_memory && !own_choice { "base".into() } else { chosen.into() })
+}
+
 /// The speech model suggested for a computer with `memory`: base below 6 GB,
 /// small (the default) up to 16 GB, compressed large-v3-turbo from 16 GB.
 pub fn recommended_speech(memory: Option<u64>) -> &'static str {
@@ -311,6 +336,12 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
     let rewrite_dir = crate::rewrite::models_dir(app).ok();
     for model in crate::rewrite::REWRITE_MODELS.iter() {
         let installed = crate::rewrite::is_downloaded(app, model);
+        // What a broken-off download already has needs no room any more.
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        let free_disk = free_disk.map(|free| {
+            let (finished, partway) = crate::rewrite::received(app, model);
+            free + finished + partway
+        });
         list.push(ModelInfo {
             id: format!("rewrite:{}", model.id),
             kind: "rewrite".into(),
@@ -544,6 +575,10 @@ pub async fn install(app: &AppHandle, id: &str) -> anyhow::Result<()> {
             .find(|model| model.id == model_id)
             .ok_or_else(|| anyhow::anyhow!("Unknown rewriting model."))?;
         crate::rewrite::download_model_named(app, model).await?;
+        // The only one there is the one to use.
+        if !crate::rewrite::is_downloaded(app, crate::rewrite::chosen_model(app)) {
+            choose(app, id)?;
+        }
         let settings = settings_path(app)
             .and_then(|path| AppSettings::load_or_default(&path))
             .unwrap_or_else(|_| AppSettings::defaults());

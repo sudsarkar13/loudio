@@ -20,6 +20,8 @@
 		]
 	},
 	"bundle": {
-		"targets": ["nsis"]
+		"targets": ["nsis"],
+		"resources": { "windows-runtime/*.dll": "windows-runtime/" },
+		"windows": { "nsis": { "installerHooks": "windows/installer.nsh", "installerIcon": "icons/icon.ico" } }
 	}
 }

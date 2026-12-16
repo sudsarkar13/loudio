@@ -142,6 +142,7 @@ export type {
 	ReadinessReport,
 	ReadinessSeverity,
 	ReadinessState,
+	SetupOffer,
 	RuntimeBootstrapProgressEvent,
 	TranscriptionProgressEvent,
 } from "@/lib/tauri/types";

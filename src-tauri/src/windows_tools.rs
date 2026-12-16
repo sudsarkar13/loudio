@@ -1,101 +1,150 @@
-//! The tools Loudio needs, on Windows: installed with winget, or downloaded
-//! where winget has no package, and found again without a restart.
+//! The tools Loudio needs, on Windows: downloaded into a folder of its own, so
+//! that a computer with nothing installed is enough, and nothing of the
+//! person's is changed.
 
 use std::{
     env,
     ffi::OsString,
     os::windows::ffi::{OsStrExt, OsStringExt},
     path::{Path, PathBuf},
-    process::Stdio,
+    sync::OnceLock,
 };
 
-use anyhow::{anyhow, Context, Result};
-use tauri::AppHandle;
+use anyhow::Result;
+use tauri::{AppHandle, Manager};
 
-use crate::{paths::runtime_dir, process::quiet_command};
+use crate::{
+    download::archive::{self, Archive},
+    paths::runtime_dir,
+};
 
-const RELEASES: &str = "https://github.com/ggml-org/whisper.cpp/releases/download";
-/// The build of whisper.cpp 1.9.6. The sizes and digests below are the ones
-/// GitHub publishes for its files.
-const BUILD: &str = "b5907";
+/// The tools are looked for in many places that know nothing of the app.
+static RUNTIME: OnceLock<PathBuf> = OnceLock::new();
 
-struct Archive {
-    name: &'static str,
-    bytes: u64,
-    sha256: &'static str,
+/// Where the files are that Microsoft's compiler expects of every Windows, and
+/// that a new one does not have. `build.rs` puts them in the installer.
+fn microsoft_files(app: &AppHandle) -> Option<PathBuf> {
+    Some(app.path().resource_dir().ok()?.join("windows-runtime"))
 }
 
-fn archive() -> Option<Archive> {
-    if cfg!(target_arch = "x86_64") {
-        Some(Archive {
-            name: "whisper-bin-x64.zip",
-            bytes: 9_168_428,
-            sha256: "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
-        })
-    } else if cfg!(target_arch = "aarch64") {
-        Some(Archive {
-            name: "whisper-bin-win-cpu-arm64.zip",
+/// Loudio's own copy of a tool, whether or not it is there yet.
+pub fn own(tool: &str) -> Option<PathBuf> {
+    let runtime = RUNTIME.get()?;
+    match tool {
+        "ffmpeg" => Some(runtime.join("ffmpeg").join("ffmpeg.exe")),
+        "whisper-cli" => Some(runtime.join("whisper-cpp").join("Release").join("whisper-cli.exe")),
+        "python" => Some(runtime.join("python").join("python.exe")),
+        _ => None,
+    }
+}
+
+// Sizes and digests below are the ones GitHub publishes for these files.
+
+/// whisper.cpp 1.9.6.
+fn whisper_cpp() -> Archive {
+    if cfg!(target_arch = "aarch64") {
+        Archive {
+            url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cpu-arm64.zip",
             bytes: 4_379_517,
             sha256: "4e522946827dcbc517d3cd7ee8d6cfe760e8143076924ac8513622694aa3ccfd",
-        })
-    } else {
-        None
-    }
-}
-
-fn whisper_cpp_dir(app: &AppHandle) -> Result<PathBuf> {
-    Ok(runtime_dir(app)?.join("whisper-cpp"))
-}
-
-/// Downloads whisper.cpp, checks it and unpacks it, replacing any earlier
-/// copy. winget has no package for it.
-pub async fn install_whisper_cpp(app: &AppHandle, mut report: impl FnMut(&str, Option<u8>)) -> Result<()> {
-    let archive =
-        archive().ok_or_else(|| anyhow!("There is no whisper.cpp download for this processor."))?;
-    let folder = whisper_cpp_dir(app)?;
-    let part = runtime_dir(app)?.join(format!("{}.part", archive.name));
-    // The download and what it unpacks to.
-    crate::disk::ensure_room_for(&part, archive.bytes * 5, "whisper.cpp")?;
-
-    let url = format!("{RELEASES}/{BUILD}/{}", archive.name);
-    crate::download::download_resumable(&url, &part, Some(archive.bytes), |event| match event {
-        crate::download::DownloadEvent::Progress { received, .. } => report(
-            &format!("{} of {} MB", received / 1_000_000, archive.bytes / 1_000_000),
-            Some((received * 100 / archive.bytes).min(99) as u8),
-        ),
-        crate::download::DownloadEvent::Retrying { wait_secs } => {
-            report(&format!("Connection lost. Resuming in {wait_secs} s…"), None);
         }
+    } else {
+        Archive {
+            url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
+            bytes: 9_168_428,
+            sha256: "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
+        }
+    }
+}
+
+/// FFmpeg 9.1, the build that ffmpeg.org points to. There is none for ARM;
+/// Windows there runs this one.
+fn ffmpeg() -> Archive {
+    if tar_reads_7z() {
+        Archive {
+            url: "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.7z",
+            bytes: 36_671_021,
+            sha256: "835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c",
+        }
+    } else {
+        Archive {
+            url: "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+            bytes: 119_467_219,
+            sha256: "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+        }
+    }
+}
+
+/// Python 3.12.16 that needs no installing, for OpenAI Whisper only.
+fn python() -> Archive {
+    if cfg!(target_arch = "aarch64") {
+        Archive {
+            url: "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-pc-windows-msvc-install_only_stripped.tar.gz",
+            bytes: 21_431_264,
+            sha256: "64477f2573a4acc1c61310ea50e5d02320da04c0529a61e1f93bc52325b53fcc",
+        }
+    } else {
+        Archive {
+            url: "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+            bytes: 22_404_750,
+            sha256: "51ce1061f62891598a63d3adefd55d4e6381ac82f2d2dbc7fe352511789831da",
+        }
+    }
+}
+
+/// What installing the required tools downloads, by readiness check.
+pub fn download_bytes(id: &str) -> Option<u64> {
+    match id {
+        "whisper-cpp" => Some(whisper_cpp().bytes),
+        "ffmpeg" => Some(ffmpeg().bytes),
+        _ => None,
+    }
+}
+
+/// Downloads whisper.cpp into Loudio's own folder, replacing any earlier copy.
+pub async fn install_whisper_cpp(app: &AppHandle, report: impl FnMut(String, Option<u8>)) -> Result<()> {
+    let folder = runtime_dir(app)?.join("whisper-cpp");
+    archive::install(&whisper_cpp(), "whisper.cpp", &folder, &[], report).await
+}
+
+/// Downloads FFmpeg into Loudio's own folder, replacing any earlier copy.
+pub async fn install_ffmpeg(app: &AppHandle, report: impl FnMut(String, Option<u8>)) -> Result<()> {
+    let folder = runtime_dir(app)?.join("ffmpeg");
+    // Only the program itself, out of `ffmpeg-…/bin`.
+    let pick = ["--strip-components", "2", "*/bin/ffmpeg.exe"];
+    archive::install(&ffmpeg(), "FFmpeg", &folder, &pick, report).await
+}
+
+/// Loudio's own Python, downloaded where it is missing. The person's own one is
+/// never used: it may be of any version, and it is theirs to change or remove.
+pub async fn ensure_python(app: &AppHandle, report: impl FnMut(String, Option<u8>)) -> Result<PathBuf> {
+    let folder = runtime_dir(app)?.join("python");
+    let program = folder.join("python.exe");
+    if !program.is_file() {
+        archive::install(&python(), "Python", &folder, &["--strip-components", "1"], report).await?;
+        // Python does not look for these on the PATH, as other programs do.
+        for file in microsoft_files(app).into_iter().flat_map(std::fs::read_dir).flatten().flatten() {
+            let target = folder.join(file.file_name());
+            if !target.exists() {
+                let _ = std::fs::copy(file.path(), target);
+            }
+        }
+    }
+    Ok(program)
+}
+
+/// Whether Windows can unpack the smaller FFmpeg. The tar of an older
+/// Windows 10 reads only zip files.
+fn tar_reads_7z() -> bool {
+    use std::os::windows::process::CommandExt;
+    static READS: OnceLock<bool> = OnceLock::new();
+    *READS.get_or_init(|| {
+        std::process::Command::new(system_tar())
+            .arg("--version")
+            .creation_flags(crate::process::NO_WINDOW)
+            .output()
+            .is_ok_and(|said| String::from_utf8_lossy(&said.stdout).contains("liblzma"))
     })
-    .await?;
-
-    if crate::notes::speakers::sha256_of(&part)? != archive.sha256 {
-        let _ = std::fs::remove_file(&part);
-        return Err(anyhow!("whisper.cpp did not download correctly. Try again."));
-    }
-
-    report("Unpacking…", None);
-    if folder.exists() {
-        std::fs::remove_dir_all(&folder).context("Could not replace the earlier whisper.cpp")?;
-    }
-    std::fs::create_dir_all(&folder)?;
-    let status = quiet_command(system_tar())
-        .arg("-xf")
-        .arg(&part)
-        .arg("-C")
-        .arg(&folder)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .await
-        .context("Could not unpack the download")?;
-    let _ = std::fs::remove_file(&part);
-    if !status.success() {
-        return Err(anyhow!("Could not unpack whisper.cpp."));
-    }
-    refresh_path(app);
-    Ok(())
 }
 
 /// Windows' own tar, by its full path: the one Git brings may come first on the
@@ -107,27 +156,10 @@ pub fn system_tar() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("tar"))
 }
 
-/// What winget is asked for one package. Nobody can answer its questions here:
-/// pressing Install is the yes to them.
-pub fn winget_install_args(package: &str) -> Vec<String> {
-    [
-        "install",
-        "-e",
-        "--id",
-        package,
-        "--source",
-        "winget",
-        "--accept-package-agreements",
-        "--accept-source-agreements",
-        "--disable-interactivity",
-    ]
-    .map(String::from)
-    .to_vec()
-}
-
-/// Adds what was installed since Loudio started to its PATH, and Loudio's own
-/// whisper.cpp after it. An install changes the PATH of programs started later,
-/// not of one that is running.
+/// Adds what was installed since Loudio started to its PATH: an install changes
+/// the PATH of programs started later, not of one that is running. After it
+/// come Loudio's own FFmpeg, which OpenAI Whisper looks for there, and
+/// Microsoft's files, where every tool then finds them.
 pub fn refresh_path(app: &AppHandle) {
     const CURRENT_USER: isize = 0x8000_0001_u32 as i32 as isize;
     const LOCAL_MACHINE: isize = 0x8000_0002_u32 as i32 as isize;
@@ -144,7 +176,10 @@ pub fn refresh_path(app: &AppHandle) {
             found.extend(env::split_paths(&path).collect::<Vec<_>>());
         }
     }
-    found.extend(whisper_cpp_dir(app).map(|dir| dir.join("Release")));
+    if let Ok(runtime) = runtime_dir(app) {
+        found.push(RUNTIME.get_or_init(|| runtime).join("ffmpeg"));
+    }
+    found.extend(microsoft_files(app));
 
     let count = now.len();
     let merged = with_missing(now, found);
@@ -335,7 +370,10 @@ pub fn parent_program() -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::process::Stdio;
+
     use super::*;
+    use crate::process::quiet_command;
 
     #[test]
     fn a_file_goes_to_the_recycle_bin() {

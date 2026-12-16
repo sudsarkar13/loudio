@@ -2607,6 +2607,61 @@ summary:focus-visible {
 	align-items: stretch;
 }
 
+/* One-click setup ------------------------------------------- */
+
+.rw-repair {
+	margin-left: auto;
+}
+
+.setup-card {
+	display: flex;
+	flex-direction: column;
+	gap: 1.1rem;
+	width: min(100%, 44rem);
+	margin: auto;
+	padding: 1.6rem;
+}
+
+.setup-card h2,
+.setup-card p {
+	margin: 0;
+}
+
+/* Focused only for screen readers, when the button that was pressed is gone. */
+.setup-card h2:focus {
+	outline: none;
+}
+
+.setup-parts {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.setup-parts li {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.7rem;
+}
+
+.setup-part-done {
+	color: var(--success);
+}
+
+.level-grid.setup-models {
+	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.setup-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+}
+
 /* Loading skeleton ------------------------------------------ */
 
 .rw-skeleton-list {
@@ -3314,6 +3369,16 @@ summary:focus-visible {
 	background: var(--panel);
 	color: var(--text-muted);
 	font-size: 0.86rem;
+}
+
+.get-model {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+}
+
+.get-model p {
+	margin: 0;
 }
 
 .app-status-error {
@@ -4608,6 +4673,7 @@ mark.bar-learned-left {
 }
 
 .level-card-chosen {
+	margin-left: 0.5rem;
 	border-color: rgba(88, 166, 255, 0.5);
 	background: rgba(47, 129, 247, 0.25);
 	color: #cfe5ff;

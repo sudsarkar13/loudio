@@ -43,6 +43,9 @@ export function useLocalModel() {
 		installed,
 		current: installed.find((model) => model.inUse) ?? null,
 		isLoaded: models.length > 0,
+		/** For this computer, where none is there yet. */
+		suggested: models.find((model) => model.recommended && model.fit !== "no-space") ?? null,
+		refresh,
 		choose: async (id: string) => {
 			await chooseModel(id);
 			refresh();

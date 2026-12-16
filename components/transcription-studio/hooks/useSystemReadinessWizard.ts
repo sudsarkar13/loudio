@@ -11,6 +11,7 @@ import {
 	listenReadinessProgress,
 	resetReadinessSkips,
 	skipReadinessItem,
+	useModel as chooseModel,
 } from "@/lib/tauri";
 import type {
 	ReadinessCheck,
@@ -34,12 +35,19 @@ export interface UseSystemReadinessWizardResult {
 	overallPercent: number;
 	progressById: Record<string, ReadinessProgressEvent>;
 	installingId: string | null;
+	/** The parts the one-click setup is getting; empty while it does not run. */
+	setupIds: string[];
 	driftIds: string[];
 	hasBlockingItems: boolean;
 	needsWizard: boolean;
 	isInitialCheckComplete: boolean;
 	check: (forceFull?: boolean) => Promise<ReadinessReport | null>;
 	install: (id: string) => Promise<ReadinessCheck | null>;
+	/** Gets these one after another, with `model` as the speech model where one
+	 *  is named. Whether all went well. */
+	setUp: (ids: string[], model: string | null) => Promise<boolean>;
+	/** Gets Loudio's own tools again, over the ones that are there. */
+	repair: () => Promise<void>;
 	update: (id: string) => Promise<ReadinessCheck | null>;
 	skip: (id: string) => Promise<void>;
 	resetSkips: () => Promise<void>;
@@ -88,6 +96,7 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 		Record<string, ReadinessProgressEvent>
 	>({});
 	const [installingId, setInstallingId] = useState<string | null>(null);
+	const [setupIds, setSetupIds] = useState<string[]>([]);
 	const [isInitialCheckComplete, setIsInitialCheckComplete] =
 		useState<boolean>(false);
 	const unlistenRef = useRef<(() => void) | null>(null);
@@ -106,7 +115,8 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 		if (!mountedRef.current) return;
 		setProgressById((prev) => ({
 			...prev,
-			[event.id]: event,
+			// One that was not measured leaves the bar where it is.
+			[event.id]: event.indeterminate ? { ...event, percent: prev[event.id]?.percent ?? 0 } : event,
 		}));
 		if (event.id) {
 			setOverallPercent((prev) => {
@@ -135,6 +145,7 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 					arch: "unknown",
 					items: [],
 					drift: [],
+					setup: null,
 				};
 				setReport(webPreviewReport);
 				setIsInitialCheckComplete(true);
@@ -175,6 +186,7 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 							arch: "unknown",
 							items: [],
 							drift: [],
+							setup: null,
 						},
 				);
 				console.error("checkSystemReadiness failed", error);
@@ -193,6 +205,7 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 			id: string,
 			invoke: (id: string) => Promise<ReadinessCheck>,
 			doneMessage: string,
+			recheck = true,
 		): Promise<ReadinessCheck | null> => {
 			await wireListener();
 			setInstallingId(id);
@@ -201,13 +214,14 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 				...prev,
 				[id]: {
 					id,
-					percent: 5,
+					percent: 0,
 					message: "Starting…",
 					done: false,
 					error: false,
+					indeterminate: true,
 				},
 			}));
-			setOverallPercent(5);
+			setOverallPercent(0);
 			try {
 				const result = await invoke(id);
 				if (!mountedRef.current) return result;
@@ -229,6 +243,7 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 					},
 				}));
 				setOverallPercent(100);
+				if (!recheck) return result;
 
 				const refreshed = await checkSystemReadiness(true);
 				if (!mountedRef.current) return result;
@@ -268,6 +283,46 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 			runReadinessAction(id, installReadinessItem, "Installed."),
 		[runReadinessAction],
 	);
+
+	const installAll = useCallback(
+		async (ids: string[]): Promise<boolean> => {
+			for (const id of ids) {
+				if (!(await runReadinessAction(id, installReadinessItem, "Installed.", false))) return false;
+			}
+			return requiredItemsPass(await check(true));
+		},
+		[check, runReadinessAction],
+	);
+
+	const setUp = useCallback(
+		async (ids: string[], model: string | null): Promise<boolean> => {
+			setSetupIds(ids);
+			try {
+				if (model) {
+					await chooseModel(`whisper:${model}`);
+					// For Try again, and for someone who comes back to the page.
+					setReport((prev) => (prev?.setup ? { ...prev, setup: { ...prev.setup, model } } : prev));
+				}
+				return await installAll(ids);
+			} catch (error) {
+				const id = "speech-model";
+				setProgressById((prev) => ({
+					...prev,
+					[id]: { id, percent: 100, message: String(error), done: true, error: true },
+				}));
+				return false;
+			} finally {
+				if (mountedRef.current) setSetupIds([]);
+			}
+		},
+		[installAll],
+	);
+
+	const repair = useCallback(async (): Promise<void> => {
+		const tools = Object.keys(report?.setup?.tools ?? {});
+		const hasModel = report?.items.some((item) => item.id === "speech-model");
+		await installAll(hasModel ? [...tools, "speech-model"] : tools);
+	}, [installAll, report]);
 
 	// Only ever called from the Update button's confirmation, never from a scan.
 	const update = useCallback(
@@ -357,12 +412,15 @@ export function useSystemReadinessWizard(): UseSystemReadinessWizardResult {
 		overallPercent,
 		progressById,
 		installingId,
+		setupIds,
 		driftIds,
 		hasBlockingItems,
 		needsWizard,
 		isInitialCheckComplete,
 		check,
 		install,
+		setUp,
+		repair,
 		update,
 		skip,
 		resetSkips,

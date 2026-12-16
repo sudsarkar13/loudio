@@ -69,6 +69,20 @@ pub struct ReadinessReport {
     pub arch: String,
     pub items: Vec<ReadinessCheck>,
     pub drift: Vec<String>,
+    /// Set where Loudio brings everything itself, so that one button does it.
+    pub setup: Option<SetupOffer>,
+}
+
+/// What the one button of the setup page gets.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupOffer {
+    /// What each tool downloads, by check id.
+    pub tools: std::collections::BTreeMap<String, u64>,
+    /// The speech models to choose from.
+    pub models: Vec<crate::model_info::SpeechOffer>,
+    /// The one that is chosen, or suggested for this computer.
+    pub model: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -178,23 +192,6 @@ async fn run_install(app: &AppHandle, id: &str, bin: &str, args: &[String]) -> R
     })
     .await
     .map(|_| ())
-}
-
-/// Installs a package with winget. A failure counts only where the tool is not
-/// `there` afterwards: winget also fails when it was installed already.
-#[cfg(windows)]
-async fn winget_install<F>(app: &AppHandle, id: &str, package: &str, there: impl FnOnce() -> F) -> Result<()>
-where
-    F: std::future::Future<Output = bool>,
-{
-    emit_activity(app, id, &format!("Running: winget install -e --id {package}"), None);
-    let args = crate::windows_tools::winget_install_args(package);
-    let result = run_install(app, id, "winget", &args).await;
-    crate::windows_tools::refresh_path(app);
-    if result.is_err() && !there().await {
-        result.with_context(|| format!("winget could not install {package}"))?;
-    }
-    Ok(())
 }
 
 /// Runs a per-check detection future and emits a completion progress event so
@@ -579,6 +576,27 @@ async fn check_openai_whisper(app: &AppHandle) -> ReadinessCheck {
     }
 }
 
+/// The speech model the settings ask for. `None` where the engine in use is not
+/// whisper.cpp and brings its own.
+async fn check_speech_model(app: &AppHandle) -> Option<ReadinessCheck> {
+    let model = crate::bootstrap::selected_ggml_model(app)?;
+    let there = crate::transcription::has_ggml_model(app, &model);
+    Some(ReadinessCheck {
+        id: "speech-model".to_string(),
+        name: "Speech model".to_string(),
+        description: format!("What whisper.cpp hears with. The one chosen is \"{model}\"; there are more on the Models page."),
+        required: "downloaded".to_string(),
+        current: None,
+        state: if there { ReadinessState::Installed } else { ReadinessState::Missing },
+        action_kind: if there { ReadinessActionKind::None } else { ReadinessActionKind::Install },
+        severity: ReadinessSeverity::Required,
+        manual_command: None,
+        detail: None,
+        platform_supported: true,
+        available: None,
+    })
+}
+
 async fn check_models_dir(app: &AppHandle) -> ReadinessCheck {
     let id = "models-dir".to_string();
     emit_activity(app, &id, "Checking models directory…", None);
@@ -648,14 +666,13 @@ pub fn manual_command_for(id: &str, action: &str) -> String {
         ("ffmpeg", "install") => match os {
             "macos" => "brew install ffmpeg".to_string(),
             "linux" => "sudo apt-get update && sudo apt-get install -y ffmpeg".to_string(),
-            "windows" => "winget install -e --id Gyan.FFmpeg".to_string(),
+            "windows" => "Download FFmpeg from https://www.gyan.dev/ffmpeg/builds, unpack it, and add its bin folder to your PATH".to_string(),
             _ => "Install FFmpeg from https://ffmpeg.org/download.html".to_string(),
         },
         ("ffmpeg", "update") => match os {
             "macos" => "brew upgrade ffmpeg".to_string(),
             "linux" => "sudo apt-get update && sudo apt-get install --only-upgrade -y ffmpeg"
                 .to_string(),
-            "windows" => "winget upgrade -e --id Gyan.FFmpeg".to_string(),
             _ => "Update FFmpeg to >= 4.0 manually.".to_string(),
         },
         ("whisper-cpp", "install") => match os {
@@ -675,16 +692,11 @@ pub fn manual_command_for(id: &str, action: &str) -> String {
         ("python", "install") => match os {
             "macos" => "brew install python@3.11".to_string(),
             "linux" => "sudo apt-get install -y python3 python3-pip python3-venv".to_string(),
-            "windows" => "winget install -e --id Python.Python.3.11".to_string(),
             _ => "Install Python 3.10+ from https://www.python.org/downloads/".to_string(),
         },
         ("openai-whisper", "install") => match os {
             "macos" | "linux" => {
                 "python3 -m venv .venv && source .venv/bin/activate && pip install -U openai-whisper"
-                    .to_string()
-            }
-            "windows" => {
-                "python -m venv .venv && .venv\\Scripts\\activate && pip install -U openai-whisper"
                     .to_string()
             }
             _ => "Install openai-whisper from https://github.com/openai/whisper".to_string(),
@@ -694,9 +706,6 @@ pub fn manual_command_for(id: &str, action: &str) -> String {
                 .to_string(),
             "linux" => "mkdir -p \"$HOME/.local/share/io.github.sudsarkar13.loudio/runtime/models\""
                 .to_string(),
-            "windows" => {
-                "mkdir \"%APPDATA%\\io.github.sudsarkar13.loudio\\runtime\\models\"".to_string()
-            }
             _ => "Create a writable runtime/models directory in the app data folder.".to_string(),
         },
         _ => format!("No manual command known for {id}/{action}."),
@@ -737,11 +746,22 @@ fn drift_between(previous: &[ReadinessCheck], current: &[ReadinessCheck]) -> Vec
 pub async fn build_report(app: &AppHandle) -> ReadinessReport {
     let ffmpeg = run_check(app, "ffmpeg", check_ffmpeg(app)).await;
     let whisper_cpp = run_check(app, "whisper-cpp", check_whisper_cpp(app)).await;
-    let python = run_check(app, "python", check_python(app)).await;
-    let openai_whisper = run_check(app, "openai-whisper", check_openai_whisper(app)).await;
-    let models_dir = run_check(app, "models-dir", check_models_dir(app)).await;
-
-    let items = vec![ffmpeg, whisper_cpp, python, openai_whisper, models_dir];
+    let mut items = vec![ffmpeg, whisper_cpp];
+    if cfg!(target_os = "windows") {
+        // Everything comes from Loudio there, a Python for OpenAI Whisper too,
+        // so there is none to check for and no folder to make.
+        items.extend(check_speech_model(app).await);
+        let mut openai_whisper = run_check(app, "openai-whisper", check_openai_whisper(app)).await;
+        openai_whisper.severity = ReadinessSeverity::Optional;
+        openai_whisper.description =
+            "A second speech engine, and the translation into other languages. It takes about 1 GB.".to_string();
+        openai_whisper.manual_command = None;
+        items.push(openai_whisper);
+    } else {
+        items.push(run_check(app, "python", check_python(app)).await);
+        items.push(run_check(app, "openai-whisper", check_openai_whisper(app)).await);
+        items.push(run_check(app, "models-dir", check_models_dir(app)).await);
+    }
 
     let snapshot = load_snapshot(app);
     let drift = snapshot
@@ -759,7 +779,23 @@ pub async fn build_report(app: &AppHandle) -> ReadinessReport {
         arch,
         items,
         drift,
+        setup: setup_offer(app),
     }
+}
+
+#[cfg(windows)]
+fn setup_offer(app: &AppHandle) -> Option<SetupOffer> {
+    let (models, model) = crate::model_info::speech_offers(app, &crate::bootstrap::selected_ggml_model(app)?);
+    let tools = ["whisper-cpp", "ffmpeg"]
+        .into_iter()
+        .filter_map(|id| Some((id.to_string(), crate::windows_tools::download_bytes(id)?)))
+        .collect();
+    Some(SetupOffer { tools, models, model })
+}
+
+#[cfg(not(windows))]
+fn setup_offer(_: &AppHandle) -> Option<SetupOffer> {
+    None
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -995,6 +1031,7 @@ pub async fn install_readiness_item(app: AppHandle, id: String) -> Result<Readin
         "python" => install_python(&app).await,
         "openai-whisper" => install_openai_whisper(&app).await,
         "models-dir" => install_models_dir(&app).await,
+        "speech-model" => install_speech_model(&app).await,
         other => Err(anyhow!("Unknown readiness item: {other}")),
     };
 
@@ -1054,7 +1091,10 @@ async fn install_ffmpeg(app: &AppHandle) -> Result<ReadinessCheck> {
         }
         #[cfg(windows)]
         "windows" => {
-            winget_install(app, "ffmpeg", "Gyan.FFmpeg", || async { detect_ffmpeg_bin().await.is_some() }).await?;
+            crate::windows_tools::install_ffmpeg(app, |message, percent| {
+                emit_activity(app, "ffmpeg", &message, percent);
+            })
+            .await?;
         }
         _ => return Err(anyhow!("Unsupported OS for automatic FFmpeg install")),
     }
@@ -1155,7 +1195,7 @@ async fn install_whisper_cpp(app: &AppHandle) -> Result<ReadinessCheck> {
         #[cfg(windows)]
         "windows" => {
             crate::windows_tools::install_whisper_cpp(app, |message, percent| {
-                emit_activity(app, "whisper-cpp", message, percent);
+                emit_activity(app, "whisper-cpp", &message, percent);
             })
             .await?;
         }
@@ -1212,10 +1252,6 @@ async fn install_python(app: &AppHandle) -> Result<ReadinessCheck> {
                 .context("apt-get install python failed")?;
             }
         }
-        #[cfg(windows)]
-        "windows" => {
-            winget_install(app, "python", "Python.Python.3.11", || command_available("python", &["--version"])).await?;
-        }
         _ => return Err(anyhow!("Unsupported OS for automatic Python install")),
     }
     Ok(check_python(app).await)
@@ -1231,6 +1267,32 @@ async fn install_openai_whisper(app: &AppHandle) -> Result<ReadinessCheck> {
     .await
     .context("Failed to install openai-whisper")?;
     Ok(check_openai_whisper(app).await)
+}
+
+async fn install_speech_model(app: &AppHandle) -> Result<ReadinessCheck> {
+    let model = crate::bootstrap::selected_ggml_model(app)
+        .ok_or_else(|| anyhow!("The chosen engine brings its own speech model."))?;
+    let mut reported = None;
+    let known = crate::model_info::whisper_download_bytes(&model);
+    let download = crate::transcription::ensure_ggml_model(app, &model, |event| match event {
+        crate::download::DownloadEvent::Progress { received, total } => {
+            let Some(total) = total.or(known).filter(|&total| total > 0) else { return };
+            let percent = (received * 100 / total).min(99) as u8;
+            if reported != Some(percent) {
+                reported = Some(percent);
+                let message = format!("{} of {} MB", received / 1_000_000, total / 1_000_000);
+                emit_activity(app, "speech-model", &message, Some(percent));
+            }
+        }
+        crate::download::DownloadEvent::Retrying { wait_secs } => {
+            emit_activity(app, "speech-model", &format!("Connection lost. Resuming in {wait_secs} s…"), reported);
+        }
+    });
+    // The Models page shows the same download.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    let download = crate::download::pause::named(format!("whisper:{model}"), download);
+    download.await?;
+    check_speech_model(app).await.ok_or_else(|| anyhow!("The speech model is not in use any more."))
 }
 
 async fn install_models_dir(app: &AppHandle) -> Result<ReadinessCheck> {
