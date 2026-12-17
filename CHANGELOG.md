@@ -10,10 +10,13 @@ publish a tag with no matching section.
 - **One click sets up Loudio on a Mac.** whisper.cpp and FFmpeg are now inside Loudio,
   so the one button downloads only a speech model, turns dictation on and opens Home.
   No Homebrew needed. Tools you installed yourself are still used first.
+- **One click sets up Loudio on Ubuntu.** The `.deb` carries whisper.cpp, with its part for
+  the graphics card, and FFmpeg. No apt, snap or terminal needed.
 - Nothing is downloaded at the first start any more before you press a button.
 - On macOS, Chat and the rewriting tones get llama.cpp by themselves (17 MB), without
   Homebrew.
-- OpenAI Whisper brings its own Python where the computer has none that can be used.
+- OpenAI Whisper brings its own Python where the computer has none that can be used, and
+  shows how far its install is, in percent.
 - Home says what is left to allow when dictation is on but may not hear you or type yet.
 
 ### 🐛 Fixed Bugs & Issues
@@ -25,6 +28,12 @@ publish a tag with no matching section.
 - **Allow access** opens the list in System Settings that Loudio is in.
 - The Mac's disk image opens without a licence to agree to.
 - Chat with a model but without llama.cpp says what is missing, with a button to get it.
+- On a new Ubuntu nothing could be downloaded, because it has no `curl`. The package now
+  asks for it.
+- On Linux the desktop asks for the key first and for typing after that, not both at once,
+  and a no is kept. Home says what to switch on.
+- The Bar on GNOME comes back when you install it again after switching it off.
+- On Linux, OpenAI Whisper no longer brings 4 GB for NVIDIA cards that are not there.
 
 ## [v1.1.0-alpha.8] - 2026-12-16
 

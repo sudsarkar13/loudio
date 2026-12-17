@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Puts whisper.cpp and FFmpeg into src-tauri/tools, for a release to carry them.
-# With them inside, a new Mac needs no Homebrew: only a speech model is left to
-# download. Windows gets its own in windows_tools.rs. The part for Linux is
-# written but never ran: see section 23 of docs/FEATURE_GUIDE.md.
+# With them inside, a new Mac needs no Homebrew and a new Ubuntu no apt or snap:
+# only a speech model is left to download. Windows gets its own in
+# windows_tools.rs. On Linux, build on the oldest Ubuntu that is to run them.
 #
 #   bash scripts/build-tools.sh
 #   yarn tauri build --config src-tauri/tauri.tools.conf.json

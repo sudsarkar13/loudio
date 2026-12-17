@@ -267,12 +267,13 @@ re-push a tag that has already published assets; people may have downloaded them
   notarization. With none set, builds are unsigned and users need
   right-click → Open on first launch. The workflow validates the certificate
   before building so a bad secret fails fast.
-- **whisper.cpp and FFmpeg are inside the `.dmg`; the `.deb` does not have them yet.**
+- **whisper.cpp and FFmpeg are inside the `.dmg` and the `.deb`.**
   [build-tools.sh](../../../scripts/build-tools.sh) puts them in `src-tauri/tools`,
   and `--config src-tauri/tauri.tools.conf.json` packs them. A build without that
   config uses the tools on the computer. To change a version, change it and its
   digest in the script; CI then has the tools hear a sentence.
-- **The Linux engine is snap-confined.** `snap install whisper-cpp` cannot read
+- **A `whisper-cli` from the snap is confined.** Where a person has it, it is used
+  before Loudio's own. It cannot read
   dot-directories in `$HOME`, so the app stages audio and models into
   `~/snap/whisper-cpp/common/loudio` before invoking it. If you ever change
   where Loudio stores runtime files, re-check

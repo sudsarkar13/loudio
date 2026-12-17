@@ -1,6 +1,6 @@
 //! The tools a release carries with it: whisper.cpp and FFmpeg, put there by
 //! `scripts/build-tools.sh`. A computer with nothing installed then needs only a
-//! speech model. The `.dmg` has them; the `.deb` is to follow. Windows has
+//! speech model. The `.dmg` and the `.deb` have them. Windows has
 //! `windows_tools.rs`.
 
 use std::{

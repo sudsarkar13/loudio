@@ -1737,13 +1737,13 @@ sidebar, Settings → System → System readiness, and the Help menu.
 
 | Tool | Needed | Version | macOS | Linux | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| FFmpeg | Required | 4.0 or later | Inside Loudio | `apt-get install ffmpeg` | Loudio's own download |
-| whisper.cpp | Required | 1.5.0 or later | Inside Loudio | `snap install whisper-cpp`, then an alias | Loudio's own download |
-| Speech model | Required | Whole | Downloaded by **Set up Loudio** | Its own card, **Install** | Downloaded by **Set up Loudio** |
+| FFmpeg | Required | 4.0 or later | Inside Loudio | Inside Loudio | Loudio's own download |
+| whisper.cpp | Required | 1.5.0 or later | Inside Loudio | Inside Loudio | Loudio's own download |
+| Speech model | Required | Whole | Downloaded by **Set up Loudio** | Downloaded by **Set up Loudio** | Downloaded by **Set up Loudio** |
 | OpenAI Whisper | Optional | Latest | Private environment | Private environment | Private environment |
 
-On macOS, tools the person installed themself, with Homebrew, are used first. Loudio's own are for a computer without
-them.
+On macOS and Linux, tools the person installed themself, with Homebrew, apt or snap, are used first. Loudio's own are
+for a computer without them.
 
 **Behaviour**
 
@@ -1751,6 +1751,8 @@ them.
   install failed.
 - Each card shows the state, the version in words ("Version 9.1 · needs 4.0 or later"), where it is,
   **Install** or **Update**, **Skip**, and the **Manual command** to copy.
+- OpenAI Whisper shows one percentage for all of its parts. The sizes beside it are pip's own; what they come to is
+  known only roughly beforehand. Unpacking counts the packages that are there.
 - A percentage shows only when it was really measured. Otherwise a moving band and the tool's latest
   line.
 - Updates are offered only from stable channels, and installed only when you press the button.
@@ -1763,18 +1765,17 @@ them.
 
 **Stored.** `readiness/snapshot.json` (the last good state) and `readiness/skipped.json`.
 
-**Platforms.** One button gets everything on macOS and Windows, see below. Linux still has a card for each tool:
-[what is left for Ubuntu](#one-click-setup-what-is-left-for-ubuntu). **Update** is offered only for a tool that came
+**Platforms.** One button gets everything on macOS, Ubuntu and Windows, see below. **Update** is offered only for a tool that came
 from Homebrew, apt or snap; on Linux an install or update needs rights, and where `sudo` would ask for a password the
 command is shown instead. New versions of Loudio's own tools come with Loudio. Android: skipped, the engine is inside the app.
 
-**On a Mac or a Windows computer with nothing installed.** Two steps set up everything:
+**On a Mac, an Ubuntu or a Windows computer with nothing installed.** Two steps set up everything:
 
 1. Install Loudio and open it. On Windows the setup file opens it by itself.
 2. Press **Set up Loudio**. Loudio downloads what it needs, turns dictation on, and opens Home by itself when that is
-   done. With the suggested speech model that is 488 MB on macOS, and about 530 MB on Windows.
+   done. With the suggested speech model that is 488 MB on macOS and Ubuntu, and about 530 MB on Windows.
 
-macOS then asks whether Loudio may hear you and type. Home says **One thing left** until that is allowed, and its
+The desktop then asks whether Loudio may hear you and type. Home says **One thing left** until that is allowed, and its
 **Allow access** asks for it.
 
 On a Mac whisper.cpp and FFmpeg are inside Loudio (27 MB), so only the speech model is downloaded.
@@ -1783,6 +1784,26 @@ with nothing but its own code in it, and whisper.cpp because its authors publish
 with one second of silence for whisper.cpp to
 hear: the first time it runs, macOS prepares the code for the graphics, about 10 s that the first dictation would
 otherwise wait for.
+
+On Ubuntu they are inside the `.deb` too, in `/usr/lib/Loudio/tools` (87 MB; the package is 46 MB). FFmpeg is built
+from source on Ubuntu 22.04, so that it runs there and on anything newer. whisper.cpp is the build its authors publish,
+which picks the code for the processor when it starts. They leave the graphics card out, and without it the snap was
+twice as fast, so `libggml-vulkan.so` is built beside it. Its shader compiler is in no package of Ubuntu 22.04, so the
+script takes conda-forge's. Where there is no Vulkan or no driver, the processor is used, without an error. A new Ubuntu
+has no `curl`, which Loudio downloads with, so the package asks for it. Setup ends with the second of silence here as
+well: the first run prepares the code for the graphics, about 5 s.
+
+The time for the same recording, `small`, on a Ryzen 7 5700U with its built-in graphics:
+
+| Recording | The snap | Loudio's own | Loudio's own, processor only |
+| :-- | :-- | :-- | :-- |
+| 5 s | 2.4 s | 2.2 s | 3.6 s |
+| 11 s | 2.9 s | 2.7 s | 3.7 s |
+| 44 s | 6.2 s | 5.9 s | 8.6 s |
+
+On Ubuntu the desktop asks two things after **Allow access**: the key to hold, and whether Loudio may type. Loudio has
+it ask for the key first and for typing once that is chosen. GNOME calls typing Remote Desktop: **Share** stays grey
+until **Allow Remote Interaction** is on. A no is kept: it is asked again only after **Allow access**.
 
 On Windows these are downloaded:
 
@@ -1817,14 +1838,14 @@ What each system still lacks for this:
 | # | Problem | Windows | macOS | Linux |
 | :-- | :-- | :-- | :-- | :-- |
 | 1 | whisper.cpp needs Microsoft's runtime files, which a new Windows does not have | Solved: in the setup file | Not needed | Not needed |
-| 2 | Installing depends on a package manager that may be missing, and brings whatever version is newest that day | Solved | Solved | Open: `apt` and `snap`, with administrator rights |
-| 3 | Every tool has its own Install button; there is no one step for all of them | Solved | Solved | Open |
+| 2 | Installing depends on a package manager that may be missing, and brings whatever version is newest that day | Solved | Solved | Solved |
+| 3 | Every tool has its own Install button; there is no one step for all of them | Solved | Solved | Solved |
 | 4 | The first start downloads the speech model, 488 MB for `small`, before it asks | Solved | Solved | Solved |
 | 5 | The rewrite helper kept running when Loudio was closed by force, and kept its files locked | Solved | To check | Its own copy is stopped at the next start |
 | 6 | Uninstalling Loudio leaves what it downloaded | Solved, but for the `.cache` of OpenAI Whisper | The tools go with Loudio; the models stay | Open |
 | 7 | llama.cpp's build for macOS needs 13.3, and Loudio runs from 13.0 | Not needed | Open: on 13.0 to 13.2 a chat or rewriting model says that llama-server does not start | Not needed |
 
-A build made without `scripts/build-tools.sh`, as while developing, has no tools inside, and so has the `.deb` for now. It uses the ones that are
+A build made without `scripts/build-tools.sh`, as while developing, has no tools inside. It uses the ones that are
 installed, and shows a card with **Install** for each that is missing.
 
 **Source.** `components/readiness/`, `useSystemReadinessWizard.ts`, `system_readiness.rs`,
@@ -1835,14 +1856,17 @@ installed, and shows a card with **Install** for each that is missing.
 **Check it.** `cargo test --lib -- versions:: install_progress:: install_flavor:: own_tools::`.
 `bash scripts/build-tools.sh && bash .github/scripts/try-tools.sh` has the tools hear a sentence. Then open Loudio on a
 Mac without Homebrew, or after `brew uninstall ffmpeg whisper-cpp`, with no speech model, and press **Set up Loudio**.
+On Ubuntu the same after `sudo apt-get remove ffmpeg` and `sudo snap disable whisper-cpp`.
 
 **The tools by themselves**, on an M1: they read 12 kinds of sound and video file, and gave the same text as Homebrew's
 copies at the same speed (1.0 s for 5 s of speech, `small`).
 
 ### The clean install: how it is tried
 
-Done on a Mac on 17 December 2026 (macOS 27.2.1), to be done the same way on Ubuntu. Write down the time of every step,
+Done on a Mac (macOS 27.2.1) and on Ubuntu (26.04.1, GNOME 50) on 17 December 2026. Write down the time of every step,
 the programs that start, the files that appear, and Loudio's own log.
+
+**On the Mac**
 
 | Step | On the Mac | Came out |
 | :-- | :-- | :-- |
@@ -1869,60 +1893,45 @@ the programs that start, the files that appear, and Loudio's own log.
 
 All five were solved, and tried again on the same Mac.
 
-A person has to answer the desktop's questions and give the password or fingerprint. No tool can, and none should.
-
-Not tried: a Mac that never had Loudio or developer tools, the warning of macOS about an app that Apple has not checked
+Not tried on a Mac: one that never had Loudio or developer tools, the warning of macOS about an app that Apple has not checked
 (a downloaded disk image gets it, one built here does not), macOS 13 to 26, and OpenAI Whisper's own Python.
 
-### One-click setup: what is left for Ubuntu
+**On Ubuntu**, three times: the first two found the problems, the last one had none left on the way to a dictation.
 
-To be done on the Ubuntu computer. The code is shared, so most of it is there; **no part of it has run on Linux**.
-Once it is built, follow [the clean install](#the-clean-install-how-it-is-tried), and write the table for Ubuntu.
-The next release waits for this: it is made once macOS, Ubuntu and Windows are all ready.
+| Step | On Ubuntu | Came out |
+| :-- | :-- | :-- |
+| 1. Build | `build-tools.sh`, `try-tools.sh`, then the `.deb` with the tools inside | 46 MB. **Problem 1** |
+| 2. Back up | Quit Loudio; copy its data and the GNOME extension; compare file by file | 28,633 files, all the same |
+| 3. Uninstall | Move the data away; `apt-get remove ffmpeg loudio`; `snap disable whisper-cpp`; have the desktop forget the key and the permission to type | Nothing of Loudio left |
+| 4. Install | Double-click the `.deb`, **Install**, **Open** | 5 s, one password. **Problem 2** |
+| 5. First start | **Open** in the Software app | One page with one button, after 1 s. Nothing downloaded |
+| 6. Set up | Press the button; quit at 37%; open again; press again | It went on from 37%. Dictation on at the end. **Problems 3 and 4** |
+| 7. Allow | **Allow access** on Home | **Problems 5 and 6** |
+| 8. Dictate | By holding `fn`, into Text Editor | 10 words, 2 s after the end |
+| 9. A file | An `.m4a` in History | Word for word, 3 s |
+| 10. The Bar | **Install** in Settings, then log out and in | **Problem 7** |
+| 11. Update | Put a newer build over it | Data, model and permissions stayed |
+| 12. Take access away | With Loudio closed, then open it | **Problem 8** |
+| 13. OpenAI Whisper | Without `python3-venv` | It got its own Python, and heard the recording word for word. **Problems 9 and 10** |
+| 14. Restart | Restart the computer | The key, the permission and the Bar came back without a question, and it dictated |
 
-**What this commit already changes on Linux**
+| # | Problem | Solved by |
+| :-- | :-- | :-- |
+| 1 | A long recording took more than twice as long as with the snap | The part for the graphics card |
+| 2 | A new Ubuntu has no `curl`, and nothing could be downloaded. Not seen on this computer, which has it: found by comparing the programs that start with the list of packages of Ubuntu 22.04, 24.04 and 26.04 | The package asks for it |
+| 3 | The first dictation would have waited 5 s for the graphics | Setup prepares them, as on the Mac |
+| 4 | After a restart, the model chosen before was called "Suggested" | The mark goes by the computer |
+| 5 | Home spoke of a list that only macOS has, and called dictation ready before typing was allowed | Its own words on Linux; what is missing comes first |
+| 6 | Both questions opened at once, one over the other, and nothing said that "Remote Desktop" means typing | One after the other; Home and Settings say what to switch on |
+| 7 | The Bar never came back once it was switched off in GNOME | **Install** switches it on; Settings has **Turn on** |
+| 8 | Both questions came up by themselves, and the key again at every start after a no | In order, and a no is kept |
+| 9 | 4 GB for NVIDIA cards came along, on a computer without one | PyTorch for the processor, and no `triton`: 1.4 GB in all |
+| 10 | No percentage | One for all of it |
 
-| Before | Now |
-| :-- | :-- |
-| The first start ran `apt` and `snap` by itself, and downloaded the speech model | It only looks. System Readiness opens, with a card and **Install** for each thing that is missing, the speech model too |
-| Cards for Python and the models folder | Gone. OpenAI Whisper is optional. It uses the person's Python, and downloads one of its own (31 MB) where that cannot make an environment, as on Ubuntu without `python3-venv` |
-| Home said "Turn it on" after dictation was on but not allowed | **One thing left**, with **Allow access** |
-| In the snap, the speech model was downloaded at the first start | **Set up Loudio** offers it, as whisper.cpp and FFmpeg are inside the snap |
+A person has to answer the desktop's questions and give the password or fingerprint. No tool can, and none should.
 
-**What is ready, and waits for the tools to be in the `.deb`**
-
-- `scripts/build-tools.sh` has the part for Linux: FFmpeg from source, and the `ubuntu-x64` build of whisper.cpp that its
-  authors publish (b5907, which is 1.9.6). It was looked into on the Mac: it needs glibc 2.34 or later, so Ubuntu 22.04
-  is enough; it finds its own libraries beside itself (`$ORIGIN`); it picks the code for the processor when it starts;
-  and it needs `libgomp.so.1`, which the script copies beside it.
-- `own_tools.rs` looks for `tools/whisper-cli` and `tools/ffmpeg` in Loudio's resource folder, which should be
-  `/usr/lib/Loudio/tools`, and puts them at the end of the PATH. If both are there, the page with the one button shows
-  by itself. Nothing in the window has to change.
-
-**Steps**
-
-1. `bash scripts/build-tools.sh`, best on Ubuntu 22.04, or its libraries tie it to a newer one. It needs `gcc`, `make`,
-   `curl` and `xz-utils`. Then `bash .github/scripts/try-tools.sh`: it downloads a 78 MB model and has the tools hear a
-   sentence.
-2. Compare the speed with the snap's `whisper-cli` on the same file. This build uses the processor only. If it is much
-   slower, choose another build before going on.
-3. `yarn tauri build --bundles deb --config src-tauri/tauri.tools.conf.json`. In the package, check that both programs
-   are there, may be started, and that the folder is the one `own_tools.rs` looks in.
-4. In `.github/workflows/release.yml`, give the job `build-linux` the two steps "Cache Loudio's own tools" and "Build
-   Loudio's own tools" of `build-macos`, and the same `--config`. In `verify-deb-metadata.sh`, have a package without the
-   two programs fail. In `ci.yml`, add a job on `ubuntu-22.04` that runs both scripts. These were left out on purpose: a
-   step that never ran would stop the Mac's release with it.
-5. Install the `.deb` where neither `ffmpeg` nor `whisper-cli` is installed and no model is there: a new user account is
-   not enough, as apt and snap install for everyone. A virtual machine is. Press **Set up Loudio**, allow access, dictate.
-6. On a computer that has the snap, check that it is still the one that is used, and that dictation is as before.
-7. Without `python3-venv`, install OpenAI Whisper.
-8. Look for what went wrong on the Mac: needless questions; a page that does not notice that access was given; a wait
-   without a word; a setting that opens at the wrong place. Take access away with Loudio closed, and give it again.
-9. Then correct the texts that still tell of apt and snap: the part for Ubuntu in `README.md` and in
-   `.github/scripts/compose-release-body.sh`, the tables above, `FEATURES.md` and the changelog.
-
-**Done when** a new Ubuntu goes from the `.deb` to a first dictation with **Set up Loudio** and the desktop's own
-questions, without a terminal.
+Not tried on Ubuntu: a computer that never had Loudio or developer tools, Ubuntu 22.04 and 24.04, another desktop than
+GNOME, a computer with an NVIDIA card, and **Cancel** in the desktop's question about the key.
 
 ---
 
@@ -2896,7 +2905,7 @@ laptop to 97 °C. Then run a few at a time, with a break between them.
 | 3 | Not tried on Linux | The new menus and shortcuts, questions about meeting notes, Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, correcting a document beside the chat | Each is tried in the app, what fails is fixed, and the Linux column says so |
 | 4 | macOS | GitHub builds this branch on all three systems at each push, and keeps a Windows installer for 14 days. On a Mac the window, setup, dictation, a sound file and a question in Chat were tried on 17 December 2026; Code, the browser, documents and the wider sidebar were not | The steps under "Check it" are done on a Mac |
 | 5 | Windows | Not tried: what needs a voice beyond holding the key, a real call, opening at login | Each is tried in the app |
-| 6 | One-click setup on Ubuntu | Built for macOS and Windows. The steps for Ubuntu are in [section 23](#one-click-setup-what-is-left-for-ubuntu) | A new Ubuntu goes from the `.deb` to a first dictation without a terminal |
+| 6 | One-click setup on a new Ubuntu | Tried on a computer whose tools were taken away, see [section 23](#the-clean-install-how-it-is-tried) | A fresh Ubuntu 22.04 or 24.04 goes from the `.deb` to a first dictation without a terminal |
 
 ### What comes next
 
