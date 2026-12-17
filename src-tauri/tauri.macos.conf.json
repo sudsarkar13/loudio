@@ -18,5 +18,8 @@
 				"backgroundColor": "#0b111b"
 			}
 		]
+	},
+	"bundle": {
+		"licenseFile": null
 	}
 }

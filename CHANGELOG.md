@@ -19,6 +19,12 @@ publish a tag with no matching section.
 ### 🐛 Fixed Bugs & Issues
 - On a new Mac, Loudio no longer makes macOS ask to install Apple's developer tools.
 - The first dictation on a new Mac no longer waits about 10 s for the graphics.
+- On macOS 27, Loudio notices that you allowed the microphone and the keyboard, and
+  starts again by itself to use them. Before, it said "Not allowed yet" until you
+  opened it again by hand.
+- **Allow access** opens the list in System Settings that Loudio is in.
+- The Mac's disk image opens without a licence to agree to.
+- Chat with a model but without llama.cpp says what is missing, with a button to get it.
 
 ## [v1.1.0-alpha.8] - 2026-12-16
 

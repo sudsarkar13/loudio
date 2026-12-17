@@ -60,8 +60,15 @@ pub enum Microphone {
     Allowed,
 }
 
+/// The person said yes while Loudio runs. macOS goes on saying "not asked" to
+/// the program that asked, until it is started again.
+static MICROPHONE_ALLOWED: AtomicBool = AtomicBool::new(false);
+
 /// Reads the microphone permission without prompting.
 pub fn microphone() -> Microphone {
+    if MICROPHONE_ALLOWED.load(Ordering::Relaxed) {
+        return Microphone::Allowed;
+    }
     // SAFETY: `+[AVCaptureDevice authorizationStatusForMediaType:]` takes one
     // object argument and returns an NSInteger; the class and the media-type
     // constant come from AVFoundation, which is linked above.
@@ -82,6 +89,33 @@ pub fn microphone() -> Microphone {
             // 1 restricted, 2 denied.
             _ => Microphone::Denied,
         }
+    }
+}
+
+/// Has macOS ask for the microphone, and waits for the answer.
+fn ask_for_microphone() {
+    let (answer, answered) = mpsc::channel();
+    let handler = block2::RcBlock::new(move |allowed: objc2::runtime::Bool| {
+        let _ = answer.send(allowed.as_bool());
+    });
+    // SAFETY: `+[AVCaptureDevice requestAccessForMediaType:completionHandler:]`
+    // takes an object and a block with one BOOL, and copies the block.
+    unsafe {
+        let class = objc_getClass(c"AVCaptureDevice".as_ptr());
+        if class.is_null() {
+            return;
+        }
+        let selector = sel_registerName(c"requestAccessForMediaType:completionHandler:".as_ptr());
+        let send: extern "C" fn(
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+            *const std::ffi::c_void,
+            *const block2::Block<dyn Fn(objc2::runtime::Bool)>,
+        ) = std::mem::transmute(objc_msgSend as *const ());
+        send(class, selector, AVMediaTypeAudio, &*handler);
+    }
+    if answered.recv_timeout(Duration::from_secs(300)).unwrap_or(false) {
+        MICROPHONE_ALLOWED.store(true, Ordering::Relaxed);
     }
 }
 
@@ -190,57 +224,134 @@ pub fn access() -> Access {
     }
 }
 
-/// Asks for everything dictation needs, one dialog at a time, then opens
-/// System Settings at whatever is still missing.
+/// Asks for everything dictation needs, one thing at a time, and opens System
+/// Settings at whatever is still missing.
 ///
-/// macOS shows each of these prompts at most once per app, so asking again
+/// macOS shows each of its questions at most once per app, so asking again
 /// usually shows nothing; opening the right page is what makes the button
 /// always do something. Runs on its own thread because it waits for answers.
-pub fn request_access() {
+///
+/// `start_again` is for the end: from macOS 27 on, a program that runs goes on
+/// getting the answers from before.
+pub fn request_access(start_again: impl FnOnce() + Send + 'static) {
+    if ASKING.swap(true, Ordering::AcqRel) {
+        // Pressed again: the page may have been closed.
+        open_settings_for_missing();
+        return;
+    }
     thread::spawn(|| {
+        // Waits for the answer, so that the next question does not cover it.
         if microphone() == Microphone::NotAsked {
-            // Opening the input is what makes macOS ask for the microphone.
-            if let Ok(recorder) = super::capture::Recorder::start() {
-                thread::sleep(Duration::from_millis(300));
-                let _ = recorder.finish();
-            }
-            // Wait for the answer, so the next dialog does not cover it.
-            let asked_at = Instant::now();
-            while microphone() == Microphone::NotAsked
-                && asked_at.elapsed() < Duration::from_secs(60)
-            {
-                thread::sleep(Duration::from_millis(250));
-            }
+            ask_for_microphone();
         }
-
         // SAFETY: argument-free system requests.
         unsafe {
-            if !CGPreflightListenEventAccess() {
-                CGRequestListenEventAccess();
-            }
             if !CGPreflightPostEventAccess() {
                 CGRequestPostEventAccess();
             }
+            if !CGPreflightListenEventAccess() {
+                CGRequestListenEventAccess();
+            }
         }
-
         thread::sleep(Duration::from_millis(1500));
-        open_settings_for_missing();
+        lead_through_settings(start_again);
+        ASKING.store(false, Ordering::Release);
     });
 }
 
-/// Opens System Settings at the first permission still missing, if any.
-pub fn open_settings_for_missing() {
-    let current = access();
-    let pane = if microphone() == Microphone::Denied {
-        "Privacy_Microphone"
-    } else if !current.input_monitoring {
-        "Privacy_ListenEvent"
-    } else if !current.accessibility {
-        "Privacy_Accessibility"
-    } else {
-        return;
+/// One at a time is led through System Settings.
+static ASKING: AtomicBool = AtomicBool::new(false);
+
+/// Opens the page of each missing permission, the next one once the one before
+/// is given, and comes back to Loudio at the end. Gives up after ten minutes.
+fn lead_through_settings(start_again: impl FnOnce()) {
+    let started_at = Instant::now();
+    let mut opened = None;
+    while started_at.elapsed() < Duration::from_secs(600) {
+        let Some(pane) = missing_pane(answers_now()) else {
+            if missing_pane(answers()).is_some() {
+                start_again();
+            } else if opened.is_some() {
+                come_back();
+            }
+            return;
+        };
+        if opened != Some(pane) {
+            open_pane(pane);
+            opened = Some(pane);
+        }
+        thread::sleep(Duration::from_secs(2));
+    }
+}
+
+/// What macOS allows Loudio, as this program is told.
+fn answers() -> (Microphone, Access) {
+    (microphone(), access())
+}
+
+/// Told to Loudio's program, it only says what macOS allows it, and ends.
+pub const ACCESS_ARGUMENT: &str = "--say-access";
+
+/// For [`ACCESS_ARGUMENT`]: what is allowed, in words that [`read_answers`] reads.
+pub fn say_access() {
+    let (microphone, access) = answers();
+    println!("{microphone:?} {} {}", access.input_monitoring, access.accessibility);
+}
+
+fn read_answers(said: &str) -> Option<(Microphone, Access)> {
+    let mut words = said.split_whitespace();
+    let microphone = match words.next()? {
+        "Allowed" => Microphone::Allowed,
+        "Denied" => Microphone::Denied,
+        "NotAsked" => Microphone::NotAsked,
+        _ => return None,
     };
-    open_pane(pane);
+    let input_monitoring = words.next()?.parse().ok()?;
+    let accessibility = words.next()?.parse().ok()?;
+    Some((microphone, Access { input_monitoring, accessibility }))
+}
+
+/// What macOS allows Loudio at this moment. A copy of the program is asked, as
+/// this one may still be given the answers from when it was started.
+fn answers_now() -> (Microphone, Access) {
+    std::env::current_exe()
+        .and_then(|program| std::process::Command::new(program).arg(ACCESS_ARGUMENT).output())
+        .ok()
+        .and_then(|said| read_answers(&String::from_utf8_lossy(&said.stdout)))
+        .unwrap_or_else(answers)
+}
+
+/// The page of System Settings for the first permission still missing.
+///
+/// Accessibility before Input Monitoring: from macOS 27 on it covers the
+/// keyboard too, and while it is off Loudio is not in the other list at all.
+fn missing_pane((microphone, access): (Microphone, Access)) -> Option<&'static str> {
+    if microphone == Microphone::Denied {
+        Some("Privacy_Microphone")
+    } else if !access.accessibility {
+        Some("Privacy_Accessibility")
+    } else if !access.input_monitoring {
+        Some("Privacy_ListenEvent")
+    } else {
+        None
+    }
+}
+
+/// Opens System Settings at the first permission still missing, if any.
+fn open_settings_for_missing() {
+    if let Some(pane) = missing_pane(answers_now()) {
+        open_pane(pane);
+    }
+}
+
+/// Brings Loudio's window back in front of System Settings.
+fn come_back() {
+    let bundle = std::env::current_exe().ok().and_then(|program| {
+        program.ancestors().find(|path| path.extension().is_some_and(|ext| ext == "app")).map(|path| path.to_path_buf())
+    });
+    if let Some(bundle) = bundle {
+        let _ = std::process::Command::new("open").arg(bundle).spawn();
+    }
 }
 
 fn open_pane(pane: &str) {
@@ -251,17 +362,22 @@ fn open_pane(pane: &str) {
         .spawn();
 }
 
-/// Opens Privacy & Security at the first missing permission, or at Input
-/// Monitoring when nothing is missing.
-pub fn open_privacy_settings() {
-    let current = access();
-    if microphone() == Microphone::Allowed && current.input_monitoring && current.accessibility {
-        open_pane("Privacy_ListenEvent");
-    } else {
+/// Opens Privacy & Security at the first missing permission, and goes on from
+/// there as the button **Allow access** does; or at Accessibility when nothing
+/// is missing.
+pub fn open_privacy_settings(start_again: impl FnOnce() + Send + 'static) {
+    let (microphone, access) = answers_now();
+    if microphone == Microphone::NotAsked && access.input_monitoring && access.accessibility {
+        open_pane("Privacy_Microphone");
+    } else if missing_pane((microphone, access)).is_none() && missing_pane(answers()).is_none() {
+        open_pane("Privacy_Accessibility");
+    } else if ASKING.swap(true, Ordering::AcqRel) {
         open_settings_for_missing();
-        if microphone() == Microphone::NotAsked && current.input_monitoring && current.accessibility {
-            open_pane("Privacy_Microphone");
-        }
+    } else {
+        thread::spawn(|| {
+            lead_through_settings(start_again);
+            ASKING.store(false, Ordering::Release);
+        });
     }
 }
 
@@ -309,7 +425,7 @@ pub fn start_listener(
     match started.recv() {
         Ok(true) => Ok(()),
         _ => Err(anyhow!(
-            "macOS did not allow Loudio to watch the key. Allow Input Monitoring, then reopen Loudio."
+            "macOS did not allow Loudio to watch the key. Press Allow access, then open Loudio again."
         )),
     }
 }
@@ -441,7 +557,7 @@ fn watch_keys(
 pub fn typing_blocked() -> Option<&'static str> {
     // SAFETY: argument-free system query.
     (!unsafe { CGPreflightPostEventAccess() })
-        .then_some("Allow Accessibility so Loudio can type for you. The text is on the clipboard.")
+        .then_some("Loudio may not type for you yet: press Allow access in its window. The text is on the clipboard.")
 }
 
 pub fn press_copy() -> Result<()> {
@@ -468,4 +584,29 @@ fn send_key(keycode: u16, flags: CGEventFlags) -> Result<()> {
         event.post(CGEventTapLocation::HID);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_of_loudio_says_what_is_allowed() {
+        let said = |input_monitoring, accessibility| Access { input_monitoring, accessibility };
+        assert_eq!(read_answers("Allowed true false\n"), Some((Microphone::Allowed, said(true, false))));
+        assert_eq!(read_answers("NotAsked false true"), Some((Microphone::NotAsked, said(false, true))));
+        assert_eq!(read_answers(""), None);
+        assert_eq!(read_answers("2026-12-17 a line of a log"), None);
+    }
+
+    #[test]
+    fn the_list_that_loudio_is_in_comes_first() {
+        let pane = |microphone, input_monitoring, accessibility| {
+            missing_pane((microphone, Access { input_monitoring, accessibility }))
+        };
+        assert_eq!(pane(Microphone::Allowed, false, false), Some("Privacy_Accessibility"));
+        assert_eq!(pane(Microphone::Allowed, false, true), Some("Privacy_ListenEvent"));
+        assert_eq!(pane(Microphone::Denied, true, true), Some("Privacy_Microphone"));
+        assert_eq!(pane(Microphone::Allowed, true, true), None);
+    }
 }

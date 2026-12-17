@@ -40,6 +40,8 @@ pub mod system;
 #[cfg(windows)]
 #[path = "windows_field.rs"]
 mod field;
+#[cfg(target_os = "macos")]
+pub use system::{say_access, ACCESS_ARGUMENT};
 #[cfg(any(target_os = "macos", windows))]
 pub use service::{
     apply_settings, init, open_keyboard_settings, open_privacy_settings, paste_last,

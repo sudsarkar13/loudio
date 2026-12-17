@@ -269,7 +269,7 @@ export function ChatView(props: ChatViewProps) {
 			{props.isProjectGone ?
 				<p className="app-status">This task&rsquo;s project was taken off the list. Open its folder again to go on.</p>
 			:	null}
-			{model.isLoaded && !model.current ?
+			{model.isLoaded && (!model.current || model.missingEngineBytes) ?
 				<GetModel model={model} onOpenModels={props.onOpenModels} />
 			:	null}
 		</>

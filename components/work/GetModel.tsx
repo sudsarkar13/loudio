@@ -60,12 +60,39 @@ export function GetModel({ model, onOpenModels }: GetModelProps) {
 		refresh();
 	};
 
+	const getEngine = async (): Promise<void> => {
+		setProgress({ ...STARTING, part: "engine" });
+		try {
+			await installRewriteEngine();
+			setProgress(null);
+		} catch (failure) {
+			setProgress({ ...STARTING, part: "engine", message: String(failure), done: true, error: true });
+		}
+		refresh();
+	};
+
 	const here = model.installed.find((one) => one.recommended) ?? model.installed[0];
 	const isRunning = progress !== null && !progress.done;
 	if (isRunning) {
 		return (
 			<div className="app-status get-model">
-				<p>Getting the model for Chat and Code. You can go on using Loudio meanwhile.</p>
+				<p>
+					Getting {model.current ? "what runs the model" : "the model for Chat and Code"}. You can go on using
+					Loudio meanwhile.
+				</p>
+				<ProgressLine progress={progress} />
+			</div>
+		);
+	}
+	if (model.current && model.missingEngineBytes) {
+		return (
+			<div className="app-status get-model">
+				<p>Your model is here, but the program that runs it is missing. It is free, and stays on this computer.</p>
+				<div className="btn-row">
+					<button type="button" className="btn btn-primary" onClick={() => void getEngine()}>
+						Download it ({Math.round(model.missingEngineBytes / 1e6)} MB)
+					</button>
+				</div>
 				<ProgressLine progress={progress} />
 			</div>
 		);

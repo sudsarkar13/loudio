@@ -88,7 +88,7 @@ impl Service {
 
         if !system::access().input_monitoring {
             self.set_problem(Some(
-                "Allow Input Monitoring so Loudio can see the key.".into(),
+                "Loudio may not see the key yet. Press Allow access.".into(),
             ));
             return;
         }
@@ -198,16 +198,49 @@ pub fn status(app: &AppHandle) -> Status {
 }
 
 pub fn request_access(app: &AppHandle) -> Status {
+    #[cfg(target_os = "macos")]
+    system::request_access(start_again(app));
+    #[cfg(not(target_os = "macos"))]
     system::request_access();
     status(app)
+}
+
+/// Opens Loudio anew, which gives it the access that was just allowed. Not while
+/// notes are being taken: then it says what to do.
+#[cfg(target_os = "macos")]
+fn start_again(app: &AppHandle) -> impl FnOnce() + Send + 'static {
+    let app = app.clone();
+    move || {
+        if crate::notes::current().is_some() {
+            app.state::<Service>()
+                .set_problem(Some("Access is allowed. Open Loudio again after these notes to use it.".into()));
+            return;
+        }
+        crate::diagnostics::record(
+            &app,
+            &crate::diagnostics::DiagnosticEvent {
+                level: "info".into(),
+                scope: "dictation".into(),
+                message: "Access was allowed; starting again to use it".into(),
+                fields: serde_json::Value::Null,
+            },
+        );
+        app.request_restart();
+    }
 }
 
 pub fn open_keyboard_settings() {
     system::open_keyboard_settings();
 }
 
-pub fn open_privacy_settings() {
-    system::open_privacy_settings();
+pub fn open_privacy_settings(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    system::open_privacy_settings(start_again(app));
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        system::open_privacy_settings();
+    }
 }
 
 /// A click on the Bar's microphone: starts hands-free dictation, or finishes it.

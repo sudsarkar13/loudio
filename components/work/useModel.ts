@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { getModelsInfo, listenModelChosen, useModel as chooseModel } from "@/lib/tauri";
-import type { ModelInfo } from "@/lib/tauri/types";
+import { getModelsInfo, getRewriteStatus, listenModelChosen, useModel as chooseModel } from "@/lib/tauri";
+import type { ModelInfo, RewriteStatus } from "@/lib/tauri/types";
 
 /** Plain names for the models a person is offered here. */
 const PLAIN: Record<string, string> = {
@@ -17,13 +17,15 @@ export const plainName = (model: ModelInfo): string => PLAIN[model.id] ?? model.
 /** The model that chats, and the others on this computer. */
 export function useLocalModel() {
 	const [models, setModels] = useState<ModelInfo[]>([]);
-	const refresh = useCallback(
-		() =>
-			void getModelsInfo()
-				.then((all) => setModels(all.filter((model) => model.kind === "rewrite")))
-				.catch(() => setModels([])),
-		[],
-	);
+	const [engine, setEngine] = useState<RewriteStatus | null>(null);
+	const refresh = useCallback((): void => {
+		void getModelsInfo()
+			.then((all) => setModels(all.filter((model) => model.kind === "rewrite")))
+			.catch(() => setModels([]));
+		void getRewriteStatus()
+			.then(setEngine)
+			.catch(() => setEngine(null));
+	}, []);
 	useEffect(() => {
 		refresh();
 		let stop: (() => void) | null = null;
@@ -43,6 +45,9 @@ export function useLocalModel() {
 		installed,
 		current: installed.find((model) => model.inUse) ?? null,
 		isLoaded: models.length > 0,
+		/** The size of the program that runs the model, where that is missing and
+		 *  Loudio can get it. */
+		missingEngineBytes: engine && !engine.engineReady ? engine.engineDownloadBytes : null,
 		/** For this computer, where none is there yet. */
 		suggested: models.find((model) => model.recommended && model.fit !== "no-space") ?? null,
 		refresh,

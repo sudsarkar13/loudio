@@ -14,6 +14,8 @@ interface HomePageProps {
 	onOpenSettings: (section: SettingsSection) => void;
 	/** Has the system ask for what dictation may still not do. */
 	onAllowAccess: () => void;
+	/** macOS: where it is set what its own fn key does. */
+	onOpenKeyboardSettings: () => void;
 }
 
 const RECENT_COUNT = 6;
@@ -23,7 +25,8 @@ function DictationCard({
 	dictation,
 	onOpenSettings,
 	onAllowAccess,
-}: Pick<HomePageProps, "settings" | "dictation" | "onOpenSettings" | "onAllowAccess">) {
+	onOpenKeyboardSettings,
+}: Omit<HomePageProps, "history" | "onNavigate">) {
 	if (dictation === null) return null;
 
 	if (!dictation.supported) {
@@ -46,6 +49,17 @@ function DictationCard({
 					Hold <KeyChip>{dictation.key}</KeyChip> in any text field, speak, and
 					let go. Press it twice quickly to keep recording hands-free.
 				</p>
+				{dictation.fnKeyConflict ?
+					<>
+						<p>
+							macOS uses fn too, and may open the emoji picker. Set “Press 🌐 key
+							to” to “Do Nothing” in its Keyboard settings.
+						</p>
+						<button type="button" className="btn btn-ghost" onClick={onOpenKeyboardSettings}>
+							Open Keyboard settings
+						</button>
+					</>
+				:	null}
 			</section>
 		);
 	}
@@ -60,7 +74,8 @@ function DictationCard({
 				<h2>One thing left</h2>
 				<p>
 					Dictation is on, but Loudio may not hear you and type for you yet.
-					Press the button and say yes to what your computer asks.
+					Press the button, say yes to what your computer asks, and switch
+					Loudio on where it opens a list. Loudio may start again by itself.
 				</p>
 				<button type="button" className="btn btn-primary" onClick={onAllowAccess}>
 					Allow access
@@ -93,6 +108,7 @@ export function HomePage({
 	onNavigate,
 	onOpenSettings,
 	onAllowAccess,
+	onOpenKeyboardSettings,
 }: HomePageProps) {
 	const recent = history.entries.slice(0, RECENT_COUNT);
 
@@ -105,6 +121,7 @@ export function HomePage({
 				dictation={dictation}
 				onOpenSettings={onOpenSettings}
 				onAllowAccess={onAllowAccess}
+				onOpenKeyboardSettings={onOpenKeyboardSettings}
 			/>
 
 			<section>

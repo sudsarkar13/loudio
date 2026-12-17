@@ -17,7 +17,7 @@ pub fn request_access(app: &AppHandle) -> Status {
     status(app)
 }
 
-pub fn open_privacy_settings() {}
+pub fn open_privacy_settings(_app: &AppHandle) {}
 
 pub fn open_keyboard_settings() {}
 

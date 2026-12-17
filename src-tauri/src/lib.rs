@@ -109,6 +109,11 @@ fn update_feed_override(version: &str) -> Option<&'static str> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // A copy of Loudio that is asked what macOS allows it.
+    #[cfg(target_os = "macos")]
+    if std::env::args().nth(1).as_deref() == Some(dictation::ACCESS_ARGUMENT) {
+        return dictation::say_access();
+    }
     #[cfg(target_os = "linux")]
     tray::note_login_start();
     tracing_subscriber::fmt::init();

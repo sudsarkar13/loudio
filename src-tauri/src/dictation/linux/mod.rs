@@ -281,7 +281,7 @@ pub fn open_keyboard_settings() {
     open_settings("keyboard");
 }
 
-pub fn open_privacy_settings() {
+pub fn open_privacy_settings(_app: &AppHandle) {
     open_settings("privacy");
 }
 

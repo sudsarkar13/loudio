@@ -736,7 +736,7 @@ async fn ensure_started_with(app: &AppHandle, context: u32) -> Result<u16> {
     let engine = find_engine(app)
         .await
         .0
-        .ok_or_else(|| anyhow!("llama-server is not installed or does not start"))?;
+        .ok_or_else(|| anyhow!("The program that runs the model (llama.cpp) is missing or does not start. Chat and the Tone page have a button that gets it."))?;
     let model = model_path(app)?;
     if !model_ready(app) {
         return Err(anyhow!("The rewrite model has not been downloaded"));

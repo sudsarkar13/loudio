@@ -372,8 +372,8 @@ pub fn fix_screenshot_key() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn open_privacy_settings() {
-    crate::dictation::open_privacy_settings();
+pub fn open_privacy_settings(app: tauri::AppHandle) {
+    crate::dictation::open_privacy_settings(&app);
 }
 
 /// A warning when Loudio runs from the mounted disk image, or from the copy

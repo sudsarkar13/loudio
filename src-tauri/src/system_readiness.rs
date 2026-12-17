@@ -1097,7 +1097,9 @@ async fn install_speech_model(app: &AppHandle) -> Result<ReadinessCheck> {
             let percent = (received * 100 / total).min(99) as u8;
             if reported != Some(percent) {
                 reported = Some(percent);
-                let message = format!("{} of {} MB", received / 1_000_000, total / 1_000_000);
+                // Rounded, as the page beside it does.
+                let megabytes = |bytes: u64| (bytes + 500_000) / 1_000_000;
+                let message = format!("{} of {} MB", megabytes(received), megabytes(total));
                 emit_activity(app, "speech-model", &message, Some(percent));
             }
         }

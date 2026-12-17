@@ -101,8 +101,8 @@ or meeting.
 | Names from Google Meet | Works, tried on a short live call | Built, untested | Built, untested | Not built |
 | Offer to take notes in a call | Works (macOS 14 or later) | Works, with the GNOME extension | Built, untested | Not built |
 | Summaries | Works | Built, untested | Works | Not built |
-| The window's own top row, back and forward | Built, untested | Works, tested on GNOME | Works, tried on Windows 11 | Not built |
-| Chat, with documents | Built, untested | Works, with Gemma 4 E2B | Works, with Gemma 4 E2B | Not built |
+| The window's own top row, back and forward | Works | Works, tested on GNOME | Works, tried on Windows 11 | Not built |
+| Chat, with documents | Partly tried: it answers; no document was made yet | Works, with Gemma 4 E2B | Works, with Gemma 4 E2B | Not built |
 | Code: projects, files, changes with your OK, undo | Built, untested | Works, with Gemma 4 E2B | Works, with Gemma 4 E2B | Not built |
 | Browser in Code, with notes on pages | Built, untested | Works by hand; Loudio using it works on a small site, [not yet on large ones](#still-open) | Works by hand; Loudio using it works on a small site | Not built |
 | Dev servers | Built, untested | Works | Works | Not built |
@@ -282,7 +282,7 @@ recording's own quiet fifth, and above a small fixed level
 | Clipboard history apps | Show the dictation, except in password fields | Depends on the desktop |
 
 If macOS Accessibility is not allowed, the text is left on the clipboard and the
-Bar says "Allow Accessibility so Loudio can type for you. The text is on the
+Bar says "Loudio may not type for you yet: press Allow access in its window. The text is on the
 clipboard."
 
 ### Permissions
@@ -291,7 +291,7 @@ clipboard."
 | :-- | :-- | :-- |
 | macOS | Microphone | To hear you |
 | macOS | Input Monitoring | To see the key. Only "the key", "Escape" or "another key" is noted, never which letter, except in the window where you choose a key |
-| macOS | Accessibility | To paste, to read the field for spacing and learning, and to keep a chosen key that writes, such as Space, from writing |
+| macOS | Accessibility; from macOS 27 on called Device Control and Data Access | To paste, to read the field for spacing and learning, and to keep a chosen key that writes, such as Space, from writing |
 | Linux | Global shortcut (desktop dialog) | To see the key pressed and let go |
 | Linux | Remote input with clipboard (desktop dialog) | To press Ctrl+V |
 
@@ -299,12 +299,24 @@ GNOME ends the remote input of every app when the screen is locked, or when "sto
 top bar. What was allowed still stands, so the next dictation sets it up again, without a dialog, and is
 typed. It is not set up sooner: GNOME refuses it while the screen is locked, and "stop" may have been meant.
 
-**Allow access** (Settings → General) asks for each in turn, waits up to 60 s for
-the microphone answer, then opens System Settings at whatever is still missing.
-While something is missing Loudio looks again every 2 s and starts by itself.
+**Allow access** (Home, and Settings → General) asks for each in turn. On macOS it
 
-If macOS also uses `fn` ("Press 🌐 key to" is not "Do Nothing"), Settings shows
-**macOS also uses fn** with a button to Keyboard settings.
+1. has macOS ask for the microphone, and goes on as soon as that is answered, or after five minutes;
+2. opens System Settings at the list that Loudio is in and is switched off, Accessibility first;
+3. looks every 2 s, for ten minutes, and opens the next list once one is given;
+4. at the end starts Loudio again if it has to, or else brings its window back. Not while notes are being taken.
+
+**What macOS 27 does differently**, found on 27.2.1:
+
+- Accessibility is called **Device Control and Data Access**, and covers seeing the key. Input Monitoring is not needed
+  with it. While it is off, macOS asks nothing about the keyboard, and Loudio is not in the Input Monitoring list.
+- A program that runs goes on getting the answers from when it started: "no", also after the person said yes. So Loudio
+  asks with a copy of itself, `loudio --say-access`, which says what is allowed at that moment and ends (0.06 s).
+- The microphone is asked for with `requestAccessForMediaType`. When a recording made macOS ask instead, Loudio was
+  never told of the answer, and waited.
+
+If macOS also uses `fn` ("Press 🌐 key to" is not "Do Nothing"), Home and Settings say so, with a button to Keyboard
+settings.
 
 ![Dictation keys and access, in Settings → General](screenshots/guide/settings-general-2.png)
 
@@ -1805,7 +1817,7 @@ What each system still lacks for this:
 | # | Problem | Windows | macOS | Linux |
 | :-- | :-- | :-- | :-- | :-- |
 | 1 | whisper.cpp needs Microsoft's runtime files, which a new Windows does not have | Solved: in the setup file | Not needed | Not needed |
-| 2 | Installing depends on a package manager that may be missing, and brings whatever version is newest that day | Solved | Solved, not tried on a new Mac | Open: `apt` and `snap`, with administrator rights |
+| 2 | Installing depends on a package manager that may be missing, and brings whatever version is newest that day | Solved | Solved | Open: `apt` and `snap`, with administrator rights |
 | 3 | Every tool has its own Install button; there is no one step for all of them | Solved | Solved | Open |
 | 4 | The first start downloads the speech model, 488 MB for `small`, before it asks | Solved | Solved | Solved |
 | 5 | The rewrite helper kept running when Loudio was closed by force, and kept its files locked | Solved | To check | Its own copy is stopped at the next start |
@@ -1824,14 +1836,48 @@ installed, and shows a card with **Install** for each that is missing.
 `bash scripts/build-tools.sh && bash .github/scripts/try-tools.sh` has the tools hear a sentence. Then open Loudio on a
 Mac without Homebrew, or after `brew uninstall ffmpeg whisper-cpp`, with no speech model, and press **Set up Loudio**.
 
-**Tried on a Mac on 16 and 17 December 2026**, without opening the new Loudio: both tools were built, read 12 kinds of
-sound and video file, and gave the same text as Homebrew's copies at the same speed (1.0 s for 5 s of speech, `small`,
-M1). They are in the app bundle, and its signature holds. Loudio's downloader unpacked llama.cpp and Python; llama.cpp
-answered a question. The pages were clicked through with invented data. Not tried: the whole way on a real new Mac.
+**The tools by themselves**, on an M1: they read 12 kinds of sound and video file, and gave the same text as Homebrew's
+copies at the same speed (1.0 s for 5 s of speech, `small`).
+
+### The clean install: how it is tried
+
+Done on a Mac on 17 December 2026 (macOS 27.2.1), to be done the same way on Ubuntu. Write down the time of every step,
+the programs that start, the files that appear, and Loudio's own log.
+
+| Step | On the Mac | Came out |
+| :-- | :-- | :-- |
+| 1. Build | Tools, then the app with them inside, signed as a release is | 24 MB disk image |
+| 2. Back up | Quit Loudio; copy its data, web storage, cache and the app; compare file by file | 25,464 files, all the same |
+| 3. Uninstall | Move all of that away, do not delete it; take its permissions away; hide the tools of the package manager | Nothing of Loudio left |
+| 4. Install | Open the disk image, drag Loudio to Applications | **Problem 1** |
+| 5. First start | Open it | One page with one button, after 5 s. Nothing downloaded |
+| 6. Set up | Press the button; quit at 13%; open again; press again | It went on from 13%. Dictation on at the end |
+| 7. Allow | **Allow access** on Home | **Problems 2, 3 and 4** |
+| 8. Dictate | With the Bar, and by holding `fn` | Typed in TextEdit, 15 words 3 s after the end |
+| 9. A file | An `.m4a` in History | Word for word, 1 s |
+| 10. Update | Put a newer build over it | Data and permissions stayed |
+| 11. Chat | Ask something with a model there, and no llama.cpp on the computer | **Problem 5** |
+| 12. Put back | Quit; move the data back; compare again; link the package manager's tools | All the same as before |
+
+| # | Problem | Solved by |
+| :-- | :-- | :-- |
+| 1 | The disk image asked to agree to the licence before it opened | No licence window on macOS: `licenseFile` is off in `tauri.macos.conf.json` |
+| 2 | After the microphone was allowed, nothing happened for 60 s | Loudio asks in the way that tells it the answer |
+| 3 | System Settings opened at a list without Loudio in it | The list it is in comes first |
+| 4 | With everything allowed, Loudio said "Not allowed yet" until it was opened again by hand | It asks with a copy of itself, and starts again by itself: 2 s after the yes |
+| 5 | Chat said "llama-server is not installed or does not start", without a button | It says what is missing, with **Download it (17 MB)**. Six seconds later it answered |
+
+All five were solved, and tried again on the same Mac.
+
+A person has to answer the desktop's questions and give the password or fingerprint. No tool can, and none should.
+
+Not tried: a Mac that never had Loudio or developer tools, the warning of macOS about an app that Apple has not checked
+(a downloaded disk image gets it, one built here does not), macOS 13 to 26, and OpenAI Whisper's own Python.
 
 ### One-click setup: what is left for Ubuntu
 
 To be done on the Ubuntu computer. The code is shared, so most of it is there; **no part of it has run on Linux**.
+Once it is built, follow [the clean install](#the-clean-install-how-it-is-tried), and write the table for Ubuntu.
 The next release waits for this: it is made once macOS, Ubuntu and Windows are all ready.
 
 **What this commit already changes on Linux**
@@ -1870,7 +1916,9 @@ The next release waits for this: it is made once macOS, Ubuntu and Windows are a
    not enough, as apt and snap install for everyone. A virtual machine is. Press **Set up Loudio**, allow access, dictate.
 6. On a computer that has the snap, check that it is still the one that is used, and that dictation is as before.
 7. Without `python3-venv`, install OpenAI Whisper.
-8. Then correct the texts that still tell of apt and snap: the part for Ubuntu in `README.md` and in
+8. Look for what went wrong on the Mac: needless questions; a page that does not notice that access was given; a wait
+   without a word; a setting that opens at the wrong place. Take access away with Loudio closed, and give it again.
+9. Then correct the texts that still tell of apt and snap: the part for Ubuntu in `README.md` and in
    `.github/scripts/compose-release-body.sh`, the tables above, `FEATURES.md` and the changelog.
 
 **Done when** a new Ubuntu goes from the `.deb` to a first dictation with **Set up Loudio** and the desktop's own
@@ -2794,6 +2842,7 @@ from 1,900 to 200 MHz. Holding the chat while speech is turned into text saved 1
 | Message | When |
 | :-- | :-- |
 | "No model is downloaded yet. Get one on the Models page." | Chat without a model. Above the message box, one button downloads the suggested model (`GetModel.tsx`) |
+| "The program that runs the model (llama.cpp) is missing or does not start." | Chat with a model, but without llama.cpp. Above the message box, one button downloads it |
 | "Another chat is being answered. Wait for it, or stop it." | Sending in a second one |
 | "That is your whole home folder, or more. Choose the folder of one project." | Opening too much |
 | "The file was changed meanwhile. Look at the change again." | OK for a change that is out of date |
@@ -2845,7 +2894,7 @@ laptop to 97 °C. Then run a few at a time, with a break between them.
 | 1 | A dictation beside a chat is slow on Linux | 11 to 19 s instead of 5 to 7 s, on a laptop that reaches 100 °C and slows its graphics. Holding the chat saved 1 s; fewer processor threads saved nothing | It takes at most 8 s beside a chat, or what was tried is written here |
 | 2 | Loudio goes in circles on large sites | When the model said "I will open the link" and opened it, its template put those words after the page. It read them last, and opened it again. Built, not tried: the words are now a message of their own before the step, a page it asks for twice comes with "You have this page already", and a model that is stuck is told to answer in words | The same searches end with an answer in 8 of 10 tries, and steps 3 to 5 of the test of Chat and Code still pass, as every chat is told in the new way |
 | 3 | Not tried on Linux | The new menus and shortcuts, questions about meeting notes, Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, correcting a document beside the chat | Each is tried in the app, what fails is fixed, and the Linux column says so |
-| 4 | macOS | GitHub builds this branch on all three systems at each push, and keeps a Windows installer for 14 days. Nobody has used it on a Mac, nor the wider sidebar on a Mac or Linux | The steps under "Check it" are done on a Mac |
+| 4 | macOS | GitHub builds this branch on all three systems at each push, and keeps a Windows installer for 14 days. On a Mac the window, setup, dictation, a sound file and a question in Chat were tried on 17 December 2026; Code, the browser, documents and the wider sidebar were not | The steps under "Check it" are done on a Mac |
 | 5 | Windows | Not tried: what needs a voice beyond holding the key, a real call, opening at login | Each is tried in the app |
 | 6 | One-click setup on Ubuntu | Built for macOS and Windows. The steps for Ubuntu are in [section 23](#one-click-setup-what-is-left-for-ubuntu) | A new Ubuntu goes from the `.deb` to a first dictation without a terminal |
 

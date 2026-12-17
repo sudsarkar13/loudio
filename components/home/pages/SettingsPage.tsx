@@ -599,7 +599,9 @@ export function SettingsPage(props: SettingsPageProps) {
 												/>
 												<Access
 													granted={status.accessibility}
-													label={isLinux ? "Typing: types the text" : "Accessibility: types the text"}
+													label={
+														isLinux ? "Typing: types the text" : "Accessibility, or Device Control and Data Access: types the text"
+													}
 												/>
 											</>
 										)}
@@ -623,7 +625,7 @@ export function SettingsPage(props: SettingsPageProps) {
 											"Your desktop asks once, in its own dialogs, and remembers. Dictation starts by itself after that. Escape while recording, and dictating into a terminal, need the Bar on GNOME."
 										: isWindows ?
 											"Windows lets no app type into one that runs as administrator: there the text stays on the clipboard, for you to paste."
-										:	"Dictation starts by itself once access is allowed. If another dictation app uses the same key, quit it or choose another key."}
+										:	"Switch Loudio on in the list that macOS opens. Loudio then starts again by itself, and dictation is ready. If another dictation app uses the same key, quit it or choose another key."}
 									</p>
 									{status.problem ?
 										<p className="setting-problem">{status.problem}</p>

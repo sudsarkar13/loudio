@@ -72,8 +72,11 @@ arboard = "3"
 cpal = "0.15"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# For the answer to the question about the microphone.
+block2 = "0.6"
 core-foundation = "0.10"
 core-graphics = "0.25"
+objc2 = "0.6"
 
 # The held key, the text field in use and the Bar: the same version Tauri uses.
 [target.'cfg(target_os = "windows")'.dependencies]
