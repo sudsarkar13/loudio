@@ -130,20 +130,29 @@ pub struct SpeechOffer {
     pub id: String,
     pub bytes: u64,
     pub detail: String,
+    /// The one for this computer, whatever was chosen.
+    pub suggested: bool,
 }
 
-/// The models the setup page offers besides `chosen`, and the one it suggests:
-/// `chosen`, or a smaller one where nobody chose and there is little memory.
+/// The models the setup page offers besides `chosen`, and the one it starts
+/// with: `chosen`, or a smaller one where nobody chose and there is little
+/// memory.
 pub fn speech_offers(app: &AppHandle, chosen: &str) -> (Vec<SpeechOffer>, String) {
+    let small_memory = recommended_speech(device(app).memory) == "base";
+    let suggested = if small_memory { "base" } else { "small" };
     let offers = SPEECH_MODELS
         .iter()
         .filter(|model| ["tiny", "base", "small", chosen].contains(&model.name))
-        .map(|model| SpeechOffer { id: model.name.into(), bytes: model.bytes, detail: model.detail.into() })
+        .map(|model| SpeechOffer {
+            id: model.name.into(),
+            bytes: model.bytes,
+            detail: model.detail.into(),
+            suggested: model.name == suggested,
+        })
         .collect();
     let own_choice = settings_path(app)
         .and_then(|path| AppSettings::load_or_default(&path))
         .is_ok_and(|settings| settings.custom_model.is_some_and(|model| !model.trim().is_empty()));
-    let small_memory = recommended_speech(device(app).memory) == "base";
     (offers, if small_memory && !own_choice { "base".into() } else { chosen.into() })
 }
 

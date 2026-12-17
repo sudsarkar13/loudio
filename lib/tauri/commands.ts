@@ -406,7 +406,7 @@ export async function removeSecondDictationKey(): Promise<void> {
 
 /** Linux: whether the GNOME extension that draws the Bar is installed and showing it. */
 export async function getBarExtensionStatus(): Promise<BarExtensionStatus> {
-	if (!isTauriRuntime()) return { installed: false, current: false, attached: false };
+	if (!isTauriRuntime()) return { installed: false, current: false, enabled: false, attached: false };
 	return invokeCommand<BarExtensionStatus>("bar_extension_status");
 }
 

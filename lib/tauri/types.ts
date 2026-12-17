@@ -74,7 +74,7 @@ export interface SetupOffer {
 	/** What each tool downloads, in bytes, by check id. */
 	tools: Record<string, number>;
 	/** The speech models to choose from. */
-	models: { id: string; bytes: number; detail: string }[];
+	models: { id: string; bytes: number; detail: string; suggested: boolean }[];
 	/** The one that is chosen, or suggested for this computer. */
 	model: string;
 }
@@ -142,6 +142,8 @@ export interface BarExtensionStatus {
 	installed: boolean;
 	/** What is there is what this Loudio carries. */
 	current: boolean;
+	/** It is not switched off in GNOME. */
+	enabled: boolean;
 	/** It is showing the Bar right now. */
 	attached: boolean;
 }

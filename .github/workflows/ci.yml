@@ -189,6 +189,27 @@ jobs:
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
+  # What the .deb carries, on the Ubuntu it is built on: a newer one would tie
+  # the tools to its own libraries.
+  tools:
+    name: Loudio's own tools on Ubuntu
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache Loudio's own tools
+        uses: actions/cache@v4
+        with:
+          path: .tools-cache
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
+
+      - name: Build Loudio's own tools
+        run: bash scripts/build-tools.sh
+
+      - name: Hear a sentence with Loudio's own tools
+        run: bash .github/scripts/try-tools.sh
+
   # The snap cannot be built without LXD or multipass, which a dev machine
   # generally does not have, so CI is where the manifest is actually exercised.
   # Without this the first real build would happen at release time, which is the

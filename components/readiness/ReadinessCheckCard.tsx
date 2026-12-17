@@ -140,8 +140,7 @@ export function ReadinessCheckCard({
 	// exact version, so a stray click cannot alter a working install.
 	const [confirmingUpdate, setConfirmingUpdate] = useState<boolean>(false);
 
-	const manualCommand =
-		check.manualCommand ?? (isInstalling ? (progress?.message ?? "") : "");
+	const manualCommand = check.manualCommand ?? "";
 	const showAction =
 		!isInstalling &&
 		(check.state === "missing" ||

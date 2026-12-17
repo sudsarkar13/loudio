@@ -32,6 +32,20 @@ printf '%s\n' "$CONTROL" | grep -q '^Homepage:' \
 printf '%s\n' "$CONTROL" | grep -q '^Section:' \
   && echo "  ok  control Section present" || bad "control has no Section field"
 
+# --- what a new Ubuntu needs ------------------------------------------------
+# Without these, "Set up Loudio" cannot work where nothing else is installed.
+for tool in whisper-cli ffmpeg; do
+  [ -x "$WORK/usr/lib/Loudio/tools/$tool" ] \
+    && echo "  ok  $tool is inside and may be started" \
+    || bad "no $tool in /usr/lib/Loudio/tools: build with --config src-tauri/tauri.tools.conf.json"
+done
+for library in libgomp.so.1 libggml-vulkan.so; do
+  [ -f "$WORK/usr/lib/Loudio/tools/$library" ] \
+    && echo "  ok  $library is inside" || bad "no $library in /usr/lib/Loudio/tools"
+done
+printf '%s\n' "$CONTROL" | grep -qE '^Depends:.*\bcurl\b' \
+  && echo "  ok  curl is a dependency" || bad "curl is no dependency: a new Ubuntu has none, and Loudio downloads with it"
+
 # --- AppStream MetaInfo ----------------------------------------------------
 META=$(find "$WORK/usr/share/metainfo" -name '*.metainfo.xml' 2>/dev/null | head -1 || true)
 if [ -z "$META" ]; then

@@ -622,7 +622,7 @@ export function SettingsPage(props: SettingsPageProps) {
 									</div>
 									<p className="setting-note">
 										{isLinux ?
-											"Your desktop asks once, in its own dialogs, and remembers. Dictation starts by itself after that. Escape while recording, and dictating into a terminal, need the Bar on GNOME."
+											"Your desktop asks once, in its own dialogs, and remembers. GNOME calls typing Remote Desktop: switch on “Allow Remote Interaction” and press Share. Dictation starts by itself after that. Escape while recording, and dictating into a terminal, need the Bar on GNOME."
 										: isWindows ?
 											"Windows lets no app type into one that runs as administrator: there the text stays on the clipboard, for you to paste."
 										:	"Switch Loudio on in the list that macOS opens. Loudio then starts again by itself, and dictation is ready. If another dictation app uses the same key, quit it or choose another key."}
@@ -795,14 +795,18 @@ export function SettingsPage(props: SettingsPageProps) {
 													"Showing at the bottom of the screen."
 												:	"Showing. A newer version is available: update it, then log out and back in once."
 											: barExtension.status?.installed ?
-												barExtension.status.current ?
+												barExtension.status.current && !barExtension.status.enabled ?
+													"Installed, but switched off in GNOME."
+												: barExtension.status.current ?
 													"Installed. Log out and back in once, so GNOME loads it."
 												:	"An older version is installed. Update it, then log out and back in once."
 											:	"GNOME lets no app keep a window above the others, so a small GNOME Shell extension draws the Bar. Install it, then log out and back in once."
 										}>
-										{barExtension.status?.current ? null : (
+										{barExtension.status?.current && barExtension.status.enabled ? null : (
 											<button type="button" className="btn btn-primary" onClick={barExtension.install}>
-												{barExtension.status?.installed ? "Update" : "Install"}
+												{barExtension.status?.current ? "Turn on"
+												: barExtension.status?.installed ? "Update"
+												: "Install"}
 											</button>
 										)}
 									</SettingRow>

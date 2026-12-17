@@ -182,21 +182,29 @@ impl Link {
     }
 
     /// Starts what is not running. Without `ask`, only what was allowed before
-    /// is started, so no dialog appears out of the blue; `ask` is the person
-    /// pressing Allow access.
+    /// is started; `ask` is the person pressing Allow access. The key comes
+    /// first, and typing once it is there: the desktop asks again for what was
+    /// taken away, and its dialogs would open on top of each other.
     pub fn connect(self: &Arc<Self>, app: &AppHandle, on_key: OnKey, ask: bool) {
         let saved = Saved::load(app);
-        self.start_typing(app, ask);
+        let has_key = self.state.lock().is_ok_and(|state| state.shortcut.is_some());
+        if has_key || !(ask || saved.shortcut_bound) {
+            self.start_typing(app, ask);
+            return;
+        }
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
 
-        if !state.shortcut_running && (ask || saved.shortcut_bound) {
+        if !state.shortcut_running {
             state.shortcut_running = true;
             state.problem = None;
             let (link, app, on_key) = (Arc::clone(self), app.clone(), on_key.clone());
             tauri::async_runtime::spawn(async move {
+                let mut then_typing = Some(ask);
                 // Ok means the person asked for another key: bind again.
                 let ended = loop {
-                    if let Err(problem) = watch_shortcut(&link, &app, on_key.clone()).await {
+                    let watched = watch_shortcut(&link, &app, on_key.clone(), then_typing).await;
+                    then_typing = None;
+                    if let Err(problem) = watched {
                         let before = link.before.lock().ok().and_then(|mut before| before.take());
                         if let Some(before) = before {
                             Saved::update(&app, |saved| saved.take_keys(before));
@@ -320,7 +328,7 @@ impl Link {
 fn describe(error: ashpd::Error) -> String {
     match error {
         ashpd::Error::Response(ResponseError::Cancelled) => {
-            "Access was not given. Press Allow access and choose Allow.".into()
+            "Access was not given. Press Allow access to be asked again.".into()
         }
         ashpd::Error::PortalNotFound(_) | ashpd::Error::RequiresVersion(..) => {
             "This desktop cannot do that: its portal is missing or too old.".into()
@@ -375,7 +383,13 @@ fn either(first: &str, second: Option<&str>) -> String {
 }
 
 /// Binds the keys and passes on each press and release until it ends.
-async fn watch_shortcut(link: &Arc<Link>, app: &AppHandle, on_key: OnKey) -> Result<(), String> {
+/// `then_typing` sets up typing once the keys are bound, asking for it or not.
+async fn watch_shortcut(
+    link: &Arc<Link>,
+    app: &AppHandle,
+    on_key: OnKey,
+    then_typing: Option<bool>,
+) -> Result<(), String> {
     register(APP_ID).await;
     let saved = Saved::load(app);
     let (id, second_id) = (saved.shortcut_id(), saved.second_id());
@@ -398,7 +412,13 @@ async fn watch_shortcut(link: &Arc<Link>, app: &AppHandle, on_key: OnKey) -> Res
         .await
         .map_err(describe)?
         .response()
-        .map_err(describe)?;
+        .map_err(|error| {
+            // Said no: not asked again at every start, only after Allow access.
+            if matches!(error, ashpd::Error::Response(ResponseError::Cancelled)) {
+                Saved::update(app, |saved| saved.shortcut_bound = false);
+            }
+            describe(error)
+        })?;
     let first = trigger_of(bound.shortcuts(), &id).ok_or("No key was chosen.")?;
     let second = second_id.as_ref().and_then(|id| trigger_of(bound.shortcuts(), id));
     // The desktop's dialog was closed without a second key.
@@ -414,6 +434,9 @@ async fn watch_shortcut(link: &Arc<Link>, app: &AppHandle, on_key: OnKey) -> Res
         link.change(|state| (state.shortcut, state.second) = (Some(first), second));
     };
     tell(first, second);
+    if let Some(ask) = then_typing {
+        link.start_typing(app, ask);
+    }
 
     let is_ours = |other: &str| other == id || Some(other) == second_id.as_deref();
     // A key that is held repeats, and the desktop tells of each as a new press:

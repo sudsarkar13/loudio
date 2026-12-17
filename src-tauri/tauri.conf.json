@@ -83,11 +83,14 @@
 		"category": "Productivity",
 		"copyright": "\u00a9 2026 Sudeepta Sarkar",
 		"shortDescription": "Offline transcription studio for audio files and microphone recordings",
-		"longDescription": "Loudio turns speech into text entirely on your own machine. Audio never leaves your computer: transcription runs locally through whisper.cpp, with an OpenAI Whisper Python runtime as a fallback, so the app keeps working without a network connection once its model is downloaded.\nRecord from any microphone and transcribe automatically when you stop, or transcribe existing MP3, WAV, M4A, FLAC, AAC and OGG files. Runtime profiles let you trade speed against accuracy, transcripts stream in live with optional timestamps, and a built-in readiness wizard installs the FFmpeg and Whisper dependencies Loudio needs.",
+		"longDescription": "Loudio turns speech into text entirely on your own machine. Audio never leaves your computer: transcription runs locally through whisper.cpp, with an OpenAI Whisper Python runtime as a fallback, so the app keeps working without a network connection once its model is downloaded.\nRecord from any microphone and transcribe automatically when you stop, or transcribe existing MP3, WAV, M4A, FLAC, AAC and OGG files. Runtime profiles let you trade speed against accuracy, transcripts stream in live with optional timestamps, and one button sets up everything Loudio needs.",
 		"linux": {
 			"deb": {
 				"section": "sound",
 				"priority": "optional",
+				"depends": [
+					"curl"
+				],
 				"recommends": [
 					"gnome-shell-extension-appindicator"
 				],

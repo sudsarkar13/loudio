@@ -194,9 +194,9 @@ Select text, hold the dictation key and say what to do with it:
 - **System:** start at login (hidden in the menu bar or tray), stay running, updates,
   tools, per operating system.
 - **About:** the app and who made it.
-- **One-click setup** on macOS and Windows: one button gets what is missing and turns
-  dictation on. No Homebrew, Python or administrator rights needed. Nothing is downloaded
-  before you press it. On Linux each missing tool has its own Install button.
+- **One-click setup** on macOS, Ubuntu and Windows: one button gets what is missing and
+  turns dictation on. No Homebrew, apt, snap, Python or administrator rights needed. Nothing
+  is downloaded before you press it.
 - **System Readiness:** checks FFmpeg, whisper.cpp, the speech model and OpenAI Whisper, and
   shows where each is. Help lists where every file is on disk.
 

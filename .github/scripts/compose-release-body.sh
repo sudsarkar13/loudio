@@ -66,19 +66,13 @@ if [ -n "$DEB" ]; then
 sudo apt install ./$DEB
 \`\`\`
 
-Loudio transcribes locally, so it needs two runtime dependencies. Install them
-once — or use **Help → Run Runtime Bootstrap** in the app, which does the same
-thing:
+Or double-click the file and press **Install**.
 
-\`\`\`bash
-sudo apt-get install -y ffmpeg
-sudo snap install whisper-cpp
-sudo snap alias whisper-cpp.cli whisper-cli
-\`\`\`
-
-The first transcription downloads the Whisper model (~490 MB for \`small\`) into
-\`~/.local/share/io.github.sudsarkar13.loudio/runtime/models\`. That is a one-time cost and
-everything after it runs offline.
+Open Loudio and press **Set up Loudio**. It downloads a speech model (488 MB for
+the suggested one) and turns dictation on. Then click **Allow access** on Home: your
+desktop asks for the key to hold, then whether Loudio may type. GNOME calls that
+Remote Desktop: switch on **Allow Remote Interaction** and press **Share**. Nothing
+else has to be installed.
 
 INSTALL
 fi

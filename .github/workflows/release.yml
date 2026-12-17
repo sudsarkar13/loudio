@@ -206,6 +206,17 @@ jobs:
       - name: Typecheck
         run: yarn typecheck
 
+      # whisper.cpp and FFmpeg go inside Loudio, so that a new Ubuntu needs
+      # neither apt nor snap for them. Built only when the script changes.
+      - name: Cache Loudio's own tools
+        uses: actions/cache@v4
+        with:
+          path: .tools-cache
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
+
+      - name: Build Loudio's own tools
+        run: bash scripts/build-tools.sh
+
       - name: Build .deb bundle
         # The signing key is what produces the .sig files the updater needs.
         # Without it the build still succeeds and simply ships no update path,
@@ -213,7 +224,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: yarn tauri build --bundles deb
+        run: yarn tauri build --bundles deb --config src-tauri/tauri.tools.conf.json
 
       - name: Verify artifact versions
         env:

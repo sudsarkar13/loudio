@@ -55,6 +55,96 @@ impl InstallProgress {
     }
 }
 
+/// How far pip has got with one `pip install --progress-bar raw`, which is the
+/// part of an install between two percentages.
+///
+/// pip tells the size of a file when it starts on it, never of all of them. So
+/// `expected` is about what they come to; where it is too little, what has been
+/// told so far counts instead.
+#[derive(Debug)]
+pub struct PipProgress {
+    from: u8,
+    to: u8,
+    expected: u64,
+    /// The files that have arrived whole.
+    arrived: u64,
+    file: String,
+    received: u64,
+    size: u64,
+    /// How many packages are being unpacked; 0 until then.
+    packages: usize,
+    unpacked: usize,
+    shown: u8,
+}
+
+impl PipProgress {
+    pub fn new(from: u8, to: u8, expected: u64) -> Self {
+        Self {
+            from,
+            to,
+            expected,
+            arrived: 0,
+            file: String::new(),
+            received: 0,
+            size: 0,
+            packages: 0,
+            unpacked: 0,
+            shown: from,
+        }
+    }
+
+    /// Takes one line of output and returns what to show for it.
+    pub fn observe(&mut self, line: &str) -> String {
+        let line = line.trim();
+        if let Some((received, size)) = line.strip_prefix("Progress ").and_then(|rest| rest.split_once(" of ")) {
+            self.received = received.parse().unwrap_or(self.received);
+            self.size = size.parse().unwrap_or(self.size);
+            return format!("Downloading {}: {} of {} MB", self.file, self.received / 1_000_000, self.size / 1_000_000);
+        }
+        if let Some(file) = line.strip_prefix("Downloading ").and_then(|rest| rest.split_whitespace().next()) {
+            if !file.ends_with(".metadata") {
+                self.file_arrived();
+                let name = file.rsplit('/').next().unwrap_or(file);
+                self.file = name.split('-').next().unwrap_or(name).replace('_', "-");
+                return format!("Downloading {}", self.file);
+            }
+        }
+        if let Some(names) = line.strip_prefix("Installing collected packages: ") {
+            self.file_arrived();
+            self.packages = names.split(", ").count();
+            return self.unpacked(0);
+        }
+        summarize_line(line)
+    }
+
+    /// The same once `count` packages are unpacked.
+    pub fn unpacked(&mut self, count: usize) -> String {
+        self.unpacked = count.min(self.packages);
+        format!("Unpacking: {} of {} packages", self.unpacked, self.packages)
+    }
+
+    pub fn is_unpacking(&self) -> bool {
+        self.packages > 0
+    }
+
+    /// Never goes back, and leaves a fifth for unpacking.
+    pub fn percent(&mut self) -> u8 {
+        let share = if self.packages > 0 {
+            80 + 20 * self.unpacked as u64 / self.packages as u64
+        } else {
+            80 * (self.arrived + self.received) / self.expected.max(self.arrived + self.size).max(1)
+        };
+        let percent = u64::from(self.from) + share * u64::from(self.to - self.from) / 100;
+        self.shown = self.shown.max(percent.min(99) as u8);
+        self.shown
+    }
+
+    fn file_arrived(&mut self) {
+        self.arrived += self.size;
+        (self.received, self.size) = (0, 0);
+    }
+}
+
 fn count_listed(list: &str) -> usize {
     list.split(", ")
         .flat_map(|part| part.split(" and "))
@@ -136,6 +226,38 @@ mod tests {
         assert_eq!(progress.observe("Collecting openai-whisper"), None);
         assert_eq!(progress.observe("==> Pouring whisper-cpp--1.7.bottle.tar.gz"), None);
         assert_eq!(progress.observe("0 upgraded, 0 newly installed, 0 to remove"), None);
+    }
+
+    #[test]
+    fn pip_progress_goes_by_bytes_and_then_by_packages() {
+        let mut progress = PipProgress::new(10, 60, 200_000_000);
+        progress.observe("Collecting torch");
+        progress.observe("  Downloading https://example.org/torch-2.0-cp312.whl.metadata (29 kB)");
+        assert_eq!(progress.percent(), 10);
+        assert_eq!(progress.observe("Downloading torch-2.0-cp312.whl (100.0 MB)"), "Downloading torch");
+        assert_eq!(progress.observe("Progress 50000000 of 100000000"), "Downloading torch: 50 of 100 MB");
+        assert_eq!(progress.percent(), 20);
+        // The last line of a file may be missing: the next one says it is whole.
+        progress.observe("Downloading more_itertools-11.2.1-py3-none-any.whl (74 kB)");
+        assert_eq!(progress.percent(), 30);
+        assert!(!progress.is_unpacking());
+        assert_eq!(progress.observe("Installing collected packages: a, b, c, d"), "Unpacking: 0 of 4 packages");
+        assert_eq!(progress.percent(), 50);
+        progress.unpacked(2);
+        assert_eq!(progress.percent(), 55);
+        progress.unpacked(9);
+        assert_eq!(progress.percent(), 60);
+    }
+
+    #[test]
+    fn pip_progress_holds_where_more_comes_than_expected() {
+        let mut progress = PipProgress::new(0, 100, 10);
+        progress.observe("Downloading one-1.whl (1 MB)");
+        progress.observe("Progress 1000000 of 1000000");
+        assert_eq!(progress.percent(), 80);
+        progress.observe("Downloading two-1.whl (3 MB)");
+        progress.observe("Progress 1000000 of 3000000");
+        assert_eq!(progress.percent(), 80);
     }
 
     #[test]

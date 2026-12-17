@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter};
 use crate::{
     binaries::{
         detect_ffmpeg_bin, detect_python_with_whisper, detect_whisper_cli,
-        ensure_homebrew_available, ensure_python_whisper_runtime_telling, venv_python_path,
+        ensure_homebrew_available, ensure_python_whisper_runtime_telling, has_nvidia_on_linux, venv_python_path,
     },
     paths::{app_data_dir, runtime_dir},
     process::{command_available, quiet_command, run_command_streaming},
@@ -469,7 +469,10 @@ async fn pip_package_version(python: &str, package: &str) -> Option<String> {
     crate::versions::parse_pip_show_version(&String::from_utf8_lossy(&output.stdout))
 }
 
-const OPENAI_WHISPER: &str = "A second speech engine, and the translation into other languages. It takes about 1 GB.";
+fn openai_whisper_text() -> String {
+    let size = if has_nvidia_on_linux() { 6 } else { 1 };
+    format!("A second speech engine, and the translation into other languages. It takes about {size} GB.")
+}
 
 async fn check_openai_whisper(app: &AppHandle) -> ReadinessCheck {
     let id = "openai-whisper".to_string();
@@ -480,7 +483,7 @@ async fn check_openai_whisper(app: &AppHandle) -> ReadinessCheck {
         return ReadinessCheck {
             id,
             name: "OpenAI Whisper (Python)".to_string(),
-            description: OPENAI_WHISPER.to_string(),
+            description: openai_whisper_text(),
             required: "latest".to_string(),
             current: Some(version.unwrap_or_else(|| "system".to_string())),
             state: ReadinessState::Installed,
@@ -504,7 +507,7 @@ async fn check_openai_whisper(app: &AppHandle) -> ReadinessCheck {
             return ReadinessCheck {
                 id,
                 name: "OpenAI Whisper (Python)".to_string(),
-                description: OPENAI_WHISPER.to_string(),
+                description: openai_whisper_text(),
                 required: "latest".to_string(),
                 current: Some(version.unwrap_or_else(|| "app-local venv".to_string())),
                 state: ReadinessState::Installed,
@@ -521,7 +524,7 @@ async fn check_openai_whisper(app: &AppHandle) -> ReadinessCheck {
     ReadinessCheck {
         id,
         name: "OpenAI Whisper (Python)".to_string(),
-        description: OPENAI_WHISPER.to_string(),
+        description: openai_whisper_text(),
         required: "latest".to_string(),
         current: None,
         state: ReadinessState::Missing,
@@ -1076,10 +1079,8 @@ async fn install_whisper_cpp(app: &AppHandle) -> Result<ReadinessCheck> {
 
 async fn install_openai_whisper(app: &AppHandle) -> Result<ReadinessCheck> {
     emit_activity(app, "openai-whisper", "Getting Python ready…", None);
-    let mut progress = crate::install_progress::InstallProgress::default();
-    ensure_python_whisper_runtime_telling(app, |line| {
-        let percent = progress.observe(line);
-        emit_activity(app, "openai-whisper", &crate::install_progress::summarize_line(line), percent);
+    ensure_python_whisper_runtime_telling(app, |message, percent| {
+        emit_activity(app, "openai-whisper", &message, percent);
     })
     .await
     .context("Failed to install openai-whisper")?;
@@ -1111,20 +1112,21 @@ async fn install_speech_model(app: &AppHandle) -> Result<ReadinessCheck> {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     let download = crate::download::pause::named(format!("whisper:{model}"), download);
     let file = download.await?;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         emit_activity(app, "speech-model", "Getting the graphics ready…", Some(99));
         get_graphics_ready(app, &file).await;
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let _ = file;
     check_speech_model(app).await.ok_or_else(|| anyhow!("The speech model is not in use any more."))
 }
 
-/// Lets whisper.cpp hear one second of silence. The first time it runs, a Mac
-/// prepares the code for its graphics, which takes about 10 s; the first
-/// dictation would wait for that. If it fails, the dictation does it.
-#[cfg(target_os = "macos")]
+/// Lets whisper.cpp hear one second of silence. The first time it runs, the code
+/// for the graphics is prepared, which takes about 10 s on a Mac and 5 s on
+/// Linux; the first dictation would wait for that. If it fails, the dictation
+/// does it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 async fn get_graphics_ready(app: &AppHandle, model: &std::path::Path) {
     let Some(engine) = detect_whisper_cli(None).await else { return };
     let Ok(silence) = crate::paths::work_dir(app).map(|dir| dir.join(format!("silence-{}.wav", uuid::Uuid::new_v4()))) else {

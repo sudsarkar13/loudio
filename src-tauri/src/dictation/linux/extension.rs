@@ -8,6 +8,10 @@ use serde::Serialize;
 use super::{bar, desktop};
 
 const UUID: &str = "loudio-bar@sudsarkar13.github.io";
+const SHELL: &str = "org.gnome.shell";
+const ENABLED: &str = "enabled-extensions";
+/// What the person switched off. GNOME heeds it before the other list.
+const DISABLED: &str = "disabled-extensions";
 
 const FILES: [(&str, &str); 4] = [
     (
@@ -35,6 +39,8 @@ pub struct Status {
     pub installed: bool,
     /// What is there is what this Loudio carries.
     pub current: bool,
+    /// GNOME may load it.
+    pub enabled: bool,
     /// The extension is showing the Bar now.
     pub attached: bool,
 }
@@ -52,16 +58,23 @@ pub fn status() -> Status {
                 std::fs::read_to_string(folder.join(name)).is_ok_and(|found| found == *text)
             })
         });
-    Status { installed, current, attached: bar::attached() }
+    Status { installed, current, enabled: is_in(ENABLED) && !is_in(DISABLED), attached: bar::attached() }
+}
+
+fn is_in(key: &str) -> bool {
+    desktop::names(SHELL, key).is_some_and(|list| list.iter().any(|name| name == UUID))
 }
 
 fn enable() -> Result<(), String> {
-    const SHELL: &str = "org.gnome.shell";
-    const ENABLED: &str = "enabled-extensions";
-    let mut list = desktop::names(SHELL, ENABLED).ok_or("GNOME's settings could not be read.")?;
-    if list.iter().any(|name| name == UUID) {
+    if is_in(DISABLED) {
+        let mut list = desktop::names(SHELL, DISABLED).unwrap_or_default();
+        list.retain(|name| name != UUID);
+        desktop::set_names(SHELL, DISABLED, &list)?;
+    }
+    if is_in(ENABLED) {
         return Ok(());
     }
+    let mut list = desktop::names(SHELL, ENABLED).ok_or("GNOME's settings could not be read.")?;
     list.push(UUID.to_string());
     desktop::set_names(SHELL, ENABLED, &list)
 }

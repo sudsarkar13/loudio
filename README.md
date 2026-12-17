@@ -162,19 +162,24 @@ xattr -dr com.apple.quarantine /Applications/Loudio.app
 
 ### Ubuntu / Debian
 
-The snap carries `ffmpeg` and `whisper.cpp` inside the package, so there is
-nothing to install afterwards:
+Download `Loudio_<version>_amd64.deb` from the
+[releases](https://github.com/sudsarkar13/loudio/releases), double-click it and
+press **Install**. Or in a terminal:
+
+```bash
+sudo apt install ./Loudio_<version>_amd64.deb
+```
+
+Open Loudio and press **Set up Loudio**: it downloads a speech model and turns
+dictation on. Then click **Allow access** on Home. Your desktop asks for the key to
+hold, then whether Loudio may type. GNOME calls that Remote Desktop: switch on
+**Allow Remote Interaction** and press **Share**. `ffmpeg` and `whisper.cpp` are
+inside the package; if you have your own, they are used first.
+
+The snap carries them too:
 
 ```bash
 sudo snap install loudio --beta
-```
-
-The `.deb` uses the system's `ffmpeg` and `whisper-cli`, so those have to be
-present:
-
-```bash
-# from https://github.com/sudsarkar13/loudio/releases
-sudo apt install ./Loudio_<version>_amd64.deb
 ```
 
 A Flathub package is in preparation.
@@ -238,7 +243,8 @@ yarn tauri:build:deb # Ubuntu/Debian package only
 ```
 
 A build of your own uses the `ffmpeg` and `whisper-cli` on your computer. To put
-them inside it, as a release for macOS does, build them first (this needs `cmake`):
+them inside it, as a release for macOS and Ubuntu does, build them first (this needs
+`cmake`, and on Ubuntu `unzip` and `zstd`):
 
 ```bash
 bash scripts/build-tools.sh

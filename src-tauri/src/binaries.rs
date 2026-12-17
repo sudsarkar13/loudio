@@ -5,6 +5,7 @@ use std::{
 };
 
 use crate::{
+    install_progress::PipProgress,
     paths::runtime_dir,
     process::{command_available, quiet_command, run_command, run_command_streaming},
 };
@@ -352,16 +353,65 @@ pub async fn resolve_venv_python() -> Option<String> {
 }
 
 pub async fn ensure_python_whisper_runtime(app: &tauri::AppHandle) -> Result<String> {
-    ensure_python_whisper_runtime_telling(app, |_| {}).await
+    ensure_python_whisper_runtime_telling(app, |_, _| {}).await
 }
 
 /// One install at a time: two would replace pip under each other.
 static PYTHON_INSTALL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// As [`ensure_python_whisper_runtime`], handing on each line the install prints.
+/// Whether PyTorch can use the NVIDIA card here; its parts for that take 5 GB.
+pub fn has_nvidia_on_linux() -> bool {
+    cfg!(target_os = "linux") && Path::new("/proc/driver/nvidia").exists()
+}
+
+/// Runs `pip install` in the environment at `venv`, telling how far it is.
+async fn pip_install(
+    venv: &PathBuf,
+    what: &[&str],
+    mut progress: PipProgress,
+    report: &mut impl FnMut(String, Option<u8>),
+) -> Result<()> {
+    let python = venv_python_path(venv).to_string_lossy().to_string();
+    let args: Vec<String> =
+        ["-m", "pip", "install", "--progress-bar", "raw"].iter().chain(what).map(|arg| arg.to_string()).collect();
+    let before = packages_in(venv);
+    let (lines, mut printed) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let running = run_command_streaming(&python, &args, |line| {
+        let _ = lines.send(line.to_string());
+    });
+    tokio::pin!(running);
+    // pip is silent while it unpacks, so the packages that are there are counted.
+    let mut look = tokio::time::interval(std::time::Duration::from_millis(500));
+    loop {
+        let message = tokio::select! {
+            biased;
+            Some(line) = printed.recv() => progress.observe(&line),
+            done = &mut running => {
+                return done.map(|_| ()).context("Failed to install openai-whisper in app-local virtual environment");
+            }
+            _ = look.tick(), if progress.is_unpacking() => progress.unpacked(packages_in(venv).saturating_sub(before)),
+        };
+        report(message, Some(progress.percent()));
+    }
+}
+
+fn packages_in(venv: &Path) -> usize {
+    let lib = venv.join("lib");
+    // "lib/python3.12/site-packages", and on Windows "Lib/site-packages".
+    let inside = fs::read_dir(&lib).into_iter().flatten().flatten().map(|entry| entry.path().join("site-packages"));
+    inside
+        .chain([lib.join("site-packages")])
+        .filter_map(|folder| fs::read_dir(folder).ok())
+        .flat_map(|entries| entries.flatten())
+        .filter(|entry| entry.file_name().to_string_lossy().ends_with(".dist-info"))
+        .count()
+}
+
+/// As [`ensure_python_whisper_runtime`], telling what it does and how far it is,
+/// in percent once that is known.
 pub async fn ensure_python_whisper_runtime_telling(
     app: &tauri::AppHandle,
-    mut on_line: impl FnMut(&str),
+    mut report: impl FnMut(String, Option<u8>),
 ) -> Result<String> {
     if let Some(system_python) = detect_python_with_whisper().await {
         return Ok(system_python);
@@ -385,7 +435,7 @@ pub async fn ensure_python_whisper_runtime_telling(
     let _installing = match PYTHON_INSTALL.try_lock() {
         Ok(guard) => guard,
         Err(_) => {
-            on_line("Waiting for the install that is already running…");
+            report("Waiting for the install that is already running…".into(), None);
             let guard = PYTHON_INSTALL.lock().await;
             if command_available(&venv_python_str, &["-m", "whisper", "--help"]).await {
                 return Ok(venv_python_str);
@@ -427,8 +477,10 @@ pub async fn ensure_python_whisper_runtime_telling(
             #[cfg(windows)]
             use crate::windows_tools::ensure_python;
 
-            on_line("Downloading Python…");
-            let python = ensure_python(app, |message, _| on_line(&format!("Downloading Python: {message}"))).await?;
+            let python = ensure_python(app, |message, percent| {
+                report(format!("Downloading Python: {message}"), Some(percent.unwrap_or(0) / 10));
+            })
+            .await?;
             run_command(&python.to_string_lossy(), &venv)
                 .await
                 .context("Failed to create app-local Python virtual environment")?;
@@ -444,19 +496,19 @@ pub async fn ensure_python_whisper_runtime_telling(
     )
     .await;
 
-    run_command_streaming(
-        &venv_python_str,
-        &[
-            "-m".into(),
-            "pip".into(),
-            "install".into(),
-            "-U".into(),
-            "openai-whisper".into(),
-        ],
-        &mut on_line,
-    )
-    .await
-    .context("Failed to install openai-whisper in app-local virtual environment")?;
+    const MB: u64 = 1_000_000;
+    if cfg!(target_os = "linux") && !has_nvidia_on_linux() {
+        // What PyPI offers for Linux brings 4 GB for NVIDIA cards: PyTorch, and
+        // triton, which Whisper asks for and uses with such a card only.
+        let torch = ["torch", "--index-url", "https://download.pytorch.org/whl/cpu"];
+        let others = ["more-itertools", "numba", "numpy", "tiktoken", "tqdm"];
+        pip_install(&venv_dir, &torch, PipProgress::new(10, 70, 240 * MB), &mut report).await?;
+        pip_install(&venv_dir, &others, PipProgress::new(70, 97, 85 * MB), &mut report).await?;
+        pip_install(&venv_dir, &["--no-deps", "openai-whisper"], PipProgress::new(97, 99, MB), &mut report).await?;
+    } else {
+        let expected = if cfg!(target_os = "linux") { 3_300 * MB } else { 200 * MB };
+        pip_install(&venv_dir, &["-U", "openai-whisper"], PipProgress::new(10, 99, expected), &mut report).await?;
+    }
 
     let ready =
         command_available(&venv_python.to_string_lossy(), &["-m", "whisper", "--help"]).await;

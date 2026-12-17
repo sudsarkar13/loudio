@@ -57,11 +57,11 @@
       <li>Watch text appear live while the engine works, with optional timestamps</li>
       <li>Review, replay and manage past recordings from a built-in history view</li>
       <li>Copy transcripts to the clipboard in one click</li>
-      <li>Check and repair the local runtime from a guided readiness wizard</li>
+      <li>Set everything up with one button</li>
     </ul>
     <p>
-      Loudio needs FFmpeg and a Whisper engine on your system. The built-in
-      readiness wizard detects what is missing and installs it for you.
+      FFmpeg and whisper.cpp come with Loudio. One button downloads a speech
+      model and turns dictation on.
     </p>
   </description>
 

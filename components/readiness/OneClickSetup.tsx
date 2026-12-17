@@ -93,7 +93,7 @@ export function OneClickSetup({ wizard, offer, onNotNow }: OneClickSetupProps) {
 							onClick={() => setChosen(one.id)}>
 							<span className="level-card-title">
 								{one.id.charAt(0).toUpperCase() + one.id.slice(1)}
-								{one.id === offer.model ?
+								{one.suggested ?
 									<span className="chip level-card-chosen">Suggested</span>
 								:	null}
 							</span>

@@ -3,6 +3,7 @@ import type { PageId } from "@/components/home/nav";
 import type { SettingsSection } from "@/components/home/pages/SettingsPage";
 import { HistoryEntryRow } from "@/components/home/pages/HistoryPage";
 import type { UseHistoryResult } from "@/components/home/useHistory";
+import { isLinuxDesktop } from "@/lib/tauri";
 import type { DictationStatus } from "@/lib/tauri/types";
 import type { AppSettings } from "@/lib/types";
 
@@ -41,6 +42,30 @@ function DictationCard({
 		);
 	}
 
+	// On, as after the setup, but not allowed yet to hear or to type.
+	const needsAccess =
+		settings.dictationEnabled &&
+		!(dictation.microphone && dictation.inputMonitoring && dictation.accessibility);
+	if (needsAccess) {
+		return (
+			<section className="hero-card">
+				<h2>One thing left</h2>
+				<p>
+					Dictation is on, but Loudio may not hear you and type for you yet.
+					{isLinuxDesktop() ?
+						" Press the button. Your desktop first asks for the key to hold, then whether Loudio may type. GNOME calls that Remote Desktop: switch on “Allow Remote Interaction” and press Share."
+					:	" Press the button, say yes to what your computer asks, and switch Loudio on where it opens a list. Loudio may start again by itself."}
+				</p>
+				{isLinuxDesktop() && dictation.problem ?
+					<p className="setting-problem">{dictation.problem}</p>
+				:	null}
+				<button type="button" className="btn btn-primary" onClick={onAllowAccess}>
+					Allow access
+				</button>
+			</section>
+		);
+	}
+
 	if (settings.dictationEnabled && dictation.running) {
 		return (
 			<section className="hero-card">
@@ -60,26 +85,6 @@ function DictationCard({
 						</button>
 					</>
 				:	null}
-			</section>
-		);
-	}
-
-	// On, as after the setup, but not allowed yet to hear or to type.
-	const needsAccess =
-		settings.dictationEnabled &&
-		!(dictation.microphone && dictation.inputMonitoring && dictation.accessibility);
-	if (needsAccess) {
-		return (
-			<section className="hero-card">
-				<h2>One thing left</h2>
-				<p>
-					Dictation is on, but Loudio may not hear you and type for you yet.
-					Press the button, say yes to what your computer asks, and switch
-					Loudio on where it opens a list. Loudio may start again by itself.
-				</p>
-				<button type="button" className="btn btn-primary" onClick={onAllowAccess}>
-					Allow access
-				</button>
 			</section>
 		);
 	}
