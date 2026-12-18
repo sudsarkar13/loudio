@@ -1,6 +1,6 @@
 [package]
 name = "loudio"
-version = "1.1.0-alpha.8"
+version = "1.1.0-alpha.9"
 description = "Loudio desktop transcription studio"
 authors = ["Sudeepta Sarkar"]
 license = "MIT"

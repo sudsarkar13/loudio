@@ -6,6 +6,12 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+## [v1.1.0-alpha.9] - 2026-12-18
+
+An alpha for developers and testers: one click now sets up Loudio on a Mac and on
+Ubuntu too, as on Windows. Both were tried with a clean install, on macOS 27.2.1 and
+on Ubuntu 26.04.1 with GNOME 50.
+
 ### 🚀 Highlights & Features
 - **One click sets up Loudio on a Mac.** whisper.cpp and FFmpeg are now inside Loudio,
   so the one button downloads only a speech model, turns dictation on and opens Home.
@@ -34,6 +40,8 @@ publish a tag with no matching section.
   and a no is kept. Home says what to switch on.
 - The Bar on GNOME comes back when you install it again after switching it off.
 - On Linux, OpenAI Whisper no longer brings 4 GB for NVIDIA cards that are not there.
+- The log says which whisper-cli heard each dictation: Loudio's own, the snap, or an
+  installed one.
 
 ## [v1.1.0-alpha.8] - 2026-12-16
 

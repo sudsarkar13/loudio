@@ -1,6 +1,6 @@
 # Loudio features
 
-The short list of what Loudio does on `main` (December 2026, as of v1.1.0-alpha.8).
+The short list of what Loudio does on `main` (December 2026, as of v1.1.0-alpha.9).
 Everything runs on the computer it is installed on: no account, nothing uploaded.
 Dictation audio is never kept.
 
