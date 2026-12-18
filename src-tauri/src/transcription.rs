@@ -325,6 +325,24 @@ fn take_word_times(path: &Path, offset_ms: u64) -> Option<Vec<TimedWord>> {
     read_word_times(&String::from_utf8_lossy(&bytes?), offset_ms)
 }
 
+/// Which whisper-cli runs, named without its path, which may hold a user name.
+fn whisper_cli_source(bin: &str) -> &'static str {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let own = crate::own_tools::is_own(bin);
+    #[cfg(target_os = "windows")]
+    let own = crate::binaries::resolve_binary_path(bin).is_some_and(|path| crate::windows_tools::own("whisper-cli") == Some(path));
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    let own = false;
+
+    if own {
+        "Loudio's own"
+    } else if snap_name_for(bin).is_some() {
+        "snap"
+    } else {
+        "installed"
+    }
+}
+
 async fn whisper_cpp(
     app: &tauri::AppHandle,
     request: &TranscriptionRequest,
@@ -427,6 +445,15 @@ async fn whisper_cpp(
         args.push("--carry-initial-prompt".into());
     }
 
+    crate::diagnostics::record(
+        app,
+        &crate::diagnostics::DiagnosticEvent {
+            level: "info".into(),
+            scope: "transcribe".into(),
+            message: "Speech engine".into(),
+            fields: serde_json::json!({ "whisperCli": whisper_cli_source(&whisper_cli) }),
+        },
+    );
     let started = Instant::now();
 
     let mut heard = hear(&whisper_cli, &args, &workspace, &request.settings).await.inspect_err(|_| forget_whisper_cli())?;
