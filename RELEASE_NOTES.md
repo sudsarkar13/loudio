@@ -1,7 +1,6 @@
-# v1.1.0-alpha.9 — Alpha
+# v1.1.0-alpha.10 — Alpha
 
-**For developers and testers.** One click now sets up Loudio on a Mac and on Ubuntu,
-as it already did on Windows.
+**For developers and testers.** Meeting notes you can listen to and keep.
 
 Stable installs (v1.0.7) are not offered this build. Alpha installs get the next
 alpha, beta and finally the stable 1.1 automatically.
@@ -10,42 +9,28 @@ alpha, beta and finally the stable 1.1 automatically.
 
 ### 🚀 Highlights & Features
 
-- **One click sets up Loudio on a Mac.** whisper.cpp and FFmpeg are inside Loudio now.
-  **Set up Loudio** downloads only a speech model, turns dictation on and opens Home.
-  No Homebrew needed.
-- **One click sets up Loudio on Ubuntu.** The `.deb` carries whisper.cpp, with its part
-  for the graphics card, and FFmpeg. No apt, snap or terminal needed.
-- Tools you installed yourself, with Homebrew, apt or snap, are still used first.
-- Nothing is downloaded at the first start before you press a button.
-- On macOS, Chat and the rewriting tones get llama.cpp by themselves (17 MB).
-- OpenAI Whisper brings its own Python where the computer has none it can use, and
-  shows how far its install is, in percent.
-- Home says what is left to allow when dictation is on but may not hear you or type yet.
+- **Save a meeting's recording to Downloads.** It is named after the note. **Save to
+  Downloads** has both voices in both ears; **Save split** keeps your voice on the left
+  and the call on the right, to study each side apart.
+- **Write the summary again** is there on every finished note, not only after a
+  correction.
 
 ### 🐛 Fixed Bugs & Issues
 
-- On a new Mac, Loudio no longer makes macOS ask to install Apple's developer tools.
-- The first dictation on a new Mac or Ubuntu no longer waits for the graphics.
-- On macOS 27, Loudio notices that you allowed the microphone and the keyboard, and
-  starts again by itself to use them.
-- **Allow access** opens the list in System Settings that Loudio is in.
-- The Mac's disk image opens without a licence to agree to.
-- On a new Ubuntu nothing could be downloaded, because it has no `curl`. The package now
-  asks for it.
-- On Linux the desktop asks for the key first and for typing after that, not both at
-  once, and a no is kept.
-- The Bar on GNOME comes back when you install it again after switching it off.
-- On Linux, OpenAI Whisper no longer brings 4 GB for NVIDIA cards that are not there.
+- A meeting's recording plays with both voices in both ears. Before, your voice was only
+  on the left and the call only on the right.
+- A number typed after a dictated word, such as "Clothing" made "Clothing668", is no
+  longer learned as a fix in the Dictionary.
 
 ### ⚠️ Known issues
 
+- **The new buttons on a note were not tried in the app yet:** saving to Downloads,
+  saving split, and writing the summary again. Please report what you find.
 - **The clean install was tried on one Mac (macOS 27.2.1) and one Ubuntu (26.04.1,
   GNOME 50).** Not tried: macOS 13 to 26, Ubuntu 22.04 and 24.04, other desktops than
   GNOME, and NVIDIA cards. Please report what you find.
 - **On macOS 13.0 to 13.2, Chat and the rewriting tones do not start:** the llama.cpp
   they use needs macOS 13.3.
-- **This is the first update of Windows from inside Loudio.** If it fails, download the
-  setup file below and open it; your settings and History stay.
 - **The setup file for Windows is not signed,** so Windows warns once. How to go on is
   under Install below.
 - **Large booking sites are not reliable yet.** Check every detail before you pay.
@@ -60,7 +45,7 @@ alpha, beta and finally the stable 1.1 automatically.
 - **Linux (.deb):** for Ubuntu with GNOME, set up with one click. Dictation needs a
   desktop with the GlobalShortcuts and RemoteDesktop portals, and the Bar is for GNOME
   only.
-- **Windows (64-bit):** set up with one click, as in alpha.8.
+- **Windows (64-bit):** set up with one click; updates arrive through Loudio itself.
 - **Android:** not part of these downloads.
 
 ### 🔐 First run on macOS

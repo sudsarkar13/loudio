@@ -6,6 +6,12 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+## [v1.1.0-alpha.10] - 2026-12-19
+
+An alpha for developers and testers: meeting notes you can listen to and keep. Built
+and tested automatically on macOS, Ubuntu and Windows; the new buttons were not tried
+in the app by hand yet.
+
 ### 🚀 Highlights & Features
 - A note's recording can be saved to Downloads, named after the note: with both voices
   in both ears, or split, your voice on the left and the call on the right.

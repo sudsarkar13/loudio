@@ -4,7 +4,7 @@ Everything Loudio does, how each part behaves, how it looks and moves, and which
 code does it. It is the reference for building the same feature the same way on
 macOS, Linux, Windows and Android.
 
-- **Describes:** the `main` branch on 18 December 2026, released as v1.1.0-alpha.9.
+- **Describes:** the `main` branch on 19 December 2026, released as v1.1.0-alpha.10.
 - **Short list:** [FEATURES.md](FEATURES.md) is the checklist. This is the detail.
 - **Source of truth:** the code. Times, limits and messages below were read from
   it. If the two disagree, the code is right and this guide needs a fix.
@@ -2899,7 +2899,7 @@ round in circles or stopped early. Check what it says against the page beside it
 
 ### Still open
 
-Open in v1.1.0-alpha.9. Tests with the model wait until the owner asks for them: it heats the test
+Open in v1.1.0-alpha.10. Tests with the model wait until the owner asks for them: it heats the test
 laptop to 97 °C. Then run a few at a time, with a break between them.
 
 | # | What | What is known | Done when |
