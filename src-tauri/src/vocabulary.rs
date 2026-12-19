@@ -1608,6 +1608,11 @@ pub fn learnable(candidate: &CorrectionCandidate) -> bool {
         let words = |text: &str| text.split_whitespace().count();
         return words(&candidate.heard) != words(&candidate.intended);
     }
+    // "Clothing" made "Clothing668" is a number typed after the word, not a
+    // word heard wrong.
+    if intended.starts_with(&heard) && intended[heard.len()..].iter().all(char::is_ascii_digit) {
+        return false;
+    }
     let distance = edit_distance(&heard, &intended);
     let similar = (distance as f32) <= heard.len().max(intended.len()) as f32 * 0.5;
 
@@ -1798,6 +1803,18 @@ mod tests {
         assert!(learns("CACD", "CI/CD"));
         assert!(learns("node js", "Node.js"));
         assert!(learns("AcmeClaud.ai", "AcmeCloud.ai"));
+    }
+
+    #[test]
+    fn a_number_typed_after_a_word_is_not_learned() {
+        let learns = |heard: &str, intended: &str| {
+            learnable(&CorrectionCandidate { heard: heard.into(), intended: intended.into() })
+        };
+        assert!(!learns("Clothing", "Clothing668"));
+        assert!(!learns("Clothing", "Clothing 668"));
+        assert!(!learns("order", "order 42."));
+        assert!(learns("Jemma", "Gemma"));
+        assert!(learns("Clothing", "Clothings"));
     }
 
     #[test]

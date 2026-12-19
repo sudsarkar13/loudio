@@ -6,6 +6,10 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+### 🐛 Fixed Bugs & Issues
+- A number typed after a dictated word, such as "Clothing" made "Clothing668", is no
+  longer learned as a fix in the Dictionary.
+
 ## [v1.1.0-alpha.9] - 2026-12-18
 
 An alpha for developers and testers: one click now sets up Loudio on a Mac and on
