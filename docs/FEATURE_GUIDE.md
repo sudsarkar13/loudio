@@ -595,10 +595,12 @@ menu.
   meeting is read in parts of 1,200 words first. Every line is checked: each month,
   weekday and number in it must have been said, and at least half of its other words.
   Lines that fail are left out. An action is not repeated as a decision.
-- **Recording.** A player, the size, **Save to Downloads** and **Delete recording**. One
-  stereo `.m4a` per meeting, about 22 MB an hour: you on the left, the call on the right,
-  which telling speakers apart needs. The player and the copy in Downloads have both in
-  both ears; the copy is named after the note, beside any file of that name. The
+- **Recording.** A player, the size, **Save to Downloads**, **Save split** and **Delete
+  recording**. One stereo `.m4a` per meeting, about 22 MB an hour: you on the left, the
+  call on the right, which telling speakers apart needs. The player and **Save to
+  Downloads** have both in both ears; **Save split** copies it as kept, to study each
+  side apart (not for an imported recording, which has one track). A copy is named
+  after the note, beside any file of that name. The
   recording is kept until you delete it. Deleting it keeps the text; deleting the note
   deletes both.
 - **Speakers.** Speaker 1, Speaker 2 and so on, numbered in the order first heard, the

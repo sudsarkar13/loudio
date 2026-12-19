@@ -1068,25 +1068,26 @@ pub fn notes_recording(app: AppHandle, id: String) -> Result<Option<store::Recor
     store::recording(&app, &id).map_err(text_error)
 }
 
-/// Saves a copy of a note's recording in the Downloads folder.
+/// Saves a copy of a note's recording in the Downloads folder: both sides in
+/// both ears, or `split` as kept, your voice on the left and the call on the right.
 #[tauri::command]
-pub async fn notes_save_recording(app: AppHandle, id: String) -> Result<String, String> {
+pub async fn notes_save_recording(app: AppHandle, id: String, split: bool) -> Result<String, String> {
     use tauri::Manager;
     let downloads = app.path().download_dir().map_err(|_| "This computer has no Downloads folder.".to_string())?;
-    save_copy(&app, &id, &downloads).await.map(|path| path.to_string_lossy().to_string()).map_err(text_error)
+    save_copy(&app, &id, &downloads, split).await.map(|path| path.to_string_lossy().to_string()).map_err(text_error)
 }
 
 /// Writes the recording into `folder` with both sides in both ears: the kept
 /// file has your voice on the left and the call on the right, which speaker
-/// labels need, but is hard to listen to.
-async fn save_copy(app: &AppHandle, id: &str, folder: &Path) -> Result<PathBuf> {
+/// labels need, but is hard to listen to. `split` copies it as kept.
+async fn save_copy(app: &AppHandle, id: &str, folder: &Path, split: bool) -> Result<PathBuf> {
     let from = store::recording_path(app, id)?;
     if !from.exists() {
         return Err(anyhow!("This note has no recording."));
     }
-    let to = store::free_path(app, id, folder)?;
+    let to = store::free_path(app, id, folder, split)?;
     // An imported recording is one track already.
-    if store::load(app, id).is_ok_and(|note| note.imported) {
+    if split || store::load(app, id).is_ok_and(|note| note.imported) {
         std::fs::copy(&from, &to).map_err(|error| anyhow!("Could not write {}: {error}", to.display()))?;
         return Ok(to);
     }

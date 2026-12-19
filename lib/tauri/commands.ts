@@ -593,9 +593,10 @@ export async function getNoteAudio(id: string): Promise<NoteAudio | null> {
 	return invokeCommand<NoteAudio | null>("notes_recording", { id });
 }
 
-/** Saves a copy of a note's recording in Downloads; returns where. */
-export async function saveNoteAudio(id: string): Promise<string> {
-	return invokeCommand<string>("notes_save_recording", { id });
+/** Saves a copy of a note's recording in Downloads; returns where. Split keeps
+ *  your voice on the left and the call on the right. */
+export async function saveNoteAudio(id: string, split = false): Promise<string> {
+	return invokeCommand<string>("notes_save_recording", { id, split });
 }
 
 /** Deletes a note's recording; its text stays. */

@@ -7,7 +7,8 @@ publish a tag with no matching section.
 ## [Unreleased]
 
 ### 🚀 Highlights & Features
-- A note's recording can be saved to Downloads, named after the note.
+- A note's recording can be saved to Downloads, named after the note: with both voices
+  in both ears, or split, your voice on the left and the call on the right.
 - **Write the summary again** is there on every finished note, not only after a
   correction.
 

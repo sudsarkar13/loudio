@@ -499,7 +499,7 @@ function NoteRecording({ id, note }: { id: string; note: Note }) {
 	const [confirming, setConfirming] = useState<boolean>(false);
 	const [problem, setProblem] = useState<string>("");
 	const [saved, setSaved] = useState<string>("");
-	const [saving, setSaving] = useState<boolean>(false);
+	const [saving, setSaving] = useState<"mixed" | "split" | null>(null);
 
 	// Looked up again whenever the note changes: the file is written a few
 	// seconds after the note is done.
@@ -530,16 +530,16 @@ function NoteRecording({ id, note }: { id: string; note: Note }) {
 
 	if (!audio) return null;
 
-	const save = async () => {
+	const save = async (split: boolean) => {
 		setProblem("");
 		setSaved("");
-		setSaving(true);
+		setSaving(split ? "split" : "mixed");
 		try {
-			setSaved(await saveNoteAudio(id));
+			setSaved(await saveNoteAudio(id, split));
 		} catch (failure) {
 			setProblem(String(failure));
 		} finally {
-			setSaving(false);
+			setSaving(null);
 		}
 	};
 
@@ -572,9 +572,23 @@ function NoteRecording({ id, note }: { id: string; note: Note }) {
 				{saved ? <p className="app-status" role="status">Saved in Downloads: {saved}</p> : null}
 				{problem ? <p className="app-status app-status-error">{problem}</p> : null}
 				<div className="notes-actions">
-					<button type="button" className="btn btn-ghost" disabled={saving} onClick={() => void save()}>
-						<Download size={14} aria-hidden="true" /> {saving ? "Saving…" : "Save to Downloads"}
+					<button
+						type="button"
+						className="btn btn-ghost"
+						disabled={saving !== null}
+						onClick={() => void save(false)}>
+						<Download size={14} aria-hidden="true" /> {saving === "mixed" ? "Saving…" : "Save to Downloads"}
 					</button>
+					{note.imported ? null : (
+						<button
+							type="button"
+							className="btn btn-ghost"
+							disabled={saving !== null}
+							title="Your voice on the left, the call on the right"
+							onClick={() => void save(true)}>
+							<Download size={14} aria-hidden="true" /> {saving === "split" ? "Saving…" : "Save split"}
+						</button>
+					)}
 					{confirming ?
 						<>
 							<button type="button" className="btn btn-danger" onClick={() => void remove()}>

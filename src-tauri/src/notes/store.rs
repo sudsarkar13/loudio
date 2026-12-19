@@ -136,9 +136,10 @@ pub fn recording(app: &AppHandle, id: &str) -> Result<Option<Recording>> {
 
 /// Where a copy of a note's recording goes in `folder`: named after the note,
 /// beside any file of that name rather than over it.
-pub fn free_path(app: &AppHandle, id: &str, folder: &Path) -> Result<PathBuf> {
+pub fn free_path(app: &AppHandle, id: &str, folder: &Path, split: bool) -> Result<PathBuf> {
     let title = load(app, id).map(|note| note.title).unwrap_or_default();
     let name = file_name(&title);
+    let name = if split { format!("{name} (split)") } else { name };
     let mut path = folder.join(format!("{name}.m4a"));
     let mut copy = 1;
     while path.exists() {
