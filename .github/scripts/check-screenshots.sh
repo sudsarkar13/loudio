@@ -28,7 +28,7 @@ for img in root.findall("screenshots/screenshot/image"):
 PYEOF
 )
 
-if [ "${#URLS[@]:-0}" -eq 0 ]; then
+if [ "${#URLS[@]}" -eq 0 ]; then
   echo "::error::no screenshot URLs found in $METAINFO"
   exit 1
 fi

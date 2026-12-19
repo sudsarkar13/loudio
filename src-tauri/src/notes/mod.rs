@@ -108,6 +108,7 @@ fn default_title(started_ms: u64) -> String {
     format!("Notes, {when}")
 }
 
+#[cfg(not(target_os = "linux"))]
 fn mono_16k() -> Result<Format> {
     Format::new(
         SampleType::F32,

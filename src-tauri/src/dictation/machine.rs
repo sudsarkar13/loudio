@@ -38,7 +38,9 @@ pub enum Input {
     KeyDown,
     KeyUp,
     Escape,
-    /// Any other key. The machine never learns which one.
+    /// Any other key. The machine never learns which one. Linux has no key
+    /// hook of its own, so only macOS and Windows send it.
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
     OtherKey,
     /// The clock moving on; sent regularly while recording.
     Tick,
@@ -95,6 +97,7 @@ impl Machine {
     }
 
     /// Recording because the key is held (not hands-free).
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
     pub fn is_holding(&self) -> bool {
         matches!(self.state, State::Holding { .. })
     }
