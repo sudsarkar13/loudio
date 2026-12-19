@@ -1,12 +1,13 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Copy, Square, Trash2, X } from "lucide-react";
+import { ArrowLeft, Copy, Download, Square, Trash2, X } from "lucide-react";
 
 import { EmptyState, IntroBanner, IntroInfo, PageHeader, Select, SettingRow } from "@/components/home/parts";
 import { SelectBox, SelectionTools, SelectSpace, useSelection } from "@/components/home/Selection";
 import { TranscriptLine } from "@/components/home/TranscriptLine";
 import type { UseNotesResult } from "@/components/home/useNotes";
+import { playInBothEars } from "@/components/home/playInBothEars";
 import { useSpeakerLabels } from "@/components/home/useSpeakerLabels";
 import {
 	changeNoteWord,
@@ -18,6 +19,7 @@ import {
 	getAudioUrl,
 	getNoteAudio,
 	relabelNote,
+	saveNoteAudio,
 	renameNote,
 	renameSpeaker,
 	resummarizeNote,
@@ -457,11 +459,7 @@ function NoteView({
 					}>
 					<Copy size={14} aria-hidden="true" /> Copy notes
 				</button>
-				{(
-					note.status === "done" &&
-					note.segments.length > 0 &&
-					(!note.summary || note.segments.some((segment) => segment.heard))
-				) ?
+				{note.status === "done" && note.segments.length > 0 ?
 					<button
 						type="button"
 						className="btn btn-ghost"
@@ -500,6 +498,8 @@ function NoteRecording({ id, note }: { id: string; note: Note }) {
 	const [src, setSrc] = useState<string>("");
 	const [confirming, setConfirming] = useState<boolean>(false);
 	const [problem, setProblem] = useState<string>("");
+	const [saved, setSaved] = useState<string>("");
+	const [saving, setSaving] = useState<boolean>(false);
 
 	// Looked up again whenever the note changes: the file is written a few
 	// seconds after the note is done.
@@ -530,6 +530,19 @@ function NoteRecording({ id, note }: { id: string; note: Note }) {
 
 	if (!audio) return null;
 
+	const save = async () => {
+		setProblem("");
+		setSaved("");
+		setSaving(true);
+		try {
+			setSaved(await saveNoteAudio(id));
+		} catch (failure) {
+			setProblem(String(failure));
+		} finally {
+			setSaving(false);
+		}
+	};
+
 	const remove = async () => {
 		try {
 			await deleteNoteAudio(id);
@@ -545,14 +558,23 @@ function NoteRecording({ id, note }: { id: string; note: Note }) {
 		<section className="setting-group">
 			<h3>Recording</h3>
 			<div className="setting-card notes-block">
-				<audio className="notes-audio" controls preload="metadata" src={src || undefined} />
+				<audio
+					ref={playInBothEars}
+					className="notes-audio"
+					controls
+					preload="metadata"
+					src={src || undefined}
+				/>
 				<p className="muted">
-					{audio.bytes < 1e6 ? "Under 1 MB" : `${Math.round(audio.bytes / 1e6)} MB`}{" "}
-					· {note.imported ? "" : "Your voice plays on the left, the call on the right. "}
-					The transcript stays if you delete it.
+					{audio.bytes < 1e6 ? "Under 1 MB" : `${Math.round(audio.bytes / 1e6)} MB`} · The
+					transcript stays if you delete it.
 				</p>
+				{saved ? <p className="app-status" role="status">Saved in Downloads: {saved}</p> : null}
 				{problem ? <p className="app-status app-status-error">{problem}</p> : null}
 				<div className="notes-actions">
+					<button type="button" className="btn btn-ghost" disabled={saving} onClick={() => void save()}>
+						<Download size={14} aria-hidden="true" /> {saving ? "Saving…" : "Save to Downloads"}
+					</button>
 					{confirming ?
 						<>
 							<button type="button" className="btn btn-danger" onClick={() => void remove()}>

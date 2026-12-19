@@ -593,6 +593,11 @@ export async function getNoteAudio(id: string): Promise<NoteAudio | null> {
 	return invokeCommand<NoteAudio | null>("notes_recording", { id });
 }
 
+/** Saves a copy of a note's recording in Downloads; returns where. */
+export async function saveNoteAudio(id: string): Promise<string> {
+	return invokeCommand<string>("notes_save_recording", { id });
+}
+
 /** Deletes a note's recording; its text stays. */
 export async function deleteNoteAudio(id: string): Promise<void> {
 	await invokeCommand<void>("notes_delete_recording", { id });

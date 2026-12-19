@@ -6,7 +6,15 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+### 🚀 Highlights & Features
+- A note's recording can be saved to Downloads, named after the note.
+- **Write the summary again** is there on every finished note, not only after a
+  correction.
+
 ### 🐛 Fixed Bugs & Issues
+- A note's recording plays with both voices in both ears. It kept yours on the left
+  and the call on the right, which is still how the file is kept for telling speakers
+  apart.
 - A number typed after a dictated word, such as "Clothing" made "Clothing668", is no
   longer learned as a fix in the Dictionary.
 

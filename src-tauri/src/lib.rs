@@ -308,6 +308,8 @@ pub fn run() {
             #[cfg(desktop)]
             notes::notes_delete_recording,
             #[cfg(desktop)]
+            notes::notes_save_recording,
+            #[cfg(desktop)]
             notes::notes_list,
             #[cfg(desktop)]
             notes::notes_get,

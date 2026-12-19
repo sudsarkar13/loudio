@@ -595,16 +595,18 @@ menu.
   meeting is read in parts of 1,200 words first. Every line is checked: each month,
   weekday and number in it must have been said, and at least half of its other words.
   Lines that fail are left out. An action is not repeated as a decision.
-- **Recording.** A player, the size, and **Delete recording**. One stereo `.m4a` per
-  meeting: **you on the left, the call on the right**, about 22 MB an hour. It is kept
-  until you delete it. Deleting it keeps the text; deleting the note deletes both.
+- **Recording.** A player, the size, **Save to Downloads** and **Delete recording**. One
+  stereo `.m4a` per meeting, about 22 MB an hour: you on the left, the call on the right,
+  which telling speakers apart needs. The player and the copy in Downloads have both in
+  both ears; the copy is named after the note, beside any file of that name. The
+  recording is kept until you delete it. Deleting it keeps the text; deleting the note
+  deletes both.
 - **Speakers.** Speaker 1, Speaker 2 and so on, numbered in the order first heard, the
   same number for the whole meeting. Type a name (up to 60 characters) and every line
   changes. When somebody cuts in without a pause, the line is split at the word where
   the voice changes.
 - **Copy notes** copies it all as Markdown: "Copied as Markdown."
-- **Write the summary again** shows if there is no summary, or once a line was corrected. The
-  title stays.
+- **Write the summary again** shows on every finished note with text. The title stays.
 - **Select** on the Notes page deletes several at once. The note being taken cannot be
   chosen.
 

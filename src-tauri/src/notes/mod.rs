@@ -28,6 +28,7 @@ mod linux_calls;
 mod linux_capture;
 
 use std::{
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc, Arc, Mutex,
@@ -1065,6 +1066,44 @@ pub async fn notes_names_help(app: AppHandle) -> Option<people::NamesHelp> {
 #[tauri::command]
 pub fn notes_recording(app: AppHandle, id: String) -> Result<Option<store::Recording>, String> {
     store::recording(&app, &id).map_err(text_error)
+}
+
+/// Saves a copy of a note's recording in the Downloads folder.
+#[tauri::command]
+pub async fn notes_save_recording(app: AppHandle, id: String) -> Result<String, String> {
+    use tauri::Manager;
+    let downloads = app.path().download_dir().map_err(|_| "This computer has no Downloads folder.".to_string())?;
+    save_copy(&app, &id, &downloads).await.map(|path| path.to_string_lossy().to_string()).map_err(text_error)
+}
+
+/// Writes the recording into `folder` with both sides in both ears: the kept
+/// file has your voice on the left and the call on the right, which speaker
+/// labels need, but is hard to listen to.
+async fn save_copy(app: &AppHandle, id: &str, folder: &Path) -> Result<PathBuf> {
+    let from = store::recording_path(app, id)?;
+    if !from.exists() {
+        return Err(anyhow!("This note has no recording."));
+    }
+    let to = store::free_path(app, id, folder)?;
+    // An imported recording is one track already.
+    if store::load(app, id).is_ok_and(|note| note.imported) {
+        std::fs::copy(&from, &to).map_err(|error| anyhow!("Could not write {}: {error}", to.display()))?;
+        return Ok(to);
+    }
+    let ffmpeg = crate::binaries::detect_ffmpeg_bin()
+        .await
+        .ok_or_else(|| anyhow!("ffmpeg is needed to save the recording. Install it from Help > System Readiness."))?;
+    let part = to.with_extension("m4a.part");
+    let mut args: Vec<String> = ["-y", "-nostdin", "-loglevel", "error", "-i"].map(String::from).to_vec();
+    args.push(from.to_string_lossy().to_string());
+    args.extend(["-af", "pan=mono|c0=c0+c1", "-c:a", "aac", "-b:a", "48k", "-movflags", "+faststart", "-f", "mp4"].map(String::from));
+    args.push(part.to_string_lossy().to_string());
+    let written = crate::process::run_command(&ffmpeg, &args).await;
+    if let Err(error) = written.map_err(anyhow::Error::from).and_then(|_| Ok(std::fs::rename(&part, &to)?)) {
+        let _ = std::fs::remove_file(&part);
+        return Err(anyhow!("Could not write {}: {error:#}", to.display()));
+    }
+    Ok(to)
 }
 
 /// Deletes a note's recording and keeps its text.

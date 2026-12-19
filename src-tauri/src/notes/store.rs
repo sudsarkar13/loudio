@@ -1,7 +1,10 @@
 //! Notes on disk: one JSON file per note, written whole and moved into place, so
 //! a crash during a long meeting loses at most the piece being transcribed.
 
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -129,6 +132,37 @@ pub fn recording(app: &AppHandle, id: &str) -> Result<Option<Recording>> {
     Ok(fs::metadata(&path)
         .ok()
         .map(|meta| Recording { path: path.to_string_lossy().to_string(), bytes: meta.len() }))
+}
+
+/// Where a copy of a note's recording goes in `folder`: named after the note,
+/// beside any file of that name rather than over it.
+pub fn free_path(app: &AppHandle, id: &str, folder: &Path) -> Result<PathBuf> {
+    let title = load(app, id).map(|note| note.title).unwrap_or_default();
+    let name = file_name(&title);
+    let mut path = folder.join(format!("{name}.m4a"));
+    let mut copy = 1;
+    while path.exists() {
+        copy += 1;
+        path = folder.join(format!("{name} ({copy}).m4a"));
+    }
+    Ok(path)
+}
+
+/// A note's title as a file name every system accepts: "Notes, 18 Dec, 14:30"
+/// becomes "Notes, 18 Dec, 14-30".
+fn file_name(title: &str) -> String {
+    let name: String = title
+        .trim()
+        .chars()
+        .map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '-' } else { c })
+        .collect();
+    let name = name.trim_end_matches(['.', ' ']);
+    // Windows keeps these names for devices, whatever the extension.
+    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&name.to_uppercase().as_str())
+        || (name.len() == 4
+            && ["COM", "LPT"].contains(&name[..3].to_uppercase().as_str())
+            && name[3..].chars().all(|c| c.is_ascii_digit() && c != '0'));
+    if name.is_empty() || reserved { "Recording".into() } else { name.into() }
 }
 
 pub fn delete_recording(app: &AppHandle, id: &str) -> Result<()> {
@@ -376,6 +410,17 @@ pub fn drop_echoes_of(segments: &mut Vec<Segment>, others: &Segment) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_title_becomes_a_file_name_every_system_accepts() {
+        assert_eq!(file_name("Notes, 18 Dec, 14:30"), "Notes, 18 Dec, 14-30");
+        assert_eq!(file_name("Plan: a/b?"), "Plan- a-b-");
+        assert_eq!(file_name("  Weekly call.  "), "Weekly call");
+        assert_eq!(file_name(""), "Recording");
+        assert_eq!(file_name("con"), "Recording");
+        assert_eq!(file_name("COM1"), "Recording");
+        assert_eq!(file_name("Company call"), "Company call");
+    }
 
     #[test]
     fn the_note_that_says_most_about_it_comes_first() {

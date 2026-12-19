@@ -60,6 +60,7 @@ export {
 	changeNoteWord,
 	chooseRecording,
 	deleteNoteAudio,
+	saveNoteAudio,
 	installSpeakers,
 	renameSpeaker,
 	getOpenAtLogin,
