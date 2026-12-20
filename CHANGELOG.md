@@ -31,6 +31,10 @@ publish a tag with no matching section.
 - Loudio warns before the memory or the disk runs out: once on the desktop, and on Home until it
   is fixed, with "Open in Chat" to see what takes it and "Free Loudio's model" to give its memory
   back. Its own code looks twice a minute; no model runs for it.
+- Chat can close a program you name, after you allow it. It is asked to close as when you close
+  its window, so it can ask to save; if it is still open 10 seconds later, a separate Force quit
+  card says that unsaved work is lost. The desktop's and the system's own programs, other
+  people's programs and Loudio are never offered.
 - Small models handle Chat better. Plain requests such as "how much space is free?", "what did
   we decide in the meeting?", "clean 1 and 2", "empty the bin" and "remember that…" are done by
   Loudio itself, each change still waiting for your OK. A chat is offered only the tools it can

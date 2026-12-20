@@ -12,6 +12,7 @@ import {
 	FileText,
 	Globe,
 	Monitor,
+	OctagonX,
 	Search,
 	Undo2,
 	X,
@@ -34,6 +35,11 @@ const CLEAN_COMPUTER = "clean_computer";
 /** A step that cleaned Loudio's files or the computer. */
 export const isClean = (tool: string) => tool === CLEAN_LOUDIO || tool === CLEAN_COMPUTER;
 
+export const STOP = "stop_program";
+
+/** A step that changed the computer rather than a file or a note: shown under the answer, never undone. */
+export const isSystemChange = (tool: string) => isClean(tool) || tool === STOP;
+
 /** A done step that Undo can take back. */
 export function canUndo(step: ChatStep): boolean {
 	return step.status === "done" && Boolean(step.change || MEMORY.has(step.tool) || step.undo);
@@ -47,6 +53,7 @@ function StepIcon({ step }: { step: ChatStep }) {
 	if (step.tool === "look_at_computer") return <Monitor size={14} aria-hidden="true" />;
 	if (MEMORY.has(step.tool)) return <Brain size={14} aria-hidden="true" />;
 	if (isClean(step.tool)) return <BrushCleaning size={14} aria-hidden="true" />;
+	if (step.tool === STOP) return <OctagonX size={14} aria-hidden="true" />;
 	return step.tool.startsWith("search") ? <Search size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />;
 }
 
@@ -101,7 +108,8 @@ function inShort(steps: ChatStep[]): string {
 	const remembered = count((step) => MEMORY.has(step.tool));
 	const cleanedLoudio = count((step) => step.tool === CLEAN_LOUDIO);
 	const cleanedComputer = count((step) => step.tool === CLEAN_COMPUTER);
-	const other = done.length - read - searched - made - changed - browsed - looked - remembered - cleanedLoudio - cleanedComputer;
+	const closed = count((step) => step.tool === STOP);
+	const other = done.length - read - searched - made - changed - browsed - looked - remembered - cleanedLoudio - cleanedComputer - closed;
 	const undone = steps.filter((step) => step.status === "undone").length;
 	const missed = steps.length - done.length - undone;
 	const parts = [
@@ -114,6 +122,7 @@ function inShort(steps: ChatStep[]): string {
 		remembered && "changed the memory",
 		cleanedLoudio && "cleaned Loudio's files",
 		cleanedComputer && "cleaned the computer",
+		closed && (closed === 1 ? "closed a program" : "closed programs"),
 		other && (other === 1 ? "took a step" : `took ${other} steps`),
 		undone && `${undone} undone`,
 		missed && `${missed} did not go through`,

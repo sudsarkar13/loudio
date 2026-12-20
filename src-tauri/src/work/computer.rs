@@ -450,7 +450,7 @@ fn parse_swap_usage(text: &str) -> Option<(u64, u64)> {
 }
 
 #[cfg(target_os = "macos")]
-fn output(program: &str, args: &[&str]) -> Option<String> {
+pub(super) fn output(program: &str, args: &[&str]) -> Option<String> {
     let done = std::process::Command::new(program).args(args).output().ok()?;
     done.status.success().then(|| String::from_utf8_lossy(&done.stdout).into_owned())
 }
@@ -683,7 +683,7 @@ pub(super) fn running_names() -> Vec<String> {
     #[cfg(target_os = "linux")]
     return linux_processes().map(|(_, _, name)| name.to_lowercase()).collect();
     #[cfg(windows)]
-    return windows_processes().into_iter().map(|(_, name)| name.to_lowercase().trim_end_matches(".exe").to_string()).collect();
+    return windows_processes().into_iter().map(|(_, _, name)| name.to_lowercase().trim_end_matches(".exe").to_string()).collect();
     #[cfg(target_os = "macos")]
     return output("ps", &["-axo", "comm="])
         .map(|listed| listed.lines().filter_map(|line| line.rsplit('/').next()).map(str::to_lowercase).collect())
@@ -735,24 +735,27 @@ fn processes(before: &HashMap<u32, u64>, passed: Duration) -> Vec<Process> {
 
 #[cfg(any(target_os = "linux", test))]
 #[derive(Debug, PartialEq)]
-struct Stat {
-    ticks: u64,
-    pages: u64,
+pub(super) struct Stat {
+    pub ticks: u64,
+    pub pages: u64,
+    pub parent: u32,
+    /// Ticks after the computer started: with the number, it tells one process from a later one.
+    pub start: u64,
 }
 
 /// Processor ticks and memory pages from a line of `/proc/<pid>/stat`.
 #[cfg(any(target_os = "linux", test))]
-fn parse_stat(line: &str) -> Option<Stat> {
+pub(super) fn parse_stat(line: &str) -> Option<Stat> {
     // The name is in brackets and may hold spaces or brackets itself.
     let fields: Vec<&str> = line.get(line.rfind(')')? + 2..)?.split_whitespace().collect();
     let number = |at: usize| fields.get(at)?.parse::<u64>().ok();
-    Some(Stat { ticks: number(11)? + number(12)?, pages: number(21)? })
+    Some(Stat { ticks: number(11)? + number(12)?, pages: number(21)?, parent: number(1)? as u32, start: number(19)? })
 }
 
 /// Every process with its numbers and short name, from `/proc`. The name is
 /// from `comm`, never the command line, which can hold anything.
 #[cfg(target_os = "linux")]
-fn linux_processes() -> impl Iterator<Item = (u32, Stat, String)> {
+pub(super) fn linux_processes() -> impl Iterator<Item = (u32, Stat, String)> {
     std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|entry| {
         let pid: u32 = entry.file_name().to_str()?.parse().ok()?;
         let stat = parse_stat(&std::fs::read_to_string(entry.path().join("stat")).ok()?)?;
@@ -764,7 +767,7 @@ fn linux_processes() -> impl Iterator<Item = (u32, Stat, String)> {
 /// Windows: the processor time of each process, in units of 100 ns.
 #[cfg(windows)]
 fn cpu_times() -> HashMap<u32, u64> {
-    windows_processes().into_iter().filter_map(|(pid, _)| Some((pid, windows_usage(pid)?.0))).collect()
+    windows_processes().into_iter().filter_map(|(pid, _, _)| Some((pid, windows_usage(pid)?.0))).collect()
 }
 
 #[cfg(windows)]
@@ -772,7 +775,7 @@ fn processes(before: &HashMap<u32, u64>, passed: Duration) -> Vec<Process> {
     let spent = passed.as_secs_f64() * 10_000_000.0 * cores();
     windows_processes()
         .into_iter()
-        .map(|(pid, name)| {
+        .map(|(pid, _, name)| {
             let (time, memory) = windows_usage(pid).unwrap_or((0, 0));
             let cpu = before.get(&pid).map_or(0.0, |&then| time.saturating_sub(then) as f64 / spent * 100.0);
             Process { name: name.trim_end_matches(".exe").to_string(), memory, cpu }
@@ -780,8 +783,9 @@ fn processes(before: &HashMap<u32, u64>, passed: Duration) -> Vec<Process> {
         .collect()
 }
 
+/// Each process: its number, its parent's number and its file name.
 #[cfg(windows)]
-fn windows_processes() -> Vec<(u32, String)> {
+pub(super) fn windows_processes() -> Vec<(u32, u32, String)> {
     use windows::Win32::{
         Foundation::CloseHandle,
         System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS},
@@ -796,7 +800,7 @@ fn windows_processes() -> Vec<(u32, String)> {
         let mut found = Process32FirstW(list, &mut entry);
         while found.is_ok() {
             let end = entry.szExeFile.iter().position(|&unit| unit == 0).unwrap_or(entry.szExeFile.len());
-            programs.push((entry.th32ProcessID, String::from_utf16_lossy(&entry.szExeFile[..end])));
+            programs.push((entry.th32ProcessID, entry.th32ParentProcessID, String::from_utf16_lossy(&entry.szExeFile[..end])));
             found = Process32NextW(list, &mut entry);
         }
         let _ = CloseHandle(list);
@@ -807,7 +811,7 @@ fn windows_processes() -> Vec<(u32, String)> {
 /// A process's processor time and memory in use, where Windows lets a
 /// program of this user look.
 #[cfg(windows)]
-fn windows_usage(pid: u32) -> Option<(u64, u64)> {
+pub(super) fn windows_usage(pid: u32) -> Option<(u64, u64)> {
     use windows::Win32::{
         Foundation::{CloseHandle, FILETIME},
         System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
@@ -1096,7 +1100,7 @@ mod tests {
     #[test]
     fn a_process_line_is_read_whatever_its_name() {
         let line = "1234 (Web Content (2)) S 1 1234 1234 0 -1 4194560 100 0 0 0 250 50 0 0 20 0 30 0 5000 900000000 20000 18446744073709551615";
-        assert_eq!(parse_stat(line), Some(Stat { ticks: 300, pages: 20_000 }));
+        assert_eq!(parse_stat(line), Some(Stat { ticks: 300, pages: 20_000, parent: 1, start: 5000 }));
         let processes = parse_ps("  412  12.0  204800 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n   88   0.0    1024 /usr/sbin/cfprefsd\n", 8.0);
         assert_eq!(processes[0].name, "Google Chrome");
         assert_eq!((processes[0].memory, processes[0].cpu), (204_800 * 1024, 1.5));

@@ -1,6 +1,6 @@
 # System jobs and memory in Chat: the plan
 
-**State:** being built. Read-aloud in one voice, steps 1a, 1b and 1c, and step 2a are done. Each step is marked
+**State:** being built. Read-aloud in one voice, steps 1a, 1b and 1c, and steps 2a and 2b are done. Each step is marked
 **Done** below once it is built. Written on 20 December 2026 from the owner's decisions, eight
 planning agents (two readers, three designers, a planner and two critics) and a check of their
 findings against the code. Built in small steps, each shown to the owner before the next.
@@ -41,7 +41,7 @@ three computers.
 | **1b. Memory** | Remember, correct, forget; the memory file; export and import; the memory view | Notes only | **Done** 20 Dec 2026 |
 | **1c. Clean Loudio's own files** | Unused models, old engine builds, half-finished downloads, old note audio | Yes | **Done** 20 Dec 2026 |
 | **2a. The system's caches** | Known caches, thumbnails, the Bin, old logs, in the person's own folders | Yes | **Done** 21 Dec 2026 |
-| **2b. Stop a program** | Ask a program to close; a separate Force quit card if it stays | Yes | Not started |
+| **2b. Stop a program** | Ask a program to close; a separate Force quit card if it stays | Yes | **Done** 21 Dec 2026 |
 | **2c. Admin cleanups** | A fixed list, such as apt's downloads, old system logs and old Snap versions, through the system's own password window. The safety page comes first | Yes | Not started |
 | **3. Commands** | Run any command-line command or script, each waiting for the OK | Yes | Not started |
 | **4. Helpers** | MCP servers the person adds; drivers the person writes, from any folder they choose | Yes | Not started |
@@ -130,6 +130,23 @@ which needs the person's OK once (a Mac with Full Disk Access is treated as Ubun
 the Hugging Face model cache (models other programs downloaded), and anything outside the home
 folder. Read on this Ubuntu laptop: picture previews, VS Code's caches and pip's cache offered;
 Chrome's cache (1.9 GB) left while Chrome is open. Not tried in a chat yet.
+
+**Step 2b, as built.** `work/stop.rs`. In a Chat that may change things, looking at what is running also
+lists what can be closed, numbered in the same list as the cleans: the person's own programs using
+the most memory (8) or processor (3 more, over 5%), their processes together. Never listed: Loudio
+and what it started, other people's programs, shells, the desktop's own programs (GNOME Shell, gjs,
+PipeWire, the system's settings helpers; the Mac's Dock, Finder and WindowServer; Windows' own folder,
+Explorer and svchost) and anything in the system's own folders. `stop_program` takes numbers; the card
+says "Close …. Each is asked to close, as when its window is closed". At Allow each process must still
+be running with the same start time, be the person's and not the system's. Ubuntu asks the program's
+first processes with SIGTERM, the Mac asks an app to quit as the Dock's Quit does (SIGTERM for others),
+and Windows asks each of its windows to close (a program without a window can only be forced). Loudio
+waits 10 seconds; one still open gets a separate card, "Force quit …. Unsaved work in it is lost",
+which ends every process (SIGKILL, TerminateProcess). "Close Firefox", "quit 3" and "force quit
+Firefox" are done by Loudio itself from the list. Nothing here can be undone. Tested by `cargo test`,
+including a real program asked to close and a stubborn one forced, on this Ubuntu laptop; the list read
+here offered Chrome, Claude and Python, after `gjs` was added to the kept names. Not tried in a chat
+yet; the Mac's quit and Windows' windows are built but not tried.
 
 **Small models and tools (asked by the owner on 21 Dec 2026).** Measured with Qwen 2.5 1.5B on 26
 questions (research log, 21 Dec): 11 right as it was, 24 after these. Loudio does plain requests

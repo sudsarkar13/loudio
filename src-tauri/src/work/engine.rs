@@ -19,7 +19,7 @@ use super::{
     files,
     clean,
     memory::{self, Note},
-    projects,
+    projects, stop,
 };
 use crate::rewrite::converse::{converse, room, ToolCall};
 
@@ -126,6 +126,16 @@ fn tools(chat: &Chat, learn: bool) -> Vec<Value> {
     if cleans(chat) {
         tools.push(clean::tool());
         tools.push(clean::computer_tool());
+        tools.push(tool(
+            stop::TOOL,
+            "Close running programs. Look at what is running first: it lists what can be closed, by number. The person \
+             says yes first. Use force only when the person asks to force a program that did not close.",
+            json!({
+                "numbers": { "type": "array", "items": { "type": "integer" }, "description": "The numbers to close" },
+                "force": { "type": "boolean", "description": "End them at once; unsaved work is lost" },
+            }),
+            &["numbers"],
+        ));
     }
     if chat.browser {
         tools.extend(browsing::tools(chat.mode == Mode::Plan));
@@ -153,7 +163,7 @@ fn fit(tools: Vec<Value>, chat: &Chat, has_files: bool, has_notes: bool, light: 
             _ if light => false,
             "list_files" | "read_file" | "edit_file" => has_files,
             memory::FORGET => has_notes,
-            name if name == clean::TOOL || name == clean::COMPUTER_TOOL => clean::has_listed(&chat.cleanable, name),
+            name if name == clean::TOOL || name == clean::COMPUTER_TOOL || name == stop::TOOL => clean::has_listed(&chat.cleanable, name),
             _ => true,
         })
         .collect()
@@ -181,7 +191,7 @@ fn picks_tools_poorly(app: &AppHandle) -> bool {
 /// person's message, they are not true.
 fn claims_done(text: &str) -> bool {
     let text = text.to_lowercase().replace('’', "'");
-    let done = ["emptied", "deleted", "cleaned", "removed", "saved", "remembered", "noted", "written", "created", "freed"];
+    let done = ["emptied", "deleted", "cleaned", "removed", "saved", "remembered", "noted", "written", "created", "freed", "closed", "stopped", "quit"];
     done.iter().any(|word| {
         ["i've ", "i have ", "has been ", "have been ", "i just "].iter().any(|before| text.contains(&format!("{before}{word}")))
     }) || text.contains("i'll remember")
@@ -192,7 +202,7 @@ fn claims_done(text: &str) -> bool {
 fn did_something(chat: &Chat) -> bool {
     chat.messages.iter().rev().take_while(|message| !matches!(message, Message::User { .. })).any(|message| {
         matches!(message, Message::Step { status: StepStatus::Done | StepStatus::Waiting, tool, change, .. }
-            if change.is_some() || memory::is_tool(tool) || tool == clean::TOOL || tool == clean::COMPUTER_TOOL)
+            if change.is_some() || memory::is_tool(tool) || tool == clean::TOOL || tool == clean::COMPUTER_TOOL || tool == stop::TOOL)
     })
 }
 
@@ -233,8 +243,9 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool) ->
         told.push_str(
             "To free space in Loudio's own files, look at Loudio's own files, then call clean_loudio_files with the \
              numbers the person wants. To free space on the computer, look at the disk, then call clean_computer with \
+             the numbers the person wants. To close a program, look at what is running, then call stop_program with \
              the numbers the person wants. Anything else on the computer you can only look at, not change; say so if \
-             asked to stop a program or change something else.\n",
+             asked.\n",
         );
     } else if chat.area == Area::Chat {
         told.push_str("You can only look at the computer, not change anything on it; say so if asked to clean or stop something.\n");
@@ -423,6 +434,8 @@ pub(super) struct Outcome {
     pub next: Option<String>,
     /// What Undo puts back, where it is not a file or a note.
     pub undo: Option<String>,
+    /// Listed programs asked to close that stayed open: Loudio offers to force them.
+    pub still_open: Vec<u32>,
 }
 
 impl Outcome {
@@ -430,7 +443,7 @@ impl Outcome {
         Self { status: StepStatus::Failed, result: format!("Error: {}", error.to_string()), ..Self::waiting(label) }
     }
     pub fn waiting(label: String) -> Self {
-        Self { label, status: StepStatus::Waiting, result: String::new(), change: None, turn: None, next: None, undo: None }
+        Self { label, status: StepStatus::Waiting, result: String::new(), change: None, turn: None, next: None, undo: None, still_open: Vec::new() }
     }
     pub fn done(label: String, result: String) -> Self {
         Self { status: StepStatus::Done, result, ..Self::waiting(label) }
@@ -507,6 +520,9 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
     if call.name == clean::TOOL || call.name == clean::COMPUTER_TOOL {
         return use_clean(app, chat, call, &arguments, shown).await;
     }
+    if call.name == stop::TOOL {
+        return use_stop(app, chat, call, &arguments, shown).await;
+    }
     let path = arguments["path"].as_str().unwrap_or_default().to_string();
     let reading = match call.name.as_str() {
         "list_files" => "List the files".to_string(),
@@ -533,6 +549,10 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
             computer::TOOL => match argument(&arguments, "topic") {
                 Ok("loudio") if cleans(chat) => match computer::look(app, "loudio").await {
                     Ok(files) => clean::list_for(app, &chat.id).await.map(|cleanable| format!("{files}\n\n{cleanable}")),
+                    Err(error) => Err(error),
+                },
+                Ok("programs") if cleans(chat) => match computer::look(app, "programs").await {
+                    Ok(running) => clean::list_programs_for(app, &chat.id).await.map(|closable| format!("{running}\n\n{closable}")),
                     Err(error) => Err(error),
                 },
                 Ok("disk") if cleans(chat) => match computer::look(app, "disk").await {
@@ -641,6 +661,105 @@ async fn use_clean(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Va
     Outcome { undo: cleaned.undo(), ..Outcome::done(clean::label(&cleaned.done, true), cleaned.result()) }
 }
 
+/// The Force quit card for programs that stayed open when asked to close.
+/// It comes after the step that asked them, so the person sees both.
+async fn offer_force(app: &AppHandle, chat: &Chat, root: &Path, numbers: &[u32]) -> Result<()> {
+    let call = ToolCall {
+        id: format!("{}-0", uuid::Uuid::new_v4().simple()),
+        name: stop::TOOL.into(),
+        arguments: json!({ "numbers": numbers, "force": true }).to_string(),
+    };
+    let outcome = use_tool(app, chat, root, &call, None).await;
+    let step = Message::Step {
+        id: call.id,
+        tool: call.name,
+        arguments: json!({ "numbers": numbers, "force": true }),
+        label: outcome.label,
+        status: outcome.status,
+        result: outcome.result,
+        change: None,
+        turn: None,
+        undo: None,
+        at_ms: chats::now_ms(),
+    };
+    chats::update(app, &chat.id, |chat| chat.messages.push(step))?;
+    Ok(())
+}
+
+/// Closing a program always waits for the person's OK, in every mode. A
+/// program asked to close that stays open is left in `still_open`, and Loudio
+/// offers the Force quit card.
+async fn use_stop(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>) -> Outcome {
+    const TRIED: &str = "Tried to close a program";
+    let force = arguments["force"].as_bool().unwrap_or(false);
+    let items = match shown {
+        None => clean::propose(app, &chat.id, arguments),
+        Some(_) => chats::before::<clean::Job>(app, &chat.id, &call.id).map(|job| job.items),
+    };
+    let items = match items {
+        Ok(items) if items.iter().all(|item| matches!(item, clean::Item::Program { .. })) => items,
+        Ok(_) => return Outcome::failed(TRIED.into(), "Those numbers are not programs. Look at what is running and use its numbers."),
+        Err(error) => return Outcome::failed(TRIED.into(), error),
+    };
+    let label = asked(chat, clean::stop_label(&items, force, false));
+    let Some(shown) = shown else {
+        return match chats::keep_before(app, &chat.id, &call.id, &clean::Job { items }) {
+            Ok(()) => Outcome::waiting(label),
+            Err(error) => Outcome::failed(TRIED.into(), error),
+        };
+    };
+    if shown != label {
+        return Outcome::failed(label, "The programs changed meanwhile, so nothing was done.");
+    }
+    let listed = chats::load(app, &chat.id).map(|chat| chat.cleanable).unwrap_or_default();
+    let ended = tokio::task::spawn_blocking(move || {
+        items
+            .into_iter()
+            .map(|item| {
+                let clean::Item::Program { name, procs, leaders, bytes } = &item else { unreachable!() };
+                let left = if force {
+                    Ok(stop::force(procs))
+                } else {
+                    stop::close(&stop::Found { name: name.clone(), procs: procs.clone(), leaders: leaders.clone(), memory: *bytes })
+                };
+                (item, left)
+            })
+            .collect::<Vec<_>>()
+    })
+    .await;
+    let Ok(ended) = ended else {
+        return Outcome::failed(label, "Closing did not finish.");
+    };
+    let (mut closed, mut said, mut still_open) = (Vec::new(), Vec::new(), Vec::new());
+    for (item, left) in ended {
+        let clean::Item::Program { name, .. } = &item else { continue };
+        match left {
+            Ok(left) if left.is_empty() => closed.push(item),
+            Ok(_) if force => said.push(format!("{name} could not be ended")),
+            Ok(_) => {
+                said.push(format!("{name} is still open: it may be asking to save work"));
+                if let Some(listed) = listed.iter().find(|listed| listed.item == item) {
+                    still_open.push(listed.number);
+                }
+            }
+            Err(error) => said.push(format!("{name}: {error}")),
+        }
+    }
+    let mut result = if closed.is_empty() { String::new() } else { format!("{}.", clean::stop_label(&closed, force, true)) };
+    if !said.is_empty() {
+        result.push_str(&format!(" {}.", said.join("; ")));
+    }
+    if !still_open.is_empty() {
+        result.push_str(" Loudio offers the person to force it; do not ask again.");
+    }
+    let result = result.trim().to_string();
+    if closed.is_empty() && still_open.is_empty() {
+        return Outcome::failed(label, result);
+    }
+    let done_label = if closed.is_empty() { label } else { clean::stop_label(&closed, force, true) };
+    Outcome { still_open, ..Outcome::done(done_label, result) }
+}
+
 /// A memory change always waits for the person's OK, in every mode.
 fn use_memory(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>) -> Outcome {
     let tried = if call.name == memory::FORGET { "Tried to forget a note" } else { "Tried to remember something" };
@@ -694,7 +813,11 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
             }
         }
         let call = ToolCall { id: step.to_string(), name: tool, arguments: arguments.to_string() };
-        use_tool(app, &chat, &root, &call, Some(&label)).await
+        let outcome = use_tool(app, &chat, &root, &call, Some(&label)).await;
+        if !outcome.still_open.is_empty() {
+            offer_force(app, &chat, &root, &outcome.still_open).await?;
+        }
+        outcome
     } else {
         Outcome {
             label,
@@ -704,6 +827,7 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
             turn: None,
             next: None,
             undo: None,
+            still_open: Vec::new(),
         }
     };
     let chat = chats::update(app, id, |chat| {
@@ -856,6 +980,11 @@ fn first_calls(chat: &Chat, learn: bool) -> Vec<(&'static str, Value)> {
             if !numbers.is_empty() {
                 calls.push((tool, json!({ "numbers": numbers })));
             }
+        }
+        let closing: Vec<u32> = clean::chosen_to_close(text, &chat.cleanable).iter().map(|listed| listed.number).collect();
+        if calls.is_empty() && !closing.is_empty() {
+            let force = text.to_lowercase().contains("force");
+            calls.push((stop::TOOL, json!({ "numbers": closing, "force": force })));
         }
     }
     if calls.is_empty() && learn && !chat.browser && chat.mode != Mode::Plan {
@@ -1460,6 +1589,13 @@ mod tests {
         assert_eq!(first("Remember that I like tea")[0], (memory::REMEMBER, json!({ "text": "I like tea" })));
         assert_eq!(first("How much disk space is free?")[0].1, json!({ "topic": "disk" }));
         assert!(first("What is the capital of Australia?").is_empty());
+        let mut closing = chat(Area::Chat, Mode::Changes, vec![user("Force quit Firefox")]);
+        let proc = stop::Proc { pid: 7, start: "1".into() };
+        closing.cleanable = vec![clean::Listed {
+            number: 4,
+            item: clean::Item::Program { name: "firefox".into(), procs: vec![proc.clone()], leaders: vec![proc], bytes: 1 },
+        }];
+        assert_eq!(first_calls(&closing, true)[0], (stop::TOOL, json!({ "numbers": [4], "force": true })));
         // Not learning: the model says where to add the note.
         assert!(first_calls(&chat(Area::Chat, Mode::Changes, vec![user("Remember that I like tea")]), false).is_empty());
         // Code tasks are the model's own.

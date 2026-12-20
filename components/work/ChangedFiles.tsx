@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Brain, BrushCleaning, FileText } from "lucide-react";
+import { Brain, BrushCleaning, FileText, OctagonX } from "lucide-react";
 
 import { Counts } from "@/components/work/DiffView";
-import { canUndo, isClean } from "@/components/work/Steps";
+import { canUndo, isClean, isSystemChange, STOP } from "@/components/work/Steps";
 import type { ChatStep } from "@/lib/tauri/types";
 
 const FIRST_SHOWN = 3;
@@ -29,14 +29,15 @@ function byFile(steps: ChatStep[]): FileSum[] {
 
 const plural = (count: number, one: string) => (count === 1 ? `1 ${one}` : `${count} ${one}s`);
 
-/** "Changed 2 files, 1 note, cleaned Loudio's files, cleaned the computer" */
+/** "Changed 2 files, 1 note, cleaned Loudio's files, closed a program" */
 function heading(files: FileSum[], others: ChatStep[]): string {
-	const notes = others.filter((step) => !isClean(step.tool)).length;
+	const notes = others.filter((step) => !isSystemChange(step.tool)).length;
 	const parts = [
 		files.length > 0 && `${files.every((file) => file.isNew) ? "made" : "changed"} ${plural(files.length, "file")}`,
 		notes > 0 && `${files.length > 0 ? "" : "changed "}${plural(notes, "note")}`,
 		others.some((step) => step.tool === "clean_loudio_files") && "cleaned Loudio's files",
 		others.some((step) => step.tool === "clean_computer") && "cleaned the computer",
+		others.some((step) => step.tool === STOP) && "closed a program",
 	].filter(Boolean);
 	const text = parts.join(", ");
 	return text.charAt(0).toUpperCase() + text.slice(1);
@@ -112,6 +113,8 @@ export function ChangedFiles({
 						<div className="changed-row" title={step.label}>
 							{isClean(step.tool) ?
 								<BrushCleaning size={14} aria-hidden="true" />
+							: step.tool === STOP ?
+								<OctagonX size={14} aria-hidden="true" />
 							:	<Brain size={14} aria-hidden="true" />}
 							<span className="changed-what">{step.label}</span>
 							{canUndo(step) ?

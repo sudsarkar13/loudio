@@ -17,14 +17,15 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::{
-    computer::{bytes_in, size},
-    sweep,
+    computer::{bytes_in, memory_size, size},
+    stop, sweep,
 };
 
 pub const TOOL: &str = "clean_loudio_files";
 pub const COMPUTER_TOOL: &str = "clean_computer";
 const LOUDIO: &str = "loudio";
 const COMPUTER: &str = "computer";
+const PROGRAMS: &str = "programs";
 const DAY_MS: u64 = 86_400_000;
 const OLD_RECORDING_MS: u64 = 90 * DAY_MS;
 const KEPT_MS: u64 = 30 * DAY_MS;
@@ -46,6 +47,8 @@ pub enum Item {
     Cache { id: String, name: String, paths: Vec<PathBuf>, bytes: u64, newest_ms: u64, cutoff_ms: Option<u64> },
     /// The Bin. With no entries it is emptied whole: Windows, or a Mac that keeps it from Loudio.
     Bin { entries: Vec<String>, items: u64, bytes: Option<u64> },
+    /// A running program, for `stop_program`: `bytes` is the memory it uses.
+    Program { name: String, procs: Vec<stop::Proc>, leaders: Vec<stop::Proc>, bytes: u64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -74,19 +77,25 @@ impl Item {
             Item::Recordings { .. } => "recordings".into(),
             Item::Cache { id, .. } => format!("cache:{id}"),
             Item::Bin { .. } => "bin".into(),
+            Item::Program { name, .. } => format!("program:{name}"),
         }
     }
 
     fn topic(&self) -> &'static str {
         match self {
             Item::Cache { .. } | Item::Bin { .. } => COMPUTER,
+            Item::Program { .. } => PROGRAMS,
             _ => LOUDIO,
         }
     }
 
     fn bytes(&self) -> u64 {
         match self {
-            Item::Model { bytes, .. } | Item::Download { bytes, .. } | Item::Engine { bytes, .. } | Item::Cache { bytes, .. } => *bytes,
+            Item::Model { bytes, .. }
+            | Item::Download { bytes, .. }
+            | Item::Engine { bytes, .. }
+            | Item::Cache { bytes, .. }
+            | Item::Program { bytes, .. } => *bytes,
             Item::Recordings { notes } => notes.iter().map(|note| note.bytes).sum(),
             Item::Bin { bytes, .. } => bytes.unwrap_or(0),
         }
@@ -111,6 +120,12 @@ impl Item {
             Item::Recordings { notes } if notes.len() == 1 => format!("the recording of “{}”", notes[0].title),
             Item::Recordings { notes } => format!("the recordings of {} notes older than 90 days", notes.len()),
             Item::Cache { name, .. } => name.clone(),
+            Item::Program { name, procs, bytes, .. } => {
+                return match procs.len() {
+                    1 => format!("{name} ({})", memory_size(*bytes)),
+                    count => format!("{name} ({count} processes, {})", memory_size(*bytes)),
+                };
+            }
             Item::Bin { entries, items, bytes } => {
                 return match (entries.is_empty() && *items == 0, bytes) {
                     (true, _) => "everything in the Bin (Loudio can't see how much is in it)".into(),
@@ -352,12 +367,29 @@ pub async fn list_computer_for(app: &AppHandle, chat: &str) -> Result<String> {
 /// the bin", "delete the Phi model". Loudio then shows the card itself, so a
 /// small model need not get the numbers right. Nothing is cleaned before Allow.
 pub fn chosen_in<'a>(text: &str, listed: &'a [Listed]) -> Vec<&'a Listed> {
+    let cleanable: Vec<Listed> = listed.iter().filter(|listed| listed.item.topic() != PROGRAMS).cloned().collect();
+    let numbers: Vec<u32> = picked(text, &cleanable, &["clean", "delete", "remove", "empty", "clear", "free"]);
+    listed.iter().filter(|listed| numbers.contains(&listed.number)).collect()
+}
+
+/// The listed programs a message plainly asks to close: "close Firefox", "quit 2".
+pub fn chosen_to_close<'a>(text: &str, listed: &'a [Listed]) -> Vec<&'a Listed> {
+    let programs: Vec<Listed> = listed.iter().filter(|listed| listed.item.topic() == PROGRAMS).cloned().collect();
+    let numbers = picked(text, &programs, &["close", "quit", "stop", "kill", "end", "exit", "shut"]);
+    listed.iter().filter(|listed| numbers.contains(&listed.number)).collect()
+}
+
+fn picked(text: &str, listed: &[Listed], verbs: &[&str]) -> Vec<u32> {
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
-    let asks = words.iter().any(|word| ["clean", "delete", "remove", "empty", "clear", "free"].contains(word));
+    let asks = words.iter().any(|word| verbs.contains(word));
     if !asks || listed.is_empty() {
         return Vec::new();
     }
+    picked_from(&words, listed).into_iter().map(|listed| listed.number).collect()
+}
+
+fn picked_from<'a>(words: &[&str], listed: &'a [Listed]) -> Vec<&'a Listed> {
     let numbers: Vec<&Listed> =
         listed.iter().filter(|item| words.iter().any(|word| word.parse::<u32>().is_ok_and(|number| number == item.number))).collect();
     if !numbers.is_empty() {
@@ -379,13 +411,63 @@ pub fn chosen_in<'a>(text: &str, listed: &'a [Listed]) -> Vec<&'a Listed> {
             };
             let named = item.item.words().to_lowercase();
             let own: Vec<&str> = named.split(|c: char| !c.is_alphabetic()).filter(|word| word.len() >= 3 && !COMMON.contains(word)).collect();
-            words.iter().any(|word| names.iter().any(|name| name == word) || (matches!(item.item, Item::Model { .. } | Item::Download { .. } | Item::Cache { .. }) && own.contains(word)))
+            words.iter().any(|word| {
+                names.iter().any(|name| name == word)
+                    || (matches!(item.item, Item::Model { .. } | Item::Download { .. } | Item::Cache { .. } | Item::Program { .. })
+                        && own.contains(word))
+            })
         })
         .collect()
 }
 
 pub fn tool_for(item: &Item) -> &'static str {
-    if item.topic() == COMPUTER { COMPUTER_TOOL } else { TOOL }
+    match item.topic() {
+        COMPUTER => COMPUTER_TOOL,
+        PROGRAMS => stop::TOOL,
+        _ => TOOL,
+    }
+}
+
+fn programs_listing(listed: &[Listed]) -> String {
+    let listed: Vec<&Listed> = listed.iter().filter(|listed| listed.item.topic() == PROGRAMS).collect();
+    if listed.is_empty() {
+        return "No program that can be closed is using much memory or processor now.".into();
+    }
+    let mut text = format!(
+        "What can be closed, by number (call {} with the ones the person wants; each is asked to close, as when its \
+         window is closed). The system's own programs, shells and Loudio are not listed:",
+        stop::TOOL
+    );
+    for Listed { number, item } in listed {
+        text.push_str(&format!("\n[{number}] {}", item.words()));
+    }
+    text
+}
+
+/// Finds the programs that may be closed, keeps the list in the chat and says it for the model.
+pub async fn list_programs_for(app: &AppHandle, chat: &str) -> Result<String> {
+    let found = tokio::task::spawn_blocking(stop::find).await?;
+    let items: Vec<Item> = found
+        .into_iter()
+        .map(|found| Item::Program { name: found.name, procs: found.procs, leaders: found.leaders, bytes: found.memory })
+        .collect();
+    let chat = super::chats::update(app, chat, |chat| number(&mut chat.cleanable, &mut chat.clean_next, items, PROGRAMS))?;
+    Ok(programs_listing(&chat.cleanable))
+}
+
+/// What a card to close programs shows. Forced, it says what is lost.
+pub fn stop_label(items: &[Item], force: bool, done: bool) -> String {
+    let names: Vec<String> = items.iter().map(Item::words).collect();
+    let names = match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => names.join(""),
+    };
+    match (force, done) {
+        (false, false) => format!("Close {names}. Each is asked to close, as when its window is closed"),
+        (false, true) => format!("Asked {names} to close"),
+        (true, false) => format!("Force quit {names}. Unsaved work in it is lost"),
+        (true, true) => format!("Forced {names} to quit"),
+    }
 }
 
 /// Whether the chat's list holds something of this tool's.
@@ -576,6 +658,7 @@ pub async fn carry_out(app: &AppHandle, items: &[Item]) -> Result<Cleaned> {
                     Err(error) => cleaned.skipped.push(skip(&error.to_string())),
                 }
             }
+            Item::Program { .. } => cleaned.skipped.push(skip("a program is closed, not cleaned")),
         }
     }
     Ok(cleaned)
@@ -718,6 +801,34 @@ mod tests {
         assert!(picked("Clean my room").is_empty());
         assert_eq!(tool_for(&saved[2].item), COMPUTER_TOOL);
         assert!(has_listed(&saved, TOOL) && has_listed(&saved, COMPUTER_TOOL));
+    }
+
+    fn program(name: &str) -> Item {
+        let proc = stop::Proc { pid: 7, start: "1".into() };
+        Item::Program { name: name.into(), procs: vec![proc.clone(), proc.clone()], leaders: vec![proc], bytes: 1_500_000_000 }
+    }
+
+    #[test]
+    fn programs_are_picked_to_close_not_to_clean() {
+        let (mut saved, mut next) = (Vec::new(), 0);
+        number(&mut saved, &mut next, vec![cache("chrome", 2)], COMPUTER);
+        number(&mut saved, &mut next, vec![program("chrome"), program("firefox")], PROGRAMS);
+        let closing = |text: &str| chosen_to_close(text, &saved).iter().map(|listed| listed.number).collect::<Vec<_>>();
+        assert_eq!(closing("Close Chrome"), [2]);
+        assert_eq!(closing("Quit 3"), [3]);
+        assert!(closing("Clean Chrome").is_empty());
+        assert_eq!(chosen_in("Clean Chrome", &saved).iter().map(|listed| listed.number).collect::<Vec<_>>(), [1]);
+        assert_eq!(tool_for(&saved[1].item), stop::TOOL);
+        assert!(computer_listing(&saved, &[]).contains("[1]") && !computer_listing(&saved, &[]).contains("[2]"));
+        assert!(programs_listing(&saved).contains("[2] chrome (2 processes, 1.4 GB)"));
+    }
+
+    #[test]
+    fn forcing_says_what_is_lost() {
+        let items = [program("Firefox")];
+        assert_eq!(stop_label(&items, false, false), "Close Firefox (2 processes, 1.4 GB). Each is asked to close, as when its window is closed");
+        assert_eq!(stop_label(&items, true, false), "Force quit Firefox (2 processes, 1.4 GB). Unsaved work in it is lost");
+        assert_eq!(stop_label(&items, true, true), "Forced Firefox (2 processes, 1.4 GB) to quit");
     }
 
     #[test]

@@ -7,7 +7,7 @@ import { AnswerTools } from "@/components/work/AnswerTools";
 import { ChangedFiles } from "@/components/work/ChangedFiles";
 import { DiffCount, DiffView } from "@/components/work/DiffView";
 import { RichText } from "@/components/work/RichText";
-import { canUndo, FoldedSteps, isClean, LiveSteps, type StepActions } from "@/components/work/Steps";
+import { canUndo, FoldedSteps, isClean, isSystemChange, LiveSteps, STOP, type StepActions } from "@/components/work/Steps";
 import { shownText } from "@/lib/shown-text";
 import { copyToClipboard } from "@/lib/tauri";
 import type { Chat, ChatMessage, ChatStep } from "@/lib/tauri/types";
@@ -39,7 +39,7 @@ function turnsOf({ messages, summarized }: Chat): Turn[] {
 			// The line about shortened messages goes between two parts.
 			if (last?.steps && at !== summarized) last.steps.push(message);
 			else turn.parts.push({ at, steps: [message] });
-			if (canUndo(message) || (isClean(message.tool) && message.status === "done")) turn.changes.push(message);
+			if (canUndo(message) || (isSystemChange(message.tool) && message.status === "done")) turn.changes.push(message);
 			return;
 		}
 		turn.parts.push({ at, message });
@@ -91,6 +91,8 @@ function WaitingStep({ step, area, onAnswer }: { step: ChatStep; area: Chat["are
 						"Forget"
 					: isClean(step.tool) ?
 						"Clean"
+					: step.tool === STOP ?
+						step.label.startsWith("Force quit") ? "Force quit" : "Close"
 					:	"Allow"}
 				</button>
 				{area === "code" && step.change ?
