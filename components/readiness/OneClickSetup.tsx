@@ -133,7 +133,7 @@ export function OneClickSetup({ wizard, offer, onNotNow }: OneClickSetupProps) {
 						</button>
 					</div>
 					{needsModel ?
-						<p className="muted">You can add other models at any time, on the Models page.</p>
+						<p className="muted">You can add other models at any time, in Settings, under Models.</p>
 					:	null}
 				</>
 			}

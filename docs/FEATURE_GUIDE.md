@@ -106,7 +106,7 @@ or meeting.
 | Code: projects, files, changes with your OK, undo | Built, untested | Works, with Gemma 4 E2B | Works, with Gemma 4 E2B | Not built |
 | Browser in Code, with notes on pages | Built, untested | Works by hand; Loudio using it works on a small site, [not yet on large ones](#still-open) | Works by hand; Loudio using it works on a small site | Not built |
 | Dev servers | Built, untested | Works | Works | Not built |
-| Models page | Works (no Pause) | Works, with Pause | Works, with Pause | Not built |
+| Models, in Settings | Works (no Pause) | Works, with Pause | Works, with Pause | Not built |
 | Tray icon and menu | Works | Works | Built, untested | Not built |
 | Open at login | Works | Works (not the snap) | Built, untested | Not built |
 | Updates from inside the app | Works | Built, untested (`.deb`) | Built, untested | Not built |
@@ -1550,7 +1550,7 @@ installed app, like the shortcuts.
 
 **Purpose.** See, choose, download and delete the models, and know what fits this computer.
 
-**Where.** The Models page.
+**Where.** Settings, under Models: a tab each for Speech to text, Rewriting, Read aloud, Scores and Other models. The picture below is of the page Models was before it moved into Settings.
 
 ![The Models page](screenshots/guide/app-models.png)
 
@@ -2692,7 +2692,7 @@ changed. To go on, choose “Ask before changes” below and say “do it”."
 | Copy | The text as it is seen, with the numbers and dots of lists |
 | Put in the message box | The same, after what is there |
 | Pin as chapter | Lists the answer under **Chapters** at the top, to go back to. Kept in the chat's file |
-| Read aloud | Linux: `spd-say` (`work/aloud.rs`), with a Hindi or Bengali voice for those scripts. Mac and Windows: the web page's own speech |
+| Read aloud | Loudio's own voice once downloaded in Settings, under Models, Read aloud: the Kokoro model run by sherpa-onnx on this computer (`work/voice.rs`, `work/aloud.rs`), 28 English voices from the United States and the United Kingdom. Before that, and for Hindi or Bengali text: Linux's `spd-say`, and the web page's own speech on Mac and Windows |
 | Ask in side chat | A small chat beside this one about the answer (its first 6,000 characters). It changes nothing, and is kept in Chat. One chat is answered at a time |
 
 Text chosen and copied from a chat keeps its numbers and dots too; a browser leaves them out (`lib/shown-text.ts`).
@@ -2856,7 +2856,7 @@ from 1,900 to 200 MHz. Holding the chat while speech is turned into text saved 1
 
 | Message | When |
 | :-- | :-- |
-| "No model is downloaded yet. Get one on the Models page." | Chat without a model. Above the message box, one button downloads the suggested model (`GetModel.tsx`) |
+| "No model is downloaded yet. Get one in Settings, under Models." | Chat without a model. Above the message box, one button downloads the suggested model (`GetModel.tsx`) |
 | "The program that runs the model (llama.cpp) is missing or does not start." | Chat with a model, but without llama.cpp. Above the message box, one button downloads it |
 | "Another chat is being answered. Wait for it, or stop it." | Sending in a second one |
 | "That is your whole home folder, or more. Choose the folder of one project." | Opening too much |

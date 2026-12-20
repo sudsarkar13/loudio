@@ -1,10 +1,11 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ChevronRight, Eye, Mic, Trash2, Type, type LucideIcon } from "lucide-react";
 
 import { openAllowedLink } from "@/components/home/AboutLoudio";
 import { ModelScoreboard } from "@/components/home/ModelScoreboard";
+import { ReadAloudVoices } from "@/components/home/ReadAloudVoices";
 import { comesWithModel, ProgressLine, RewriteEngineRow } from "@/components/home/RewriteEngine";
 import { useDownloads } from "@/components/home/useDownloads";
 import { useRewrite } from "@/components/home/useRewrite";
@@ -133,7 +134,6 @@ function Downloading({ download, model }: { download: ModelDownload; model: Mode
 		<div className="model-download">
 			<ProgressLine
 				progress={{
-					part: "model",
 					message: `${formatBytes(download.received) || "0 MB"} of ${formatBytes(total)}`,
 					percent: percentOf(download, model),
 					done: false,
@@ -469,19 +469,21 @@ function DeviceSummary({ device, models }: { device: DeviceInfo | null; models: 
 	);
 }
 
-const GROUPS: Array<{ kind: ModelInfo["kind"][]; title: string; note: string }> = [
-	{
+const TABS = ["Speech to text", "Rewriting", "Read aloud", "Scores", "Other models"] as const;
+type Tab = (typeof TABS)[number];
+
+/** The models each tab lists as a table, with what to know about them. */
+const TABLES: Partial<Record<Tab, { kind: ModelInfo["kind"][]; note: string }>> = {
+	"Speech to text": {
 		kind: ["speech"],
-		title: "Speech to text",
 		note: "One is used at a time. Bigger is more accurate and slower; “.en” models are for English only.",
 	},
-	{
+	Rewriting: {
 		kind: ["rewrite"],
-		title: "Rewriting",
 		note: "One is used at a time, for Clearer, Shorter, punctuation, editing by voice and summaries. Those with Vision can read pictures as well; nothing in Loudio uses that yet.",
 	},
-	{ kind: ["speakers", "translation"], title: "Other models", note: "Used only by the features named." },
-];
+	"Other models": { kind: ["speakers", "translation"], note: "Used only by the features named." },
+};
 
 /** Above the rewriting models, while the engine that runs them is missing. */
 function MissingEngine() {
@@ -504,11 +506,18 @@ function MissingEngine() {
 	);
 }
 
-/** Every model on offer: how each suits this computer, and Use this,
- *  Download, Download again and Delete. */
-export function ModelsHelp() {
+interface ModelsHelpProps {
+	/** The read-aloud voice in use, by its id. */
+	readAloudVoice: string;
+	onReadAloudVoice: (voice: string) => void;
+}
+
+/** Every model on offer, a tab for each kind: how each suits this computer,
+ *  and Use this, Download, Download again and Delete. */
+export function ModelsHelp({ readAloudVoice, onReadAloudVoice }: ModelsHelpProps) {
 	const [models, setModels] = useState<ModelInfo[] | null>(null);
 	const [device, setDevice] = useState<DeviceInfo | null>(null);
+	const [tab, setTab] = useState<Tab>("Speech to text");
 
 	const refresh = useCallback(() => {
 		void getModelsInfo()
@@ -524,6 +533,9 @@ export function ModelsHelp() {
 	const runningKey = running.join();
 	useEffect(refresh, [refresh, runningKey]);
 
+	const table = TABLES[tab];
+	const shown = models?.filter((model) => table?.kind.includes(model.kind)) ?? [];
+
 	return (
 		<div className="help">
 			{models === null ?
@@ -532,29 +544,28 @@ export function ModelsHelp() {
 					<DeviceSummary device={device} models={models} />
 				</section>
 			}
-			{models === null ?
-				null
-			:	GROUPS.map((group) => {
-					const shown = models.filter((model) => group.kind.includes(model.kind));
-					if (shown.length === 0) return null;
-					return (
-						<Fragment key={group.title}>
-							<section className="setting-group">
-								<h3>{group.title}</h3>
-								<p className="page-note">{group.note}</p>
-								{/* Not on a Mac, where the engine is installed from Tone. */}
-								{group.kind.includes("rewrite") && !/mac/i.test(navigator.userAgent) ?
-									<MissingEngine />
-								:	null}
-								<ModelTable models={shown} downloads={downloads} onChanged={refresh} />
-							</section>
-							{group.kind.includes("rewrite") ?
-								<ModelScoreboard models={shown} />
-							:	null}
-						</Fragment>
-					);
-				})
-			}
+			<div className="work-tabs models-tabs" role="tablist" aria-label="Kinds of model">
+				{TABS.map((one) => (
+					<button key={one} type="button" role="tab" aria-selected={tab === one} onClick={() => setTab(one)}>
+						{one}
+					</button>
+				))}
+			</div>
+			{tab === "Read aloud" ?
+				<ReadAloudVoices value={readAloudVoice} onChange={onReadAloudVoice} />
+			: tab === "Scores" ?
+				models === null ? null
+				: <ModelScoreboard models={models.filter((model) => model.kind === "rewrite")} />
+			: table && models !== null && shown.length > 0 ?
+				<section className="setting-group">
+					<p className="page-note">{table.note}</p>
+					{/* Not on a Mac, where the engine is installed from Tone. */}
+					{tab === "Rewriting" && !/mac/i.test(navigator.userAgent) ?
+						<MissingEngine />
+					:	null}
+					<ModelTable models={shown} downloads={downloads} onChanged={refresh} />
+				</section>
+			:	null}
 
 			<section className="setting-group">
 				<h3>Good to know</h3>
@@ -567,7 +578,7 @@ export function ModelsHelp() {
 					<p>
 						Models come from Hugging Face over HTTPS, the speech models from the
 						whisper.cpp project’s page and the rewriting models from each maker’s page
-						(linked in a model’s details). Loudio first checks there is room, downloads
+						(linked in a model’s details), and the read-aloud voices from the sherpa-onnx project’s page on GitHub. Loudio first checks there is room, downloads
 						to a partial file that resumes if the connection drops, and uses it only once
 						its size matches exactly; then it is renamed into place.
 					</p>

@@ -8,6 +8,7 @@ mod diff;
 mod engine;
 mod files;
 mod projects;
+mod voice;
 pub mod servers;
 
 use std::{path::PathBuf, sync::Mutex};
@@ -253,17 +254,37 @@ pub async fn chats_pin(app: AppHandle, id: String, message: usize) -> Result<Ope
     chats::update(&app, &id, pin).map(opened).map_err(text_error)
 }
 
-/// Linux: reads an answer aloud, until it ends or is stopped.
-#[cfg(target_os = "linux")]
+/// Reads an answer aloud, until it ends or is stopped. `false` when the page
+/// should read it itself.
 #[tauri::command]
-pub async fn read_aloud(text: String) -> Result<(), String> {
-    aloud::read(&text).await.map_err(text_error)
+pub async fn read_aloud(app: AppHandle, text: String) -> Result<bool, String> {
+    aloud::read(&app, &text, None).await.map_err(text_error)
 }
 
-#[cfg(target_os = "linux")]
 #[tauri::command(async)]
 pub fn stop_reading() {
     aloud::stop();
+}
+
+/// Plays a short sentence in `voice`, for choosing one.
+#[tauri::command]
+pub async fn voice_preview(app: AppHandle, voice: String) -> Result<(), String> {
+    const SENTENCE: &str = "Hello, I'm Loudio. This is how I sound when I read your answers aloud.";
+    if !voice::ready(&app) {
+        return Err("Download the voice first.".into());
+    }
+    aloud::read(&app, SENTENCE, Some(&voice)).await.map(drop).map_err(text_error)
+}
+
+#[tauri::command(async)]
+pub fn voice_status(app: AppHandle) -> voice::Status {
+    voice::status(&app)
+}
+
+/// Downloads Loudio's voice; progress arrives as voice events.
+#[tauri::command]
+pub async fn voice_install(app: AppHandle) -> Result<(), String> {
+    voice::install(&app).await.map_err(text_error)
 }
 
 #[tauri::command]

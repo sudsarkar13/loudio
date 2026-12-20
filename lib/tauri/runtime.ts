@@ -10,6 +10,7 @@ import type {
 	RuntimeBootstrapProgressEvent,
 	TranscriptionProgressEvent,
 	RewriteProgress,
+	VoiceProgress,
 	SpeakersProgress,
 } from "@/lib/tauri/types";
 import type { AppSettings, LearnedTerm } from "@/lib/types";
@@ -150,6 +151,16 @@ export async function listenCapturedKey(
 ): Promise<() => void> {
 	if (!isTauriRuntime()) return () => {};
 	return listen<[string, boolean]>("dictation://captured", (event) => callback(...event.payload));
+}
+
+/** Progress of downloading Loudio's voice. */
+export async function listenVoiceProgress(
+	callback: (payload: VoiceProgress) => void,
+): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<VoiceProgress>("voice://download", (event) => {
+		callback(event.payload);
+	});
 }
 
 /** Progress of installing the rewrite engine or downloading its model. */

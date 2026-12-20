@@ -737,23 +737,48 @@ button.work-tag:hover {
 	margin-top: 1rem;
 }
 
+/* Tabs held in one bar; the selected one in the blue of Settings' sidebar. */
 .work-tabs {
-	display: flex;
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-self: flex-start;
 	gap: 4px;
+	max-width: 100%;
+	padding: 4px;
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: var(--bg);
 }
 
 .work-tabs button {
-	padding: 0.35rem 0.8rem;
-	border: 0;
-	border-radius: 8px;
+	padding: 0.42rem 0.95rem;
+	border: 1px solid transparent;
+	border-radius: 9px;
 	background: transparent;
 	color: var(--text-muted);
 	cursor: pointer;
+	transition:
+		background 150ms ease,
+		border-color 150ms ease,
+		color 150ms ease;
+}
+
+.work-tabs button:hover {
+	background: var(--panel-2);
+	color: var(--text);
 }
 
 .work-tabs button[aria-selected="true"] {
-	background: var(--panel-2);
-	color: var(--text);
+	border-color: rgba(47, 129, 247, 0.45);
+	background: rgba(47, 129, 247, 0.2);
+	color: #cfe5ff;
+	font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.work-tabs button {
+		transition: none;
+	}
 }
 
 .project-head p {

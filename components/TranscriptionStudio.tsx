@@ -32,7 +32,6 @@ import { SettingsDialog } from "@/components/home/SettingsDialog";
 import { ExamplesPage } from "@/components/home/pages/ExamplesPage";
 import { SnippetsPage } from "@/components/home/pages/SnippetsPage";
 import { TonePage } from "@/components/home/pages/TonePage";
-import { ModelsPage } from "@/components/home/pages/ModelsPage";
 import { HelpPage } from "@/components/home/pages/HelpPage";
 import { useDictationStatus } from "@/components/home/useDictationStatus";
 import { useOwnField } from "@/components/home/useOwnField";
@@ -117,6 +116,8 @@ export function TranscriptionStudio() {
 	const navigate = useCallback(
 		(target: PageId) => {
 			if (target === "settings") openSettings();
+			// Models is a part of Settings.
+			else if (target === "models") openSettings("models");
 			else setPage(target);
 		},
 		[openSettings, setPage],
@@ -319,7 +320,7 @@ export function TranscriptionStudio() {
 			snippets: () => setPage("snippets"),
 			tone: () => setPage("tone"),
 			training: () => setPage("examples"),
-			models: () => setPage("models"),
+			models: () => openSettings("models"),
 			help: () => setPage("help"),
 			logs: () => void revealDiagnosticsLogs(),
 			reload: () => window.location.reload(),
@@ -462,7 +463,7 @@ export function TranscriptionStudio() {
 						problem={workProblem}
 						onGo={goToWork}
 						onReplace={trail.replace}
-						onOpenModels={() => setPage("models")}
+						onOpenModels={() => openSettings("models")}
 					/>
 				:	<div className="page-enter" key={page}>
 					{page === "home" ?
@@ -496,8 +497,6 @@ export function TranscriptionStudio() {
 							history={history}
 							hasDictation={hasDictation}
 						/>
-					: page === "models" ?
-						<ModelsPage />
 					: page === "help" ?
 						<HelpPage hasDictation={hasDictation} />
 					: page === "examples" ?

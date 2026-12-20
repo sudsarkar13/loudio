@@ -3687,9 +3687,15 @@ summary:focus-visible {
 	font-size: 0.84rem;
 }
 
+.models-tabs {
+	margin: 0 0 1rem;
+}
+
 .setting-row-control {
 	display: flex;
 	flex: none;
+	align-items: center;
+	gap: 0.5rem;
 	justify-content: flex-end;
 	min-width: 190px;
 }

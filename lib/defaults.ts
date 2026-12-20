@@ -58,6 +58,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	spokenLanguages: ["en"],
 	offerNotesForCalls: true,
 	notesMicrophone: "builtin",
+	readAloudVoice: "am_michael",
 	editByVoice: true,
 	keepRunning: true,
 	showInDock: true,

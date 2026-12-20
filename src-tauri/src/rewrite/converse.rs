@@ -60,7 +60,7 @@ pub async fn converse(
     mut on_text: impl FnMut(&str),
 ) -> Result<Turn> {
     if !model_ready(app) {
-        return Err(anyhow!("No model is downloaded yet. Get one on the Models page."));
+        return Err(anyhow!("No model is downloaded yet. Get one in Settings, under Models."));
     }
     let port = tokio::select! {
         port = ensure_started_with(app, room() + BASE_CONTEXT) => port?,

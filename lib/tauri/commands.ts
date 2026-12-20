@@ -32,6 +32,7 @@ import type {
 	ReadinessCheck,
 	ReadinessReport,
 	RewriteStatus,
+	VoiceStatus,
 	ShortcutKey,
 	LineFix,
 	Microphone,
@@ -480,6 +481,21 @@ export async function transcribeFileToHistory(
 	return invokeCommand<HistoryEntry>("transcribe_file_to_history", {
 		audioPath,
 	});
+}
+
+export async function getVoiceStatus(): Promise<VoiceStatus | null> {
+	if (!isTauriRuntime()) return null;
+	return invokeCommand<VoiceStatus>("voice_status");
+}
+
+/** Downloads Loudio's voice; progress arrives as voice events. */
+export async function installVoice(): Promise<void> {
+	await invokeCommand<void>("voice_install");
+}
+
+/** Reads a short sentence in `voice`, until it ends or is stopped. */
+export async function previewVoice(voice: string): Promise<void> {
+	await invokeCommand<void>("voice_preview", { voice });
 }
 
 export async function getRewriteStatus(): Promise<RewriteStatus | null> {

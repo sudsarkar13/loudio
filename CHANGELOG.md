@@ -6,6 +6,15 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+### 🚀 Highlights & Features
+- Answers are read aloud in Loudio's own voice, made on this computer: 28 English voices,
+  American and British, women and men, each with Listen and Use. A one-time 395 MB
+  download (the sherpa-onnx engine and the Kokoro model). Until then, and for Hindi or
+  Bengali text, the system's voice reads as before.
+- Models moved into Settings, with a tab for each kind: Speech to text, Rewriting, Read
+  aloud, Scores and Other models.
+- Tabs sit together in one bar, the selected one in blue.
+
 ### 🐛 Fixed Bugs & Issues
 - The rewriting model is freed after 10 minutes unused, giving back about 1.3 GB of
   memory. A dictation started after that loads it again while you speak, and waits up

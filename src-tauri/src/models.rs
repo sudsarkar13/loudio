@@ -118,6 +118,13 @@ pub struct AppSettings {
     /// Show Loudio's icon in the Dock (macOS). The menu-bar icon stays either way.
     #[serde(default = "default_true")]
     pub show_in_dock: bool,
+    /// The voice answers are read aloud in, by its id in `work::voice::VOICES`.
+    #[serde(default = "default_read_aloud_voice")]
+    pub read_aloud_voice: String,
+}
+
+fn default_read_aloud_voice() -> String {
+    "am_michael".into()
 }
 
 fn default_dictation_key() -> String {

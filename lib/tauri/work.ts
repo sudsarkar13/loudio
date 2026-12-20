@@ -76,8 +76,9 @@ export async function pinAnswer(id: string, message: number): Promise<OpenedChat
 
 /** Reads a text aloud on this computer, until it ends or is stopped. */
 export async function readAloud(text: string): Promise<void> {
-	if (isLinuxDesktop()) return invokeCommand("read_aloud", { text });
 	await stopReading();
+	// Loudio's own voice, or Linux's speech service; the page's own otherwise.
+	if (isTauriRuntime() && (await invokeCommand<boolean>("read_aloud", { text }))) return;
 	await new Promise<void>((done) => {
 		const speech = new SpeechSynthesisUtterance(text);
 		speech.onend = () => done();
@@ -87,8 +88,8 @@ export async function readAloud(text: string): Promise<void> {
 }
 
 export async function stopReading(): Promise<void> {
-	if (isLinuxDesktop()) await invokeCommand("stop_reading");
-	else window.speechSynthesis.cancel();
+	if (isTauriRuntime()) await invokeCommand("stop_reading");
+	if (!isLinuxDesktop()) window.speechSynthesis.cancel();
 }
 
 export async function deleteChat(id: string): Promise<void> {

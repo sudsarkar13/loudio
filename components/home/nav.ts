@@ -1,6 +1,5 @@
 import {
 	BookText,
-	Boxes,
 	CircleHelp,
 	GraduationCap,
 	History,
@@ -55,7 +54,6 @@ export const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
 	{
 		title: "Help",
 		items: [
-			{ id: "models", label: "Models", icon: Boxes },
 			{ id: "help", label: "Help", icon: CircleHelp },
 		],
 	},

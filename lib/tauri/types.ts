@@ -149,6 +149,25 @@ export interface BarExtensionStatus {
 }
 
 /** Whether Clearer and Shorter can run here. */
+export interface Voice {
+	id: string;
+	name: string;
+	/** The country whose English it speaks. */
+	country: string;
+	woman: boolean;
+}
+
+export interface VoiceStatus {
+	ready: boolean;
+	/** A download is under way, perhaps started before the page was opened. */
+	installing: boolean;
+	/** What is left to download; null where there is no voice for this computer. */
+	downloadBytes: number | null;
+	voices: Voice[];
+}
+
+export type VoiceProgress = Omit<RewriteProgress, "part">;
+
 export interface RewriteStatus {
 	engineReady: boolean;
 	/** Installed but fails to start; reinstalling usually fixes it. */

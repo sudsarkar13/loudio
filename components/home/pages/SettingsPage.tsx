@@ -9,6 +9,7 @@ import { Check, Info, X } from "lucide-react";
 
 import { AboutLoudio } from "@/components/home/AboutLoudio";
 import { KeyChip, Select, SettingRow, Switch } from "@/components/home/parts";
+import { ModelsHelp } from "@/components/home/ModelsHelp";
 import { ShortcutControl } from "@/components/home/ShortcutControl";
 import { useBarExtension } from "@/components/home/useBarExtension";
 import { revealDiagnosticsLogs } from "@/lib/diagnostics";
@@ -28,6 +29,7 @@ import type { AppSettings, RuntimeProfile } from "@/lib/types";
 export type SettingsSection =
 	| "general"
 	| "speech"
+	| "models"
 	| "dictation"
 	| "system"
 	| "privacy"
@@ -43,6 +45,7 @@ const SECTION_GROUPS: Array<{ title: string; items: Array<{ id: Section; label: 
 			{ id: "general", label: "General" },
 			{ id: "dictation", label: "Dictation" },
 			{ id: "speech", label: "Speech" },
+			{ id: "models", label: "Models" },
 		],
 	},
 	{
@@ -633,6 +636,11 @@ export function SettingsPage(props: SettingsPageProps) {
 								</Group>
 							:	null}
 						</>
+					: section === "models" ?
+						<ModelsHelp
+							readAloudVoice={settings.readAloudVoice ?? "am_michael"}
+							onReadAloudVoice={(readAloudVoice) => patch({ readAloudVoice })}
+						/>
 					: section === "speech" ?
 						<>
 							<Group title="Engine">

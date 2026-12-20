@@ -1,7 +1,7 @@
 import type { UseRewriteResult } from "@/components/home/useRewrite";
 import type { RewriteProgress, RewriteStatus } from "@/lib/tauri/types";
 
-export function ProgressLine({ progress }: { progress: RewriteProgress | null }) {
+export function ProgressLine({ progress }: { progress: Omit<RewriteProgress, "part"> | null }) {
 	if (!progress) return null;
 	return (
 		<div

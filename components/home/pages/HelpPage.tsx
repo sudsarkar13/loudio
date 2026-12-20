@@ -281,7 +281,7 @@ const FEATURES: Feature[] = [
 		title: "Models",
 		what: "One speech model turns speech into text; one rewriting model handles tones, punctuation and summaries.",
 		how: [
-			"The Models page lists every model Loudio can run, with its size and the memory it needs, and suggests one of each for this computer.",
+			"Settings > Models lists every model Loudio can run, a tab for each kind, with its size and the memory it needs, and suggests one of each for this computer.",
 			"Click a model for its details, then Use this to switch, or download and delete it.",
 			"Action needed at the bottom left? Click it, then press Set up Loudio: it gets what is missing and turns dictation on.",
 		],

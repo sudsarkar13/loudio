@@ -371,10 +371,16 @@ pub fn run() {
             work::chats_rename,
             #[cfg(desktop)]
             work::chats_pin,
-            #[cfg(target_os = "linux")]
+            #[cfg(desktop)]
             work::read_aloud,
-            #[cfg(target_os = "linux")]
+            #[cfg(desktop)]
             work::stop_reading,
+            #[cfg(desktop)]
+            work::voice_preview,
+            #[cfg(desktop)]
+            work::voice_status,
+            #[cfg(desktop)]
+            work::voice_install,
             #[cfg(desktop)]
             work::chats_delete,
             #[cfg(desktop)]
@@ -465,6 +471,9 @@ pub fn run() {
                 crate::rewrite::stop_now();
                 #[cfg(desktop)]
                 crate::work::servers::stop_all();
+                // The voice would go on reading after Loudio is gone.
+                #[cfg(desktop)]
+                crate::work::stop_reading();
                 #[cfg(debug_assertions)]
                 crate::agent_bridge::remove_handshake(_app_handle);
             }
