@@ -14,11 +14,13 @@ publish a tag with no matching section.
 - Models moved into Settings, with a tab for each kind: Speech to text, Rewriting, Read
   aloud, Scores and Other models.
 - Tabs sit together in one bar, the selected one in blue.
+- Settings opens nearly as large as the window.
 
 ### 🐛 Fixed Bugs & Issues
 - The rewriting model is freed after 10 minutes unused, giving back about 1.3 GB of
   memory. A dictation started after that loads it again while you speak, and waits up
   to 8 seconds for it.
+- On Ubuntu the window's corners stay round while Settings is open.
 
 ## [v1.1.0-alpha.10] - 2026-12-19
 

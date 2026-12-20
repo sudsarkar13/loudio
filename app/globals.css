@@ -4157,6 +4157,26 @@ summary:focus-visible {
 	animation: overlay-in 180ms var(--ease-out);
 }
 
+/* Settings takes nearly the whole window, so little of it is blurred. On macOS
+   the window's buttons are drawn by the system at the top left, and get the top
+   margin to sit in. */
+.settings-overlay.settings-full {
+	padding: 2.5rem 1rem 1rem;
+	background: rgba(4, 7, 11, 0.35);
+	backdrop-filter: blur(3px) saturate(120%);
+	-webkit-backdrop-filter: blur(3px) saturate(120%);
+}
+
+.own-window .settings-overlay.settings-full,
+.caption-window .settings-overlay.settings-full {
+	padding: 1rem;
+}
+
+/* Linux: the window's corners are the page's, and stay round under it. */
+.own-window:not(.window-full) .settings-overlay {
+	border-radius: 12px;
+}
+
 .settings-overlay.is-closing {
 	animation: overlay-out 150ms ease-in forwards;
 }
@@ -4164,8 +4184,8 @@ summary:focus-visible {
 .settings-dialog {
 	display: flex;
 	flex-direction: column;
-	width: min(920px, 100%);
-	height: min(660px, 100%);
+	width: 100%;
+	height: 100%;
 	overflow: hidden;
 	border: 1px solid rgba(255, 255, 255, 0.09);
 	border-radius: 16px;

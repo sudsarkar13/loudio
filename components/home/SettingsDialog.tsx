@@ -48,7 +48,7 @@ export function SettingsDialog({ onClose, children }: SettingsDialogProps) {
 
 	return (
 		<div
-			className={isClosing ? "settings-overlay is-closing" : "settings-overlay"}
+			className={isClosing ? "settings-overlay settings-full is-closing" : "settings-overlay settings-full"}
 			onMouseDown={(event) => {
 				// Only a press that starts on the backdrop closes it, so dragging
 				// a slider out of the panel does not.
