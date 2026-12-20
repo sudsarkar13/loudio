@@ -84,7 +84,8 @@ pub struct AppSettings {
     #[serde(default = "default_true")]
     pub show_tips: bool,
     /// The local model punctuates every tone, Exact and Light included. Keeps
-    /// the model loaded (about 1.3 GB of memory).
+    /// the model loaded (about 1.3 GB of memory) until it goes unused for 10
+    /// minutes.
     #[serde(default = "default_true")]
     pub smart_punctuation: bool,
     /// The languages the person speaks, the first being their main one. With

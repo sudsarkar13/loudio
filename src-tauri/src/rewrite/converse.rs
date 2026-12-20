@@ -112,6 +112,7 @@ async fn ask(
     stopping: &mut watch::Receiver<bool>,
     on_text: &mut impl FnMut(&str),
 ) -> Result<Turn> {
+    let _in_use = super::InUse::new();
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await?;
     let request = format!(
         "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",

@@ -1173,8 +1173,10 @@ download of 17 MB on macOS, 37 MB on Linux, 39 MB on Windows, which comes along 
 **Settings.** `cleanupLevel` = `exact`, `smartPunctuation` = on, `rewriteModel` =
 `qwen2.5-1.5b`.
 
-**Memory.** The model stays loaded while a rewriting tone or the punctuation is on: about 1.3 GB
-for the default. After only comparing, it is freed after 5 minutes.
+**Memory.** The model is loaded while a rewriting tone or the punctuation is on: about 1.3 GB
+for the default. Unused for 10 minutes, it is freed, and starting a dictation loads it again; that
+dictation waits up to 8 seconds for it, and is typed as heard if it takes longer. After only
+comparing, it is freed after 5 minutes.
 
 **Platforms.** macOS, Linux and Windows work: on Windows all four tones were compared with Qwen2.5 1.5B.
 Android: not built.

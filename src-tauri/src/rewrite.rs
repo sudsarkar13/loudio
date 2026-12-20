@@ -10,7 +10,8 @@
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
-    time::Duration,
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    time::{Duration, Instant},
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -681,6 +682,117 @@ struct Server {
 
 static SERVER: Mutex<Option<Server>> = Mutex::const_new(None);
 
+/// Unused this long, the model is stopped to give its memory back. The next
+/// dictation starts it again as recording begins.
+const IDLE_STOP: Duration = Duration::from_secs(10 * 60);
+const IDLE_LOOKS_EVERY: Duration = Duration::from_secs(60);
+/// How long a dictation waits for a model woken as it began.
+const WAKE_WAIT: Duration = Duration::from_secs(8);
+
+static LAST_USED: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+/// Requests the model is answering now.
+static IN_USE: AtomicUsize = AtomicUsize::new(0);
+/// Stopped for being unused, so the next dictation should start it.
+static IDLED: AtomicBool = AtomicBool::new(false);
+/// Being started by a dictation, which waits for it.
+static WAKING: AtomicBool = AtomicBool::new(false);
+static WATCHING: AtomicBool = AtomicBool::new(false);
+
+fn touch() {
+    if let Ok(mut last) = LAST_USED.lock() {
+        *last = Some(Instant::now());
+    }
+}
+
+/// A request to the model: while one is held, the model is not stopped.
+pub(crate) struct InUse;
+
+impl InUse {
+    pub(crate) fn new() -> Self {
+        IN_USE.fetch_add(1, Ordering::SeqCst);
+        touch();
+        Self
+    }
+}
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        touch();
+        IN_USE.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn idle_for_long() -> bool {
+    IN_USE.load(Ordering::SeqCst) == 0
+        && !WAKING.load(Ordering::SeqCst)
+        && LAST_USED.lock().is_ok_and(|last| last.is_some_and(|at| at.elapsed() >= IDLE_STOP))
+}
+
+/// Looks now and then whether the model has gone unused, and stops it if so.
+fn watch_idle(app: &AppHandle) {
+    if WATCHING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(IDLE_LOOKS_EVERY).await;
+            let running = SERVER.lock().await.as_ref().is_some_and(|server| server.ready);
+            if !running || !idle_for_long() {
+                continue;
+            }
+            stop().await;
+            IDLED.store(true, Ordering::SeqCst);
+            crate::diagnostics::record(
+                &app,
+                &crate::diagnostics::DiagnosticEvent {
+                    level: "info".into(),
+                    scope: "rewrite".into(),
+                    message: "Model stopped after 10 minutes unused".into(),
+                    fields: serde_json::Value::Null,
+                },
+            );
+        }
+    });
+}
+
+/// As a dictation begins: starts again a model stopped for being unused, so
+/// it is ready, or nearly, when the words are.
+pub fn wake(app: &AppHandle) {
+    if !IDLED.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    let wanted = crate::paths::settings_path(app)
+        .and_then(|path| AppSettings::load_or_default(&path))
+        .is_ok_and(|settings| wanted(app, &settings));
+    if !wanted {
+        return;
+    }
+    WAKING.store(true, Ordering::SeqCst);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = ensure_started(&app).await {
+            eprintln!("The rewrite model did not start: {error:#}");
+        }
+        WAKING.store(false, Ordering::SeqCst);
+    });
+}
+
+/// The port of a ready model. One being woken for this dictation is waited
+/// for a little; any other is not.
+async fn ready_port() -> Option<u16> {
+    let started = Instant::now();
+    loop {
+        if let Some(server) = SERVER.lock().await.as_ref().filter(|server| server.ready) {
+            return Some(server.port);
+        }
+        if !WAKING.load(Ordering::SeqCst) || started.elapsed() >= WAKE_WAIT {
+            return None;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 /// Room for a meeting part of 1,200 words or a selection being edited, with the
 /// answer: 2,048 tokens was too few for either.
 const BASE_CONTEXT: u32 = 4096;
@@ -788,6 +900,8 @@ async fn ensure_started_with(app: &AppHandle, context: u32) -> Result<u16> {
     if let Some(server) = SERVER.lock().await.as_mut() {
         server.ready = true;
     }
+    touch();
+    watch_idle(app);
     Ok(port)
 }
 
@@ -875,6 +989,7 @@ async fn http(
     body: Option<&str>,
     timeout: Duration,
 ) -> Result<(u16, String)> {
+    let _in_use = InUse::new();
     let exchange = async {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).await?;
         let body = body.unwrap_or("");
@@ -909,15 +1024,9 @@ pub async fn rewrite(app: &AppHandle, text: &str, style: Style, before: Option<&
     if !worth_rewriting(text) {
         return None;
     }
-    // Never wait for a model to load: start it for next time and move on.
-    let port = {
-        let slot = SERVER.lock().await;
-        match slot.as_ref() {
-            Some(server) if server.ready => Some(server.port),
-            _ => None,
-        }
-    };
-    let Some(port) = port else {
+    // Never wait for a model to load, unless this dictation woke it: start it
+    // for next time and move on.
+    let Some(port) = ready_port().await else {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             let _ = ensure_started(&app).await;
@@ -1060,10 +1169,7 @@ pub async fn punctuate(text: &str) -> Option<String> {
     if !worth_rewriting(text) {
         return None;
     }
-    let port = {
-        let slot = SERVER.lock().await;
-        slot.as_ref().filter(|server| server.ready).map(|server| server.port)?
-    };
+    let port = ready_port().await?;
     let parts = in_parts(text);
     let long = is_long(text);
     let started = std::time::Instant::now();

@@ -6,6 +6,11 @@ publish a tag with no matching section.
 
 ## [Unreleased]
 
+### 🐛 Fixed Bugs & Issues
+- The rewriting model is freed after 10 minutes unused, giving back about 1.3 GB of
+  memory. A dictation started after that loads it again while you speak, and waits up
+  to 8 seconds for it.
+
 ## [v1.1.0-alpha.10] - 2026-12-19
 
 An alpha for developers and testers: meeting notes you can listen to and keep. Built

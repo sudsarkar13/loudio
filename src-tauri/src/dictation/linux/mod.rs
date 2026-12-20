@@ -459,6 +459,7 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
                     match Recorder::start() {
                         Ok(active) => {
                             recorder = Some(active);
+                            crate::rewrite::wake(app);
                             crate::tray::dictation_listening(app, true);
                             show("listening", locked, None);
                             log(app, "info", "Listening".into());

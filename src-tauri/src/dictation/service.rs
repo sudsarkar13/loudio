@@ -377,6 +377,7 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
                 Action::Start { locked } => match Recorder::start() {
                     Ok(active) => {
                         recorder = Some(active);
+                        crate::rewrite::wake(app);
                         super::field::wake_front_app();
                         bar::show(app, "listening", locked, None);
                     }
