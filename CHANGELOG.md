@@ -18,6 +18,9 @@ publish a tag with no matching section.
 - Chat can look at the computer, and explain what it finds: disk space, memory, battery,
   the programs using the most memory and processor, the system, and Loudio's own files.
   It only looks; it changes nothing.
+- Chat remembers short notes about you, in one file on this computer. Each note it offers
+  waits for your OK, and can be undone. See, change, delete, import and export the notes in
+  Settings, under Memory, and turn off "Learn from chats" there. Notes never reach a website.
 
 ### 🐛 Fixed Bugs & Issues
 - The rewriting model is freed after 10 minutes unused, giving back about 1.3 GB of

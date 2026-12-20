@@ -73,6 +73,10 @@ pub enum Message {
         /// time, so it need not read them anew.
         #[serde(default)]
         context: String,
+        /// The memory notes given with it, by number. Their text is read
+        /// when the model is asked, so a note forgotten since is left out.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        notes: Vec<u32>,
         at_ms: u64,
     },
     Assistant {
@@ -306,11 +310,11 @@ fn undo_path(app: &AppHandle, id: &str, step: &str) -> Result<PathBuf> {
     Ok(dir.join(format!("{step}.json")))
 }
 
-pub fn keep_before(app: &AppHandle, id: &str, step: &str, before: &Before) -> Result<()> {
+pub fn keep_before(app: &AppHandle, id: &str, step: &str, before: &impl Serialize) -> Result<()> {
     Ok(fs::write(undo_path(app, id, step)?, serde_json::to_vec(before)?)?)
 }
 
-pub fn before(app: &AppHandle, id: &str, step: &str) -> Result<Before> {
+pub fn before<T: serde::de::DeserializeOwned>(app: &AppHandle, id: &str, step: &str) -> Result<T> {
     let bytes = fs::read(undo_path(app, id, step)?).map_err(|_| anyhow!("The copy from before this change is gone."))?;
     Ok(serde_json::from_slice(&bytes)?)
 }

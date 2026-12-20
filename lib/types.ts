@@ -67,6 +67,8 @@ export interface AppSettings {
 	notesMicrophone?: string;
 	/** The voice answers are read aloud in, such as "am_michael". */
 	readAloudVoice?: string;
+	/** Chat may offer notes to remember; each waits for an OK. */
+	learnFromChats?: boolean;
 	/** With text selected, a spoken instruction ("make this shorter") edits it. */
 	editByVoice: boolean;
 	/** Closing the window leaves Loudio running in the menu bar. */

@@ -83,7 +83,13 @@ function WaitingStep({ step, area, onAnswer }: { step: ChatStep; area: Chat["are
 			:	null}
 			<div className="step-actions">
 				<button type="button" className="btn btn-primary" onClick={() => onAnswer(step.id, true)}>
-					{step.change ? (step.change.isNew ? "Make it" : "Change it") : "Allow"}
+					{step.change ?
+						step.change.isNew ? "Make it" : "Change it"
+					: step.tool === "remember" ?
+						"Remember"
+					: step.tool === "forget_note" ?
+						"Forget"
+					:	"Allow"}
 				</button>
 				{area === "code" && step.change ?
 					<button type="button" className="btn" onClick={() => onAnswer(step.id, true, true)}>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
+	Brain,
 	ChevronRight,
 	CircleAlert,
 	CircleCheck,
@@ -25,6 +26,7 @@ export interface StepActions {
 }
 
 const BROWSING = new Set(["open_page", "read_page", "click", "fill", "choose", "your_turn"]);
+const MEMORY = new Set(["remember", "forget_note"]);
 
 function StepIcon({ step }: { step: ChatStep }) {
 	if (step.status === "failed") return <CircleAlert size={14} aria-hidden="true" />;
@@ -32,6 +34,7 @@ function StepIcon({ step }: { step: ChatStep }) {
 	if (step.change) return <FilePen size={14} aria-hidden="true" />;
 	if (BROWSING.has(step.tool)) return <Globe size={14} aria-hidden="true" />;
 	if (step.tool === "look_at_computer") return <Monitor size={14} aria-hidden="true" />;
+	if (MEMORY.has(step.tool)) return <Brain size={14} aria-hidden="true" />;
 	return step.tool.startsWith("search") ? <Search size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />;
 }
 
@@ -55,11 +58,13 @@ function EndedStep({ step, actions, isWorking }: { step: ChatStep; actions: Step
 			{step.change ?
 				<DiffView change={step.change} />
 			:	<pre className="step-result">{step.result}</pre>}
-			{step.change && step.status === "done" ?
+			{(step.change || MEMORY.has(step.tool)) && step.status === "done" ?
 				<div className="step-actions">
-					<button type="button" className="btn btn-ghost" onClick={() => actions.onOpenFile(step.change!.path)}>
-						<Eye size={14} aria-hidden="true" /> Open
-					</button>
+					{step.change ?
+						<button type="button" className="btn btn-ghost" onClick={() => actions.onOpenFile(step.change!.path)}>
+							<Eye size={14} aria-hidden="true" /> Open
+						</button>
+					:	null}
 					<button type="button" className="btn btn-ghost" disabled={isWorking} onClick={() => actions.onUndo(step.id)}>
 						<Undo2 size={14} aria-hidden="true" /> Undo
 					</button>
@@ -81,7 +86,8 @@ function inShort(steps: ChatStep[]): string {
 	const changed = count((step) => step.change?.isNew === false);
 	const browsed = count((step) => BROWSING.has(step.tool));
 	const looked = count((step) => step.tool === "look_at_computer");
-	const other = done.length - read - searched - made - changed - browsed - looked;
+	const remembered = count((step) => MEMORY.has(step.tool));
+	const other = done.length - read - searched - made - changed - browsed - looked - remembered;
 	const undone = steps.filter((step) => step.status === "undone").length;
 	const missed = steps.length - done.length - undone;
 	const parts = [
@@ -91,6 +97,7 @@ function inShort(steps: ChatStep[]): string {
 		changed && `changed ${files(changed)}`,
 		browsed && "used the browser",
 		looked && "looked at the computer",
+		remembered && "changed the memory",
 		other && (other === 1 ? "took a step" : `took ${other} steps`),
 		undone && `${undone} undone`,
 		missed && `${missed} did not go through`,

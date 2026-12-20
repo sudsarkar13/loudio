@@ -382,6 +382,18 @@ pub fn run() {
             #[cfg(desktop)]
             work::voice_install,
             #[cfg(desktop)]
+            work::memory_list,
+            #[cfg(desktop)]
+            work::memory_save,
+            #[cfg(desktop)]
+            work::memory_delete,
+            #[cfg(desktop)]
+            work::memory_export,
+            #[cfg(desktop)]
+            work::memory_import_check,
+            #[cfg(desktop)]
+            work::memory_import,
+            #[cfg(desktop)]
             work::chats_delete,
             #[cfg(desktop)]
             work::projects_list,

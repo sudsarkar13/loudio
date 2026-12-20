@@ -5,10 +5,11 @@ import {
 	type ReactNode,
 	type SetStateAction,
 } from "react";
-import { Check, Info, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 
 import { AboutLoudio } from "@/components/home/AboutLoudio";
-import { KeyChip, Select, SettingRow, Switch } from "@/components/home/parts";
+import { KeyChip, SettingGroup as Group, Select, SettingRow, Switch } from "@/components/home/parts";
+import { MemorySettings } from "@/components/home/MemorySettings";
 import { ModelsHelp } from "@/components/home/ModelsHelp";
 import { ShortcutControl } from "@/components/home/ShortcutControl";
 import { useBarExtension } from "@/components/home/useBarExtension";
@@ -30,6 +31,7 @@ export type SettingsSection =
 	| "general"
 	| "speech"
 	| "models"
+	| "memory"
 	| "dictation"
 	| "system"
 	| "privacy"
@@ -46,6 +48,7 @@ const SECTION_GROUPS: Array<{ title: string; items: Array<{ id: Section; label: 
 			{ id: "dictation", label: "Dictation" },
 			{ id: "speech", label: "Speech" },
 			{ id: "models", label: "Models" },
+			{ id: "memory", label: "Memory" },
 		],
 	},
 	{
@@ -95,36 +98,6 @@ interface SettingsPageProps {
 	initialSection?: Section;
 	/** Closes the panel Settings is shown in. */
 	onClose: () => void;
-}
-
-/** A titled card of settings. `info` is an explanation, not a setting: it
- *  stays behind an ⓘ beside the title until asked for. */
-function Group({ title, info, children }: { title?: string; info?: ReactNode; children: ReactNode }) {
-	const [showInfo, setShowInfo] = useState<boolean>(false);
-	return (
-		<section className="setting-group">
-			{title ?
-				<h3 className="setting-group-title">
-					{title}
-					{info ?
-						<button
-							type="button"
-							className="info-btn"
-							aria-label={`About ${title}`}
-							aria-expanded={showInfo}
-							title={`About ${title}`}
-							onClick={() => setShowInfo(!showInfo)}>
-							<Info size={14} />
-						</button>
-					:	null}
-				</h3>
-			:	null}
-			{info && showInfo ?
-				<p className="setting-note setting-group-info">{info}</p>
-			:	null}
-			<div className="setting-card">{children}</div>
-		</section>
-	);
 }
 
 /** The languages Auto Detect keeps to: the main one first, then the others. */
@@ -640,6 +613,11 @@ export function SettingsPage(props: SettingsPageProps) {
 						<ModelsHelp
 							readAloudVoice={settings.readAloudVoice ?? "am_michael"}
 							onReadAloudVoice={(readAloudVoice) => patch({ readAloudVoice })}
+						/>
+					: section === "memory" ?
+						<MemorySettings
+							learn={settings.learnFromChats ?? true}
+							onLearn={(learnFromChats) => patch({ learnFromChats })}
 						/>
 					: section === "speech" ?
 						<>

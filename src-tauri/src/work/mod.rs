@@ -7,6 +7,7 @@ mod computer;
 mod diff;
 mod engine;
 mod files;
+mod memory;
 mod projects;
 mod voice;
 pub mod servers;
@@ -154,6 +155,7 @@ fn say(
     }
     files.truncate(6);
     let (files, context) = engine::with_text(&root, files);
+    let notes = if browser && chat.area == Area::Code { Vec::new() } else { engine::notes_for(app, &chat, text) };
     let said = chats::update(app, &chat.id, |chat| {
         chat.mode = mode;
         chat.browser = browser && chat.area == Area::Code;
@@ -167,7 +169,7 @@ fn say(
         if chat.title.is_empty() {
             chat.title = chats::title_from(text);
         }
-        chat.messages.push(Message::User { text: text.to_string(), files, context, at_ms: chats::now_ms() });
+        chat.messages.push(Message::User { text: text.to_string(), files, context, notes, at_ms: chats::now_ms() });
     });
     match said {
         Ok(chat) => {
@@ -285,6 +287,38 @@ pub fn voice_status(app: AppHandle) -> voice::Status {
 #[tauri::command]
 pub async fn voice_install(app: AppHandle) -> Result<(), String> {
     voice::install(&app).await.map_err(text_error)
+}
+
+#[tauri::command]
+pub async fn memory_list(app: AppHandle) -> Result<Vec<memory::Note>, String> {
+    memory::list(&app).map_err(text_error)
+}
+
+/// A new note, or a change to note `number`.
+#[tauri::command]
+pub async fn memory_save(app: AppHandle, number: Option<u32>, text: String, kind: memory::Kind) -> Result<Vec<memory::Note>, String> {
+    memory::save(&app, number, &text, kind).map_err(text_error)
+}
+
+#[tauri::command]
+pub async fn memory_delete(app: AppHandle, number: u32) -> Result<Vec<memory::Note>, String> {
+    memory::delete(&app, number).map_err(text_error)
+}
+
+#[tauri::command]
+pub async fn memory_export(app: AppHandle) -> Result<String, String> {
+    memory::export(&app).map_err(text_error)
+}
+
+/// What importing would do, shown before the person says yes.
+#[tauri::command]
+pub async fn memory_import_check(app: AppHandle, text: String) -> Result<memory::Import, String> {
+    memory::import_check(&app, &text).map_err(text_error)
+}
+
+#[tauri::command]
+pub async fn memory_import(app: AppHandle, text: String) -> Result<memory::Import, String> {
+    memory::import(&app, &text).map_err(text_error)
 }
 
 #[tauri::command]

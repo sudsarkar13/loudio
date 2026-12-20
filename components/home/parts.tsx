@@ -107,6 +107,36 @@ export function EmptyState({
 	);
 }
 
+/** A titled card of settings. `info` is an explanation, not a setting: it
+ *  stays behind an ⓘ beside the title until asked for. */
+export function SettingGroup({ title, info, children }: { title?: string; info?: ReactNode; children: ReactNode }) {
+	const [showInfo, setShowInfo] = useState<boolean>(false);
+	return (
+		<section className="setting-group">
+			{title ?
+				<h3 className="setting-group-title">
+					{title}
+					{info ?
+						<button
+							type="button"
+							className="info-btn"
+							aria-label={`About ${title}`}
+							aria-expanded={showInfo}
+							title={`About ${title}`}
+							onClick={() => setShowInfo(!showInfo)}>
+							<Info size={14} />
+						</button>
+					:	null}
+				</h3>
+			:	null}
+			{info && showInfo ?
+				<p className="setting-note setting-group-info">{info}</p>
+			:	null}
+			<div className="setting-card">{children}</div>
+		</section>
+	);
+}
+
 /** One setting: what it is on the left, how to change it on the right. */
 export function SettingRow({
 	title,

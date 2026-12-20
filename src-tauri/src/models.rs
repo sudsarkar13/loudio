@@ -121,6 +121,9 @@ pub struct AppSettings {
     /// The voice answers are read aloud in, by its id in `work::voice::VOICES`.
     #[serde(default = "default_read_aloud_voice")]
     pub read_aloud_voice: String,
+    /// Chat may offer notes to remember. Each waits for the person's OK.
+    #[serde(default = "default_true")]
+    pub learn_from_chats: bool,
 }
 
 fn default_read_aloud_voice() -> String {

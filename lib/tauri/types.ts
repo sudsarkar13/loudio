@@ -414,6 +414,28 @@ export interface FileChange {
 	diff: { added: number; removed: number; lines: DiffLine[] };
 }
 
+export type MemoryKind = "person" | "work" | "likes" | "other";
+
+/** A note Chat remembers about the person. */
+export interface MemoryNote {
+	/** Never changes and is never given to another note. */
+	number: number;
+	text: string;
+	kind: MemoryKind;
+	by: "you" | "chat" | "import";
+	madeMs: number;
+	changedMs: number;
+	usedMs: number;
+}
+
+/** What importing a memory file does. */
+export interface MemoryImport {
+	added: MemoryNote[];
+	changed: MemoryNote[];
+	same: number;
+	rejected: number;
+}
+
 export interface ChatStep {
 	kind: "step";
 	id: string;

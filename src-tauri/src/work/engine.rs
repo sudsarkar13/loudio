@@ -16,7 +16,9 @@ use super::{
     browsing, computer,
     chats::{self, Area, Before, Change, Chat, Message, Mode, StepStatus},
     diff::diff,
-    files, projects,
+    files,
+    memory::{self, Note},
+    projects,
 };
 use crate::rewrite::converse::{converse, room, ToolCall};
 
@@ -32,7 +34,7 @@ const ANSWER: u32 = 1_200;
 const LONG_ANSWER: u32 = 3_000;
 /// What the tools take of the room, beside the conversation, and those of the
 /// browser on top.
-const TOOLS: u32 = 700;
+const TOOLS: u32 = 800;
 const BROWSER_TOOLS: u32 = 700;
 /// Characters of one result, so that one file does not fill the room.
 const MOST_RESULT: usize = 7_000;
@@ -58,7 +60,8 @@ pub(super) fn tool(name: &str, description: &str, properties: Value, required: &
     }})
 }
 
-fn tools(chat: &Chat) -> Vec<Value> {
+/// `learn`: the model may offer notes to remember.
+fn tools(chat: &Chat, learn: bool) -> Vec<Value> {
     let text = |description: &str| json!({ "type": "string", "description": description });
     let mut tools = vec![
         tool("list_files", "List the files.", json!({}), &[]),
@@ -98,13 +101,34 @@ fn tools(chat: &Chat) -> Vec<Value> {
             &["path", "content"],
         ));
     }
+    // The notes never reach a website.
+    if chat.mode != Mode::Plan && !chat.browser {
+        if learn {
+            tools.push(tool(
+                memory::REMEMBER,
+                "Keep a short lasting fact about the person for later chats. The person says yes first.",
+                json!({
+                    "text": text("One short line about the person, like: Works as a nurse"),
+                    "kind": { "type": "string", "enum": ["person", "work", "likes", "other"] },
+                    "replaces": { "type": "integer", "description": "The number of a note this corrects" },
+                }),
+                &["text"],
+            ));
+        }
+        tools.push(tool(
+            memory::FORGET,
+            "Forget one of the notes. The person says yes first.",
+            json!({ "number": { "type": "integer", "description": "The note's number" } }),
+            &["number"],
+        ));
+    }
     if chat.browser {
         tools.extend(browsing::tools(chat.mode == Mode::Plan));
     }
     tools
 }
 
-fn instructions(chat: &Chat, root: &Path, project: Option<&str>) -> String {
+fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool) -> String {
     let mut told = String::from(
         "You are Loudio, a knowledgeable assistant that runs on the person's own computer. \
          Answer in the person's language and in plain words, as long as they ask for. \
@@ -137,6 +161,25 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>) -> String {
         told.push_str(&browsing::coming_days());
     } else {
         told.push_str("You have no internet, so say so when asked for news, weather or prices.\n");
+    }
+    if !chat.browser {
+        told.push_str(
+            "Notes under the person's messages are what you remember about them from earlier chats. \
+             Use them when they help, without reciting them.\n",
+        );
+        if chat.mode != Mode::Plan && learn {
+            told.push_str(
+                "When the person tells you a lasting fact about themselves that will help in later chats, such as \
+                 their name, work, family or what they like, call remember with one short line about them. \
+                 They say yes or no to each note. Never keep passwords, PINs, card or bank numbers, keys or tokens. \
+                 To correct a note, call remember with replaces set to its number; to forget one, call forget_note.\n",
+            );
+        } else if chat.mode != Mode::Plan {
+            told.push_str(
+                "Learning new notes is off. If the person asks you to remember something, tell them to add it in \
+                 Settings, under Memory. To forget a note, call forget_note.\n",
+            );
+        }
     }
     if chat.mode == Mode::Plan {
         told.push_str("Do not change anything now. Look, then give a short numbered plan and wait.\n");
@@ -171,8 +214,8 @@ fn cut(text: &str, most: usize) -> String {
 }
 
 /// The conversation as the model reads it. `most_result` shortens old results
-/// when room is short.
-fn conversation(chat: &Chat, told: &str, most_result: usize) -> Vec<Value> {
+/// when room is short. `notes` is the memory as it is now.
+fn conversation(chat: &Chat, told: &str, most_result: usize, notes: &[Note]) -> Vec<Value> {
     let mut told = told.to_string();
     if let Some(summary) = &chat.summary {
         told.push_str(&format!("\n\nEarlier in this conversation:\n{summary}"));
@@ -186,8 +229,13 @@ fn conversation(chat: &Chat, told: &str, most_result: usize) -> Vec<Value> {
     let from = chat.summarized.min(chat.messages.len());
     for (at, message) in chat.messages.iter().enumerate().skip(from) {
         match message {
-            Message::User { text, context, .. } => {
-                let content = if context.is_empty() { text.clone() } else { format!("{text}\n\n{context}") };
+            Message::User { text, context, notes: given, .. } => {
+                let mut content = if context.is_empty() { text.clone() } else { format!("{text}\n\n{context}") };
+                let remembered = if chat.browser { String::new() } else { memory::told(notes, given) };
+                if !remembered.is_empty() {
+                    content.push_str("\n\n");
+                    content.push_str(&remembered);
+                }
                 all.push(json!({ "role": "user", "content": content }));
             }
             Message::Assistant { text, .. } => all.push(json!({ "role": "assistant", "content": text })),
@@ -362,11 +410,14 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
         Err(_) => return Outcome::failed(format!("Tried {}", call.name), "The arguments are not valid JSON. Try again."),
     };
     // Only what it was offered: a plan changes nothing, whatever is asked.
-    if !tools(chat).iter().any(|tool| tool["function"]["name"] == call.name.as_str()) {
+    if !tools(chat, memory::learning(app)).iter().any(|tool| tool["function"]["name"] == call.name.as_str()) {
         return Outcome::failed(format!("Tried {}", call.name), "There is no such tool now.");
     }
     if browsing::is_tool(&call.name) {
         return browsing::use_tool(app, chat, &call.name, &arguments, shown).await;
+    }
+    if memory::is_tool(&call.name) {
+        return use_memory(app, chat, call, &arguments, shown);
     }
     let path = arguments["path"].as_str().unwrap_or_default().to_string();
     let reading = match call.name.as_str() {
@@ -422,6 +473,64 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
             Outcome { change, ..Outcome::done(change_label(&made, true), result) }
         }
         Err(error) => Outcome::failed(format!("Tried to change {path}"), error),
+    }
+}
+
+/// The notes most related to a message and not yet given in this chat: up to
+/// about 1,200 characters with the smaller room and 3,000 with the larger.
+pub fn notes_for(app: &AppHandle, chat: &Chat, text: &str) -> Vec<u32> {
+    let given = chat.messages.iter().skip(chat.summarized).filter_map(|message| match message {
+        Message::User { notes, .. } => Some(notes.iter().copied()),
+        _ => None,
+    });
+    let most = if room() >= 16_384 { 3_000 } else { 1_200 };
+    memory::for_message(app, text, most, &given.flatten().collect())
+}
+
+/// What outside text the model read in this answer, which may have asked it
+/// to change the memory.
+fn read_outside(chat: &Chat) -> Option<&'static str> {
+    chat.messages.iter().rev().take_while(|message| !matches!(message, Message::User { .. })).find_map(|message| match message {
+        Message::Step { tool, status: StepStatus::Done, .. } => match tool.as_str() {
+            "read_file" => Some("a file"),
+            "search_files" => Some("files"),
+            "search_notes" => Some("your meeting notes"),
+            computer::TOOL => Some("what is on the computer"),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+/// A memory change always waits for the person's OK, in every mode.
+fn use_memory(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>) -> Outcome {
+    let tried = if call.name == memory::FORGET { "Tried to forget a note" } else { "Tried to remember something" };
+    let proposal = match memory::propose(app, &call.name, arguments) {
+        Ok(proposal) => proposal,
+        Err(error) => return Outcome::failed(tried.into(), error),
+    };
+    let asked = match read_outside(chat) {
+        Some(what) => format!("{} (asked after reading {what})", proposal.label(false)),
+        None => proposal.label(false),
+    };
+    let Some(shown) = shown else {
+        return Outcome::waiting(asked);
+    };
+    if shown != asked {
+        return Outcome::failed(asked, "The memory was changed meanwhile, so nothing was done.");
+    }
+    let made = memory::carry_out(app, &proposal);
+    let kept = made.as_ref().map_err(|error| anyhow!("{error}")).and_then(|made| chats::keep_before(app, &chat.id, &call.id, made));
+    match (made, kept) {
+        (Ok(made), Ok(())) => {
+            let result = match made.after {
+                Some(note) if made.before.is_none() => format!("Remembered, as note {}.", note.number),
+                Some(_) => "Changed.".into(),
+                None => "Forgotten. Do not use that note any more.".into(),
+            };
+            Outcome::done(proposal.label(true), result)
+        }
+        (Ok(_), Err(error)) | (Err(error), _) => Outcome::failed(asked, error),
     }
 }
 
@@ -544,21 +653,28 @@ fn set_step(chat: &mut Chat, step: &str, set: impl FnOnce(&mut StepStatus, &mut 
     }
 }
 
-/// Puts a file back as it was before a step, if nobody changed it since.
+/// Puts a file or a note back as it was before a step, if nobody changed it since.
 pub fn undo(app: &AppHandle, id: &str, step: &str) -> Result<Chat> {
     let chat = chats::load(app, id)?;
-    let is_done = chat.messages.iter().any(|message| {
-        matches!(message, Message::Step { id, status: StepStatus::Done, change: Some(_), .. } if id == step)
+    let done = chat.messages.iter().find_map(|message| match message {
+        Message::Step { id, tool, status: StepStatus::Done, change, .. } if id == step => Some((tool.as_str(), change.is_some())),
+        _ => None,
     });
-    if !is_done {
-        return Err(anyhow!("There is nothing to undo here."));
-    }
-    let root = root(app, &chat)?;
-    put_back(&root, &chats::before(app, id, step)?)?;
+    let said = match done {
+        Some((tool, _)) if memory::is_tool(tool) => {
+            memory::put_back(app, &chats::before(app, id, step)?)?;
+            "The person undid this. The memory is as it was before."
+        }
+        Some((_, true)) => {
+            put_back(&root(app, &chat)?, &chats::before(app, id, step)?)?;
+            "The person undid this change. The file is as it was before."
+        }
+        _ => return Err(anyhow!("There is nothing to undo here.")),
+    };
     chats::update(app, id, |chat| {
         set_step(chat, step, |status, result, _| {
             *status = StepStatus::Undone;
-            *result = "The person undid this change. The file is as it was before.".into();
+            *result = said.into();
         })
     })
 }
@@ -586,15 +702,17 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         let most_rounds = if chat.browser { MOST_ROUNDS_BROWSING } else { MOST_ROUNDS };
         let root = root(app, &chat)?;
         let project = chat.project.as_deref().and_then(|id| projects::get(app, id).ok()).map(|project| project.name);
-        let told = instructions(&chat, &root, project.as_deref());
-        let mut messages = conversation(&chat, &told, MOST_RESULT);
+        let learn = memory::learning(app);
+        let notes = memory::list(app).unwrap_or_default();
+        let told = instructions(&chat, &root, project.as_deref(), learn);
+        let mut messages = conversation(&chat, &told, MOST_RESULT, &notes);
         if estimate(&messages) + ANSWER > room() * 8 / 10 {
             shorten(app, id, stopping).await?;
             chat = chats::load(app, id)?;
-            messages = conversation(&chat, &told, MOST_RESULT);
+            messages = conversation(&chat, &told, MOST_RESULT, &notes);
             // One long message or file can be too much by itself.
             if estimate(&messages) + ANSWER > room() * 9 / 10 {
-                messages = conversation(&chat, &told, 900);
+                messages = conversation(&chat, &told, 900, &notes);
             }
         }
         if *stopping.borrow() {
@@ -603,7 +721,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         let taken = estimate(&messages) + TOOLS + if chat.browser { BROWSER_TOOLS } else { 0 };
         let most = room().saturating_sub(taken).clamp(ANSWER, LONG_ANSWER);
         // One that asks for the same again has what it needs: without tools, it answers.
-        let offered = if is_stuck { Vec::new() } else { tools(&chat) };
+        let offered = if is_stuck { Vec::new() } else { tools(&chat, learn) };
         if is_stuck {
             messages.push(json!({ "role": "user", "content": "Answer me now in words, from what you have. Say what is still missing." }));
         }
@@ -776,7 +894,7 @@ mod tests {
     }
 
     fn user(text: &str) -> Message {
-        Message::User { text: text.into(), files: Vec::new(), context: String::new(), at_ms: 0 }
+        Message::User { text: text.into(), files: Vec::new(), context: String::new(), notes: Vec::new(), at_ms: 0 }
     }
 
     fn step(id: &str, result: &str) -> Message {
@@ -811,6 +929,7 @@ mod tests {
             ),
             "Rules",
             100,
+            &[],
         );
         let roles: Vec<&str> = all.iter().map(|m| m["role"].as_str().unwrap()).collect();
         assert_eq!(roles, ["system", "user", "assistant", "assistant", "tool", "tool", "assistant", "tool", "user", "assistant", "tool"]);
@@ -825,7 +944,7 @@ mod tests {
         assert_eq!(shorten_until(&talk), 2);
         talk.summarized = 2;
         talk.summary = Some("They said one and two.".into());
-        let all = conversation(&talk, "Rules", 100);
+        let all = conversation(&talk, "Rules", 100, &[]);
         assert_eq!(all.len(), 3);
         assert!(all[0]["content"].as_str().unwrap().contains("They said one and two."));
         // A single question is never shortened away.
@@ -889,7 +1008,7 @@ mod tests {
     #[test]
     fn a_plan_is_given_nothing_to_change_files_with() {
         let names = |mode| -> Vec<String> {
-            tools(&chat(Area::Code, mode, Vec::new())).iter().map(|t| t["function"]["name"].as_str().unwrap().to_string()).collect()
+            tools(&chat(Area::Code, mode, Vec::new()), true).iter().map(|t| t["function"]["name"].as_str().unwrap().to_string()).collect()
         };
         assert_eq!(names(Mode::Plan), ["list_files", "read_file", "search_files"]);
         assert!(names(Mode::Changes).contains(&"write_file".to_string()));
@@ -904,7 +1023,7 @@ mod tests {
             other => other,
         };
         let talk = chat(Area::Chat, Mode::Changes, vec![user("Book"), page("1", "Seen\nPage: One\nAddress: a\nlong"), step("2", "file\ntext"), page("3", "Page: Two\nAddress: b\nlong"), page("4", "Error: no")]);
-        let all = conversation(&talk, "Rules", 1_000);
+        let all = conversation(&talk, "Rules", 1_000, &[]);
         let told: Vec<&str> = all.iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap()).collect();
         assert!(told[0].starts_with("Page: One\n[An earlier page"));
         // What went wrong after it does not hide the page it was about.
@@ -912,9 +1031,43 @@ mod tests {
     }
 
     #[test]
+    fn the_memory_never_reaches_a_website_or_a_plan() {
+        let note = Note {
+            number: 4,
+            text: "Lives in Kolkata".into(),
+            kind: memory::Kind::Person,
+            by: memory::By::You,
+            made_ms: 0,
+            changed_ms: 0,
+            used_ms: 0,
+        };
+        let asked = Message::User { text: "Hi".into(), files: Vec::new(), context: String::new(), notes: vec![4], at_ms: 0 };
+        let mut talk = chat(Area::Code, Mode::Changes, vec![asked]);
+        let said = |talk: &Chat| conversation(talk, "Rules", 100, std::slice::from_ref(&note))[1]["content"].as_str().unwrap().to_string();
+        let has = |talk: &Chat, learn: bool, name: &str| tools(talk, learn).iter().any(|tool| tool["function"]["name"] == name);
+        assert!(said(&talk).ends_with("[4] Lives in Kolkata"));
+        assert!(has(&talk, true, memory::REMEMBER) && has(&talk, true, memory::FORGET));
+        assert!(!has(&talk, false, memory::REMEMBER) && has(&talk, false, memory::FORGET));
+        talk.browser = true;
+        assert_eq!(said(&talk), "Hi");
+        assert!(!has(&talk, true, memory::REMEMBER) && !has(&talk, true, memory::FORGET));
+        talk.browser = false;
+        talk.mode = Mode::Plan;
+        assert!(!has(&talk, true, memory::REMEMBER) && !has(&talk, true, memory::FORGET));
+    }
+
+    #[test]
+    fn a_memory_change_after_reading_a_file_says_so() {
+        let mut talk = chat(Area::Chat, Mode::Changes, vec![user("Read it"), step("1", "text")]);
+        assert_eq!(read_outside(&talk), Some("a file"));
+        talk.messages.push(user("Thanks"));
+        assert_eq!(read_outside(&talk), None);
+    }
+
+    #[test]
     fn the_browser_is_offered_only_when_it_is_on() {
         let mut talk = chat(Area::Code, Mode::Plan, Vec::new());
-        let has = |talk: &Chat, name: &str| tools(talk).iter().any(|tool| tool["function"]["name"] == name);
+        let has = |talk: &Chat, name: &str| tools(talk, true).iter().any(|tool| tool["function"]["name"] == name);
         assert!(!has(&talk, "open_page"));
         talk.browser = true;
         assert!(has(&talk, "open_page") && !has(&talk, "click"));

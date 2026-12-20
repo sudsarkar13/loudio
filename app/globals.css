@@ -3182,6 +3182,28 @@ summary:focus-visible {
 	font-weight: 400;
 }
 
+/* Memory, in Settings: the form and the notes sit inside the card. */
+.setting-card .memory-add,
+.setting-card .memory-list {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.setting-card .memory-list {
+	border-top: 1px solid var(--border-soft);
+}
+
+.memory-list .list-row-main {
+	white-space: normal;
+}
+
+.memory-import-list {
+	margin: 0.4rem 0 0.2rem;
+	padding-left: 1.1rem;
+	font-size: 0.86rem;
+}
+
 .intro-banner {
 	position: relative;
 	padding: 1.1rem 1.4rem;

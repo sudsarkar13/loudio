@@ -9,6 +9,9 @@ import type {
 	ChatListing,
 	FileEntry,
 	FilePlace,
+	MemoryImport,
+	MemoryKind,
+	MemoryNote,
 	OpenedChat,
 	Project,
 	WorkArea,
@@ -105,6 +108,33 @@ export async function listenChatsChanged(callback: (id: string) => void): Promis
 export async function listenChatText(callback: (id: string, text: string) => void): Promise<() => void> {
 	if (!isTauriRuntime()) return () => {};
 	return listen<{ id: string; text: string }>("chats://token", ({ payload }) => callback(payload.id, payload.text));
+}
+
+export async function listMemory(): Promise<MemoryNote[]> {
+	return isTauriRuntime() ? invokeCommand("memory_list") : [];
+}
+
+/** A new note, or a change to note `number`. */
+export async function saveMemoryNote(number: number | null, text: string, kind: MemoryKind): Promise<MemoryNote[]> {
+	return invokeCommand("memory_save", { number, text, kind });
+}
+
+export async function deleteMemoryNote(number: number): Promise<MemoryNote[]> {
+	return invokeCommand("memory_delete", { number });
+}
+
+/** The memory file as it is, to be saved elsewhere. */
+export async function exportMemory(): Promise<string> {
+	return invokeCommand("memory_export");
+}
+
+/** What importing would do, before the person says yes. */
+export async function checkMemoryImport(text: string): Promise<MemoryImport> {
+	return invokeCommand("memory_import_check", { text });
+}
+
+export async function importMemory(text: string): Promise<MemoryImport> {
+	return invokeCommand("memory_import", { text });
 }
 
 export async function listProjects(): Promise<Project[]> {
