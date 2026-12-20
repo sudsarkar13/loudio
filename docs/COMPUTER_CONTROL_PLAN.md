@@ -389,7 +389,8 @@ honest picture of intent, and the real pointer moves while Loudio clicks.
   too, and the dictation states keep working wherever it sits. On GNOME the extension (`bar.js`) places the
   Bar itself today (`_place()`) and must take the drag and save the place; the Mac panel and the Windows
   window must accept the drag; the 80 ms "pointer over the dash" check must follow the Bar.
-- **Settings, "Computer control":** the Bar's position and the cursor's look. Nothing is locked; the person
+- **Settings, "Computer control":** one page with two sections: **Bar** (its position) and **Cursor packs** (pick one of
+  the 128, or make your own). Nothing is locked; the person
   chooses how it looks and where it sits.
 - **Pressing it** opens the control pill: the Bar's nine level bars in the control colour, the word
   "Listening", and **the words as they are heard**, appearing live above it.

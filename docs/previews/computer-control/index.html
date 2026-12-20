@@ -456,6 +456,20 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 .opt b { font-size: 0.88rem; display: block; } .opt span.d { font-size: 0.76rem; color: var(--text-muted); display: block; }
 .opt .cur.static { transform: scale(0.8); margin: -12px 0 0 -9px; }
 .tile .art .cur.static { margin: -12px 0 0 -9px; }
+.setwin { border: 1px solid var(--border); border-radius: 16px; background: linear-gradient(180deg, #121821, #0e131b); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45); overflow: hidden; margin-top: 0.8rem; }
+.setbar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--border-soft); background: #10151d; font-size: 0.85rem; color: var(--text-muted); }
+.setbar b { color: var(--text); font-weight: 600; } .setbar .crumb::before { content: "\203A"; margin-right: 10px; color: var(--text-faint); }
+.dots3 { display: inline-flex; gap: 6px; margin-right: 6px; } .dots3 i { width: 9px; height: 9px; border-radius: 50%; background: #2c3542; }
+.setbody { display: grid; grid-template-columns: 190px minmax(0, 1fr); }
+.setnav { display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; border-right: 1px solid var(--border-soft); align-self: start; position: sticky; top: 0; }
+.setnav a { padding: 7px 10px; border-radius: 8px; color: var(--text-muted); font-size: 0.85rem; text-decoration: none; transition: background 200ms var(--ease), color 200ms var(--ease); }
+.setnav a:hover { background: #172131; color: var(--text); } .setnav a.on { background: #10304f; color: #e3f3ff; } .setnav a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.setmain { padding: 18px 20px 24px; display: grid; gap: 2.2rem; min-width: 0; }
+.setsec { scroll-margin-top: 1rem; } .setsec .sech { font-size: 1.02rem; font-weight: 600; margin: 0 0 0.15rem; } .setsec .secd { margin: 0 0 0.7rem; font-size: 0.84rem; max-width: 74ch; }
+.setwin .settings, .setwin .maker { margin-top: 0; max-width: none; }
+.setwin #set-bar .sbox { max-width: 460px; }
+@media (max-width: 820px) { .setbody { grid-template-columns: 1fr; } .setnav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--border-soft); position: static; } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; } }
 </style>
 </head>
@@ -586,8 +600,14 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 		<div class="pcard locked"><h3>Your subscription <span class="tag ask">not promised</span></h3><p>Using a Claude or Antigravity plan inside Loudio is not allowed by their terms as reported (Anthropic, Feb 2026; Google limits it to its own tools).</p><ul><li>Each provider's own terms are read before any button is built.</li><li>Expect most to end up as "use your API key".</li></ul></div>
 	</div>
 
-	<h2>7. Settings: where the Bar sits</h2>
-	<p>Nothing is forced on anyone. The Bar can sit anywhere on the screen, so it never covers what you are reading.</p>
+	<h2>7. Settings: Computer control</h2>
+	<p>One page in Settings holds where the Bar sits and how the cursor looks. Nothing is forced on anyone, and everything here is free.</p>
+	<div class="setwin" role="group" aria-label="Settings sketch">
+		<div class="setbar"><span class="dots3"><i></i><i></i><i></i></span><b>Settings</b><span class="crumb">Computer control</span></div>
+		<div class="setbody">
+			<nav class="setnav" aria-label="Computer control settings"><a href="#set-bar" class="on">Bar</a><a href="#set-packs">Cursor packs</a></nav>
+			<div class="setmain">
+				<section class="setsec" id="set-bar"><h3 class="sech">Bar</h3><p class="secd">The Bar can sit anywhere on the screen, so it never covers what you are reading.</p>
 	<div class="settings">
 		<div class="sbox"><h3>Bar position</h3>
 			<div class="mini" id="mini"><div class="w1"></div><div class="mdot" id="mdot"></div></div>
@@ -599,9 +619,8 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 			<p class="leaves" style="font-size:0.78rem">Drag the Bar itself on the desktop above, drag the dot here, or pick a place. It is kept on the screen and kept clear of the top panel. Remembered for each screen.</p>
 		</div>
 	</div>
-
-	<h2>8. Settings: cursor packs, and make your own</h2>
-	<p>A free feature for everyone. Pick one of 128 cursor packs (the original eight and 120 more), then change anything: shape, style, extra, colour, size, glow and trail. Export your cursor as a short code to share, or paste someone else's. The cursor on the desktop above follows whatever you choose here.</p>
+				</section>
+				<section class="setsec" id="set-packs"><h3 class="sech">Cursor packs</h3><p class="secd">A free feature for everyone. Pick one of 128 cursor packs (the original eight and 120 more), then change anything: shape, style, extra, colour, size, glow and trail. Export your cursor as a short code to share, or paste someone else's. The cursor on the desktop above follows whatever you choose here.</p>
 	<div class="maker">
 		<div class="sbox">
 			<h3>Your cursor</h3>
@@ -620,6 +639,10 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 			</div>
 		</div>
 		<div class="gallery" id="gallery"></div>
+	</div>
+				</section>
+			</div>
+		</div>
 	</div>
 </main>
 
@@ -1243,6 +1266,8 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 	mini.addEventListener("pointermove", function (e) { if (miniDrag) miniSet(e); });
 	mini.addEventListener("pointerup", function () { miniDrag = false; mini.classList.remove("dragging"); });
 	$("#presets").addEventListener("click", function (e) { var b = e.target.closest(".btn"); if (!b) return; BARP.x = Number(b.dataset.x); BARP.y = Number(b.dataset.y); layoutBar(); });
+	$$(".setnav a").forEach(function (a) { a.addEventListener("click", function () { $$(".setnav a").forEach(function (x) { x.classList.toggle("on", x === a); }); }); });
+	if ("IntersectionObserver" in window) { var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) $$(".setnav a").forEach(function (a) { a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id); }); }); }, { rootMargin: "-30% 0px -60% 0px" }); $$(".setsec").forEach(function (x) { io.observe(x); }); }
 	initCursor();
 	layoutBar();
 	reset();
