@@ -1,6 +1,5 @@
 //! Loudio Code: chats and tasks done by the model on this computer.
 
-#[cfg(target_os = "linux")]
 mod aloud;
 mod browsing;
 pub mod chats;
