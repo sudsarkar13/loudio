@@ -59,11 +59,12 @@ pub fn topics_in(text: &str) -> Vec<&'static str> {
     let has = |phrases: &[&str]| phrases.iter().any(|phrase| text.contains(&format!(" {phrase} ")));
     let about_loudio = words.iter().any(|word| word.starts_with("loudio"));
     let mut topics = Vec::new();
+    let cleaning = has(&["clean", "clean up", "cleanup", "free up", "cache", "caches", "bin", "trash", "recycle bin", "thumbnails"]);
     let disk = has(&[
                 "storage", "disk", "disks", "hard drive", "ssd", "free space", "space left", "how much space", "drive space",
                 "my space", "taking space", "taking up", "takes up", "take up", "using space", "uses space", "space is used",
                 "biggest files", "big files", "large files", "biggest folders", "disk full", "is full",
-    ]);
+    ]) || (cleaning && !about_loudio);
     // "Which program takes my space" is about the disk; "which program slows it" is not.
     let which = has(&["which app", "which apps", "which program", "which programs", "what is using", "task manager"]);
     let asked = [
@@ -200,12 +201,12 @@ fn device(_: &std::fs::Metadata) -> u64 {
 /// What a file takes on the disk. A disk image can say it is far bigger than
 /// what it holds.
 #[cfg(unix)]
-fn taken(meta: &std::fs::Metadata) -> u64 {
+pub(super) fn taken(meta: &std::fs::Metadata) -> u64 {
     std::os::unix::fs::MetadataExt::blocks(meta) * 512
 }
 
 #[cfg(not(unix))]
-fn taken(meta: &std::fs::Metadata) -> u64 {
+pub(super) fn taken(meta: &std::fs::Metadata) -> u64 {
     meta.len()
 }
 
@@ -672,6 +673,21 @@ async fn programs() -> Result<String> {
     }
     #[allow(unreachable_code)]
     Err(anyhow!("Running programs cannot be listed on this system."))
+}
+
+/// The short names of the programs running now, in small letters, for rules
+/// such as "only while the browser is closed".
+pub(super) fn running_names() -> Vec<String> {
+    #[cfg(target_os = "linux")]
+    return linux_processes().map(|(_, _, name)| name.to_lowercase()).collect();
+    #[cfg(windows)]
+    return windows_processes().into_iter().map(|(_, name)| name.to_lowercase().trim_end_matches(".exe").to_string()).collect();
+    #[cfg(target_os = "macos")]
+    return output("ps", &["-axo", "comm="])
+        .map(|listed| listed.lines().filter_map(|line| line.rsplit('/').next()).map(str::to_lowercase).collect())
+        .unwrap_or_default();
+    #[allow(unreachable_code)]
+    Vec::new()
 }
 
 fn cores() -> f64 {
@@ -1193,7 +1209,9 @@ mod tests {
         assert_eq!(asked("Why is my laptop so slow?"), ["programs"]);
         assert_eq!(asked("How much RAM is free, and is the battery charging?"), ["memory", "battery"]);
         assert_eq!(asked("How much space do Loudio’s files take?"), ["disk", "loudio"]);
-        assert_eq!(asked("Please clean up what you can"), ["loudio"]);
+        assert_eq!(asked("Please clean up what you can"), ["disk", "loudio"]);
+        assert_eq!(asked("Empty the trash and clear the browser cache"), ["disk"]);
+        assert_eq!(asked("Clean Loudio's files"), ["loudio"]);
         assert_eq!(asked("Can you tell me which program is taking up my space so I can at least fix that?"), ["disk"]);
         assert_eq!(asked("Which program is using the most?"), ["programs"]);
         // Nothing about the computer, or words that only look like it.

@@ -31,6 +31,10 @@ publish a tag with no matching section.
 - Loudio warns before the memory or the disk runs out: once on the desktop, and on Home until it
   is fixed, with "Open in Chat" to see what takes it and "Free Loudio's model" to give its memory
   back. Its own code looks twice a minute; no model runs for it.
+- Chat can clean the computer's caches and empty the Bin, after you allow it: picture previews,
+  browser caches while that browser is closed, VS Code's caches, package download caches, and on
+  the Mac old app logs and on Windows old temporary files. Only folders on Loudio's own list are
+  offered; the card says everything is deleted for good, and that the Bin can't be got back.
 
 ### 🐛 Fixed Bugs & Issues
 - The rewriting model is freed after 10 minutes unused, giving back about 1.3 GB of

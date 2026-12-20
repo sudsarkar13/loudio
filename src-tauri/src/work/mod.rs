@@ -4,6 +4,7 @@ mod aloud;
 mod browsing;
 pub mod chats;
 mod clean;
+mod sweep;
 mod computer;
 mod diff;
 mod engine;

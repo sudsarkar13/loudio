@@ -1,9 +1,9 @@
 //! Chat cleans Loudio's own files: models not in use, older builds of the
-//! rewrite engine, half-finished downloads and the recordings of old notes.
-//! Loudio finds them and numbers them, the model picks numbers, and the card
-//! shows what goes. At Allow each one is checked again. Recordings are kept
-//! in a put-back folder for 30 days; everything else can be downloaded again
-//! and is deleted for good.
+//! rewrite engine, half-finished downloads and the recordings of old notes;
+//! and the computer's caches and Bin, from `sweep`. Loudio finds them and
+//! numbers them, the model picks numbers, and the card shows what goes. At
+//! Allow each one is checked again. Recordings are kept in a put-back folder
+//! for 30 days; everything else is deleted for good.
 
 use std::{
     fs,
@@ -14,11 +14,17 @@ use std::{
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
-use super::computer::{bytes_in, size};
+use super::{
+    computer::{bytes_in, size},
+    sweep,
+};
 
 pub const TOOL: &str = "clean_loudio_files";
+pub const COMPUTER_TOOL: &str = "clean_computer";
+const LOUDIO: &str = "loudio";
+const COMPUTER: &str = "computer";
 const DAY_MS: u64 = 86_400_000;
 const OLD_RECORDING_MS: u64 = 90 * DAY_MS;
 const KEPT_MS: u64 = 30 * DAY_MS;
@@ -35,6 +41,11 @@ pub enum Item {
     /// A folder or file in the runtime folder that the engine no longer uses.
     Engine { path: PathBuf, bytes: u64 },
     Recordings { notes: Vec<Recording> },
+    /// A folder on `sweep`'s known list, as it was when listed.
+    #[serde(rename_all = "camelCase")]
+    Cache { id: String, name: String, paths: Vec<PathBuf>, bytes: u64, newest_ms: u64, cutoff_ms: Option<u64> },
+    /// The Bin. With no entries it is emptied whole: Windows, or a Mac that keeps it from Loudio.
+    Bin { entries: Vec<String>, items: u64, bytes: Option<u64> },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -61,13 +72,23 @@ impl Item {
             Item::Download { id, .. } => format!("download:{id}"),
             Item::Engine { path, .. } => format!("engine:{}", path.display()),
             Item::Recordings { .. } => "recordings".into(),
+            Item::Cache { id, .. } => format!("cache:{id}"),
+            Item::Bin { .. } => "bin".into(),
+        }
+    }
+
+    fn topic(&self) -> &'static str {
+        match self {
+            Item::Cache { .. } | Item::Bin { .. } => COMPUTER,
+            _ => LOUDIO,
         }
     }
 
     fn bytes(&self) -> u64 {
         match self {
-            Item::Model { bytes, .. } | Item::Download { bytes, .. } | Item::Engine { bytes, .. } => *bytes,
+            Item::Model { bytes, .. } | Item::Download { bytes, .. } | Item::Engine { bytes, .. } | Item::Cache { bytes, .. } => *bytes,
             Item::Recordings { notes } => notes.iter().map(|note| note.bytes).sum(),
+            Item::Bin { bytes, .. } => bytes.unwrap_or(0),
         }
     }
 
@@ -89,9 +110,27 @@ impl Item {
             }
             Item::Recordings { notes } if notes.len() == 1 => format!("the recording of “{}”", notes[0].title),
             Item::Recordings { notes } => format!("the recordings of {} notes older than 90 days", notes.len()),
+            Item::Cache { name, .. } => name.clone(),
+            Item::Bin { entries, items, bytes } => {
+                return match (entries.is_empty() && *items == 0, bytes) {
+                    (true, _) => "everything in the Bin (Loudio can't see how much is in it)".into(),
+                    (false, Some(bytes)) => format!("the {items} items in the Bin ({})", size(*bytes)),
+                    (false, None) => format!("the {items} items in the Bin"),
+                };
+            }
         };
         format!("{what} ({})", size(self.bytes()))
     }
+}
+
+pub fn computer_tool() -> Value {
+    super::engine::tool(
+        COMPUTER_TOOL,
+        "Free space taken by the computer's caches or the Bin. Look at the disk first: it lists what can be \
+         cleaned, by number. The person says yes first.",
+        json!({ "numbers": { "type": "array", "items": { "type": "integer" }, "description": "The numbers to clean" } }),
+        &["numbers"],
+    )
 }
 
 pub fn tool() -> Value {
@@ -211,8 +250,11 @@ fn old_recordings(app: &AppHandle, now: u64) -> Vec<Recording> {
 
 /// Numbers what was found. Something found before keeps its number, and a
 /// number is never given to anything else in the chat.
-pub fn number(saved: &mut Vec<Listed>, next: &mut u32, found: Vec<Item>) {
-    let listed = found
+/// Only the list of `found`'s topic is replaced: a look at the disk keeps
+/// what a look at Loudio's files listed.
+pub fn number(saved: &mut Vec<Listed>, next: &mut u32, found: Vec<Item>, topic: &str) {
+    let kept = saved.iter().filter(|listed| listed.item.topic() != topic).cloned();
+    let found: Vec<Listed> = found
         .into_iter()
         .map(|item| {
             let number = saved.iter().find(|was| was.item.key() == item.key()).map_or_else(
@@ -226,10 +268,11 @@ pub fn number(saved: &mut Vec<Listed>, next: &mut u32, found: Vec<Item>) {
             Listed { number, item }
         })
         .collect();
-    *saved = listed;
+    *saved = kept.chain(found).collect();
 }
 
 fn listing(listed: &[Listed]) -> String {
+    let listed: Vec<&Listed> = listed.iter().filter(|listed| listed.item.topic() == LOUDIO).collect();
     if listed.is_empty() {
         return "Nothing of Loudio's needs cleaning now: no models out of use, older engine builds, half-finished \
                 downloads or note recordings older than 90 days."
@@ -253,8 +296,56 @@ pub async fn list_for(app: &AppHandle, chat: &str) -> Result<String> {
         return Ok("A download or install is running, so nothing can be cleaned until it ends.".into());
     }
     let found = find(app).await?;
-    let chat = super::chats::update(app, chat, |chat| number(&mut chat.cleanable, &mut chat.clean_next, found))?;
+    let chat = super::chats::update(app, chat, |chat| number(&mut chat.cleanable, &mut chat.clean_next, found, LOUDIO))?;
     Ok(listing(&chat.cleanable))
+}
+
+fn computer_listing(listed: &[Listed], left: &[String]) -> String {
+    let listed: Vec<&Listed> = listed.iter().filter(|listed| listed.item.topic() == COMPUTER).collect();
+    let mut text = if listed.is_empty() {
+        "Nothing on Loudio's list of caches needs cleaning now, and the Bin is empty.".to_string()
+    } else {
+        let mut text = format!(
+            "What can be cleaned on this computer, by number (call {COMPUTER_TOOL} with the ones the person wants). All of \
+             it is deleted for good; caches fill again as programs need them:"
+        );
+        for Listed { number, item } in listed {
+            let warning = if matches!(item, Item::Bin { .. }) { ": what is in it can't be got back" } else { "" };
+            text.push_str(&format!("\n[{number}] {}{warning}", item.words()));
+        }
+        text
+    };
+    if !left.is_empty() {
+        text.push_str(&format!("\nLeft alone now: {}.", left.join("; ")));
+    }
+    text
+}
+
+/// Finds the computer's caches and Bin, keeps the list in the chat and says it for the model.
+pub async fn list_computer_for(app: &AppHandle, chat: &str) -> Result<String> {
+    let home = app.path().home_dir()?;
+    let (found, left, bin) = tokio::task::spawn_blocking(move || {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
+        let (found, left) = sweep::find(&home, sweep::now_ms(), &super::computer::running_names(), deadline);
+        (found, left, sweep::read_bin(&home, deadline))
+    })
+    .await?;
+    let mut items: Vec<Item> = found
+        .into_iter()
+        .map(|found| Item::Cache {
+            id: found.id.into(),
+            name: found.name.into(),
+            paths: found.paths,
+            bytes: found.measure.bytes,
+            newest_ms: found.measure.newest_ms,
+            cutoff_ms: found.cutoff_ms,
+        })
+        .collect();
+    if let Some(bin) = bin {
+        items.push(Item::Bin { entries: bin.entries, items: bin.items, bytes: bin.bytes });
+    }
+    let chat = super::chats::update(app, chat, |chat| number(&mut chat.cleanable, &mut chat.clean_next, items, COMPUTER))?;
+    Ok(computer_listing(&chat.cleanable, &left))
 }
 
 /// What the card shows: what goes for good, and what is kept for a while.
@@ -275,7 +366,10 @@ pub fn label(items: &[Item], done: bool) -> String {
         let verb = if done { "moved" } else { "move" };
         parts.push(format!("{verb} {} to the put-back folder for 30 days", joined(kept.iter().map(|item| item.words()).collect())));
     }
-    let text = parts.join("; ");
+    let mut text = parts.join("; ");
+    if !done && gone.iter().any(|item| matches!(item, Item::Bin { .. })) {
+        text.push_str(". What is in the Bin can't be got back");
+    }
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }
@@ -294,7 +388,7 @@ pub fn propose(app: &AppHandle, chat: &str, arguments: &Value) -> Result<Vec<Ite
             .iter()
             .find(|listed| u64::from(listed.number) == number)
             .map(|listed| listed.item.clone())
-            .ok_or_else(|| anyhow!("There is no number {number} in the list. Look at Loudio's own files again and use its numbers."))?;
+            .ok_or_else(|| anyhow!("There is no number {number} in the list. Look again and use its numbers."))?;
         if !items.contains(&item) {
             items.push(item);
         }
@@ -356,7 +450,7 @@ impl Cleaned {
 
 /// Carries out what the card showed, checking each item again first.
 pub async fn carry_out(app: &AppHandle, items: &[Item]) -> Result<Cleaned> {
-    if busy() {
+    if busy() && items.iter().any(|item| item.topic() == LOUDIO) {
         return Err(anyhow!("A download or install is running, so nothing was cleaned. Try again when it has ended."));
     }
     let models = crate::model_info::list(app).await;
@@ -398,6 +492,43 @@ pub async fn carry_out(app: &AppHandle, items: &[Item]) -> Result<Cleaned> {
                 cleaned.made.moved.extend(moved);
                 if !kept.is_empty() {
                     cleaned.done.push(Item::Recordings { notes: kept });
+                }
+            }
+            Item::Cache { id, name, paths, newest_ms, cutoff_ms, .. } => {
+                let home = app.path().home_dir()?;
+                let (id, paths, newest_ms, cutoff_ms) = (id.clone(), paths.clone(), *newest_ms, *cutoff_ms);
+                let emptied = tokio::task::spawn_blocking(move || {
+                    sweep::check_again(&id, &paths, newest_ms, cutoff_ms, &home)?;
+                    Ok::<_, anyhow::Error>(paths.iter().map(|path| sweep::empty(path, cutoff_ms)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)))
+                })
+                .await?;
+                match emptied {
+                    Ok((freed, left)) => {
+                        if left > 0 {
+                            cleaned.skipped.push(format!("{left} files of {name}, which were in use"));
+                        }
+                        if freed > 0 {
+                            let mut done = item.clone();
+                            if let Item::Cache { bytes, .. } = &mut done {
+                                *bytes = freed;
+                            }
+                            cleaned.done.push(done);
+                        }
+                    }
+                    Err(error) => cleaned.skipped.push(skip(&error.to_string())),
+                }
+            }
+            Item::Bin { entries, items, bytes } => {
+                let home = app.path().home_dir()?;
+                let bin = sweep::Bin { entries: entries.clone(), items: *items, bytes: *bytes };
+                match tokio::task::spawn_blocking(move || sweep::empty_bin(&home, &bin)).await? {
+                    Ok(left) => {
+                        if left > 0 {
+                            cleaned.skipped.push(format!("{left} items in the Bin, which could not be deleted"));
+                        }
+                        cleaned.done.push(item.clone());
+                    }
+                    Err(error) => cleaned.skipped.push(skip(&error.to_string())),
                 }
             }
         }
@@ -496,17 +627,45 @@ mod tests {
     #[test]
     fn numbers_stay_with_what_they_name() {
         let (mut saved, mut next) = (Vec::new(), 0);
-        number(&mut saved, &mut next, vec![model("small", 1), model("base", 2)]);
+        number(&mut saved, &mut next, vec![model("small", 1), model("base", 2)], LOUDIO);
         assert_eq!(saved.iter().map(|listed| listed.number).collect::<Vec<_>>(), [1, 2]);
         // A second look: one is gone, one is new, and the one still there keeps its number.
-        number(&mut saved, &mut next, vec![model("base", 2), model("medium", 3)]);
+        number(&mut saved, &mut next, vec![model("base", 2), model("medium", 3)], LOUDIO);
         assert_eq!(saved.iter().map(|listed| (listed.number, listed.item.key())).collect::<Vec<_>>(), [
             (2, "model:base".to_string()),
             (3, "model:medium".to_string())
         ]);
         // "small" comes back with a new number: 1 is never given again.
-        number(&mut saved, &mut next, vec![model("small", 1)]);
+        number(&mut saved, &mut next, vec![model("small", 1)], LOUDIO);
         assert_eq!(saved[0].number, 4);
+    }
+
+    fn cache(id: &str, bytes: u64) -> Item {
+        Item::Cache { id: id.into(), name: format!("{id}'s cache"), paths: Vec::new(), bytes, newest_ms: 1, cutoff_ms: None }
+    }
+
+    #[test]
+    fn a_look_at_the_disk_keeps_what_a_look_at_loudio_listed() {
+        let (mut saved, mut next) = (Vec::new(), 0);
+        number(&mut saved, &mut next, vec![model("small", 1)], LOUDIO);
+        number(&mut saved, &mut next, vec![cache("chrome", 2), Item::Bin { entries: vec!["a".into()], items: 1, bytes: Some(3) }], COMPUTER);
+        assert_eq!(saved.iter().map(|listed| listed.number).collect::<Vec<_>>(), [1, 2, 3]);
+        number(&mut saved, &mut next, Vec::new(), COMPUTER);
+        assert_eq!(saved.iter().map(|listed| listed.item.key()).collect::<Vec<_>>(), ["model:small"]);
+        assert!(listing(&saved).contains("[1]"));
+        assert!(computer_listing(&saved, &[]).starts_with("Nothing on Loudio's list"));
+    }
+
+    #[test]
+    fn emptying_the_bin_says_it_cannot_be_got_back() {
+        let bin = Item::Bin { entries: vec!["a".into(), "b".into()], items: 2, bytes: Some(3_000_000) };
+        assert_eq!(
+            label(&[cache("chrome", 2_000_000), bin.clone()], false),
+            "Delete for good chrome's cache (2 MB) and the 2 items in the Bin (3 MB). What is in the Bin can't be got back"
+        );
+        assert_eq!(label(&[bin], true), "Deleted for good the 2 items in the Bin (3 MB)");
+        let whole = Item::Bin { entries: Vec::new(), items: 0, bytes: None };
+        assert_eq!(whole.words(), "everything in the Bin (Loudio can't see how much is in it)");
     }
 
     #[test]

@@ -32,6 +32,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | A1 | `cargo test --lib` in `src-tauri` | All pass, no warnings | Pass · 20 Dec · da8c177 | Pass · 20 Dec · da8c177 · CI | Pass · 20 Dec · da8c177 · CI |
 | A2 | `cargo test --lib shows_this_computer -- --ignored --nocapture` | Memory, battery, system version, programs and the space breakdown match the system's own tools (System Monitor, Activity Monitor, Task Manager); counting stops within 8 s | Pass · 20 Dec · dbdc448 | Not run | Not run |
+| A3 | `cargo test --lib shows_what_can_be_cleaned -- --ignored --nocapture` | The caches and Bin listed match the folders' real sizes; a cache of a program that is open is left, with the reason | Pass · 21 Dec · not committed yet | Not run | Not run |
 
 ## Step 1a: look and explain
 
@@ -72,6 +73,17 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 | 1c-6 | Half-finished downloads in the list | Offered on Ubuntu and Windows | Not run | — no paused downloads on the Mac | Not run |
 | 1c-7 | The same request in Plan mode, or with the browser on | Cleaning is not offered | Not run | Not run | Not run |
 
+## Step 2a: the system's caches and the Bin
+
+| ID | Ask or do | Expected | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| 2a-1 | "Clean up my computer." | A disk look lists Loudio's files and the computer's caches and Bin, numbered; caches of open programs are named as left, with why | Not run | Not run | Not run |
+| 2a-2 | Clean the picture previews (or another closed program's cache) | The card says "deleted for good"; after Allow the folder is emptied but still there, and the answer says how much was freed | Not run | Not run | Not run |
+| 2a-3 | Open the browser, then Allow a card for its cache | Left, saying its program is open now | Not run | Not run | Not run |
+| 2a-4 | Put two files in the Bin, list, put a third in, then empty the Bin | The card says the Bin can't be got back. Ubuntu: only the two listed go. Windows: refused, as the Bin changed. Mac without Full Disk Access: "everything in the Bin", through the Finder, which asks once | Not run | Not run | Not run |
+| 2a-5 | Undo on a clean of the computer | No Undo button; "Undo all" lists it as not undoable | Not run | Not run | Not run |
+| 2a-6 | Old logs (Mac) or old temporary files (Windows) | Only files older than 30 or 7 days are counted and deleted | — no such item on Ubuntu | Not run | Not run |
+
 ## Warnings before trouble
 
 There is no safe way yet to force a warning. Never load a second model to fill the memory: on
@@ -89,11 +101,8 @@ Ubuntu that logged the person out. Test these when a disk is really under 10% fr
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| R-1 | Settings, Models: choose and download the voice | It downloads and shows as installed | Not run | Not run | Not run |
-| R-2 | Read a Chat answer aloud | The same voice speaks the answer | Not run | Not run | Not run |
-
-On Ubuntu the voice samples were heard while the voice was chosen; the app's own download and
-reading were not recorded as tested.
+| R-1 | Settings, Models: choose and download the voice | It downloads and shows as installed | Pass · 20 Dec · 145d691 | Not run | Not run |
+| R-2 | Read a Chat answer aloud | The same voice speaks the answer | Pass · 20 Dec · 145d691 | Not run | Not run |
 
 ## Chat-model tests
 
@@ -115,3 +124,4 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F3 | 20 Dec | Ubuntu | 0dd4d8b | Asked about the computer, the small model answered that it had no information, without looking | dbdc448 (Loudio looks first) | Not yet |
 | F4 | 20 Dec | Ubuntu | 0dd4d8b | "Which program is taking up my space?" got no answer: the disk look gave only free and total space | dbdc448 (folders and apps that take the space) | Not yet |
 | F5 | 20 Dec | Windows (CI) | dbdc448 | A test made a 50 GB empty file, which Windows wrote out in full until the disk was full | da8c177 (that part runs only on Mac and Linux) | A1 Pass |
+| F6 | 21 Dec | Ubuntu | before 2a was committed | pip's cache was left as "in use": PipeWire's name starts with "pip" | Same change (whole names only) | A3 Pass |

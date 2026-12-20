@@ -1,6 +1,6 @@
 # System jobs and memory in Chat: the plan
 
-**State:** being built. Read-aloud in one voice and steps 1a, 1b and 1c are done. Each step is marked
+**State:** being built. Read-aloud in one voice, steps 1a, 1b and 1c, and step 2a are done. Each step is marked
 **Done** below once it is built. Written on 20 December 2026 from the owner's decisions, eight
 planning agents (two readers, three designers, a planner and two critics) and a check of their
 findings against the code. Built in small steps, each shown to the owner before the next.
@@ -40,7 +40,9 @@ three computers.
 | **1a. Look and explain** | Disk, memory, battery, what is running and slowing the computer, system version, Loudio's own files | No | **Done** 20 Dec 2026 |
 | **1b. Memory** | Remember, correct, forget; the memory file; export and import; the memory view | Notes only | **Done** 20 Dec 2026 |
 | **1c. Clean Loudio's own files** | Unused models, old engine builds, half-finished downloads, old note audio | Yes | **Done** 20 Dec 2026 |
-| **2. The system** | System caches, thumbnails, the Bin, old logs; stop a program; admin commands through the system's own password window, previewed where possible | Yes | Not started |
+| **2a. The system's caches** | Known caches, thumbnails, the Bin, old logs, in the person's own folders | Yes | **Done** 21 Dec 2026 |
+| **2b. Stop a program** | Ask a program to close; a separate Force quit card if it stays | Yes | Not started |
+| **2c. Admin cleanups** | A fixed list, such as apt's downloads, old system logs and old Snap versions, through the system's own password window. The safety page comes first | Yes | Not started |
 | **3. Commands** | Run any command-line command or script, each waiting for the OK | Yes | Not started |
 | **4. Helpers** | MCP servers the person adds; drivers the person writes, from any folder they choose | Yes | Not started |
 | **5. Other apps** | Open, quit, settings pages, media; then reading and pressing other apps' controls | Yes | Not started |
@@ -109,6 +111,25 @@ desktop once (the portal on Ubuntu, `osascript` on the Mac; on Windows a notice 
 stays at the top of Home. "Open in Chat" starts a chat whose question makes Loudio look first;
 "Free Loudio's model" stops the rewrite model unless it is answering. Tested by `cargo test`; the
 Home card was not yet seen in the app.
+
+**Step 2a, as built.** `work/sweep.rs`, through the same list, card and checks as 1c. In a Chat that
+may change things, looking at the disk also lists what can be cleaned on the computer, numbered in
+the same list as Loudio's files (a look at one keeps the other's numbers): folders from a known list
+per system (picture previews; Chrome, Chromium, Firefox, Brave and Edge caches; VS Code's caches;
+pip, npm, Yarn and Go caches on Ubuntu; Homebrew's cache and app logs older than 30 days on the Mac;
+temporary files older than 7 days and crash reports on Windows) and the Bin. A folder is left, and
+said to be left, while its program runs (matched by the program's whole name, so PipeWire is not
+pip), when something in it changed in the last 10 minutes, or when it holds under 1 MB.
+`clean_computer` takes numbers; the card says all of it goes for good, and adds "What is in the Bin
+can't be got back". At Allow each folder must still be on the list, its program closed and nothing
+in it changed since it was listed; files in use are left and counted. Folders are emptied, never
+removed; links are never followed. Ubuntu's Bin deletes only the items listed, with their
+`.trashinfo`; Windows empties the Recycle Bin whole, only when it holds the same count and size as
+listed; a Mac that keeps its Bin from Loudio offers "everything in the Bin" and asks the Finder,
+which needs the person's OK once (a Mac with Full Disk Access is treated as Ubuntu). Not offered:
+the Hugging Face model cache (models other programs downloaded), and anything outside the home
+folder. Read on this Ubuntu laptop: picture previews, VS Code's caches and pip's cache offered;
+Chrome's cache (1.9 GB) left while Chrome is open. Not tried in a chat yet.
 
 Beside the steps, at any time the owner chooses: **uncensored models** (section 8), **the safety
 page and first-chat warning** (section 9), **read-aloud in one voice** (section 10).
@@ -200,7 +221,12 @@ There is no general way to preview what any command will do, so the card says wh
 1. **A real preview:** commands with a test mode are run that way first, and the card shows what
    would change. Examples: `apt-get -s`, `brew --dry-run`, `rsync -n`, `git clean -n`. Loudio keeps
    the list of such commands in its code.
-2. **A sealed trial on Ubuntu:** a command can run against a sealed copy of the folders (an overlay)
+Answered on 21 Dec 2026 (S3): no sealed trial. Where a command has a test mode, Loudio runs it by
+itself, with no card, since nothing can change, and shows what it found. Only a real change asks,
+and a very destructive one gets a stronger warning on the card before Allow. Loudio's code decides
+which is which, never the model.
+
+2. **(Dropped) A sealed trial on Ubuntu:** a command can run against a sealed copy of the folders (an overlay)
    to show the changes before they are real. The Mac and Windows have nothing equal, so this is a
    difference between systems: question S3.
 3. **No preview possible:** the card says "Loudio can't preview this" and shows the exact command.
@@ -248,8 +274,9 @@ the model. Only what is read and where differs per system:
 | Admin window | macOS administrator window | polkit (`pkexec`) | UAC |
 
 Stopping a program checks its start time and path as well as its number, so a reused number never
-stops the wrong program. On Windows a program is asked to close through its windows; a forced kill
-is never used.
+stops the wrong program. A program is first asked to close (through its windows on Windows). If it
+stays open, a separate "Force quit" card says unsaved work is lost, on every system (answered on 21
+Dec 2026; the first draft never forced a program on Windows).
 
 ## 12. Tests
 
@@ -294,7 +321,11 @@ folder for 30 days, on every system); Undo all covers everything in the answer.
 - C3. Deleting for good is said on the card before Allow, with no second press. *Recommended: yes.*
 - C4. Should "Undo all" also put back recordings and memory notes, and how should it look? *Your design.*
 
-**Step 2 (system):**
+**Step 2 (system):** answered on 21 Dec 2026: the safety page and first-chat warning come before
+2c, described by the owner; known cache folders only; Force quit as its own card on every system;
+test modes run by themselves, only real changes ask (section 7). S2 as proposed unless changed: a
+"Run it yourself" button showing the full command with Copy and "Paste this into a terminal.
+Loudio won't run it."
 - S1. The safety page and the first-chat warning: where and how they look. *Your design.*
 - S2. "Run this yourself" card wording, for commands the person prefers to run in a terminal.
 - S3. The sealed trial run on Ubuntu only, or the same preview everywhere (real test modes only)?

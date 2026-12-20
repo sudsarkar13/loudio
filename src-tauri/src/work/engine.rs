@@ -125,6 +125,7 @@ fn tools(chat: &Chat, learn: bool) -> Vec<Value> {
     }
     if cleans(chat) {
         tools.push(clean::tool());
+        tools.push(clean::computer_tool());
     }
     if chat.browser {
         tools.extend(browsing::tools(chat.mode == Mode::Plan));
@@ -167,8 +168,9 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool) ->
     if cleans(chat) {
         told.push_str(
             "To free space in Loudio's own files, look at Loudio's own files, then call clean_loudio_files with the \
-             numbers the person wants. Anything else on the computer you can only look at, not change; say so if \
-             asked to clean or stop something else.\n",
+             numbers the person wants. To free space on the computer, look at the disk, then call clean_computer with \
+             the numbers the person wants. Anything else on the computer you can only look at, not change; say so if \
+             asked to stop a program or change something else.\n",
         );
     } else if chat.area == Area::Chat {
         told.push_str("You can only look at the computer, not change anything on it; say so if asked to clean or stop something.\n");
@@ -438,7 +440,7 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
     if memory::is_tool(&call.name) {
         return use_memory(app, chat, call, &arguments, shown);
     }
-    if call.name == clean::TOOL {
+    if call.name == clean::TOOL || call.name == clean::COMPUTER_TOOL {
         return use_clean(app, chat, call, &arguments, shown).await;
     }
     let path = arguments["path"].as_str().unwrap_or_default().to_string();
@@ -467,6 +469,10 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
             computer::TOOL => match argument(&arguments, "topic") {
                 Ok("loudio") if cleans(chat) => match computer::look(app, "loudio").await {
                     Ok(files) => clean::list_for(app, &chat.id).await.map(|cleanable| format!("{files}\n\n{cleanable}")),
+                    Err(error) => Err(error),
+                },
+                Ok("disk") if cleans(chat) => match computer::look(app, "disk").await {
+                    Ok(disk) => clean::list_computer_for(app, &chat.id).await.map(|cleanable| format!("{disk}\n\n{cleanable}")),
                     Err(error) => Err(error),
                 },
                 Ok(topic) => computer::look(app, topic).await,
@@ -539,7 +545,7 @@ fn asked(chat: &Chat, label: String) -> String {
 /// A clean always waits for the person's OK, in every mode. Allow carries out
 /// the items kept with the card, never the model's numbers again.
 async fn use_clean(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>) -> Outcome {
-    const TRIED: &str = "Tried to clean Loudio's files";
+    const TRIED: &str = "Tried to clean";
     let items = match shown {
         None => clean::propose(app, &chat.id, arguments),
         Some(_) => chats::before::<clean::Job>(app, &chat.id, &call.id).map(|job| job.items),
@@ -734,7 +740,7 @@ pub fn undo(app: &AppHandle, id: &str, step: &str) -> Result<Chat> {
             memory::put_back(app, &chats::before(app, id, step)?)?;
             "The person undid this. The memory is as it was before."
         }
-        Some((tool, _)) if tool == clean::TOOL => {
+        Some((tool, _)) if tool == clean::TOOL || tool == clean::COMPUTER_TOOL => {
             clean::put_back(app, &chats::before(app, id, step)?)?;
             "The person undid this. The recordings are back; what was deleted for good stays deleted."
         }

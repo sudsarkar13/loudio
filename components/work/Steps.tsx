@@ -28,7 +28,11 @@ export interface StepActions {
 
 const BROWSING = new Set(["open_page", "read_page", "click", "fill", "choose", "your_turn"]);
 const MEMORY = new Set(["remember", "forget_note"]);
-const CLEAN = "clean_loudio_files";
+const CLEAN_LOUDIO = "clean_loudio_files";
+const CLEAN_COMPUTER = "clean_computer";
+
+/** A step that cleaned Loudio's files or the computer. */
+export const isClean = (tool: string) => tool === CLEAN_LOUDIO || tool === CLEAN_COMPUTER;
 
 /** A done step that Undo can take back. */
 export function canUndo(step: ChatStep): boolean {
@@ -42,7 +46,7 @@ function StepIcon({ step }: { step: ChatStep }) {
 	if (BROWSING.has(step.tool)) return <Globe size={14} aria-hidden="true" />;
 	if (step.tool === "look_at_computer") return <Monitor size={14} aria-hidden="true" />;
 	if (MEMORY.has(step.tool)) return <Brain size={14} aria-hidden="true" />;
-	if (step.tool === CLEAN) return <BrushCleaning size={14} aria-hidden="true" />;
+	if (isClean(step.tool)) return <BrushCleaning size={14} aria-hidden="true" />;
 	return step.tool.startsWith("search") ? <Search size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />;
 }
 
@@ -95,8 +99,9 @@ function inShort(steps: ChatStep[]): string {
 	const browsed = count((step) => BROWSING.has(step.tool));
 	const looked = count((step) => step.tool === "look_at_computer");
 	const remembered = count((step) => MEMORY.has(step.tool));
-	const cleaned = count((step) => step.tool === CLEAN);
-	const other = done.length - read - searched - made - changed - browsed - looked - remembered - cleaned;
+	const cleanedLoudio = count((step) => step.tool === CLEAN_LOUDIO);
+	const cleanedComputer = count((step) => step.tool === CLEAN_COMPUTER);
+	const other = done.length - read - searched - made - changed - browsed - looked - remembered - cleanedLoudio - cleanedComputer;
 	const undone = steps.filter((step) => step.status === "undone").length;
 	const missed = steps.length - done.length - undone;
 	const parts = [
@@ -107,7 +112,8 @@ function inShort(steps: ChatStep[]): string {
 		browsed && "used the browser",
 		looked && "looked at the computer",
 		remembered && "changed the memory",
-		cleaned && "cleaned Loudio's files",
+		cleanedLoudio && "cleaned Loudio's files",
+		cleanedComputer && "cleaned the computer",
 		other && (other === 1 ? "took a step" : `took ${other} steps`),
 		undone && `${undone} undone`,
 		missed && `${missed} did not go through`,
