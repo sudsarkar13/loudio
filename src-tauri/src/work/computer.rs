@@ -1139,7 +1139,9 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, vec![1u8; bytes]).unwrap();
         }
-        // A disk image that says it is big and holds nothing takes nothing.
+        // A disk image that says it is big and holds nothing takes nothing. Windows
+        // writes out such a file in full, so it is tried only where it stays empty.
+        #[cfg(unix)]
         std::fs::File::create(home.join("disk.img")).unwrap().set_len(50_000_000_000).unwrap();
         let disk = device(&std::fs::metadata(&home).unwrap());
         let deadline = Instant::now() + COUNTING;
@@ -1147,6 +1149,7 @@ mod tests {
         assert!(finished && (6 * 4096..1_000_000).contains(&bytes), "{bytes}");
         let counted = count_in(&home, disk, deadline);
         assert_eq!(counted[0].name, "Videos");
+        #[cfg(unix)]
         assert!(counted.iter().any(|counted| counted.name == "disk.img" && counted.bytes < 1_000_000));
         // Out of time, a count says so.
         assert!(!bytes_until(&home, disk, Instant::now()).1);
