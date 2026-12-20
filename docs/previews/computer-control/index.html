@@ -470,6 +470,53 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 .setwin #set-bar .sbox { max-width: 460px; }
 @media (max-width: 820px) { .setbody { grid-template-columns: 1fr; } .setnav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--border-soft); position: static; } }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+/* ---------- more mock apps ---------- */
+#w-settings { left: 230px; width: 500px; background: #f4f6f9; color: #1d2430; border-color: #cfd6e0; transition: background 600ms var(--ease), color 600ms var(--ease), border-color 600ms var(--ease); }
+#w-settings .wtitle { background: #e6eaf0; color: #46515f; border-color: #d5dbe4; transition: background 600ms var(--ease), color 600ms var(--ease); } #w-settings .wtitle i { background: #b9c1cd; }
+#w-settings.dark { background: #10151e; color: #e6edf3; border-color: #2a3342; } #w-settings.dark .wtitle { background: #161c27; color: #aab4c0; border-color: #222a37; } #w-settings.dark .wtitle i { background: #3a4455; }
+.srow { display: flex; justify-content: space-between; align-items: center; padding: 13px 20px; border-bottom: 1px solid rgba(128, 138, 152, 0.22); font-size: 14px; transition: font-size 400ms var(--ease); }
+#w-settings.big .srow { font-size: 19px; }
+.tog { width: 42px; height: 23px; border-radius: 12px; background: #b9c1cd; position: relative; transition: background 300ms var(--ease), box-shadow 300ms var(--ease); flex: none; }
+.tog::after { content: ""; position: absolute; left: 2px; top: 2px; width: 19px; height: 19px; border-radius: 50%; background: #fff; transition: transform 300ms var(--ease); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.tog.on { background: #2f81f7; } .tog.on::after { transform: translateX(19px); } .tog.hot { box-shadow: 0 0 0 3px rgba(47, 129, 247, 0.4); }
+.seg3 { display: inline-flex; } .ts { padding: 4px 13px; border: 1px solid #b9c1cd; font-size: 12px; transition: background 300ms var(--ease), color 300ms var(--ease); }
+.ts:first-child { border-radius: 7px 0 0 7px; } .ts:last-child { border-radius: 0 7px 7px 0; } .ts.on { background: #2f81f7; color: #fff; border-color: #2f81f7; } .ts.hot { box-shadow: 0 0 0 3px rgba(47, 129, 247, 0.4); }
+#w-files { left: 170px; width: 620px; }
+.fbox { display: flex; height: 238px; } .fside { flex: 0 0 140px; padding: 10px 8px; border-right: 1px solid #1e2531; display: grid; gap: 2px; align-content: start; font-size: 12px; color: #aab4c0; }
+.fside span { padding: 6px 10px; border-radius: 6px; } .fside .on { background: #1b2f55; color: #fff; }
+.flist { flex: 1; padding: 6px 8px; display: grid; align-content: start; gap: 1px; }
+.frow { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; font-size: 12.5px; color: #cfd8e3; transition: opacity 450ms var(--ease), background 300ms var(--ease); }
+.frow .nm { flex: 1; } .frow .meta { color: #7d8792; font-size: 11px; } .frow.sel { background: #1b2f55; } .frow.flash { background: #1f4a2c; }
+.ico { width: 16px; height: 16px; border-radius: 4px; background: #3a4a66; } .ico.fold { background: #c89a3c; border-radius: 3px 6px 3px 3px; } .ico.img { background: linear-gradient(135deg, #5b8cff, #7be4d0); } .ico.doc { background: #8a95a6; }
+#w-mail { left: 200px; width: 560px; } #w-photos { left: 170px; width: 620px; } #w-guide { left: 200px; width: 560px; }
+.doneov { position: absolute; inset: 0; background: rgba(16, 21, 30, 0.96); display: grid; place-content: center; text-align: center; gap: 6px; opacity: 0; pointer-events: none; transition: opacity 400ms var(--ease); }
+.doneov.show { opacity: 1; } .doneov b { font-size: 15px; } .doneov span { color: #9da7b3; }
+.pgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 14px 16px 6px; }
+.ph { position: relative; height: 92px; border-radius: 9px; overflow: hidden; border: 1px solid #263044; } .ph i { position: absolute; inset: 0; }
+.ph .sz { position: absolute; left: 8px; bottom: 6px; font-size: 11px; font-family: ui-monospace, monospace; color: #fff; background: rgba(6, 9, 14, 0.7); padding: 1px 7px; border-radius: 999px; transition: color 300ms; }
+.ph .ok { position: absolute; right: 8px; top: 6px; width: 20px; height: 20px; border-radius: 50%; background: #3ddc84; color: #07101c; font-size: 12px; display: grid; place-items: center; opacity: 0; transform: scale(0.4); transition: opacity 300ms var(--ease), transform 300ms var(--ease); }
+.ph.done .ok { opacity: 1; transform: none; } .ph.done .sz { color: #7ee2a8; }
+.pfoot { padding: 6px 18px; font-size: 12px; color: #9da7b3; }
+.doc { padding: 16px 22px; display: grid; gap: 11px; } .doc i { display: block; height: 8px; border-radius: 4px; background: #222c3b; }
+#g-panel { position: absolute; right: 14px; top: 66px; width: 150px; background: #171e2b; border: 1px solid #2f3a50; border-radius: 10px; padding: 6px; display: grid; gap: 1px; font-size: 12px; color: #cfd8e3; opacity: 0; transform: translateY(-6px); pointer-events: none; transition: opacity 300ms var(--ease), transform 300ms var(--ease); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); z-index: 3; }
+#g-panel.show { opacity: 1; transform: none; } #g-panel span { padding: 6px 9px; border-radius: 6px; }
+.inkx { opacity: 0; transition: opacity 400ms var(--ease); } .inkx.in { opacity: 1; }
+.ink { position: absolute; border: 2px solid #4cb8ff; border-radius: 9px; box-shadow: 0 0 0 4px rgba(76, 184, 255, 0.2), 0 0 18px rgba(76, 184, 255, 0.5); z-index: 10; pointer-events: none; }
+.inkn { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: #4cb8ff; color: #06101c; font-weight: 700; font-size: 12px; display: grid; place-items: center; z-index: 12; pointer-events: none; box-shadow: 0 0 10px rgba(76, 184, 255, 0.7); }
+.inkt { position: absolute; background: rgba(13, 17, 23, 0.95); border: 1px solid #3a4657; border-radius: 9px; padding: 5px 10px; font-size: 11.5px; color: #e6edf3; z-index: 12; pointer-events: none; white-space: nowrap; }
+.tag.you { border-color: #1f5a73; color: #7fd3f0; } .steps li .dot.you { background: #35c0e8; }
+.tabs { flex-wrap: wrap; max-width: 640px; }
+/* ---------- the examples ---------- */
+.chipsrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 0.4rem 0 0.9rem; }
+.cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0.8rem; }
+.case { border: 1px solid var(--border); border-radius: 14px; padding: 0.85rem 0.95rem; background: linear-gradient(180deg, var(--panel), var(--bg-elev)); display: grid; gap: 0.5rem; align-content: start; transition: border-color 200ms var(--ease), transform 200ms var(--ease); }
+.case:hover { border-color: #3a4657; transform: translateY(-2px); }
+.case q { font-size: 0.95rem; font-weight: 600; color: var(--text); quotes: "\201C" "\201D"; line-height: 1.35; }
+.case .what { margin: 0; font-size: 0.82rem; max-width: none; color: var(--text-muted); } .case .asks { margin: 0; font-size: 0.8rem; max-width: none; color: var(--text-muted); } .case .asks b { color: var(--text); font-weight: 600; }
+.case .tags { display: flex; flex-wrap: wrap; gap: 5px; } .case .btn { justify-self: start; padding: 0.3rem 0.8rem; font-size: 0.8rem; }
+.case .tag.mode { border-color: #1f4a73; color: #8fd0ff; } .case .tag.spd.q { border-color: #1f5a2c; color: #6fcf86; } .case .tag.spd.s { border-color: #5a4717; color: #e3c777; } .case .tag.spd.i { border-color: #2c3b66; color: #8fb0ff; }
+.nots { margin-top: 1rem; max-width: 900px; } .nots ul { margin: 0; padding-left: 1.1rem; color: var(--text-muted); font-size: 0.84rem; display: grid; gap: 3px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; } }
 </style>
 </head>
@@ -485,11 +532,28 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 	<div class="board" id="board"></div>
 	<p class="hot-note">The cursors cycle through listening, thinking, flying, acting, asking and done so you can compare how each one moves.</p>
 
-	<h2>2. Say it, and Loudio does it</h2>
+	<h2>2. What you can ask</h2>
+	<p>Eighteen things people can say. Each shows how Loudio does it, what it asks you first, and how quick it is on this computer. Seven of them play in the demo below: press <b>Watch it</b>.</p>
+	<div class="chipsrow" id="casesF" role="group" aria-label="Filter the examples"></div>
+	<div class="cases" id="cases"></div>
+	<div class="sbox nots"><h3>What it will not do, whatever you say</h3><ul>
+		<li>Type or read a password, a code or a card number, or get past a "prove you are human" check. You do those.</li>
+		<li>Pay for anything or move money. Payment pages are always yours.</li>
+		<li>Send, delete or close something without your OK, or press an administrator window's buttons.</li>
+		<li>Type commands into a terminal window, or touch Loudio's own files, your keys or your keychain.</li>
+		<li>Carry on while you are using the mouse: it pauses and waits.</li>
+	</ul></div>
+
+	<h2>3. Say it, and Loudio does it</h2>
 	<div class="controls">
 		<div><span class="ctl-label">Task</span><div class="tabs" role="tablist" id="tabs">
-			<button class="tab" role="tab" aria-selected="true" data-s="video">Trim and export a video</button>
-			<button class="tab" role="tab" aria-selected="false" data-s="form">Fill in my details</button>
+			<button class="tab" role="tab" aria-selected="true" data-s="video">Trim a video</button>
+			<button class="tab" role="tab" aria-selected="false" data-s="form">Fill in details</button>
+			<button class="tab" role="tab" aria-selected="false" data-s="settings">Change settings</button>
+			<button class="tab" role="tab" aria-selected="false" data-s="files">Rename files</button>
+			<button class="tab" role="tab" aria-selected="false" data-s="mail">Write an email</button>
+			<button class="tab" role="tab" aria-selected="false" data-s="photos">Shrink photos</button>
+			<button class="tab" role="tab" aria-selected="false" data-s="guide">Show me how</button>
 		</div></div>
 		<div><span class="ctl-label">Model</span><div class="seg" id="prov">
 			<button class="segb" aria-pressed="true" data-p="local">On this computer</button>
@@ -539,6 +603,63 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 						</div>
 					</div>
 
+
+					<div class="win" id="w-settings">
+						<div class="wtitle"><i></i><i></i><i></i><span style="margin-left:6px">Settings  Appearance</span></div>
+						<div class="srow"><span>Dark mode</span><span class="tog" id="sw-dark"></span></div>
+						<div class="srow"><span>Text size</span><span class="seg3"><span class="ts" id="ts-s">Small</span><span class="ts on" id="ts-m">Medium</span><span class="ts" id="ts-l">Large</span></span></div>
+						<div class="srow"><span>Do not disturb</span><span class="tog" id="sw-dnd"></span></div>
+						<div class="srow"><span>Show battery percentage</span><span class="tog on"></span></div>
+						<div class="srow"><span>Night light</span><span class="tog"></span></div>
+					</div>
+
+					<div class="win" id="w-files">
+						<div class="wtitle"><i></i><i></i><i></i><span style="margin-left:6px">Files  Pictures</span></div>
+						<div class="tb"><span class="tbtn">New folder</span><span class="tbtn">Rename</span><span class="tbtn">Move</span><span class="spacer"></span><span class="tbtn">View</span></div>
+						<div class="fbox"><div class="fside"><span>Home</span><span class="on">Pictures</span><span>Documents</span><span>Downloads</span></div>
+							<div class="flist">
+								<div class="frow" id="fo-new" style="display:none"><span class="ico fold"></span><span class="nm">Holiday</span><span class="meta">4 items</span></div>
+								<div class="frow" id="f1"><span class="ico img"></span><span class="nm">IMG_2041.jpg</span><span class="meta">3.8 MB</span></div>
+								<div class="frow" id="f2"><span class="ico img"></span><span class="nm">IMG_2042.jpg</span><span class="meta">4.1 MB</span></div>
+								<div class="frow" id="f3"><span class="ico img"></span><span class="nm">IMG_2045.jpg</span><span class="meta">3.5 MB</span></div>
+								<div class="frow" id="f4"><span class="ico img"></span><span class="nm">IMG_2047.jpg</span><span class="meta">4.0 MB</span></div>
+								<div class="frow" id="f5"><span class="ico doc"></span><span class="nm">Trip notes.txt</span><span class="meta">2 KB</span></div>
+								<div class="frow" id="f6"><span class="ico fold"></span><span class="nm">Screenshots</span><span class="meta">31 items</span></div>
+							</div></div>
+					</div>
+
+					<div class="win" id="w-mail">
+						<div class="wtitle"><i></i><i></i><i></i><span style="margin-left:6px">Mail  New message</span></div>
+						<div class="fbody">
+							<span class="fl" style="left:18px;top:8px">To</span><div class="field" id="m-to" style="left:18px;top:24px;width:520px"><span class="val" data-ph="Recipient"></span></div>
+							<span class="fl" style="left:18px;top:62px">Subject</span><div class="field" id="m-sub" style="left:18px;top:78px;width:520px"><span class="val" data-ph="Subject"></span></div>
+							<span class="fl" style="left:18px;top:116px">Message</span><div class="field" id="m-body" style="left:18px;top:132px;width:520px;height:82px;white-space:normal"><span class="val" data-ph="Write your message"></span></div>
+							<span class="tbtn primary" id="m-send" style="position:absolute;left:18px;top:228px;padding:6px 20px;font-size:12px">Send</span>
+							<div class="doneov" id="m-sent"><b>Sent</b><span>Your message is on its way.</span></div>
+						</div>
+					</div>
+
+					<div class="win" id="w-photos">
+						<div class="wtitle"><i></i><i></i><i></i><span style="margin-left:6px">Photos  Holiday</span></div>
+						<div class="tb"><span class="tbtn">Select all</span><span class="tbtn">Share</span><span class="spacer"></span><span id="ph-total" class="mono" style="color:#9da7b3">12 photos &middot; 18.4 MB</span></div>
+						<div class="pgrid">
+							<div class="ph" data-sz="1.6 MB"><i style="background:linear-gradient(135deg,#2c5aa0,#7bb0e8)"></i><span class="sz">1.6 MB</span><b class="ok">&#10003;</b></div>
+							<div class="ph" data-sz="1.4 MB"><i style="background:linear-gradient(135deg,#6b3a7a,#e29ac8)"></i><span class="sz">1.4 MB</span><b class="ok">&#10003;</b></div>
+							<div class="ph" data-sz="1.7 MB"><i style="background:linear-gradient(135deg,#1f6a62,#7ad6c5)"></i><span class="sz">1.7 MB</span><b class="ok">&#10003;</b></div>
+							<div class="ph" data-sz="1.5 MB"><i style="background:linear-gradient(135deg,#7a5a2c,#e8c27b)"></i><span class="sz">1.5 MB</span><b class="ok">&#10003;</b></div>
+							<div class="ph" data-sz="1.6 MB"><i style="background:linear-gradient(135deg,#3a3f8f,#9aa3f0)"></i><span class="sz">1.6 MB</span><b class="ok">&#10003;</b></div>
+							<div class="ph" data-sz="1.5 MB"><i style="background:linear-gradient(135deg,#8f3a4a,#f0a0aa)"></i><span class="sz">1.5 MB</span><b class="ok">&#10003;</b></div>
+						</div>
+						<div class="pfoot" id="ph-foot">Folder: Holiday</div>
+					</div>
+
+					<div class="win" id="w-guide">
+						<div class="wtitle"><i></i><i></i><i></i><span style="margin-left:6px">Reader  Article</span></div>
+						<div class="tb"><span class="tbtn">Back</span><span class="tbtn">Reload</span><span class="spacer"></span><span class="tbtn" id="g-menu">&#8943;</span></div>
+						<div class="doc"><i style="width:62%"></i><i style="width:92%"></i><i style="width:88%"></i><i style="width:94%"></i><i style="width:40%"></i><i style="width:90%"></i><i style="width:86%"></i><i style="width:70%"></i></div>
+						<div id="g-panel"><span>New window</span><span id="g-print">Print&#8230;</span><span>Save page</span><span>Settings</span></div>
+					</div>
+
 					<div id="glow"></div>
 					<div id="cards"></div>
 					<div id="heard"></div>
@@ -567,16 +688,16 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 			<div class="sbox"><h3>Steps</h3><ul class="steps" id="steps"></ul><p class="empty" id="stepsEmpty">Nothing yet.</p></div>
 			<div class="sbox"><h3>How it reached the app</h3><div class="doors" id="doors"><div class="door" data-n="1">App's own door</div><div class="door" data-n="2">Buttons list</div><div class="door" data-n="3">A picture</div></div></div>
 			<div class="sbox"><h3>Shared memory <span id="nused" class="mono">0 notes used</span></h3><div class="chips" id="chips">
-				<span class="chip" data-i="0">Name: Alex Rivera</span><span class="chip" data-i="1">Email: alex@example.com</span><span class="chip" data-i="2">Street: 14 Linden Road</span><span class="chip" data-i="3">City: Pune</span><span class="chip" data-i="4">Postcode: 411001</span><span class="chip" data-i="5">Likes: dark mode</span></div></div>
+				<span class="chip" data-i="0">Name: Alex Rivera</span><span class="chip" data-i="1">Email: alex@example.com</span><span class="chip" data-i="2">Street: 14 Linden Road</span><span class="chip" data-i="3">City: Pune</span><span class="chip" data-i="4">Postcode: 411001</span><span class="chip" data-i="5">Likes: dark mode</span><span class="chip" data-i="6">Sam: sam@example.com</span><span class="chip" data-i="7">Sign-off: Thanks, Alex</span></div></div>
 			<div class="sbox"><h3>What leaves this computer</h3><p class="leaves" id="leaves">Nothing.</p></div>
 		</aside>
 	</div>
 
-	<h2>3. The chosen cursor, state by state</h2>
+	<h2>4. The chosen cursor, state by state</h2>
 	<p>Its own pointer, not the system arrow and not Freefall's drop. It is not drawn at all until control is on. It hides the moment you use your mouse.</p>
 	<div class="tiles" id="tiles"></div>
 
-	<h2>4. The Bar, with the new button</h2>
+	<h2>5. The Bar, with the new button</h2>
 	<p>The same Bar, one more round button beside the microphone, the notebook and the clipboard. Pressing it opens the listening pill: the Bar's nine level bars, now in the control colour, and your words appear above it as you speak.</p>
 	<div class="barline">
 		<div class="barcell"><small>At rest</small><div class="dash"></div></div>
@@ -585,7 +706,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 		<div class="barcell"><small>Working</small><div class="bpill"><span class="dots" style="display:inline-flex"><i></i><i></i><i></i></span><span>Working: pressing Split</span><span class="stopb"></span></div></div>
 	</div>
 
-	<h2>5. What it can really do on this computer</h2>
+	<h2>6. What it can really do on this computer</h2>
 	<p>The computer is not powerful, so Loudio goes in by the easiest door first. The step line always says which door was used.</p>
 	<div class="ladder">
 		<div class="rung"><span class="n">1</span><div><b>The app's own door</b><span>A command, script or helper the app offers. Cutting a video with <code>ffmpeg</code> needs almost no model.</span></div><div class="meter"><i class="on"></i><i class="on"></i><i class="on"></i></div></div>
@@ -593,14 +714,14 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 		<div class="rung"><span class="n">3</span><div><b>A picture</b><span>Timelines, canvases, games. A vision model reads it. Slow on this computer, much faster with your own key.</span></div><div class="meter"><i class="on"></i><i></i><i></i></div></div>
 	</div>
 
-	<h2>6. Which model does the thinking</h2>
+	<h2>7. Which model does the thinking</h2>
 	<div class="cards3">
 		<div class="pcard"><h3>On this computer <span class="tag free">default</span></h3><p>Any model from the models list. A vision model for pictures.</p><ul><li>Nothing leaves the computer.</li><li>A picture can take 20 to 60 seconds.</li><li>Good for forms, settings, files, menus.</li></ul></div>
 		<div class="pcard"><h3>Your own key <span class="tag info">soon</span></h3><p>An API key you add, kept in the system keychain, never in a file.</p><ul><li>The picture, the buttons list, the notes used and your words go to that provider. Said before the first use, per provider.</li><li>Fast. Needed for busy screens such as a video timeline.</li></ul></div>
 		<div class="pcard locked"><h3>Your subscription <span class="tag ask">not promised</span></h3><p>Using a Claude or Antigravity plan inside Loudio is not allowed by their terms as reported (Anthropic, Feb 2026; Google limits it to its own tools).</p><ul><li>Each provider's own terms are read before any button is built.</li><li>Expect most to end up as "use your API key".</li></ul></div>
 	</div>
 
-	<h2>7. Settings: Computer control</h2>
+	<h2>8. Settings: Computer control</h2>
 	<p>One page in Settings holds where the Bar sits and how the cursor looks. Nothing is forced on anyone, and everything here is free.</p>
 	<div class="setwin" role="group" aria-label="Settings sketch">
 		<div class="setbar"><span class="dots3"><i></i><i></i><i></i></span><b>Settings</b><span class="crumb">Computer control</span></div>
@@ -671,7 +792,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 	var LABEL = { listening: "Listening", thinking: "Thinking", flying: "Working", acting: "Working", asking: "Waiting for you", paused: "Paused", done: "Done", error: "Could not do that" };
 	function setState(st) {
 		S.state = st; cur.dataset.st = st; bar.dataset.st = st;
-		$("#plabel").textContent = LABEL[st] || st;
+		$("#plabel").textContent = S.guide && (st === "flying" || st === "acting") ? "Showing you" : (LABEL[st] || st);
 		$("#bpill").classList.toggle("loud", st === "listening");
 	}
 	function place(x, y, tilt) { C.x = x; C.y = y; cur.style.transform = "translate(" + x + "px," + y + "px) rotate(" + (tilt || 0) + "deg)"; }
@@ -741,7 +862,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 		return new Promise(function (res) {
 			var el = document.createElement("div"); el.className = "card " + (o.kind || "");
 			var html = "<h3>" + o.title + "</h3>" + (o.what ? '<div class="what">' + o.what + "</div>" : "");
-			if (o.kv) html += '<div class="kv">' + o.kv.map(function (r) { return "<span>" + r[0] + "</span><b>" + r[1] + "</b>"; }).join("") + "</div>";
+			if (o.kv) html += '<div class="kv"' + (o.kvw ? ' style="grid-template-columns:' + o.kvw + 'px 1fr"' : "") + ">" + o.kv.map(function (r) { return "<span>" + r[0] + "</span><b>" + r[1] + "</b>"; }).join("") + "</div>";
 			if (o.note) html += "<p>" + o.note + "</p>";
 			html += '<div class="row">' + o.buttons.map(function (b, i) { return '<button class="btn ' + (i === 0 ? "btn-primary" : "") + '" data-id="' + b[0] + '">' + b[1] + "</button>"; }).join("") + "</div>";
 			el.innerHTML = html; cards.appendChild(el); requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add("in"); }); });
@@ -756,7 +877,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 	}
 	buildRuler();
 	function reset() {
-		S.run++; S.running = false; S.paused = false; S.picture = false; S.charge = false;
+		S.run++; S.running = false; S.paused = false; S.picture = false; S.charge = false; S.guide = false;
 		stage.classList.remove("charge");
 		cards.innerHTML = ""; heard.classList.remove("on", "done"); heard.textContent = "";
 		showCur(false); trailPts = []; place(480, 470, 0);
@@ -768,16 +889,17 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 		$("#playhead").style.left = "56px"; $("#lenlab").textContent = "2:40"; $("#tcode").textContent = "0:00 / 2:40";
 		$("#exportdlg").classList.remove("show"); $("#pbi").style.transition = "none"; $("#pbi").style.width = "0"; $("#scan").classList.remove("on");
 		["#f-name", "#f-email", "#f-street", "#f-city", "#f-post", "#f-pass"].forEach(function (s) { $(s).querySelector(".val").textContent = ""; $(s).classList.remove("hot", "typing"); });
-		$("#f-done").classList.remove("show"); $$(".tbtn").forEach(function (t) { t.classList.remove("hot"); });
+		$("#f-done").classList.remove("show"); resetNew(); $$(".tbtn").forEach(function (t) { t.classList.remove("hot"); });
 		bar.dataset.mode = "open"; setState("listening"); $("#btnCtl").classList.add("glow"); layoutBar();
 		$("#play").disabled = false; leaves();
 		$("#hint").textContent = "Press Play. While it runs, move your own mouse over the desktop: the Loudio cursor hides and the task pauses.";
 	}
-	async function startControl() {
+	async function startControl(quiet) {
 		bar.dataset.mode = "open"; await wait(900);
 		var p = center("#btnCtl"); $("#btnCtl").classList.remove("glow"); $("#btnCtl").classList.add("press"); await wait(260);
 		place(p.x, p.y, 0); showCur(true); setState("listening"); $("#btnCtl").classList.remove("press");
 		bar.dataset.mode = "control"; S.charge = true; stage.classList.add("charge"); await wait(700);
+		if (quiet) { S.charge = false; stage.classList.remove("charge"); showCur(false); }
 	}
 	async function speak(text) {
 		heard.classList.remove("done"); heard.classList.add("on"); heard.textContent = ""; setState("listening");
@@ -793,7 +915,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 	}
 	async function finish(ok) {
 		setState(ok ? "done" : "error"); await wait(1800);
-		$("#plabel").textContent = "Handing the screen back"; await wait(1100);
+		$("#plabel").textContent = S.guide ? "Closing the guide" : "Handing the screen back"; await wait(1100);
 		stage.classList.remove("charge"); S.charge = false; showCur(false); heard.classList.remove("on");
 		bar.dataset.mode = "open"; $("#btnCtl").classList.add("glow"); S.running = false; $("#play").disabled = false;
 	}
@@ -860,8 +982,8 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 	/* ---- wiring ---- */
 	async function play() {
 		reset(); S.running = true; $("#play").disabled = true;
-		$("#hint").textContent = "Running. Move your own mouse over the desktop to take over; the cursor hides and it pauses.";
-		try { await (S.scenario === "video" ? video() : form()); } catch (e) { if (e !== CANCEL) { console.error(e); } }
+		$("#hint").textContent = S.scenario === "guide" ? "Show me mode: Loudio only points. You press the buttons, so nothing needs an OK." : S.scenario === "photos" ? "This one never touches the screen: the photo helper does the work, so there is no cursor." : "Running. Move your own mouse over the desktop to take over; the cursor hides and it pauses.";
+		try { await ({ video: video, form: form, settings: settings, files: files, mail: mail, photos: photos, guide: guide }[S.scenario])(); } catch (e) { if (e !== CANCEL) { console.error(e); } }
 	}
 	$("#play").addEventListener("click", play);
 	$("#stopbtn").addEventListener("click", reset);
@@ -1222,6 +1344,133 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 	var cycle = ["listening", "thinking", "flying", "acting", "asking", "done"], ci = 0;
 	setInterval(function () { ci = (ci + 1) % cycle.length; $$(".board .cur, .mkprev .cur").forEach(function (c) { c.dataset.st = cycle[ci]; }); }, 2200);
 	$("#lgt").addEventListener("click", function (e) { var b = e.target.closest(".segb"); if (!b) return; $$("#lgt .segb").forEach(function (t) { t.setAttribute("aria-pressed", String(t === b)); }); stage.classList.toggle("light", b.dataset.l === "1"); });
+
+
+	/* ---- more tasks ---- */
+	function rectOf(sel) { var r = $(sel).getBoundingClientRect(), s0 = stage.getBoundingClientRect(), k = s0.width / 960; return { x: (r.left - s0.left) / k, y: (r.top - s0.top) / k, w: r.width / k, h: r.height / k }; }
+	function ink(sel, n, text) {
+		var r = rectOf(sel), els = [], b = document.createElement("div"), d = document.createElement("div"), t = document.createElement("div");
+		b.className = "ink inkx"; b.style.cssText = "left:" + (r.x - 5) + "px;top:" + (r.y - 5) + "px;width:" + (r.w + 10) + "px;height:" + (r.h + 10) + "px";
+		d.className = "inkn inkx"; d.textContent = n; d.style.cssText = "left:" + (r.x - 17) + "px;top:" + (r.y - 17) + "px";
+		t.className = "inkt inkx"; t.textContent = text; t.style.cssText = r.x > 560 ? "left:" + (r.x - 12 - text.length * 6.6 - 22) + "px;top:" + (r.y + 1) + "px" : "left:" + (r.x + r.w + 12) + "px;top:" + (r.y + 1) + "px";
+		[b, d, t].forEach(function (e) { stage.appendChild(e); requestAnimationFrame(function () { requestAnimationFrame(function () { e.classList.add("in"); }); }); });
+	}
+	function resetNew() {
+		$("#w-settings").classList.remove("dark", "big"); $("#sw-dark").classList.remove("on", "hot"); $("#sw-dnd").classList.remove("on");
+		$$(".ts").forEach(function (t) { t.classList.toggle("on", t.id === "ts-m"); t.classList.remove("hot"); });
+		var nm = ["IMG_2041.jpg", "IMG_2042.jpg", "IMG_2045.jpg", "IMG_2047.jpg"];
+		["f1", "f2", "f3", "f4"].forEach(function (id, i) { var r = $("#" + id); r.style.display = ""; r.style.opacity = ""; r.classList.remove("sel", "flash"); r.querySelector(".nm").textContent = nm[i]; });
+		$("#fo-new").style.display = "none"; $("#fo-new").style.opacity = "";
+		["#m-to", "#m-sub", "#m-body"].forEach(function (x) { $(x).querySelector(".val").textContent = ""; $(x).classList.remove("hot", "typing"); }); $("#m-sent").classList.remove("show");
+		$$(".ph").forEach(function (q) { q.classList.remove("done"); q.querySelector(".sz").textContent = q.dataset.sz; }); $("#ph-total").textContent = "12 photos \u00b7 18.4 MB"; $("#ph-foot").textContent = "Folder: Holiday";
+		$("#g-panel").classList.remove("show"); $$(".inkx").forEach(function (e) { e.remove(); });
+	}
+	async function settings() {
+		await startControl(); await speak("Turn on dark mode and make the text bigger.");
+		setState("thinking"); addStep("Heard: dark mode on, text bigger", "info"); await wait(800);
+		setDoor(2); addStep("Read Settings: 14 switches and sliders", "free"); await wait(700);
+		var p = center("#sw-dark"); await flyTo(p.x, p.y); await pressEl("#sw-dark"); $("#sw-dark").classList.add("on"); $("#w-settings").classList.add("dark"); addStep('Turned on "Dark mode"', "free"); await wait(1000);
+		p = center("#ts-l"); await flyTo(p.x, p.y); await pressEl("#ts-l"); $$(".ts").forEach(function (t) { t.classList.toggle("on", t.id === "ts-l"); }); $("#w-settings").classList.add("big"); addStep('Chose text size "Large"', "free"); await wait(900);
+		addStep("Nothing here needed your OK: plain switches", "info");
+		heard.textContent = "Done. Dark mode is on and the text is larger."; heard.classList.add("on", "done"); await finish(true);
+	}
+	async function files() {
+		await startControl(); await speak("Rename these four photos Holiday 1 to 4 and put them in a new folder.");
+		setState("thinking"); addStep("Heard: rename four photos, new folder", "info"); await wait(800);
+		setDoor(2); addStep("Read Files: 23 items", "free"); await wait(700);
+		for (var i = 1; i <= 4; i++) { var p = center("#f" + i); await flyTo(p.x - 60, p.y); ripple(C.x, C.y); setState("acting"); $("#f" + i).classList.add("sel"); await wait(380); }
+		addStep("Selected the four IMG photos", "free"); await wait(500);
+		setState("asking"); addStep("Waiting for you: rename 4 files, make a folder", "ask");
+		var a = await card({ title: "Rename 4 photos and move them?", what: "Files, in Pictures:", kvw: 112, kv: [["IMG_2041.jpg", "Holiday 1.jpg"], ["IMG_2042.jpg", "Holiday 2.jpg"], ["IMG_2045.jpg", "Holiday 3.jpg"], ["IMG_2047.jpg", "Holiday 4.jpg"]], note: "They go into a new folder called Holiday. Loudio keeps the old names, so Undo puts every name back.", buttons: [["go", "Allow"], ["no", "Not now"]] });
+		if (a === "no") { addStep("You said not now. Nothing renamed.", "info"); await finish(false); return; }
+		setState("acting");
+		for (var j = 1; j <= 4; j++) { var r = $("#f" + j); r.querySelector(".nm").textContent = "Holiday " + j + ".jpg"; r.classList.add("flash"); await wait(380); }
+		addStep("Renamed the four photos", "free"); await wait(300);
+		var fo = $("#fo-new"); fo.style.display = ""; fo.style.opacity = 0; requestAnimationFrame(function () { fo.style.opacity = 1; }); addStep('Made the folder "Holiday"', "free"); await wait(600);
+		for (var m = 1; m <= 4; m++) { $("#f" + m).style.opacity = 0; await wait(180); } await wait(300); for (var n = 1; n <= 4; n++) $("#f" + n).style.display = "none";
+		addStep("Moved them in. Undo is on the step.", "free");
+		heard.textContent = "Done. Four photos are now in the Holiday folder."; heard.classList.add("on", "done"); await finish(true);
+	}
+	async function mail() {
+		await startControl(); await speak("Tell Sam I'll be ten minutes late.");
+		setState("thinking"); addStep("Heard: tell Sam I'll be ten minutes late", "info"); await wait(800);
+		setDoor(2); addStep("Read Mail: a new message, 5 fields", "free"); await wait(600);
+		useNotes([6, 7]); addStep("Found Sam's address and your sign-off in your notes", "info"); await wait(900);
+		setState("asking"); addStep("Waiting for you: write this message", "ask");
+		var a = await card({ title: "Write this message to Sam?", kvw: 62, kv: [["To", "sam@example.com"], ["Subject", "Running late"], ["Message", "Hi Sam, I'm running about ten minutes late. See you soon. Thanks, Alex"]], note: "Nothing is sent yet. Loudio only types it in.", buttons: [["go", "Allow"], ["no", "Not now"]] });
+		if (a === "no") { addStep("You said not now. Nothing typed.", "info"); await finish(false); return; }
+		var rows = [["#m-to", "sam@example.com"], ["#m-sub", "Running late"], ["#m-body", "Hi Sam, I'm running about ten minutes late. See you soon. Thanks, Alex"]];
+		for (var i = 0; i < rows.length; i++) { var p = center(rows[i][0]); await flyTo(p.x - 120, p.y); await typeInto(rows[i][0], rows[i][1]); await wait(200); }
+		addStep("Typed the message", "free");
+		var ps = center("#m-send"); await flyTo(ps.x, ps.y); setState("asking"); addStep('Waiting for you: press "Send"', "ask");
+		var c = await card({ title: 'Press "Send"?', what: "Mail, button \"Send\", to sam@example.com.", note: "This sends the email. It cannot be taken back.", buttons: [["go", "Allow"], ["no", "Not now"]] });
+		if (c === "no") { addStep("You said not now. The message is written, not sent.", "info"); await finish(false); return; }
+		await pressEl("#m-send"); $("#m-sent").classList.add("show"); addStep('Pressed "Send": the message went', "free");
+		heard.textContent = "Done. I told Sam you'll be ten minutes late."; heard.classList.add("on", "done"); await finish(true);
+	}
+	async function photos() {
+		await startControl(true); await speak("Make all these photos small enough to email.");
+		setState("thinking"); addStep("Heard: shrink these photos for email", "info"); await wait(900);
+		setDoor(1); addStep("Looked for a helper: found the photo helper (ImageMagick)", "info"); await wait(700);
+		addStep("No need to touch the screen: the app's own door is enough", "free"); await wait(700);
+		setState("asking"); addStep("Waiting for you: make 12 smaller copies", "ask");
+		var a = await card({ title: "Shrink 12 photos in Holiday?", what: "The photo helper makes smaller copies in a new folder, Holiday-small.", kvw: 70, kv: [["Now", "18.4 MB, 12 photos"], ["After", "about 2 MB, still sharp"], ["Originals", "Kept, not touched"]], note: "Nothing is overwritten, so there is nothing to undo.", buttons: [["go", "Allow"], ["no", "Not now"]] });
+		if (a === "no") { addStep("You said not now. Nothing changed.", "info"); await finish(false); return; }
+		setState("acting"); var all = $$(".ph");
+		for (var i = 0; i < all.length; i++) { all[i].classList.add("done"); var kb = (0.16 + i * 0.01).toFixed(2); all[i].querySelector(".sz").textContent = kb + " MB"; await wait(420); }
+		$("#ph-total").textContent = "12 photos \u00b7 2.1 MB"; $("#ph-foot").textContent = "Saved in Holiday-small"; addStep("Made 12 smaller copies: 18.4 MB to 2.1 MB", "free");
+		heard.textContent = "Done. The small copies are in Holiday-small."; heard.classList.add("on", "done"); await finish(true);
+	}
+	async function guide() {
+		await startControl(); S.guide = true; S.charge = false; stage.classList.remove("charge"); await speak("Show me how to print this page.");
+		setState("thinking"); addStep("Heard: show me how to print this page", "info"); await wait(800);
+		setDoor(2); addStep("Read Reader: 9 buttons and menus", "free"); addStep("Show me mode: Loudio only points, you press", "info"); await wait(900);
+		var p = center("#g-menu"); await flyTo(p.x, p.y); setState("flying"); ink("#g-menu", "1", "Open the menu"); addStep("Pointed at the \u22ef menu", "free"); await wait(1700);
+		addStep("Your turn: press \u22ef", "you"); ripple(C.x, C.y); $("#g-panel").classList.add("show"); await wait(1300);
+		var q = center("#g-print"); await flyTo(q.x, q.y); setState("flying"); ink("#g-print", "2", "Press Print\u2026"); addStep("Pointed at Print\u2026", "free"); await wait(1700);
+		addStep("Your turn: press Print\u2026", "you"); await wait(900);
+		await card({ kind: "plain", title: "How to print this page", what: "1. Press the \u22ef menu, top right.<br>2. Press Print\u2026<br>3. Press Print in the box that opens.", note: "Loudio only pointed. You pressed every button yourself, so nothing needed an OK.", buttons: [["ok", "Got it"]] });
+		await finish(true);
+	}
+
+	/* ---- the examples ---- */
+	var CASES = [
+		["settings", "Turn on dark mode and make the text bigger.", "Flips the switch and picks the size in your Settings.", "app", "Door 2", "Nothing: they are plain switches.", "q", "Quick here"],
+		["form", "Fill in my details here.", "Types your name, email and address from your notes into the form.", "app", "Door 2", "One card for the details. The password is yours.", "q", "Quick here"],
+		["files", "Rename these four photos Holiday 1 to 4 and put them in a new folder.", "Renames them and makes the folder.", "app", "Door 2", "One card lists every new name. Undo puts the old names back.", "q", "Quick here"],
+		["mail", "Tell Sam I'll be ten minutes late.", "Writes the message and finds Sam's address in your notes.", "app", "Door 2", "A card before it types, and another before Send.", "q", "Quick here"],
+		["photos", "Make all these photos small enough to email.", "Uses the photo helper, so it never needs to touch the screen.", "helper", "Door 1", "One card. Your originals are kept.", "q", "Quick here"],
+		["video", "Cut the first ten seconds off this clip and export it.", "Splits and removes the first piece in your video app, then exports.", "app", "Door 2 and 3", "Asks before it deletes the piece.", "s", "Slow here, quick with your key"],
+		["guide", "Show me how to print this page.", "Points at each button in turn. You press them.", "show", "Door 2", "Nothing: it never acts.", "q", "Quick here"],
+		[null, "What does this error mean?", "Reads what is on your screen and explains it.", "look", "Door 2 or 3", "Nothing: it only looks.", "q", "Quick for text, slower for a picture"],
+		[null, "Scroll down. Next tab. Open Files.", "Runs straight from your words, with no model at all.", "instant", "No door", "Nothing for plain moves.", "i", "Instant"],
+		[null, "Find the cheapest flight to Pune on Friday.", "Searches and compares in your browser.", "app", "Door 2", "Never pays. Payment pages are yours.", "s", "Slow here, quick with your key"],
+		[null, "Copy the total from the spreadsheet into my report.", "Reads the number in one app and types it in another.", "charge", "Door 2", "Asks before typing into the report.", "q", "Quick here"],
+		[null, "Sort this table by amount and add a total.", "Presses the column heading and types a total row.", "app", "Door 2 or 3", "Nothing. The app's own Undo works.", "q", "Quick here"],
+		[null, "Mute me and share my screen.", "Presses Mute, then opens the share picker.", "app", "Door 2", "Asks before it shares your screen.", "q", "Quick here"],
+		[null, "Play my focus playlist and turn it down.", "Uses the music player's own controls.", "helper", "Door 1", "Nothing.", "i", "Instant"],
+		[null, "Close everything I'm not using.", "Closes windows, one app at a time.", "charge", "Door 2", "Asks for any app with unsaved work.", "q", "Quick here"],
+		[null, "Free up space on this computer.", "Looks, lists what can go, and cleans only what you pick.", "helper", "Door 1", "One card lists what goes. Already built in Chat.", "q", "Quick here"],
+		[null, "Do this for every file in the folder.", "Repeats the same steps on each file.", "charge", "Door 2", "Asks at any risky step, and pauses every ten files.", "s", "Slow here"],
+		[null, "Add titles and a fade to my video.", "Drags clips and types text on the timeline.", "app", "Door 3", "Asks before it deletes or exports.", "s", "Hard here: best with your key"]
+	];
+	var MODES = { app: "Do it in this app", show: "Show me", look: "Look", charge: "In charge", helper: "The app's own helper", instant: "Instant command" };
+	var cf = $("#casesF"), cg = $("#cases");
+	cf.innerHTML = '<button type="button" class="chipb" aria-pressed="true" data-m="">All 18</button>' + Object.keys(MODES).map(function (k) { return '<button type="button" class="chipb" aria-pressed="false" data-m="' + k + '">' + MODES[k] + "</button>"; }).join("");
+	CASES.forEach(function (c) {
+		var d = document.createElement("div"); d.className = "case"; d.dataset.mode = c[3];
+		d.innerHTML = "<q>" + c[1] + '</q><p class="what">' + c[2] + '</p><div class="tags"><span class="tag mode">' + MODES[c[3]] + '</span><span class="tag">' + c[4] + '</span><span class="tag spd ' + c[6] + '">' + c[7] + '</span></div><p class="asks"><b>Asks first:</b> ' + c[5] + "</p>" + (c[0] ? '<button type="button" class="btn btn-primary" data-s="' + c[0] + '">Watch it</button>' : "");
+		cg.appendChild(d);
+	});
+	cf.addEventListener("click", function (e) {
+		var b = e.target.closest(".chipb"); if (!b) return; var m = b.dataset.m;
+		$$("#casesF .chipb").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+		$$("#cases .case").forEach(function (cd) { cd.style.display = !m || cd.dataset.mode === m ? "" : "none"; });
+	});
+	cg.addEventListener("click", function (e) {
+		var b = e.target.closest("button[data-s]"); if (!b) return;
+		var tab = document.querySelector('.tab[data-s="' + b.dataset.s + '"]'); tab.click(); $("#shell").scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(function () { $("#play").click(); }, 700);
+	});
 
 	/* ---- the Bar can sit anywhere ---- */
 	var BARP = { x: 480, y: 498 };

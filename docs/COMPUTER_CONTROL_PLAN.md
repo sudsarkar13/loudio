@@ -446,6 +446,50 @@ The computer is not powerful, so Loudio goes in by the easiest door first.
 - **What it will do slowly or badly without a hosted model:** anything that needs reading a busy picture.
 - Loudio says which door it used on the step line, so the person learns what to expect.
 
+### Use cases: what people can ask
+
+Eighteen examples, written for the people who will use it, shown in the sketch ("What you can ask", with
+seven that play: Change settings, Fill in details, Rename files, Write an email, Shrink photos, Show me how,
+Trim a video). Each says how Loudio gets there (the door), what it asks first, and how quick it is on this
+computer. **Quick here** means a text model on this computer is enough. **Slow here** means a picture has to
+be read or many steps are needed, and a model of the person's own key (section 10) helps a lot.
+
+| Say | Mode | Door | Asks first | Speed here |
+| :-- | :-- | :-- | :-- | :-- |
+| "Turn on dark mode and make the text bigger." | Do it in this app | 2 | Nothing: plain switches | Quick |
+| "Fill in my details here." | Do it in this app | 2 | One card for the details; the password is the person's | Quick |
+| "Rename these four photos Holiday 1 to 4 and put them in a new folder." | Do it in this app | 2 | One card lists every new name; Undo puts the old names back | Quick |
+| "Tell Sam I'll be ten minutes late." | Do it in this app | 2 | A card before it types, and another before Send | Quick |
+| "Make all these photos small enough to email." | The app's own helper | 1 | One card; the originals are kept | Quick |
+| "Cut the first ten seconds off this clip and export it." | Do it in this app | 2 and 3 | Before it deletes the piece | Slow; quick with a key |
+| "Show me how to print this page." | Show me | 2 | Nothing: it only points | Quick |
+| "What does this error mean?" | Look | 2 or 3 | Nothing: it only looks | Quick for text, slower for a picture |
+| "Scroll down. Next tab. Open Files." | Instant command | none | Nothing for plain moves | Instant |
+| "Find the cheapest flight to Pune on Friday." | Do it in this app (browser) | 2 | Never pays; payment pages are the person's | Slow; quick with a key |
+| "Copy the total from the spreadsheet into my report." | In charge (two apps) | 2 | Before typing into the report | Quick |
+| "Sort this table by amount and add a total." | Do it in this app | 2 or 3 | Nothing; the app's own Undo works | Quick |
+| "Mute me and share my screen." | Do it in this app | 2 | Before sharing the screen | Quick |
+| "Play my focus playlist and turn it down." | The app's own helper | 1 | Nothing | Instant |
+| "Close everything I'm not using." | In charge | 2 | For any app with unsaved work | Quick |
+| "Free up space on this computer." | Chat's system tools (already built, step 1c) | 1 | One card lists what goes | Quick |
+| "Do this for every file in the folder." | In charge | 2 | At any risky step, and it pauses every ten files | Slow |
+| "Add titles and a fade to my video." | Do it in this app | 3 | Before it deletes or exports | Hard here: best with a key |
+
+**What it will not do, whatever the person says:** type or read a password, a code or a card number, or get
+past a "prove you are human" check; pay for anything or move money; send, delete or close something without an
+OK, or press an administrator window's buttons; type commands into a terminal window, or touch Loudio's own
+files, keys or keychain; carry on while the person is using the mouse (it pauses and waits).
+
+**What the examples teach, and why they are in the sketch.** Three kinds of task look different to the person:
+tasks that need **no card** (plain switches), tasks that ask **once** (the details, the renames, the photos),
+and tasks that ask **twice** (write, then send). One task, the photos, **never touches the screen**: the
+helper does it, so there is no cursor at all. Another, "show me how", **only points**: it never needs an OK
+because it never acts. Showing these side by side is how the person learns what to expect.
+
+**Honest limits.** Several rows rest on an app exposing its buttons to the system (door 2). Where an app does
+not, the task falls to door 3 (a picture), which is slow on this computer. The speed column is an estimate to be
+measured in the chat-model tests, not a promise.
+
 ## 10. Models, your own keys, subscriptions
 
 - **Local first and by default.** Any model in the models list. A text-only model can do Look and Show me
