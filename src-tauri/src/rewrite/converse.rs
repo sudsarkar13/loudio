@@ -66,6 +66,15 @@ pub async fn converse(
         port = ensure_started_with(app, room() + BASE_CONTEXT) => port?,
         _ = stopping.wait_for(|stop| *stop) => return Ok(Turn { stopped: true, ..Turn::default() }),
     };
+    let turn = ask(port, &request(messages, tools, max_tokens).to_string(), stopping, &mut on_text).await;
+    if let Ok(mut last) = LAST_ANSWER.lock() {
+        *last = Some(Instant::now());
+    }
+    release_later(app);
+    turn
+}
+
+fn request(messages: &[Value], tools: &[Value], max_tokens: u32) -> Value {
     let mut request = json!({
         "messages": messages,
         "temperature": 0.3,
@@ -78,12 +87,15 @@ pub async fn converse(
     if !tools.is_empty() {
         request["tools"] = Value::from(tools.to_vec());
     }
-    let turn = ask(port, &request.to_string(), stopping, &mut on_text).await;
-    if let Ok(mut last) = LAST_ANSWER.lock() {
-        *last = Some(Instant::now());
-    }
-    release_later(app);
-    turn
+    request
+}
+
+/// For measuring a model: the same request and reading as a chat, on a
+/// server already running.
+#[cfg(test)]
+pub async fn converse_on(port: u16, messages: &[Value], tools: &[Value], max_tokens: u32) -> Result<Turn> {
+    let (_keep, mut stopping) = watch::channel(false);
+    ask(port, &request(messages, tools, max_tokens).to_string(), &mut stopping, &mut |_| {}).await
 }
 
 static LAST_ANSWER: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
@@ -219,6 +231,12 @@ fn take_piece(turn: &mut Turn, data: &str, on_text: &mut impl FnMut(&str)) -> Re
 /// Small models sometimes write the call out as text instead of making it.
 fn calls_in_text(text: &str) -> Option<Vec<ToolCall>> {
     let text = text.trim();
+    // Small models often put the call in a code block.
+    let text = text
+        .strip_prefix("```json")
+        .or_else(|| text.strip_prefix("```"))
+        .and_then(|inner| inner.trim_end().strip_suffix("```"))
+        .map_or(text, str::trim);
     let pieces: Vec<&str> = if text.contains("<tool_call>") {
         text.split("<tool_call>").skip(1).map(|rest| rest.split("</tool_call>").next().unwrap_or(rest)).collect()
     } else if text.starts_with('{') && text.ends_with('}') {
@@ -375,5 +393,7 @@ mod tests {
         assert_eq!((calls[0].name.as_str(), calls[0].arguments.as_str()), ("list_files", "{}"));
         assert_eq!(calls_in_text("{\"a\": 1}"), None);
         assert_eq!(calls_in_text("Just words."), None);
+        let fenced = calls_in_text("```json\n{\"name\": \"look_at_computer\", \"arguments\": {\"topic\": \"disk\"}}\n```").unwrap();
+        assert_eq!(fenced[0].name, "look_at_computer");
     }
 }

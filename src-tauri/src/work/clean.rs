@@ -348,6 +348,51 @@ pub async fn list_computer_for(app: &AppHandle, chat: &str) -> Result<String> {
     Ok(computer_listing(&chat.cleanable, &left))
 }
 
+/// The listed items a message plainly asks to clean: "clean 1 and 3", "empty
+/// the bin", "delete the Phi model". Loudio then shows the card itself, so a
+/// small model need not get the numbers right. Nothing is cleaned before Allow.
+pub fn chosen_in<'a>(text: &str, listed: &'a [Listed]) -> Vec<&'a Listed> {
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
+    let asks = words.iter().any(|word| ["clean", "delete", "remove", "empty", "clear", "free"].contains(word));
+    if !asks || listed.is_empty() {
+        return Vec::new();
+    }
+    let numbers: Vec<&Listed> =
+        listed.iter().filter(|item| words.iter().any(|word| word.parse::<u32>().is_ok_and(|number| number == item.number))).collect();
+    if !numbers.is_empty() {
+        return numbers;
+    }
+    if words.iter().any(|word| ["all", "everything"].contains(word)) {
+        return listed.iter().collect();
+    }
+    const COMMON: [&str; 12] = ["the", "model", "models", "speech", "rewriting", "cache", "caches", "download", "files", "items", "picture", "older"];
+    listed
+        .iter()
+        .filter(|item| {
+            let names: Vec<String> = match &item.item {
+                Item::Bin { .. } => vec!["bin".into(), "trash".into(), "recycle".into()],
+                Item::Recordings { .. } => vec!["recording".into(), "recordings".into(), "audio".into()],
+                Item::Engine { .. } => vec!["engine".into(), "leftover".into()],
+                Item::Cache { id, .. } => vec![id.clone()],
+                _ => Vec::new(),
+            };
+            let named = item.item.words().to_lowercase();
+            let own: Vec<&str> = named.split(|c: char| !c.is_alphabetic()).filter(|word| word.len() >= 3 && !COMMON.contains(word)).collect();
+            words.iter().any(|word| names.iter().any(|name| name == word) || (matches!(item.item, Item::Model { .. } | Item::Download { .. } | Item::Cache { .. }) && own.contains(word)))
+        })
+        .collect()
+}
+
+pub fn tool_for(item: &Item) -> &'static str {
+    if item.topic() == COMPUTER { COMPUTER_TOOL } else { TOOL }
+}
+
+/// Whether the chat's list holds something of this tool's.
+pub fn has_listed(listed: &[Listed], tool: &str) -> bool {
+    listed.iter().any(|listed| tool_for(&listed.item) == tool)
+}
+
 /// What the card shows: what goes for good, and what is kept for a while.
 pub fn label(items: &[Item], done: bool) -> String {
     fn joined(words: Vec<String>) -> String {
@@ -654,6 +699,25 @@ mod tests {
         assert_eq!(saved.iter().map(|listed| listed.item.key()).collect::<Vec<_>>(), ["model:small"]);
         assert!(listing(&saved).contains("[1]"));
         assert!(computer_listing(&saved, &[]).starts_with("Nothing on Loudio's list"));
+    }
+
+    #[test]
+    fn a_plain_request_picks_from_the_list() {
+        let (mut saved, mut next) = (Vec::new(), 0);
+        let phi = Item::Model { id: "phi".into(), name: "the rewriting model Phi-3.5 mini".into(), bytes: 2_400_000_000 };
+        number(&mut saved, &mut next, vec![model("small", 1), phi], LOUDIO);
+        number(&mut saved, &mut next, vec![cache("pip", 2), Item::Bin { entries: vec!["a".into()], items: 1, bytes: Some(3) }], COMPUTER);
+        let picked = |text: &str| chosen_in(text, &saved).iter().map(|listed| listed.number).collect::<Vec<_>>();
+        assert_eq!(picked("Yes, clean 1 and 3."), [1, 3]);
+        assert_eq!(picked("Empty the bin."), [4]);
+        assert_eq!(picked("Delete the Phi model"), [2]);
+        assert_eq!(picked("Clear pip's cache please"), [3]);
+        assert_eq!(picked("Clean everything"), [1, 2, 3, 4]);
+        // No asking word, or nothing named: the model decides.
+        assert!(picked("What is in the bin?").is_empty());
+        assert!(picked("Clean my room").is_empty());
+        assert_eq!(tool_for(&saved[2].item), COMPUTER_TOOL);
+        assert!(has_listed(&saved, TOOL) && has_listed(&saved, COMPUTER_TOOL));
     }
 
     #[test]

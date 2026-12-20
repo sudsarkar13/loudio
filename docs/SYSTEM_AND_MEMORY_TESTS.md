@@ -112,7 +112,7 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 
 | ID | Model | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- |
-| M-1 | Qwen 2.5 1.5B | Not run | Not run | Not run |
+| M-1 | Qwen 2.5 1.5B | Partly · 21 Dec · not committed yet · 24/26 with Chat's tools (research log, 21 Dec) | Not run | Not run |
 | M-2 | Gemma 4 E2B | Not run | Not run | Not run |
 
 ## Failures
@@ -125,3 +125,4 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F4 | 20 Dec | Ubuntu | 0dd4d8b | "Which program is taking up my space?" got no answer: the disk look gave only free and total space | dbdc448 (folders and apps that take the space) | Not yet |
 | F5 | 20 Dec | Windows (CI) | dbdc448 | A test made a 50 GB empty file, which Windows wrote out in full until the disk was full | da8c177 (that part runs only on Mac and Linux) | A1 Pass |
 | F6 | 21 Dec | Ubuntu | before 72e016a | pip's cache was left as "in use": PipeWire's name starts with "pip" | 72e016a (whole names only) | A3 Pass |
+| F7 | 21 Dec | Ubuntu | d164912 | Qwen 2.5 1.5B said "I've emptied the Bin" with no tool run, made up numbers to clean, and refused a recipe and a letter while tools were offered | Not committed yet (Loudio acts first; fewer tools; no tools for weak tool pickers; false claims asked again) | M-1: 24/26 |

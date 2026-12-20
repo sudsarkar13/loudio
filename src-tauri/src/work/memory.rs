@@ -107,6 +107,23 @@ pub fn is_tool(name: &str) -> bool {
 }
 
 /// The person lets the model offer notes: Settings, Memory, "Learn from chats".
+/// The note a message plainly asks to keep: "Remember that I like tea",
+/// "Please remember: my desk is 4B". Loudio shows that card itself. "Do you
+/// remember…?" is a question, not a request.
+pub fn asked_to_remember(text: &str) -> Option<String> {
+    let lower = text.trim().to_lowercase();
+    let starts = ["please remember", "remember", "can you remember", "could you remember", "will you remember"];
+    let start = starts.iter().find(|start| lower.starts_with(*start))?;
+    let rest = text.trim()[start.len()..].trim_start_matches([' ', ':', ',']);
+    let rest = rest.strip_prefix("that ").or_else(|| rest.strip_prefix("That ")).unwrap_or(rest);
+    let rest = rest.trim().trim_end_matches(['.', '!', '?']).trim();
+    if rest.is_empty() || lower.ends_with('?') && !start.contains("you") {
+        return None;
+    }
+    let mut chars = rest.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect())
+}
+
 pub fn learning(app: &AppHandle) -> bool {
     crate::paths::settings_path(app)
         .and_then(|path| crate::models::AppSettings::load_or_default(&path))
@@ -582,6 +599,16 @@ fn merge(mine: &Memory, text: &str) -> Result<(Import, Vec<Value>, Memory)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plain_request_to_remember_is_spotted() {
+        assert_eq!(asked_to_remember("Remember that I prefer short answers.").as_deref(), Some("I prefer short answers"));
+        assert_eq!(asked_to_remember("Please remember: my desk is 4B").as_deref(), Some("My desk is 4B"));
+        assert_eq!(asked_to_remember("Can you remember that I like tea?").as_deref(), Some("I like tea"));
+        assert_eq!(asked_to_remember("Remember?"), None);
+        assert_eq!(asked_to_remember("Do you remember that film?"), None);
+        assert_eq!(asked_to_remember("What is the capital of France?"), None);
+    }
 
     fn note(number: u32, text: &str, changed_ms: u64) -> Note {
         Note { number, text: text.into(), kind: Kind::Person, by: By::You, made_ms: number as u64, changed_ms, used_ms: 0 }

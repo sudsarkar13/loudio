@@ -131,6 +131,17 @@ the Hugging Face model cache (models other programs downloaded), and anything ou
 folder. Read on this Ubuntu laptop: picture previews, VS Code's caches and pip's cache offered;
 Chrome's cache (1.9 GB) left while Chrome is open. Not tried in a chat yet.
 
+**Small models and tools (asked by the owner on 21 Dec 2026).** Measured with Qwen 2.5 1.5B on 26
+questions (research log, 21 Dec): 11 right as it was, 24 after these. Loudio does plain requests
+itself before the model reads them (`first_calls`): the looks, a notes search for questions about
+meetings or notes, a clean card for "clean 1 and 2" or "empty the bin" from the chat's list
+(`clean::chosen_in`), and a note card for "remember that…" (`memory::asked_to_remember`). A Chat
+is offered only the tools of use now (`fit`): files only when there are files, forget only when there
+are notes, a clean only when there is a list. A model under 5/5 on automations is offered only
+`write_file`, and only when a document is asked for: offered tools at all, Qwen 1.5B refused
+ordinary questions. An answer that says something was done when no tool ran is not kept, and the
+model is asked once more (`claims_done`). Calls written in a code block are read too.
+
 Beside the steps, at any time the owner chooses: **uncensored models** (section 8), **the safety
 page and first-chat warning** (section 9), **read-aloud in one voice** (section 10).
 

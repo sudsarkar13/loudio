@@ -106,3 +106,31 @@ recorded: totals and lowest price on an invoice, reading a table and a sidebar
 in an app, two figures in a terminal, and naming what three photos show.
 
 **Decided:** Gemma 4 E2B is the suggested rewriting model from 12 GB of memory.
+
+## 2026-12-21: Chat's tools with Qwen 2.5 1.5B
+
+The owner found that the small model answered questions about the computer without
+looking. Measured with `tool_choice_by_a_model` in `work/engine.rs`: 26 questions
+asked with Chat's own instructions, tools and reading, on a llama-server started
+as Loudio starts it (Loudio quit, one model, Ubuntu laptop).
+
+| | Right | Done by Loudio itself |
+| :-- | :-- | :-- |
+| Chat as it was (`d164912`) | 11/26 | none counted |
+| Loudio acts first, fewer tools, false claims asked again | 22/26 | 16 |
+| The same, and no tools for a model that picks them poorly | 24/26 | 18 |
+
+What went wrong before: it said "I've emptied the Bin" with no tool run; it
+called a clean with numbers 1 to 5 before any list, and once wrote numbers past 70;
+it looked at the computer for 2 of 10 questions; and offered tools at all, it
+refused a pancake recipe and a letter as beyond it. The same two questions with no
+tools were answered well; a one-line prompt or temperature 0 did not help.
+
+**Decided:** Loudio does plain requests itself (looks, notes search, "clean 1 and
+2", "empty the bin", "remember that…"), a Chat is offered only the tools of use
+now, and a model under 5/5 on automations is offered only `write_file`, and only
+when a document is asked for. Still missed: notes the person does not ask for
+("My name is Ravi…"), and the letter was written in the answer, not as a file.
+
+The laptop reached 100 °C in the first run and 85 to 91 °C in the others, with a
+cool-down below 62 °C before each.

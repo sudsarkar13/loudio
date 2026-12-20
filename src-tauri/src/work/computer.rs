@@ -63,7 +63,8 @@ pub fn topics_in(text: &str) -> Vec<&'static str> {
     let disk = has(&[
                 "storage", "disk", "disks", "hard drive", "ssd", "free space", "space left", "how much space", "drive space",
                 "my space", "taking space", "taking up", "takes up", "take up", "using space", "uses space", "space is used",
-                "biggest files", "big files", "large files", "biggest folders", "disk full", "is full",
+                "biggest files", "big files", "large files", "biggest folders", "disk full", "is full", "feels full", "getting full", "enough room",
+                "enough space", "room left",
     ]) || (cleaning && !about_loudio);
     // "Which program takes my space" is about the disk; "which program slows it" is not.
     let which = has(&["which app", "which apps", "which program", "which programs", "what is using", "task manager"]);
@@ -89,6 +90,7 @@ pub fn topics_in(text: &str) -> Vec<&'static str> {
             "system",
             has(&[
                 "operating system", "os", "os version", "ubuntu version", "windows version", "macos version", "system version",
+                "version of ubuntu", "version of windows", "version of macos",
                 "kernel", "uptime", "computer model", "laptop model",
             ]),
         ),
@@ -1212,6 +1214,9 @@ mod tests {
         assert_eq!(asked("Please clean up what you can"), ["disk", "loudio"]);
         assert_eq!(asked("Empty the trash and clear the browser cache"), ["disk"]);
         assert_eq!(asked("Clean Loudio's files"), ["loudio"]);
+        assert_eq!(asked("Which version of Ubuntu am I running?"), ["system"]);
+        assert_eq!(asked("Do I have enough room to download a 20 GB game?"), ["disk"]);
+        assert_eq!(asked("My computer feels full, can you check?"), ["disk"]);
         assert_eq!(asked("Can you tell me which program is taking up my space so I can at least fix that?"), ["disk"]);
         assert_eq!(asked("Which program is using the most?"), ["programs"]);
         // Nothing about the computer, or words that only look like it.

@@ -31,6 +31,12 @@ publish a tag with no matching section.
 - Loudio warns before the memory or the disk runs out: once on the desktop, and on Home until it
   is fixed, with "Open in Chat" to see what takes it and "Free Loudio's model" to give its memory
   back. Its own code looks twice a minute; no model runs for it.
+- Small models handle Chat better. Plain requests such as "how much space is free?", "what did
+  we decide in the meeting?", "clean 1 and 2", "empty the bin" and "remember that…" are done by
+  Loudio itself, each change still waiting for your OK. A chat is offered only the tools it can
+  use now, a model that picks tools poorly is offered none unless you ask for a document, and an
+  answer that claims something was done when nothing ran is asked again. With Qwen 2.5 1.5B this
+  took Loudio's test from 11 to 24 right answers of 26.
 - Chat can clean the computer's caches and empty the Bin, after you allow it: picture previews,
   browser caches while that browser is closed, VS Code's caches, package download caches, and on
   the Mac old app logs and on Windows old temporary files. Only folders on Loudio's own list are
