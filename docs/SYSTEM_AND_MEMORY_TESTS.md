@@ -33,7 +33,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 | A1 | `cargo test --lib` in `src-tauri` | All pass, no warnings | Pass · 20 Dec · da8c177 | Pass · 20 Dec · da8c177 · CI | Pass · 20 Dec · da8c177 · CI |
 | A2 | `cargo test --lib shows_this_computer -- --ignored --nocapture` | Memory, battery, system version, programs and the space breakdown match the system's own tools (System Monitor, Activity Monitor, Task Manager); counting stops within 8 s | Pass · 20 Dec · dbdc448 | Not run | Not run |
 | A3 | `cargo test --lib shows_what_can_be_cleaned -- --ignored --nocapture` | The caches and Bin listed match the folders' real sizes; a cache of a program that is open is left, with the reason | Pass · 21 Dec · 72e016a | Not run | Not run |
-| A4 | `cargo test --lib shows_what_can_be_closed -- --ignored --nocapture` | Only the person's own programs, none of the desktop's or the system's, with their processes together | Pass · 21 Dec · not committed yet | Not run | Not run |
+| A4 | `cargo test --lib shows_what_can_be_closed -- --ignored --nocapture` | Only the person's own programs, none of the desktop's or the system's, with their processes together | Pass · 21 Dec · 8c1d207 | Not run | Not run |
 
 ## Step 1a: look and explain
 
@@ -137,4 +137,4 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F5 | 20 Dec | Windows (CI) | dbdc448 | A test made a 50 GB empty file, which Windows wrote out in full until the disk was full | da8c177 (that part runs only on Mac and Linux) | A1 Pass |
 | F6 | 21 Dec | Ubuntu | before 72e016a | pip's cache was left as "in use": PipeWire's name starts with "pip" | 72e016a (whole names only) | A3 Pass |
 | F7 | 21 Dec | Ubuntu | d164912 | Qwen 2.5 1.5B said "I've emptied the Bin" with no tool run, made up numbers to clean, and refused a recipe and a letter while tools were offered | 060207c (Loudio acts first; fewer tools; no tools for weak tool pickers; false claims asked again) | M-1: 24/26 |
-| F8 | 21 Dec | Ubuntu | before 2b was committed | The programs list offered `gjs`, which runs parts of the GNOME desktop | Same change (kept by name) | A4 Pass |
+| F8 | 21 Dec | Ubuntu | before 8c1d207 | The programs list offered `gjs`, which runs parts of the GNOME desktop | 8c1d207 (kept by name) | A4 Pass |
