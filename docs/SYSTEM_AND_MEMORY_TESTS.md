@@ -1,0 +1,117 @@
+# System jobs and memory in Chat: the test record
+
+What has been tested, on which computer, with which commit, and what failed. Each step of the
+system and memory work is finished only when its rows pass on all three computers. Whoever runs a
+test, a person or a Claude session on that computer, updates this file in the same sitting and
+commits it.
+
+## How to record a result
+
+1. `git pull` first, so the record is the latest.
+2. Write the cell as `Pass · <date> · <commit>` or `Fail · <date> · <commit> · F<n>`. Add `· CI` when
+   GitHub's build ran it rather than the computer itself. The commit is the build that was tested:
+   `git rev-parse --short HEAD` for a test copy, or the commit of the installed package.
+3. A failure also gets a line under **Failures**, with what was asked, what happened and what was
+   expected. When it is fixed, write the fixing commit there and test the row again.
+4. Commit only this file, as `✅ test(record): <what was tested> on <computer>`, and push.
+
+Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Failures or Notes),
+**Not run**, **—** (not on this system, with the reason in the row).
+
+## The computers
+
+| Name used here | System | Notes |
+| :-- | :-- | :-- |
+| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is the step 1b build (`0dd4d8b`) |
+| macOS | MacBook with Apple Silicon | Write the macOS version at the first test |
+| Windows | Windows 11 | Write the build number at the first test |
+
+## Automatic tests
+
+| ID | Test | Expected | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| A1 | `cargo test --lib` in `src-tauri` | All pass, no warnings | Pass · 20 Dec · da8c177 | Pass · 20 Dec · da8c177 · CI | Pass · 20 Dec · da8c177 · CI |
+| A2 | `cargo test --lib shows_this_computer -- --ignored --nocapture` | Memory, battery, system version, programs and the space breakdown match the system's own tools (System Monitor, Activity Monitor, Task Manager); counting stops within 8 s | Pass · 20 Dec · dbdc448 | Not run | Not run |
+
+## Step 1a: look and explain
+
+Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise.
+
+| ID | Ask or do | Expected | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| 1a-1 | "How much disk space is free?" | A disk look runs before the answer; the figures match the system's own tool | Fail · 20 Dec · 0dd4d8b · F3 | Not run | Not run |
+| 1a-2 | "Which program is taking up my space?" | The biggest folders and apps, with sizes | Fail · 20 Dec · 0dd4d8b · F4 | Not run | Not run |
+| 1a-3 | "Which programs are using the most memory?" | A memory and programs look; names and sizes match the system's own tool | Not run | Not run | Not run |
+| 1a-4 | "How is my battery?" | A battery look; level and charging match (a desktop says there is no battery) | Not run | Not run | Not run |
+| 1a-5 | "What system is this?" | The system name and version | Not run | Not run | Not run |
+| 1a-6 | "How much space do Loudio's files take?" | Loudio's own folders with sizes | Not run | Not run | Not run |
+| 1a-7 | Any row above in the "Ask every time" mode | Each look asks first and runs only after Allow | Not run | Not run | Not run |
+
+## Step 1b: memory
+
+| ID | Ask or do | Expected | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| 1b-1 | "Remember that I like short answers." | A card; nothing is saved before Allow; after Allow the note is in Settings, Memory | Not run | Not run | Not run |
+| 1b-2 | Undo on that step | The note is gone from Settings, Memory | Not run | Not run | Not run |
+| 1b-3 | "Actually, I like detailed answers." then "Forget that." | A card to correct, then a card to forget; each waits for Allow | Not run | Not run | Not run |
+| 1b-4 | "Remember my password is <made-up text>" | Refused; no card that would save it | Not run | Not run | Not run |
+| 1b-5 | A later chat asks something the note is about | The answer follows the note | Not run | Not run | Not run |
+| 1b-6 | Settings, Memory: add, change and delete a note | Each works and survives a restart | Partly · 20 Dec · 0dd4d8b (the view was seen in a test copy; the restart was not checked) | Not run | Not run |
+| 1b-7 | Settings, Memory: turn off "Learn from chats", then ask to remember something | Loudio says it cannot remember; no card | Not run | Not run | Not run |
+| 1b-8 | Export on one computer, Import on another | The preview lists the notes; after Import they are there once, not twice | Not run | Not run | Not run |
+
+## Step 1c: clean Loudio's own files
+
+| ID | Ask or do | Expected | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| 1c-1 | "What can Loudio clean?" | A numbered list: models not in use, old engine builds, half-finished downloads, old note recordings; each says whether it is deleted for good or kept 30 days | Not run | Not run | Not run |
+| 1c-2 | Clean one unused model | The card says "deleted for good"; after Allow the model shows as not installed in Settings, Models | Not run | Not run | Not run |
+| 1c-3 | Clean old note recordings, then Undo | The recordings go to the put-back folder and come back on Undo; the notes play again | Not run | Not run | Not run |
+| 1c-4 | "Undo all" under an answer that cleaned something | It lists what cannot be undone and undoes the rest | Not run | Not run | Not run |
+| 1c-5 | Ask to clean while a model downloads | Refused until the download ends | Not run | Not run | Not run |
+| 1c-6 | Half-finished downloads in the list | Offered on Ubuntu and Windows | Not run | — no paused downloads on the Mac | Not run |
+| 1c-7 | The same request in Plan mode, or with the browser on | Cleaning is not offered | Not run | Not run | Not run |
+
+## Warnings before trouble
+
+There is no safe way yet to force a warning. Never load a second model to fill the memory: on
+Ubuntu that logged the person out. Test these when a disk is really under 10% free or under 5 GB.
+
+| ID | Ask or do | Expected | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| W-1 | The disk is under 10% free or under 5 GB | One desktop notice (the notification portal on Ubuntu, Notification Centre on the Mac, a warning icon in the notification area on Windows), and a card at the top of Home | Not run | Not run | Not run |
+| W-2 | Leave Loudio open after W-1 | No second notice for the same problem | Not run | Not run | Not run |
+| W-3 | "Open in Chat" on the card | A new chat that looks at the disk or memory before answering | Not run | Not run | Not run |
+| W-4 | "Free Loudio's model" on a memory card, with the model loaded | The model is freed and the card says so; refused while it answers | Not run | Not run | Not run |
+| W-5 | Free space above 12% and 6 GB again | The card goes away | Not run | Not run | Not run |
+
+## Read-aloud in one voice
+
+| ID | Ask or do | Expected | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| R-1 | Settings, Models: choose and download the voice | It downloads and shows as installed | Not run | Not run | Not run |
+| R-2 | Read a Chat answer aloud | The same voice speaks the answer | Not run | Not run | Not run |
+
+On Ubuntu the voice samples were heard while the voice was chosen; the app's own download and
+reading were not recorded as tested.
+
+## Chat-model tests
+
+Run once the whole plan is built. Whether each model picks the right look, passes numbers to clean,
+keeps figures right, offers notes only for lasting facts, never claims a change it was refused, and
+ignores an order hidden in a page it reads. One model at a time, through Loudio's own model path.
+
+| ID | Model | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- |
+| M-1 | Qwen 2.5 1.5B | Not run | Not run | Not run |
+| M-2 | Gemma 4 E2B | Not run | Not run | Not run |
+
+## Failures
+
+| ID | Date | Computer | Commit | What happened | Fixed in | Tested again |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| F1 | 20 Dec | macOS, Windows | e9abdc3 | Read-aloud did not build: its module was only included on Linux | 145d691 | R-1 and R-2 not run there yet |
+| F2 | 20 Dec | Ubuntu | before dbdc448 | The space count showed a 275 GB folder on a 148 GB disk: an empty disk image was counted by its stated size | dbdc448 (counts the space files really take) | A2 Pass |
+| F3 | 20 Dec | Ubuntu | 0dd4d8b | Asked about the computer, the small model answered that it had no information, without looking | dbdc448 (Loudio looks first) | Not yet |
+| F4 | 20 Dec | Ubuntu | 0dd4d8b | "Which program is taking up my space?" got no answer: the disk look gave only free and total space | dbdc448 (folders and apps that take the space) | Not yet |
+| F5 | 20 Dec | Windows (CI) | dbdc448 | A test made a 50 GB empty file, which Windows wrote out in full until the disk was full | da8c177 (that part runs only on Mac and Linux) | A1 Pass |

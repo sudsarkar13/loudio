@@ -1,0 +1,314 @@
+# System jobs and memory in Chat: the plan
+
+**State:** being built. Read-aloud in one voice and steps 1a, 1b and 1c are done. Each step is marked
+**Done** below once it is built. Written on 20 December 2026 from the owner's decisions, eight
+planning agents (two readers, three designers, a planner and two critics) and a check of their
+findings against the code. Built in small steps, each shown to the owner before the next.
+
+## 1. What the owner wants
+
+- **Chat stays a general chat** for any question. Looking after the computer is one part of it.
+- **No stopping around.** Look, clean, run commands, use MCP servers and the owner's own drivers,
+  control other apps. Few guardrails, and the person can change them.
+- **Every change waits for the person's OK,** on the same Allow / Undo cards Code uses for files.
+- **A memory like Claude's** that keeps short facts it learns. No account: it is a file on the
+  computer, exported and imported, or simply copied to another computer.
+- **Uncensored models** in the models list, so nobody's creative work is blocked.
+- **Admin commands are previewed first** where that is possible, and run after the OK.
+- **A first-chat warning and a permanent page** that say what Loudio may do and how to change it.
+- **Read-aloud in one voice** on every system, made on the computer.
+- **Everything runs locally.** No third-party service, no internet for the models.
+
+## 2. The rule that makes it safe
+
+**The model only picks; Loudio's own code measures, checks, acts and reports.** The model never
+types a file path, a process number or an admin command for Loudio to carry out blindly. It picks
+numbers from a list Loudio made, or proposes a command that Loudio splits, checks and shows on the
+card in full. The result shown to the model is written by Loudio from what really happened.
+
+Because the guards live in Loudio's code, a freer (uncensored) model does not weaken them.
+
+## 3. The steps
+
+Each step is built, tested, shown and approved before the next starts.
+What has been tested on which computer, and what failed, is kept in
+[SYSTEM_AND_MEMORY_TESTS.md](SYSTEM_AND_MEMORY_TESTS.md); a step is finished when its rows pass on all
+three computers.
+
+| Step | What it adds | Changes anything? | Status |
+| :-- | :-- | :-- | :-- |
+| **1a. Look and explain** | Disk, memory, battery, what is running and slowing the computer, system version, Loudio's own files | No | **Done** 20 Dec 2026 |
+| **1b. Memory** | Remember, correct, forget; the memory file; export and import; the memory view | Notes only | **Done** 20 Dec 2026 |
+| **1c. Clean Loudio's own files** | Unused models, old engine builds, half-finished downloads, old note audio | Yes | **Done** 20 Dec 2026 |
+| **2. The system** | System caches, thumbnails, the Bin, old logs; stop a program; admin commands through the system's own password window, previewed where possible | Yes | Not started |
+| **3. Commands** | Run any command-line command or script, each waiting for the OK | Yes | Not started |
+| **4. Helpers** | MCP servers the person adds; drivers the person writes, from any folder they choose | Yes | Not started |
+| **5. Other apps** | Open, quit, settings pages, media; then reading and pressing other apps' controls | Yes | Not started |
+
+**Step 1a, as built.** Chat has one tool, `look_at_computer`, with six topics: disk, memory,
+battery, programs, system and Loudio's own files (`work/computer.rs`). It runs by itself, except in
+"Ask every time", and in Plan mode too, since it only looks. Its result shows under the step. Code's
+tasks do not have it. Programs go by their short name (`/proc/<pid>/comm` on Linux), grouped, with
+memory and a processor share measured over 0.8 s; the Mac reads `ps`, Windows ToolHelp. Memory is
+counted as the Models page counts it (8 GB is 8 × 1024³ bytes). Tested by `cargo test` with sample
+output for each system, and read on this Ubuntu laptop; not tried in Chat yet (chat-model tests are
+paused). Commit `eef8e9a`: GitHub built and tested it on the Mac and Windows with no warnings; its
+readings were not yet seen there.
+
+**Step 1b, as built.** `work/memory.rs` keeps `memory.json` as section 5 says: read fresh and written
+whole behind one lock, never written over when it cannot be read, 160 characters and 200 notes at
+most, secrets refused, the same note kept once, numbers never given again. Chat and Code (never with
+the browser on, never in Plan mode) have `remember` (with `replaces` to correct) and `forget_note`.
+Each is a card in every mode, with "(asked after reading …)" after a file, notes or the computer's
+lists; Allow carries out only what the card showed, and Undo puts the note back. Each message is
+given the notes most related to it and not given earlier in the chat (1,200 or 3,000 characters),
+saved by number with the message and read from the file when the model is asked, so a note
+forgotten since is left out. Settings, Memory: "Learn from chats" (off: the model is not offered
+`remember`), Import with a preview, Export, and the notes to add, change and delete. The kinds are
+person, work, likes and other: a "computer" kind was dropped, since facts about the computer are
+read live. Not built yet: offering to merge near-duplicates when full, and asking before typing on a
+site words that a note holds (a chat with the browser is never given notes). Tested by `cargo test`
+and in the test copy's Settings; not tried in a chat yet (chat-model tests are paused).
+
+**Step 1c, as built.** `work/clean.rs`. In a Chat (not Plan mode, not with the browser on), looking at
+Loudio's own files also lists what can be cleaned, numbered: speech and rewriting models not in use,
+older builds of the rewrite engine and leftovers of an engine install (`runtime/llama`, and `.old`,
+`.new` and archive `.part` names in `runtime`), half-finished model downloads (Linux and Windows,
+where downloads can be paused), and the recordings of notes older than 90 days as one item. The
+list is kept in the chat; a number stays with what it names and is never given to anything else.
+`clean_loudio_files` takes numbers only and is a card in every mode, saying what is deleted for good
+and what goes to the put-back folder; the card's items are kept with it, and Allow checks each
+again (still there, same size and time, not chosen since, nothing changed in the last 10 minutes)
+and says what was left. Models are deleted through `model_info::delete`, downloads through
+`discard_partial`. Recordings move to `put-back/<time>/` in Loudio's data folder, emptied after 30
+days at start; Undo moves them back unless the note has a new one. Nothing is cleaned while a
+download or install runs. "Undo all" under an answer covers files, notes and recordings, and lists
+what cannot be undone. Not offered: translation models (their folder may be shared with other
+programs), the Python engine, and web caches (step 2). Tested by `cargo test`; not tried in a chat
+yet (the owner tests Chat now; the model tests run when the plan is complete).
+
+**After 1c, asked by the owner on 20 Dec 2026.** Testing the alpha, the small model (Qwen 2.5 1.5B)
+answered questions about the computer without looking, and the disk look could not say what takes
+the space. So: when a Chat message plainly asks about storage, memory, battery, programs, the system
+or cleaning (`computer::topics_in`, English words for now), Loudio runs those looks itself before the
+model answers, as steps the model reads as its own (not in "Ask every time", where each look asks).
+The disk look now also tells the biggest folders in the home folder, with what is biggest within the
+first three, and the biggest apps from Snap and Flatpak (`/Applications` on the Mac, Program Files
+on Windows): counted side by side for at most 8 seconds, by the space files really take on that disk
+(a disk image counts what it holds), "more than" where counting stopped, kept 10 minutes once whole.
+
+**Warnings before trouble (asked by the owner on 20 Dec 2026, built the same day).** Loudio should warn
+before the memory or the disk runs out, so the person can act before the computer breaks down.
+Loudio's own code watches and writes the warning; the model is not run in the background. To decide
+when it starts: W1. Where the warning shows. W2. What levels warn. W3. What the warning offers.
+Answered on 20 Dec 2026: a system notification once and a line on Home; memory under 10% free for a
+minute, disk under 10% or 5 GB, once per problem; offers Open in Chat and Free Loudio's model now.
+Built in `work/warn.rs`: looks every 30 s; memory warns when under 10% free twice in a row and ends
+above 15%; the disk warns under 10% or 5 GB and ends above 12% and 6 GB. A new warning goes on the
+desktop once (the portal on Ubuntu, `osascript` on the Mac; on Windows a notice from a warning icon in the notification area for 10 seconds, written but not yet tried on a Windows computer), and
+stays at the top of Home. "Open in Chat" starts a chat whose question makes Loudio look first;
+"Free Loudio's model" stops the rewrite model unless it is answering. Tested by `cargo test`; the
+Home card was not yet seen in the app.
+
+Beside the steps, at any time the owner chooses: **uncensored models** (section 8), **the safety
+page and first-chat warning** (section 9), **read-aloud in one voice** (section 10).
+
+All of it is alpha-only while the beta plan locks Chat and Code.
+
+## 4. Guards held in Loudio's code
+
+1. **A gate of its own for system steps.** Looking runs by itself (except in the "ask every time"
+   mode). Every change, command, helper call and memory change waits for an OK, in every mode.
+   **"Always in this task" never covers system steps**: today it switches the chat to doing
+   everything alone (`work/mod.rs:198-200`), so the code must skip it for them.
+2. **Only what was shown is touched.** Allow carries out the job stored on the card, never the
+   model's words again. At Allow, every item is checked again: it still exists with the same size
+   and modified time, and it still passes the rules below (for example a model chosen in the
+   meantime is skipped). Skipped items are counted in the reply.
+3. **One saved list per topic,** so a second look cannot renumber what a clean refers to. A number
+   not in that list is refused.
+4. **Loudio's own files: an exact allow-list, per system.** Only named folders may be offered, such
+   as `WebKitCache/` on Linux or `EBWebView/Default/{Cache,Code Cache,GPUCache}` on Windows.
+   Everything else in Loudio's data folder is never touched: settings, History, note text, chats,
+   documents, projects, the browser's stored data, the dictation and readiness files. Web caches
+   are removed at the next start, before the window opens, because they are in use while Loudio
+   runs. Note audio (`notes/*.m4a`) may be offered when older than 90 days; note text never.
+5. **Never touched anywhere:** `~/.ssh`, `~/.gnupg`, keychains, Downloads, Desktop, Documents,
+   anything outside the home folder (outside it, only the system's password window acts).
+   Links are not followed. Anything changed in the last 10 minutes is skipped.
+6. **No cleaning during a download or install,** so `.part` and `.old` folders keep their rollback.
+   Half-finished downloads are removed through `model_info::discard_partial`, never by pattern.
+7. **Outside text raises the bar.** After Chat reads a page, a file, a note, command output, an MCP
+   result or a list of names (running programs, cache folders), the next memory change and every
+   change ask, with "Asked after reading …" on the card. Linux process names come from
+   `/proc/<pid>/comm`, never the full command line.
+8. **Memory never reaches the browser.** In a chat with the browser on, the notes are not in the
+   prompt and the memory tools are not offered; typing on a site that shares words with a note asks.
+   Today typing on an allowed site needs no OK (`browser/rules.rs`).
+9. **The prompt stays the same within one answer,** so llama.cpp can reuse its saved work. The
+   computer's figures and the chosen notes are worked out once per message, rounded ("about 6 GB
+   free"), not on every round.
+10. **Guardrails change only by the person's own press.** The chat or code agent may propose a
+    change to a guardrail as a card; it never applies one by itself, and never after reading
+    outside text.
+
+## 5. Memory
+
+- **One file:** `memory.json` in Loudio's data folder (`~/.local/share/io.github.sudsarkar13.loudio`
+  on Ubuntu, `~/Library/Application Support/io.github.sudsarkar13.loudio` on the Mac,
+  `%APPDATA%\io.github.sudsarkar13.loudio` on Windows), the same format everywhere.
+- **A note:** one line of up to 160 characters, a kind (person, work, likes, computer), who made it
+  (you, chat, import), when it was made, changed and last used, and a short number that never
+  changes and is never reused, used both in the prompt and in the full list.
+- **Read fresh before every change and written whole** (to a temporary file, then renamed), behind
+  one lock that every writer goes through. A file copied in while Loudio runs is never overwritten.
+- **Every note shows on every computer.** Facts about the computer (memory, disk, battery, system)
+  are read live in each chat, never stored, so they cannot go stale or be wrong on another computer.
+- **Never kept:** passwords, PINs, card numbers, bank numbers, keys and tokens, private-key text.
+  Such a note is refused.
+- **When notes are written:** see question M1. Recommended: every note the model offers is a
+  "Remember: …?" card, as the owner's rule says; a note the person asks for is the same card,
+  already worded, one press.
+- **What the model reads:** the notes most related to the message, up to about 1,200 characters
+  with the smaller room and 3,000 with the larger. The memory view says plainly that Loudio reads
+  the notes most related to each chat, not all of them every time.
+- **Full:** at 200 notes nothing is dropped; a line says the memory is full and offers to merge
+  near-duplicates.
+- **Export, import, copy:** export writes the same file. Import checks every note, merges (the newer
+  change wins, the same text is kept once) and shows the list for an OK. Notes that cannot be read
+  are kept in `memory.rejected.json` (last import only), with one plain line saying how many.
+- **Never training data,** and never sent anywhere.
+
+## 6. Admin commands and passwords
+
+- **Loudio never sees the password.** An admin command, once allowed, runs through the system's own
+  password window: polkit on Ubuntu (`pkexec`), the macOS administrator window, the UAC prompt on
+  Windows. Nothing to store, nothing to forget.
+- **"Remember it for this session"** is the system's own: each keeps the permission for a few minutes
+  and then forgets it.
+- **A password typed into Chat** is not used for anything. Loudio answers that the system will ask
+  for it in its own window. (A password in Chat would sit in the chat file, the model's memory of
+  the conversation and, if dictated, in History.)
+- **Interpreters, scripts and pipes are allowed,** each on a card showing the full command, and a
+  script's text when it is a file. The only command that is never run is one writing into Loudio's
+  own data folder.
+
+## 7. Preview before an admin command runs
+
+There is no general way to preview what any command will do, so the card says which of these it is:
+
+1. **A real preview:** commands with a test mode are run that way first, and the card shows what
+   would change. Examples: `apt-get -s`, `brew --dry-run`, `rsync -n`, `git clean -n`. Loudio keeps
+   the list of such commands in its code.
+2. **A sealed trial on Ubuntu:** a command can run against a sealed copy of the folders (an overlay)
+   to show the changes before they are real. The Mac and Windows have nothing equal, so this is a
+   difference between systems: question S3.
+3. **No preview possible:** the card says "Loudio can't preview this" and shows the exact command.
+
+## 8. Uncensored models
+
+- Added to the models list as the owner picks them, each downloaded only after the person's OK.
+- **Licences checked first.** Models built on Gemma still carry Google's terms and its list of
+  forbidden uses; models built on Apache or MIT bases (such as Qwen or Mistral) do not.
+- The guards in section 4 do not depend on the model, so they hold with any model.
+
+## 9. The safety page and the first-chat warning
+
+- **The first chat** explains, once, what Loudio may do on this computer and that every change waits
+  for an OK.
+- **A permanent page** lists every guardrail, what it protects and whether it is on. The person
+  changes them there, or asks the chat or code agent, which proposes the change as a card.
+- Both are new screens: their look is the owner's design (question S1).
+
+## 10. Read-aloud in one voice
+
+**Done** on 20 December 2026 (commits `e9abdc3` and `145d691`): 28 English voices of the Kokoro
+model, run by sherpa-onnx on the computer, chosen in Settings under Models, Read aloud. A one-time
+395 MB download. Hindi and Bengali text, which Kokoro cannot read, still uses the system's voice.
+Tried in the app on Ubuntu; not yet on the Mac or Windows.
+
+- Today each system sounds different: Ubuntu uses the desktop's speech service
+  (`work/aloud.rs`), the Mac and Windows the web page's own voices.
+- **Plan:** a small speech model installed with Loudio, one voice on every system, made on the
+  computer. A download of roughly 100 to 350 MB, asked for first. The candidate models and their
+  languages (including Hindi and Bengali, which Loudio reads today) are checked before choosing.
+
+## 11. Same on every system
+
+The tools, card texts, undo lines and memory format are the same everywhere; the Mac's wording is
+the model. Only what is read and where differs per system:
+
+| | macOS | Ubuntu | Windows |
+| :-- | :-- | :-- | :-- |
+| Version | `sw_vers` | `/etc/os-release`, `gnome-shell --version` | `RtlGetVersion` |
+| Battery | `pmset -g batt` | `/sys/class/power_supply` | `GetSystemPowerStatus` |
+| Running programs | `ps -axo pid,pcpu,rss,comm` | `/proc` | ToolHelp snapshot (already enabled) |
+| Caches | `~/Library/Caches`, `~/Library/Logs` | `~/.cache`, thumbnails, `~/.local/state` | `%LOCALAPPDATA%\Temp`, thumbnail cache |
+| Bin | `~/.Trash` (protected: see question C2) | `~/.local/share/Trash` | Recycle Bin |
+| Admin window | macOS administrator window | polkit (`pkexec`) | UAC |
+
+Stopping a program checks its start time and path as well as its number, so a reused number never
+stops the wrong program. On Windows a program is asked to close through its windows; a forced kill
+is never used.
+
+## 12. Tests
+
+**Now (`cargo test`, and the Mac and Windows parts on GitHub's builds):**
+- the gate: changes wait in every mode, "Always" is ignored for system steps, Plan mode only looks;
+- the lists: numbers outside the list are refused, a second look does not renumber, items changed or
+  chosen after the list are skipped, nothing outside the allow-list is ever offered (against a copy
+  of the real folder tree);
+- the readers: memory, system version, battery and running programs, parsed from sample output for
+  each system;
+- the Bin: an item is found again by its original path, Undo refuses when the path is taken, an item
+  missing from the Bin is recorded as deleted for good;
+- memory: secrets refused, limits, near-duplicates, concurrent writers lose nothing, a copied-in file
+  is not overwritten, the fixed numbers match in the prompt and the list, import merge and rejects,
+  export round trip, notes absent when the browser is on;
+- the prompt stays identical across the rounds of one answer, and tools plus notes fit the smaller room.
+
+**Waiting for the chat-model tests (paused until the owner says so):** whether each model picks the
+right look, passes numbers to clean, keeps figures right, offers notes only for lasting facts, never
+claims a refused change, and how a hidden order in a page plays out end to end.
+
+## 13. Questions, asked only when their step starts
+
+**Step 1a (look):** answered yes to all three.
+- L1. What Loudio finds is shown as text under the step. *Recommended: yes.*
+- L2. System tools are on in every chat, not behind a switch. *Recommended: yes.*
+- L3. The readers are written by hand, with no new package. *Recommended: yes.*
+
+**Step 1b (memory):** answered on 20 Dec 2026: a card every time; inside Settings; the switch, yes; Chat and Code.
+- M1. Notes the model offers: a card every time, or saved at once with Undo? *Recommended: a card.*
+- M2. The memory view: its own page like the Dictionary, or inside Settings? Same Import and Export
+  buttons. *Your design.*
+- M3. A "Learn from chats" switch to stop the model offering notes. *Recommended: yes, in the view.*
+- M4. Memory in Code chats too (never with the browser on). *Recommended: yes.*
+
+**Step 1c (clean):** answered on 20 Dec 2026: 90 days; split by kind (models, old engine builds and
+half-finished downloads deleted for good, said on the card; note audio to Loudio's own put-back
+folder for 30 days, on every system); Undo all covers everything in the answer.
+- C1. Old note audio means older than 90 days. *Recommended: yes.*
+- C2. The Mac's Bin is protected. Check on the MacBook whether Loudio can find a file again for Undo;
+  if not: ask for Full Disk Access, or keep Loudio's own "put back" folder on every system.
+- C3. Deleting for good is said on the card before Allow, with no second press. *Recommended: yes.*
+- C4. Should "Undo all" also put back recordings and memory notes, and how should it look? *Your design.*
+
+**Step 2 (system):**
+- S1. The safety page and the first-chat warning: where and how they look. *Your design.*
+- S2. "Run this yourself" card wording, for commands the person prefers to run in a terminal.
+- S3. The sealed trial run on Ubuntu only, or the same preview everywhere (real test modes only)?
+
+**Later steps:** helpers list and drivers folder (step 4); how far other apps can be controlled on
+GNOME Wayland compared with the Mac and Windows (step 5, planned in
+[COMPUTER_CONTROL_PLAN.md](COMPUTER_CONTROL_PLAN.md), whose first step finds this out); which uncensored models; which voice.
+
+## 14. What the critics found in the first draft, and where it went
+
+The first draft auto-saved notes against the owner's rule (section 5), refused interpreters and pipes
+(section 6), overwrote a copied-in memory file and hid notes on another computer (section 5), used
+vague cache folders (section 4.4), kept one list for every look (4.3), a computer id that changed on
+every start (dropped), no lock on the memory file (section 5), different note numbers in two places
+(section 5), a prompt that changed every round (4.9), memory open to the browser (4.8), and one undo
+record for mixed cleans (each Bin move is recorded on its own). It also put too much into one step
+and asked nineteen questions at once (sections 3 and 13).
