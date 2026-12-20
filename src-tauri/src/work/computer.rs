@@ -1,11 +1,14 @@
-//! Chat looks at this computer: its disk, memory, battery, the programs using
-//! it most, its system and Loudio's own files. It only looks. What the model
+//! Chat looks at this computer: its disk and what takes its space, memory,
+//! battery, the programs using it most, its system and Loudio's own files. It only looks. What the model
 //! reads is written here from what was measured, in rounded figures, and a
 //! program goes by its short name, never its command line.
 
-use std::{collections::HashMap, path::Path};
-#[cfg(any(target_os = "linux", windows))]
-use std::time::Duration;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
@@ -22,7 +25,7 @@ const SAMPLE: Duration = Duration::from_millis(800);
 pub fn tool() -> Value {
     super::engine::tool(
         TOOL,
-        "Look at this computer: its disk space, memory, battery, the programs using the most memory and processor, \
+        "Look at this computer: its disk space and what takes it, memory, battery, the programs using the most memory and processor, \
          its system and version, or Loudio's own files.",
         json!({ "topic": { "type": "string", "enum": TOPICS, "description": "What to look at" } }),
         &["topic"],
@@ -42,9 +45,76 @@ pub fn label(topic: &str) -> String {
     .into()
 }
 
+/// The topics a message plainly asks about, at most three, so Loudio can look
+/// before the model answers: a small model may answer without looking.
+pub fn topics_in(text: &str) -> Vec<&'static str> {
+    let words: Vec<String> = text
+        .to_lowercase()
+        .replace('’', "'")
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .filter(|word| !word.is_empty())
+        .map(str::to_string)
+        .collect();
+    let text = format!(" {} ", words.join(" "));
+    let has = |phrases: &[&str]| phrases.iter().any(|phrase| text.contains(&format!(" {phrase} ")));
+    let about_loudio = words.iter().any(|word| word.starts_with("loudio"));
+    let mut topics = Vec::new();
+    let disk = has(&[
+                "storage", "disk", "disks", "hard drive", "ssd", "free space", "space left", "how much space", "drive space",
+                "my space", "taking space", "taking up", "takes up", "take up", "using space", "uses space", "space is used",
+                "biggest files", "big files", "large files", "biggest folders", "disk full", "is full",
+    ]);
+    // "Which program takes my space" is about the disk; "which program slows it" is not.
+    let which = has(&["which app", "which apps", "which program", "which programs", "what is using", "task manager"]);
+    let asked = [
+        ("disk", disk),
+        (
+            "memory",
+            has(&[
+                "ram", "free memory", "memory left", "memory usage", "memory used", "using memory", "swap", "memory is full",
+                "memory is almost full", "out of memory", "running out of memory",
+            ]),
+        ),
+        ("battery", has(&["battery", "charging", "charge left", "plugged in"])),
+        (
+            "programs",
+            (which && !disk)
+                || has(&[
+                    "slow", "slowing", "sluggish", "lagging", "laggy", "hanging", "freezing", "cpu", "processor", "processes",
+                    "is running", "are running", "what's running", "whats running", "running apps", "running programs",
+                ]),
+        ),
+        (
+            "system",
+            has(&[
+                "operating system", "os", "os version", "ubuntu version", "windows version", "macos version", "system version",
+                "kernel", "uptime", "computer model", "laptop model",
+            ]),
+        ),
+        (
+            "loudio",
+            (about_loudio && has(&["files", "file", "space", "storage", "size", "clean", "models", "folder", "take", "takes", "use", "uses"]))
+                || has(&["clean", "clean up", "cleanup", "free up"]),
+        ),
+    ];
+    for (topic, is_asked) in asked {
+        if is_asked && topics.len() < 3 {
+            topics.push(topic);
+        }
+    }
+    let about_computer = has(&["this system", "my system", "this computer", "my computer", "this laptop", "my laptop", "this machine", "my machine"]);
+    if topics.is_empty() && about_computer {
+        topics.push("system");
+    }
+    topics
+}
+
 pub async fn look(app: &AppHandle, topic: &str) -> Result<String> {
     match topic {
-        "disk" => disk(app),
+        "disk" => {
+            let app = app.clone();
+            tokio::task::spawn_blocking(move || disk(&app)).await?
+        }
         "memory" => read_memory().map(|memory| memory.describe()).ok_or_else(|| anyhow!("The memory could not be read.")),
         "battery" => Ok(read_battery().map_or_else(|| "This computer has no battery: it runs on mains power.".into(), |battery| battery.describe())),
         "programs" => programs().await,
@@ -57,7 +127,7 @@ pub async fn look(app: &AppHandle, topic: &str) -> Result<String> {
     }
 }
 
-fn size(bytes: u64) -> String {
+pub(super) fn size(bytes: u64) -> String {
     if bytes >= 1_000_000_000 {
         format!("{:.1} GB", bytes as f64 / 1e9)
     } else {
@@ -67,7 +137,7 @@ fn size(bytes: u64) -> String {
 
 /// Memory as the computer's maker counts it, like the Models page: 8 GB is
 /// 8 × 1024³ bytes.
-fn memory_size(bytes: u64) -> String {
+pub(super) fn memory_size(bytes: u64) -> String {
     let gib = bytes as f64 / (1u64 << 30) as f64;
     if gib >= 10.0 {
         format!("{gib:.0} GB")
@@ -92,15 +162,217 @@ fn disk(app: &AppHandle) -> Result<String> {
     let home = app.path().home_dir()?;
     let (free, total) = crate::disk::space(&home)?;
     let used = total.saturating_sub(free);
-    Ok(format!("The disk with the home folder: {} free of {} ({}% used).", size(free), size(total), percent(used, total)))
+    let free = format!("The disk with the home folder: {} free of {} ({}% used).", size(free), size(total), percent(used, total));
+    Ok(format!("{free}\n\n{}", what_takes_space(&home)))
+}
+
+/// How long the folders are counted: a home folder can hold millions of files.
+const COUNTING: Duration = Duration::from_secs(8);
+/// A finished count is kept this long, so asking again is quick.
+const COUNT_KEPT: Duration = Duration::from_secs(600);
+static COUNTED: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+
+/// A folder's size, as far as it was counted.
+#[derive(Debug, Clone, PartialEq)]
+struct Counted {
+    name: String,
+    bytes: u64,
+    finished: bool,
+}
+
+impl Counted {
+    fn words(&self) -> String {
+        let more = if self.finished { "" } else { "more than " };
+        format!("{}: {more}{}", self.name, size(self.bytes))
+    }
+}
+
+#[cfg(unix)]
+fn device(meta: &std::fs::Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::dev(meta)
+}
+
+#[cfg(not(unix))]
+fn device(_: &std::fs::Metadata) -> u64 {
+    0
+}
+
+/// What a file takes on the disk. A disk image can say it is far bigger than
+/// what it holds.
+#[cfg(unix)]
+fn taken(meta: &std::fs::Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::blocks(meta) * 512
+}
+
+#[cfg(not(unix))]
+fn taken(meta: &std::fs::Metadata) -> u64 {
+    meta.len()
+}
+
+/// Bytes under `path` on the same disk, counted until `deadline`. Links are not followed.
+fn bytes_until(path: &Path, disk: u64, deadline: Instant) -> (u64, bool) {
+    let mut total = 0;
+    let mut left = vec![path.to_path_buf()];
+    while let Some(path) = left.pop() {
+        if Instant::now() >= deadline {
+            return (total, false);
+        }
+        let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
+        if meta.is_dir() {
+            if device(&meta) == disk {
+                left.extend(std::fs::read_dir(&path).into_iter().flatten().flatten().map(|entry| entry.path()));
+            }
+        } else if meta.is_file() {
+            total += taken(&meta);
+        }
+    }
+    (total, true)
+}
+
+/// Each folder in `folder` counted, the biggest first.
+fn count_in(folder: &Path, disk: u64, deadline: Instant) -> Vec<Counted> {
+    let mut counted: Vec<Counted> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| {
+            let (bytes, finished) = bytes_until(&entry.path(), disk, deadline);
+            Counted { name: entry.file_name().to_string_lossy().into_owned(), bytes, finished }
+        })
+        .collect();
+    counted.sort_by_key(|counted| std::cmp::Reverse(counted.bytes));
+    counted
+}
+
+/// The biggest folders of the home folder, each with what takes most within
+/// it, and the apps installed for everyone. Counted side by side, for a while.
+fn what_takes_space(home: &Path) -> String {
+    if let Ok(counted) = COUNTED.lock() {
+        if let Some((at, text)) = counted.as_ref().filter(|(at, _)| at.elapsed() < COUNT_KEPT) {
+            let _ = at;
+            return text.clone();
+        }
+    }
+    let Ok(disk) = std::fs::metadata(home).map(|meta| device(&meta)) else {
+        return "What takes the space could not be counted.".into();
+    };
+    let deadline = Instant::now() + COUNTING;
+    let tops: Vec<PathBuf> = std::fs::read_dir(home).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
+    let apps = app_folders(home);
+    let (mut folders, apps) = std::thread::scope(|scope| {
+        let folders: Vec<_> = tops
+            .iter()
+            .map(|path| {
+                scope.spawn(move || {
+                    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+                    let is_folder = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
+                    let inner = if is_folder { count_in(path, disk, deadline) } else { Vec::new() };
+                    let (bytes, finished) = if is_folder {
+                        (inner.iter().map(|counted| counted.bytes).sum(), inner.iter().all(|counted| counted.finished))
+                    } else {
+                        bytes_until(path, disk, deadline)
+                    };
+                    (Counted { name, bytes, finished }, inner)
+                })
+            })
+            .collect();
+        let apps: Vec<_> = apps
+            .into_iter()
+            .map(|(kind, folder)| scope.spawn(move || (kind, count_apps(&folder, deadline))))
+            .collect();
+        let folders: Vec<(Counted, Vec<Counted>)> = folders.into_iter().filter_map(|thread| thread.join().ok()).collect();
+        let apps: Vec<(String, Vec<Counted>)> = apps.into_iter().filter_map(|thread| thread.join().ok()).collect();
+        (folders, apps)
+    });
+    folders.sort_by_key(|(folder, _)| std::cmp::Reverse(folder.bytes));
+    let text = space_words(&folders, &apps);
+    let finished = folders.iter().all(|(folder, _)| folder.finished)
+        && apps.iter().all(|(_, apps)| apps.iter().all(|app| app.finished));
+    if let (true, Ok(mut counted)) = (finished, COUNTED.lock()) {
+        *counted = Some((Instant::now(), text.clone()));
+    }
+    text
+}
+
+/// Where apps installed for everyone are kept, by how they were installed.
+fn app_folders(home: &Path) -> Vec<(String, PathBuf)> {
+    let mut folders = Vec::new();
+    if cfg!(target_os = "linux") {
+        folders.push(("Snap".to_string(), PathBuf::from("/var/lib/snapd/snaps")));
+        folders.push(("Flatpak".to_string(), PathBuf::from("/var/lib/flatpak/app")));
+        folders.push(("Flatpak (yours)".to_string(), home.join(".local/share/flatpak/app")));
+    } else if cfg!(target_os = "macos") {
+        folders.push(("Applications".to_string(), PathBuf::from("/Applications")));
+    } else if cfg!(windows) {
+        for name in ["ProgramFiles", "ProgramFiles(x86)"] {
+            if let Some(folder) = std::env::var_os(name) {
+                folders.push(("Program Files".to_string(), PathBuf::from(folder)));
+            }
+        }
+    }
+    folders.into_iter().filter(|(_, folder)| folder.is_dir()).collect()
+}
+
+/// Apps in a folder, the biggest first. A snap is kept as one file per
+/// version, "firefox_1234.snap", and its versions are counted together.
+fn count_apps(folder: &Path, deadline: Instant) -> Vec<Counted> {
+    let disk = std::fs::metadata(folder).map(|meta| device(&meta)).unwrap_or_default();
+    let mut apps: Vec<Counted> = Vec::new();
+    for counted in count_in(folder, disk, deadline) {
+        let name = match counted.name.strip_suffix(".snap") {
+            Some(snap) => snap.rsplit_once('_').map_or(snap, |(name, _)| name).to_string(),
+            None => counted.name.trim_end_matches(".app").to_string(),
+        };
+        match apps.iter_mut().find(|app| app.name == name) {
+            Some(app) => {
+                app.bytes += counted.bytes;
+                app.finished &= counted.finished;
+            }
+            None => apps.push(Counted { name, ..counted }),
+        }
+    }
+    apps.sort_by_key(|app| std::cmp::Reverse(app.bytes));
+    apps
+}
+
+/// Folders shown, the biggest first, and what is shown within each of the biggest.
+const MOST_FOLDERS: usize = 8;
+const OPENED: usize = 3;
+const MOST_WITHIN: usize = 4;
+const MOST_APPS: usize = 5;
+
+fn space_words(folders: &[(Counted, Vec<Counted>)], apps: &[(String, Vec<Counted>)]) -> String {
+    let big = |counted: &&Counted| counted.bytes >= 100_000_000;
+    let mut text = String::from("What takes the most space in the home folder:");
+    let shown: Vec<&(Counted, Vec<Counted>)> = folders.iter().filter(|(folder, _)| big(&folder)).take(MOST_FOLDERS).collect();
+    if shown.is_empty() {
+        text.push_str(" nothing over 100 MB.");
+    }
+    for (at, (folder, inner)) in shown.into_iter().enumerate() {
+        text.push_str(&format!("\n- {}", folder.words()));
+        let within: Vec<String> = inner.iter().filter(big).take(MOST_WITHIN).map(Counted::words).collect();
+        if at < OPENED && !within.is_empty() {
+            text.push_str(&format!(" (within it: {})", within.join(", ")));
+        }
+    }
+    for (kind, apps) in apps {
+        let biggest: Vec<String> = apps.iter().filter(big).take(MOST_APPS).map(Counted::words).collect();
+        if !biggest.is_empty() {
+            text.push_str(&format!("\nApps installed with {kind}, the biggest: {}", biggest.join(", ")));
+        }
+    }
+    if folders.iter().any(|(folder, _)| !folder.finished) || apps.iter().any(|(_, apps)| apps.iter().any(|app| !app.finished)) {
+        text.push_str("\n\"More than\" means counting stopped there: there was too much to count in time.");
+    }
+    text
 }
 
 // --- Memory --------------------------------------------------------------------------
 
 #[derive(Debug, PartialEq)]
-struct Memory {
-    total: u64,
-    available: u64,
+pub(super) struct Memory {
+    pub total: u64,
+    pub available: u64,
     swap_total: u64,
     swap_used: u64,
 }
@@ -180,7 +452,7 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
     done.status.success().then(|| String::from_utf8_lossy(&done.stdout).into_owned())
 }
 
-fn read_memory() -> Option<Memory> {
+pub(super) fn read_memory() -> Option<Memory> {
     #[cfg(target_os = "linux")]
     return parse_meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?);
     #[cfg(target_os = "macos")]
@@ -695,7 +967,7 @@ fn what_it_is(name: &str) -> Option<&'static str> {
 }
 
 /// Bytes in a folder and all within it. Links are not followed.
-fn bytes_in(path: &Path) -> u64 {
+pub(super) fn bytes_in(path: &Path) -> u64 {
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return 0;
     };
@@ -843,11 +1115,87 @@ mod tests {
         println!("{}", read_battery().map(|battery| battery.describe()).unwrap_or_else(|| "No battery.".into()));
         println!("{}", system());
         println!("{}", programs().await.unwrap());
+        let started = Instant::now();
+        println!("{}", what_takes_space(&dirs_home()));
+        println!("Counted in {:.1} s", started.elapsed().as_secs_f64());
+    }
+
+    fn dirs_home() -> PathBuf {
+        PathBuf::from(std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).unwrap())
     }
 
     #[test]
     fn loudio_folders_have_names() {
         assert_eq!(what_it_is("runtime/voice"), Some("The read-aloud voice"));
         assert_eq!(what_it_is("WebKitCache"), None);
+    }
+
+    #[test]
+    fn what_takes_space_is_counted_and_told() {
+        let home = std::env::temp_dir().join(format!("loudio-space-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        for (file, bytes) in [("Videos/trip/a.mp4", 3 * 4096), ("Videos/b.mp4", 2 * 4096), ("Music/c.mp3", 4096)] {
+            let path = home.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, vec![1u8; bytes]).unwrap();
+        }
+        // A disk image that says it is big and holds nothing takes nothing.
+        std::fs::File::create(home.join("disk.img")).unwrap().set_len(50_000_000_000).unwrap();
+        let disk = device(&std::fs::metadata(&home).unwrap());
+        let deadline = Instant::now() + COUNTING;
+        let (bytes, finished) = bytes_until(&home, disk, deadline);
+        assert!(finished && (6 * 4096..1_000_000).contains(&bytes), "{bytes}");
+        let counted = count_in(&home, disk, deadline);
+        assert_eq!(counted[0].name, "Videos");
+        assert!(counted.iter().any(|counted| counted.name == "disk.img" && counted.bytes < 1_000_000));
+        // Out of time, a count says so.
+        assert!(!bytes_until(&home, disk, Instant::now()).1);
+        let _ = std::fs::remove_dir_all(&home);
+        let counted = |name: &str, bytes: u64, finished: bool| Counted { name: name.into(), bytes, finished };
+        let folders = vec![
+            (counted("Videos", 500_000_000, true), vec![counted("trip", 300_000_000, true), counted("b.mp4", 200_000_000, true)]),
+            (counted("Music", 150_000_000, false), Vec::new()),
+        ];
+        let apps = vec![("Snap".to_string(), vec![counted("firefox", 250_000_000, true)])];
+        assert_eq!(
+            space_words(&folders, &apps),
+            "What takes the most space in the home folder:\n- Videos: 500 MB (within it: trip: 300 MB, b.mp4: 200 MB)\n\
+             - Music: more than 150 MB\nApps installed with Snap, the biggest: firefox: 250 MB\n\
+             \"More than\" means counting stopped there: there was too much to count in time."
+        );
+    }
+
+    #[test]
+    fn snap_versions_are_counted_together() {
+        let folder = std::env::temp_dir().join(format!("loudio-snaps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        for (file, bytes) in [("firefox_10.snap", 3 * 4096), ("firefox_11.snap", 4 * 4096), ("core22_9.snap", 5 * 4096)] {
+            std::fs::write(folder.join(file), vec![1u8; bytes]).unwrap();
+        }
+        let apps = count_apps(&folder, Instant::now() + COUNTING);
+        assert_eq!(apps.iter().map(|app| app.name.as_str()).collect::<Vec<_>>(), ["firefox", "core22"]);
+        assert!(apps[0].bytes >= 7 * 4096);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn questions_about_the_computer_are_spotted() {
+        let asked = |text: &str| topics_in(text);
+        assert_eq!(
+            asked("You can tell me about this system. What is its operating system? And how much storage is left?"),
+            ["disk", "system"]
+        );
+        assert_eq!(asked("Can you tell me about this system? What is it?"), ["system"]);
+        assert_eq!(asked("Why is my laptop so slow?"), ["programs"]);
+        assert_eq!(asked("How much RAM is free, and is the battery charging?"), ["memory", "battery"]);
+        assert_eq!(asked("How much space do Loudio’s files take?"), ["disk", "loudio"]);
+        assert_eq!(asked("Please clean up what you can"), ["loudio"]);
+        assert_eq!(asked("Can you tell me which program is taking up my space so I can at least fix that?"), ["disk"]);
+        assert_eq!(asked("Which program is using the most?"), ["programs"]);
+        // Nothing about the computer, or words that only look like it.
+        for text in ["Hi there, tell me about yourself.", "What is in your memory about me?", "I'm running late", "Close the door"] {
+            assert!(asked(text).is_empty(), "{text}");
+        }
     }
 }

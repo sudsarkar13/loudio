@@ -446,6 +446,8 @@ export interface ChatStep {
 	change: FileChange | null;
 	/** What only the person can do now, such as signing in. */
 	turn: string | null;
+	/** What Undo puts back where it is not a file or a note: "2 recordings". */
+	undo?: string;
 	atMs: number;
 }
 
@@ -483,6 +485,14 @@ export interface BrowserState {
 	isLoading: boolean;
 	/** Something to tell the person, such as a file that was saved. */
 	notice: string;
+}
+
+/** A warning before the memory or the disk runs out. */
+export interface ComputerWarning {
+	kind: "memory" | "disk";
+	text: string;
+	/** Loudio's own model is loaded, and freeing it gives memory back. */
+	modelLoaded: boolean;
 }
 
 export interface OpenedChat {

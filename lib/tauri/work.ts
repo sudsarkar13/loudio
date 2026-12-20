@@ -7,6 +7,7 @@ import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
 import { isLinuxDesktop } from "@/lib/tauri/window";
 import type {
 	ChatListing,
+	ComputerWarning,
 	FileEntry,
 	FilePlace,
 	MemoryImport,
@@ -102,6 +103,21 @@ export async function deleteChat(id: string): Promise<void> {
 export async function listenChatsChanged(callback: (id: string) => void): Promise<() => void> {
 	if (!isTauriRuntime()) return () => {};
 	return listen<string>("chats://changed", (event) => callback(event.payload));
+}
+
+export async function getComputerWarnings(): Promise<ComputerWarning[]> {
+	if (!isTauriRuntime()) return [];
+	return invokeCommand("computer_warnings");
+}
+
+export async function listenComputerWarnings(callback: (warnings: ComputerWarning[]) => void): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<ComputerWarning[]>("computer://warnings", (event) => callback(event.payload));
+}
+
+/** Frees Loudio's model from memory. False while it is answering. */
+export async function freeModel(): Promise<boolean> {
+	return invokeCommand("free_model");
 }
 
 /** Each piece of an answer, as it is written. */

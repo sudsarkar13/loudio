@@ -17,6 +17,7 @@ use super::{
     chats::{self, Area, Before, Change, Chat, Message, Mode, StepStatus},
     diff::diff,
     files,
+    clean,
     memory::{self, Note},
     projects,
 };
@@ -34,7 +35,7 @@ const ANSWER: u32 = 1_200;
 const LONG_ANSWER: u32 = 3_000;
 /// What the tools take of the room, beside the conversation, and those of the
 /// browser on top.
-const TOOLS: u32 = 800;
+const TOOLS: u32 = 900;
 const BROWSER_TOOLS: u32 = 700;
 /// Characters of one result, so that one file does not fill the room.
 const MOST_RESULT: usize = 7_000;
@@ -122,10 +123,18 @@ fn tools(chat: &Chat, learn: bool) -> Vec<Value> {
             &["number"],
         ));
     }
+    if cleans(chat) {
+        tools.push(clean::tool());
+    }
     if chat.browser {
         tools.extend(browsing::tools(chat.mode == Mode::Plan));
     }
     tools
+}
+
+/// Chat may clean Loudio's own files, never in a plan or with a website open.
+fn cleans(chat: &Chat) -> bool {
+    chat.area == Area::Chat && chat.mode != Mode::Plan && !chat.browser
 }
 
 fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool) -> String {
@@ -152,9 +161,17 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool) ->
              Do not write the document in your answer; after the tool has made it, tell the person in one sentence. \
              Call search_notes for questions about meetings. \
              Call look_at_computer when the person asks about this computer: its disk, memory, battery, \
-             what is running or slowing it, its system, or Loudio's own files. You can only look at the computer, \
-             not change anything on it; say so if asked to clean or stop something.\n",
+             what is running or slowing it, its system, or Loudio's own files.\n",
         ),
+    }
+    if cleans(chat) {
+        told.push_str(
+            "To free space in Loudio's own files, look at Loudio's own files, then call clean_loudio_files with the \
+             numbers the person wants. Anything else on the computer you can only look at, not change; say so if \
+             asked to clean or stop something else.\n",
+        );
+    } else if chat.area == Area::Chat {
+        told.push_str("You can only look at the computer, not change anything on it; say so if asked to clean or stop something.\n");
     }
     if chat.browser {
         told.push_str(browsing::INSTRUCTIONS);
@@ -338,6 +355,8 @@ pub(super) struct Outcome {
     pub turn: Option<String>,
     /// What only the person can do after this step.
     pub next: Option<String>,
+    /// What Undo puts back, where it is not a file or a note.
+    pub undo: Option<String>,
 }
 
 impl Outcome {
@@ -345,7 +364,7 @@ impl Outcome {
         Self { status: StepStatus::Failed, result: format!("Error: {}", error.to_string()), ..Self::waiting(label) }
     }
     pub fn waiting(label: String) -> Self {
-        Self { label, status: StepStatus::Waiting, result: String::new(), change: None, turn: None, next: None }
+        Self { label, status: StepStatus::Waiting, result: String::new(), change: None, turn: None, next: None, undo: None }
     }
     pub fn done(label: String, result: String) -> Self {
         Self { status: StepStatus::Done, result, ..Self::waiting(label) }
@@ -419,6 +438,9 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
     if memory::is_tool(&call.name) {
         return use_memory(app, chat, call, &arguments, shown);
     }
+    if call.name == clean::TOOL {
+        return use_clean(app, chat, call, &arguments, shown).await;
+    }
     let path = arguments["path"].as_str().unwrap_or_default().to_string();
     let reading = match call.name.as_str() {
         "list_files" => "List the files".to_string(),
@@ -443,6 +465,10 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
                 if found.is_empty() { "Nothing found.".into() } else { found.join("\n") }
             }),
             computer::TOOL => match argument(&arguments, "topic") {
+                Ok("loudio") if cleans(chat) => match computer::look(app, "loudio").await {
+                    Ok(files) => clean::list_for(app, &chat.id).await.map(|cleanable| format!("{files}\n\n{cleanable}")),
+                    Err(error) => Err(error),
+                },
                 Ok(topic) => computer::look(app, topic).await,
                 Err(error) => Err(error),
             },
@@ -502,6 +528,49 @@ fn read_outside(chat: &Chat) -> Option<&'static str> {
     })
 }
 
+/// A change's label, saying so when it came after the model read outside text.
+fn asked(chat: &Chat, label: String) -> String {
+    match read_outside(chat) {
+        Some(what) => format!("{label} (asked after reading {what})"),
+        None => label,
+    }
+}
+
+/// A clean always waits for the person's OK, in every mode. Allow carries out
+/// the items kept with the card, never the model's numbers again.
+async fn use_clean(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>) -> Outcome {
+    const TRIED: &str = "Tried to clean Loudio's files";
+    let items = match shown {
+        None => clean::propose(app, &chat.id, arguments),
+        Some(_) => chats::before::<clean::Job>(app, &chat.id, &call.id).map(|job| job.items),
+    };
+    let items = match items {
+        Ok(items) => items,
+        Err(error) => return Outcome::failed(TRIED.into(), error),
+    };
+    let label = asked(chat, clean::label(&items, false));
+    let Some(shown) = shown else {
+        return match chats::keep_before(app, &chat.id, &call.id, &clean::Job { items }) {
+            Ok(()) => Outcome::waiting(label),
+            Err(error) => Outcome::failed(TRIED.into(), error),
+        };
+    };
+    if shown != label {
+        return Outcome::failed(label, "What can be cleaned changed meanwhile, so nothing was done.");
+    }
+    let cleaned = match clean::carry_out(app, &items).await {
+        Ok(cleaned) => cleaned,
+        Err(error) => return Outcome::failed(label, error),
+    };
+    if let Err(error) = chats::keep_before(app, &chat.id, &call.id, &cleaned.made) {
+        return Outcome::failed(label, error);
+    }
+    if cleaned.done.is_empty() {
+        return Outcome::failed(label, cleaned.result());
+    }
+    Outcome { undo: cleaned.undo(), ..Outcome::done(clean::label(&cleaned.done, true), cleaned.result()) }
+}
+
 /// A memory change always waits for the person's OK, in every mode.
 fn use_memory(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>) -> Outcome {
     let tried = if call.name == memory::FORGET { "Tried to forget a note" } else { "Tried to remember something" };
@@ -509,10 +578,7 @@ fn use_memory(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, 
         Ok(proposal) => proposal,
         Err(error) => return Outcome::failed(tried.into(), error),
     };
-    let asked = match read_outside(chat) {
-        Some(what) => format!("{} (asked after reading {what})", proposal.label(false)),
-        None => proposal.label(false),
-    };
+    let asked = asked(chat, proposal.label(false));
     let Some(shown) = shown else {
         return Outcome::waiting(asked);
     };
@@ -567,6 +633,7 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
             change: shown,
             turn: None,
             next: None,
+            undo: None,
         }
     };
     let chat = chats::update(app, id, |chat| {
@@ -578,10 +645,11 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
             }
         });
         for message in &mut chat.messages {
-            if let Message::Step { id, label, turn, .. } = message {
+            if let Message::Step { id, label, turn, undo, .. } = message {
                 if id == step {
                     *label = outcome.label.clone();
                     turn.clone_from(&outcome.turn);
+                    undo.clone_from(&outcome.undo);
                 }
             }
         }
@@ -639,6 +707,7 @@ fn your_turn(what: String) -> Message {
         result: String::new(),
         change: None,
         turn: Some(what),
+        undo: None,
         at_ms: chats::now_ms(),
     }
 }
@@ -653,7 +722,7 @@ fn set_step(chat: &mut Chat, step: &str, set: impl FnOnce(&mut StepStatus, &mut 
     }
 }
 
-/// Puts a file or a note back as it was before a step, if nobody changed it since.
+/// Puts a file, a note or recordings back as they were before a step, if nobody changed them since.
 pub fn undo(app: &AppHandle, id: &str, step: &str) -> Result<Chat> {
     let chat = chats::load(app, id)?;
     let done = chat.messages.iter().find_map(|message| match message {
@@ -664,6 +733,10 @@ pub fn undo(app: &AppHandle, id: &str, step: &str) -> Result<Chat> {
         Some((tool, _)) if memory::is_tool(tool) => {
             memory::put_back(app, &chats::before(app, id, step)?)?;
             "The person undid this. The memory is as it was before."
+        }
+        Some((tool, _)) if tool == clean::TOOL => {
+            clean::put_back(app, &chats::before(app, id, step)?)?;
+            "The person undid this. The recordings are back; what was deleted for good stays deleted."
         }
         Some((_, true)) => {
             put_back(&root(app, &chat)?, &chats::before(app, id, step)?)?;
@@ -691,6 +764,44 @@ fn put_back(root: &Path, made: &Before) -> Result<()> {
 
 // --- The run -----------------------------------------------------------------------
 
+/// A small model may answer a question about the computer without looking. So
+/// when the person's message plainly asks about it, Loudio looks first, as the
+/// model would have, and the model reads the results as its own steps.
+async fn look_first(app: &AppHandle, chat: &Chat, root: &Path) -> Result<bool> {
+    let Some(Message::User { text, .. }) = chat.messages.last() else {
+        return Ok(false);
+    };
+    // "Ask every time" asks before each look, so the model asks there.
+    if chat.area != Area::Chat || chat.mode == Mode::Every {
+        return Ok(false);
+    }
+    let topics = computer::topics_in(text);
+    if topics.is_empty() {
+        return Ok(false);
+    }
+    let first = uuid::Uuid::new_v4().simple().to_string();
+    let mut steps = Vec::new();
+    for (place, topic) in topics.into_iter().enumerate() {
+        let arguments = json!({ "topic": topic });
+        let call = ToolCall { id: format!("{first}-{place}"), name: computer::TOOL.into(), arguments: arguments.to_string() };
+        let outcome = use_tool(app, chat, root, &call, None).await;
+        steps.push(Message::Step {
+            id: call.id,
+            tool: call.name,
+            arguments,
+            label: outcome.label,
+            status: outcome.status,
+            result: outcome.result,
+            change: None,
+            turn: None,
+            undo: None,
+            at_ms: chats::now_ms(),
+        });
+    }
+    chats::update(app, &chat.id, |chat| chat.messages.extend(steps))?;
+    Ok(true)
+}
+
 /// Asks the model until it has answered, needs the person, or is stopped.
 pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>) -> Result<()> {
     let mut last_call = None;
@@ -701,6 +812,9 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         let mut chat = chats::load(app, id)?;
         let most_rounds = if chat.browser { MOST_ROUNDS_BROWSING } else { MOST_ROUNDS };
         let root = root(app, &chat)?;
+        if round == 0 && look_first(app, &chat, &root).await? {
+            chat = chats::load(app, id)?;
+        }
         let project = chat.project.as_deref().and_then(|id| projects::get(app, id).ok()).map(|project| project.name);
         let learn = memory::learning(app);
         let notes = memory::list(app).unwrap_or_default();
@@ -759,6 +873,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
                 result: outcome.result,
                 change: outcome.change,
                 turn: outcome.turn,
+                undo: outcome.undo,
                 at_ms: chats::now_ms(),
             });
             if let Some(what) = outcome.next {
@@ -890,6 +1005,8 @@ mod tests {
             browser: false,
             sites: Vec::new(),
             chapters: Vec::new(),
+            cleanable: Vec::new(),
+            clean_next: 0,
         }
     }
 
@@ -907,6 +1024,7 @@ mod tests {
             result: result.into(),
             change: None,
             turn: None,
+            undo: None,
             at_ms: 0,
         }
     }
@@ -963,6 +1081,7 @@ mod tests {
                 result,
                 change: path.map(|path| Change { path: path.into(), is_new: false, diff: diff("a", "b") }),
                 turn: None,
+                undo: None,
                 at_ms,
             },
             other => other,
@@ -1017,8 +1136,8 @@ mod tests {
     #[test]
     fn only_the_last_page_is_told_whole() {
         let page = |id: &str, result: &str| match step(id, result) {
-            Message::Step { id, arguments, label, status, result, change, turn, at_ms, .. } => {
-                Message::Step { id, tool: "read_page".into(), arguments, label, status, result, change, turn, at_ms }
+            Message::Step { id, arguments, label, status, result, change, turn, undo, at_ms, .. } => {
+                Message::Step { id, tool: "read_page".into(), arguments, label, status, result, change, turn, undo, at_ms }
             }
             other => other,
         };
@@ -1073,6 +1192,20 @@ mod tests {
         assert!(has(&talk, "open_page") && !has(&talk, "click"));
         talk.mode = Mode::Changes;
         assert!(has(&talk, "click") && has(&talk, "your_turn"));
+    }
+
+    #[test]
+    fn cleaning_is_offered_only_in_a_chat_that_may_change_things() {
+        let has = |talk: &Chat| tools(talk, true).iter().any(|tool| tool["function"]["name"] == clean::TOOL);
+        let mut talk = chat(Area::Chat, Mode::Changes, Vec::new());
+        assert!(has(&talk));
+        assert!(instructions(&talk, Path::new("/x"), None, true).contains(clean::TOOL));
+        talk.browser = true;
+        assert!(!has(&talk));
+        talk.browser = false;
+        talk.mode = Mode::Plan;
+        assert!(!has(&talk));
+        assert!(!has(&chat(Area::Code, Mode::Alone, Vec::new())));
     }
 
     #[test]

@@ -21,6 +21,16 @@ publish a tag with no matching section.
 - Chat remembers short notes about you, in one file on this computer. Each note it offers
   waits for your OK, and can be undone. See, change, delete, import and export the notes in
   Settings, under Memory, and turn off "Learn from chats" there. Notes never reach a website.
+- Chat can free space in Loudio's own files: models not in use, older engine builds,
+  half-finished downloads and the recordings of notes older than 90 days. The card says what is
+  deleted for good before you allow it; recordings are kept 30 days and come back with Undo, and
+  the notes' text always stays. "Undo all" under an answer now covers notes and recordings too.
+- Asked about the computer's storage, memory, battery, programs or system, Chat looks first by
+  itself, so even a small model answers from what is really there. Asked what takes the disk
+  space, it now tells the biggest folders in the home folder and the biggest apps installed.
+- Loudio warns before the memory or the disk runs out: once on the desktop, and on Home until it
+  is fixed, with "Open in Chat" to see what takes it and "Free Loudio's model" to give its memory
+  back. Its own code looks twice a minute; no model runs for it.
 
 ### 🐛 Fixed Bugs & Issues
 - The rewriting model is freed after 10 minutes unused, giving back about 1.3 GB of

@@ -46,6 +46,15 @@ pub enum DownloadEvent {
 /// resumes into.
 static RUNNING: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
+/// Whether a download is running, or waiting to try again.
+pub fn any_running() -> bool {
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    if !pause::running().is_empty() {
+        return true;
+    }
+    RUNNING.lock().is_ok_and(|running| !running.is_empty())
+}
+
 /// A running download process, on the list until this is dropped.
 struct Tracked(Option<u32>);
 

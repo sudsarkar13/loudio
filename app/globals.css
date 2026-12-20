@@ -3485,6 +3485,20 @@ summary:focus-visible {
 	color: var(--text-muted);
 }
 
+.warning-card {
+	border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
+}
+
+.warning-card h2 {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.warning-card h2 svg {
+	color: var(--warning);
+}
+
 .section-heading {
 	display: flex;
 	align-items: center;

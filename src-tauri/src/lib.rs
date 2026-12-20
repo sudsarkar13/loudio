@@ -194,6 +194,12 @@ pub fn run() {
             #[cfg(desktop)]
             notes::recover(app.handle());
             #[cfg(desktop)]
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || work::empty_put_back(&handle));
+                work::watch_computer(app.handle());
+            }
+            #[cfg(desktop)]
             notes::meetings::watch(app.handle());
             #[cfg(desktop)]
             tray::init(app.handle(), &saved)?;
@@ -381,6 +387,10 @@ pub fn run() {
             work::voice_status,
             #[cfg(desktop)]
             work::voice_install,
+            #[cfg(desktop)]
+            work::computer_warnings,
+            #[cfg(desktop)]
+            work::free_model,
             #[cfg(desktop)]
             work::memory_list,
             #[cfg(desktop)]

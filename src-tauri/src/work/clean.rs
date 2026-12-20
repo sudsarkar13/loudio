@@ -1,0 +1,571 @@
+//! Chat cleans Loudio's own files: models not in use, older builds of the
+//! rewrite engine, half-finished downloads and the recordings of old notes.
+//! Loudio finds them and numbers them, the model picks numbers, and the card
+//! shows what goes. At Allow each one is checked again. Recordings are kept
+//! in a put-back folder for 30 days; everything else can be downloaded again
+//! and is deleted for good.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
+
+use anyhow::{anyhow, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter};
+
+use super::computer::{bytes_in, size};
+
+pub const TOOL: &str = "clean_loudio_files";
+const DAY_MS: u64 = 86_400_000;
+const OLD_RECORDING_MS: u64 = 90 * DAY_MS;
+const KEPT_MS: u64 = 30 * DAY_MS;
+/// Anything changed this recently may be in use.
+const RECENT_MS: u64 = 10 * 60_000;
+const PUT_BACK: &str = "put-back";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Item {
+    /// `name` in words: "the speech model Small".
+    Model { id: String, name: String, bytes: u64 },
+    Download { id: String, name: String, bytes: u64 },
+    /// A folder or file in the runtime folder that the engine no longer uses.
+    Engine { path: PathBuf, bytes: u64 },
+    Recordings { notes: Vec<Recording> },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recording {
+    pub note: String,
+    pub title: String,
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub modified_ms: u64,
+}
+
+/// An item as the model was told it, by a number that stays the same in the chat.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Listed {
+    pub number: u32,
+    pub item: Item,
+}
+
+impl Item {
+    fn key(&self) -> String {
+        match self {
+            Item::Model { id, .. } => format!("model:{id}"),
+            Item::Download { id, .. } => format!("download:{id}"),
+            Item::Engine { path, .. } => format!("engine:{}", path.display()),
+            Item::Recordings { .. } => "recordings".into(),
+        }
+    }
+
+    fn bytes(&self) -> u64 {
+        match self {
+            Item::Model { bytes, .. } | Item::Download { bytes, .. } | Item::Engine { bytes, .. } => *bytes,
+            Item::Recordings { notes } => notes.iter().map(|note| note.bytes).sum(),
+        }
+    }
+
+    fn is_kept(&self) -> bool {
+        matches!(self, Item::Recordings { .. })
+    }
+
+    fn words(&self) -> String {
+        let what = match self {
+            Item::Model { name, .. } => name.clone(),
+            Item::Download { name, .. } => format!("the half-finished download of {name}"),
+            Item::Engine { path, .. } => {
+                let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+                if is_leftover(&name) {
+                    format!("a leftover of an engine update, {name}")
+                } else {
+                    format!("an older build of the rewrite engine, {name}")
+                }
+            }
+            Item::Recordings { notes } if notes.len() == 1 => format!("the recording of “{}”", notes[0].title),
+            Item::Recordings { notes } => format!("the recordings of {} notes older than 90 days", notes.len()),
+        };
+        format!("{what} ({})", size(self.bytes()))
+    }
+}
+
+pub fn tool() -> Value {
+    super::engine::tool(
+        TOOL,
+        "Free space taken by Loudio's own files. Look at Loudio's own files first: it lists what can be cleaned, \
+         by number. The person says yes first.",
+        json!({ "numbers": { "type": "array", "items": { "type": "integer" }, "description": "The numbers to clean" } }),
+        &["numbers"],
+    )
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
+}
+
+fn modified_ms(meta: &fs::Metadata) -> u64 {
+    meta.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map_or(0, |since| since.as_millis() as u64)
+}
+
+/// What an engine install leaves behind when it stops partway.
+fn is_leftover(name: &str) -> bool {
+    name.ends_with(".old") || name.ends_with(".new") || is_archive_part(name)
+}
+
+fn is_archive_part(name: &str) -> bool {
+    [".zip.part", ".7z.part", ".tar.gz.part"].iter().any(|end| name.ends_with(end))
+}
+
+/// Whether `name` in `folder` is something the engines no longer use. Only
+/// these places and names are ever offered.
+fn is_old_engine(runtime: &Path, folder: &Path, name: &str, current: &str) -> bool {
+    if folder == runtime.join("llama") {
+        name != current && (is_leftover(name) || name.starts_with("llama-"))
+    } else {
+        folder == runtime && is_leftover(name)
+    }
+}
+
+/// Nothing is cleaned while a download or install runs: its partial files and
+/// the copy it would roll back to are in use.
+fn busy() -> bool {
+    crate::download::any_running() || crate::download::archive::is_busy()
+}
+
+async fn find(app: &AppHandle) -> Result<Vec<Item>> {
+    let mut found = Vec::new();
+    let models = crate::model_info::list(app).await;
+    for model in &models {
+        // Translation models are kept in a folder other programs may share.
+        let kind = match model.kind.as_str() {
+            "speech" => "speech",
+            "rewrite" => "rewriting",
+            _ => continue,
+        };
+        if let Some(bytes) = model.bytes.filter(|bytes| model.installed && !model.in_use && *bytes > 0) {
+            found.push(Item::Model { id: model.id.clone(), name: format!("the {kind} model {}", model.name), bytes });
+        }
+    }
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    for download in crate::model_info::downloads(app).into_iter().filter(|download| !download.running && download.received > 0) {
+        let name = models.iter().find(|model| model.id == download.id).map_or_else(|| download.id.clone(), |model| model.name.clone());
+        found.push(Item::Download { id: download.id, name, bytes: download.received });
+    }
+    let app = app.clone();
+    let (engines, recordings) =
+        tokio::task::spawn_blocking(move || (old_engines(&app), old_recordings(&app, now_ms()))).await?;
+    found.extend(engines?);
+    if !recordings.is_empty() {
+        found.push(Item::Recordings { notes: recordings });
+    }
+    Ok(found)
+}
+
+fn old_engines(app: &AppHandle) -> Result<Vec<Item>> {
+    let runtime = crate::paths::runtime_dir(app)?;
+    let current = crate::rewrite::engine_folder();
+    let now = now_ms();
+    let mut found = Vec::new();
+    for folder in [runtime.join("llama"), runtime.clone()] {
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(meta) = fs::symlink_metadata(entry.path()) else { continue };
+            if meta.file_type().is_symlink()
+                || now.saturating_sub(modified_ms(&meta)) < RECENT_MS
+                || !is_old_engine(&runtime, &folder, &name, current)
+            {
+                continue;
+            }
+            found.push(Item::Engine { path: entry.path(), bytes: bytes_in(&entry.path()) });
+        }
+    }
+    Ok(found)
+}
+
+fn old_recordings(app: &AppHandle, now: u64) -> Vec<Recording> {
+    use crate::notes::store;
+    let mut found: Vec<Recording> = store::list(app)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|note| {
+            let path = store::recording_path(app, &note.id).ok()?;
+            let meta = fs::symlink_metadata(&path).ok().filter(fs::Metadata::is_file)?;
+            let modified_ms = modified_ms(&meta);
+            (now.saturating_sub(modified_ms) >= OLD_RECORDING_MS).then_some(Recording {
+                note: note.id,
+                title: note.title,
+                path,
+                bytes: meta.len(),
+                modified_ms,
+            })
+        })
+        .collect();
+    found.sort_by_key(|recording| recording.modified_ms);
+    found
+}
+
+/// Numbers what was found. Something found before keeps its number, and a
+/// number is never given to anything else in the chat.
+pub fn number(saved: &mut Vec<Listed>, next: &mut u32, found: Vec<Item>) {
+    let listed = found
+        .into_iter()
+        .map(|item| {
+            let number = saved.iter().find(|was| was.item.key() == item.key()).map_or_else(
+                || {
+                    *next = (*next).max(1);
+                    *next += 1;
+                    *next - 1
+                },
+                |was| was.number,
+            );
+            Listed { number, item }
+        })
+        .collect();
+    *saved = listed;
+}
+
+fn listing(listed: &[Listed]) -> String {
+    if listed.is_empty() {
+        return "Nothing of Loudio's needs cleaning now: no models out of use, older engine builds, half-finished \
+                downloads or note recordings older than 90 days."
+            .into();
+    }
+    let mut text = String::from("What can be cleaned, by number (call clean_loudio_files with the ones the person wants):");
+    for Listed { number, item } in listed {
+        let how = if item.is_kept() {
+            "kept 30 days in a put-back folder, and the notes' text stays"
+        } else {
+            "deleted for good, and can be downloaded again"
+        };
+        text.push_str(&format!("\n[{number}] {}: {how}", item.words()));
+    }
+    text
+}
+
+/// Finds what can be cleaned, keeps the list in the chat and says it for the model.
+pub async fn list_for(app: &AppHandle, chat: &str) -> Result<String> {
+    if busy() {
+        return Ok("A download or install is running, so nothing can be cleaned until it ends.".into());
+    }
+    let found = find(app).await?;
+    let chat = super::chats::update(app, chat, |chat| number(&mut chat.cleanable, &mut chat.clean_next, found))?;
+    Ok(listing(&chat.cleanable))
+}
+
+/// What the card shows: what goes for good, and what is kept for a while.
+pub fn label(items: &[Item], done: bool) -> String {
+    fn joined(words: Vec<String>) -> String {
+        match words.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            _ => words.join(""),
+        }
+    }
+    let (kept, gone): (Vec<&Item>, Vec<&Item>) = items.iter().partition(|item| item.is_kept());
+    let mut parts = Vec::new();
+    if !gone.is_empty() {
+        let verb = if done { "Deleted" } else { "Delete" };
+        parts.push(format!("{verb} for good {}", joined(gone.iter().map(|item| item.words()).collect())));
+    }
+    if !kept.is_empty() {
+        let verb = if done { "moved" } else { "move" };
+        parts.push(format!("{verb} {} to the put-back folder for 30 days", joined(kept.iter().map(|item| item.words()).collect())));
+    }
+    let text = parts.join("; ");
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+}
+
+/// The items the model picked, from the chat's own list.
+pub fn propose(app: &AppHandle, chat: &str, arguments: &Value) -> Result<Vec<Item>> {
+    let numbers: Vec<u64> = arguments["numbers"]
+        .as_array()
+        .map(|numbers| numbers.iter().filter_map(Value::as_u64).collect())
+        .filter(|numbers: &Vec<u64>| !numbers.is_empty())
+        .ok_or_else(|| anyhow!("Give the numbers to clean, like [1, 3]."))?;
+    let listed = super::chats::load(app, chat)?.cleanable;
+    let mut items: Vec<Item> = Vec::new();
+    for number in numbers {
+        let item = listed
+            .iter()
+            .find(|listed| u64::from(listed.number) == number)
+            .map(|listed| listed.item.clone())
+            .ok_or_else(|| anyhow!("There is no number {number} in the list. Look at Loudio's own files again and use its numbers."))?;
+        if !items.contains(&item) {
+            items.push(item);
+        }
+    }
+    Ok(items)
+}
+
+/// The card's items, kept until the person answers.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Job {
+    pub items: Vec<Item>,
+}
+
+/// What a clean moved, for Undo.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Made {
+    pub moved: Vec<Moved>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Moved {
+    pub note: String,
+    pub from: PathBuf,
+    pub to: PathBuf,
+}
+
+pub struct Cleaned {
+    pub done: Vec<Item>,
+    pub skipped: Vec<String>,
+    pub made: Made,
+}
+
+impl Cleaned {
+    pub fn result(&self) -> String {
+        let freed: u64 = self.done.iter().filter(|item| !item.is_kept()).map(Item::bytes).sum();
+        let mut text = if self.done.is_empty() { "Nothing was cleaned.".to_string() } else { format!("{}.", label(&self.done, true)) };
+        if freed > 0 {
+            text.push_str(&format!(" That freed {}.", size(freed)));
+        }
+        if !self.made.moved.is_empty() {
+            text.push_str(" The recordings are deleted for good in 30 days unless the person presses Undo.");
+        }
+        if !self.skipped.is_empty() {
+            text.push_str(&format!(" Left as it was: {}.", self.skipped.join("; ")));
+        }
+        text
+    }
+
+    /// What Undo puts back, in words, or `None` where nothing can come back.
+    pub fn undo(&self) -> Option<String> {
+        match self.made.moved.len() {
+            0 => None,
+            1 => Some("1 recording".into()),
+            count => Some(format!("{count} recordings")),
+        }
+    }
+}
+
+/// Carries out what the card showed, checking each item again first.
+pub async fn carry_out(app: &AppHandle, items: &[Item]) -> Result<Cleaned> {
+    if busy() {
+        return Err(anyhow!("A download or install is running, so nothing was cleaned. Try again when it has ended."));
+    }
+    let models = crate::model_info::list(app).await;
+    let mut cleaned = Cleaned { done: Vec::new(), skipped: Vec::new(), made: Made::default() };
+    for item in items {
+        let skip = |why: &str| format!("{} ({why})", item.words());
+        match item {
+            Item::Model { id, .. } => match models.iter().find(|model| model.id == *id) {
+                Some(model) if model.in_use => cleaned.skipped.push(skip("chosen since")),
+                Some(model) if model.installed => match crate::model_info::delete(app, id).await {
+                    Ok(()) => cleaned.done.push(item.clone()),
+                    Err(error) => cleaned.skipped.push(skip(&error.to_string())),
+                },
+                _ => cleaned.skipped.push(skip("already gone")),
+            },
+            Item::Download { id, .. } => {
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
+                if crate::model_info::downloads(app).iter().any(|download| download.id == *id && !download.running) {
+                    crate::model_info::discard_partial(app, id);
+                    cleaned.done.push(item.clone());
+                    continue;
+                }
+                let _ = id;
+                cleaned.skipped.push(skip("resumed or finished since"));
+            }
+            Item::Engine { path, bytes } => {
+                let app = app.clone();
+                let (path, bytes) = (path.clone(), *bytes);
+                match tokio::task::spawn_blocking(move || remove_engine(&app, &path, bytes)).await? {
+                    Ok(()) => cleaned.done.push(item.clone()),
+                    Err(error) => cleaned.skipped.push(skip(&error.to_string())),
+                }
+            }
+            Item::Recordings { notes } => {
+                let (moved, skipped) = put_away(app, notes)?;
+                cleaned.skipped.extend(skipped);
+                let kept: Vec<Recording> =
+                    notes.iter().filter(|note| moved.iter().any(|moved| moved.note == note.note)).cloned().collect();
+                cleaned.made.moved.extend(moved);
+                if !kept.is_empty() {
+                    cleaned.done.push(Item::Recordings { notes: kept });
+                }
+            }
+        }
+    }
+    Ok(cleaned)
+}
+
+fn remove_engine(app: &AppHandle, path: &Path, bytes: u64) -> Result<()> {
+    let runtime = crate::paths::runtime_dir(app)?;
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(anyhow!("not one of Loudio's folders"));
+    };
+    if !is_old_engine(&runtime, folder, &name.to_string_lossy(), crate::rewrite::engine_folder()) {
+        return Err(anyhow!("not one of Loudio's folders"));
+    }
+    let meta = fs::symlink_metadata(path).map_err(|_| anyhow!("already gone"))?;
+    if meta.file_type().is_symlink() || now_ms().saturating_sub(modified_ms(&meta)) < RECENT_MS || bytes_in(path) != bytes {
+        return Err(anyhow!("changed since"));
+    }
+    if meta.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }.map_err(Into::into)
+}
+
+fn put_back_dir(app: &AppHandle) -> Result<PathBuf> {
+    Ok(crate::paths::app_data_dir(app)?.join(PUT_BACK))
+}
+
+/// Moves recordings that are as they were listed into a put-back folder of this clean's own.
+fn put_away(app: &AppHandle, notes: &[Recording]) -> Result<(Vec<Moved>, Vec<String>)> {
+    let folder = put_back_dir(app)?.join(now_ms().to_string());
+    let (mut moved, mut skipped) = (Vec::new(), Vec::new());
+    for recording in notes {
+        let same = fs::symlink_metadata(&recording.path)
+            .is_ok_and(|meta| meta.is_file() && meta.len() == recording.bytes && modified_ms(&meta) == recording.modified_ms);
+        if !same {
+            skipped.push(format!("the recording of “{}” (changed or gone since)", recording.title));
+            continue;
+        }
+        fs::create_dir_all(&folder)?;
+        let to = folder.join(format!("{}.m4a", recording.note));
+        match fs::rename(&recording.path, &to) {
+            Ok(()) => {
+                let _ = app.emit(crate::notes::store::CHANGED_EVENT, &recording.note);
+                moved.push(Moved { note: recording.note.clone(), from: recording.path.clone(), to });
+            }
+            Err(error) => skipped.push(format!("the recording of “{}” ({error})", recording.title)),
+        }
+    }
+    Ok((moved, skipped))
+}
+
+/// Undo: puts the recordings back where they were. Nothing moves unless all can.
+pub fn put_back(app: &AppHandle, made: &Made) -> Result<()> {
+    if made.moved.is_empty() {
+        return Err(anyhow!("Nothing here can be put back: it was deleted for good."));
+    }
+    if made.moved.iter().any(|moved| !moved.to.exists()) {
+        return Err(anyhow!("The recordings were kept for 30 days, and they are gone now."));
+    }
+    if made.moved.iter().any(|moved| moved.from.exists()) {
+        return Err(anyhow!("A note has a new recording since, so the old ones were left in the put-back folder."));
+    }
+    for moved in &made.moved {
+        fs::rename(&moved.to, &moved.from)?;
+        let _ = app.emit(crate::notes::store::CHANGED_EVENT, &moved.note);
+    }
+    Ok(())
+}
+
+/// Deletes what was put back more than 30 days ago.
+pub fn empty_put_back(app: &AppHandle) {
+    let Ok(folder) = put_back_dir(app) else { return };
+    empty_older(&folder, now_ms());
+}
+
+fn empty_older(folder: &Path, now: u64) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let at = entry.file_name().to_string_lossy().parse::<u64>();
+        if at.is_ok_and(|at| now.saturating_sub(at) > KEPT_MS) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn model(id: &str, bytes: u64) -> Item {
+        Item::Model { id: id.into(), name: format!("the speech model {id}"), bytes }
+    }
+
+    fn recording(note: &str, bytes: u64) -> Recording {
+        Recording { note: note.into(), title: format!("Meeting {note}"), path: PathBuf::from(format!("{note}.m4a")), bytes, modified_ms: 1 }
+    }
+
+    #[test]
+    fn numbers_stay_with_what_they_name() {
+        let (mut saved, mut next) = (Vec::new(), 0);
+        number(&mut saved, &mut next, vec![model("small", 1), model("base", 2)]);
+        assert_eq!(saved.iter().map(|listed| listed.number).collect::<Vec<_>>(), [1, 2]);
+        // A second look: one is gone, one is new, and the one still there keeps its number.
+        number(&mut saved, &mut next, vec![model("base", 2), model("medium", 3)]);
+        assert_eq!(saved.iter().map(|listed| (listed.number, listed.item.key())).collect::<Vec<_>>(), [
+            (2, "model:base".to_string()),
+            (3, "model:medium".to_string())
+        ]);
+        // "small" comes back with a new number: 1 is never given again.
+        number(&mut saved, &mut next, vec![model("small", 1)]);
+        assert_eq!(saved[0].number, 4);
+    }
+
+    #[test]
+    fn the_card_says_what_goes_for_good() {
+        let items = [model("small", 466_000_000), Item::Recordings { notes: vec![recording("a", 2_000_000), recording("b", 3_000_000)] }];
+        assert_eq!(
+            label(&items, false),
+            "Delete for good the speech model small (466 MB); move the recordings of 2 notes older than 90 days (5 MB) \
+             to the put-back folder for 30 days"
+        );
+        assert_eq!(label(&items[..1], true), "Deleted for good the speech model small (466 MB)");
+        assert_eq!(
+            label(&[model("a", 1_000_000), model("b", 1_000_000), model("c", 1_000_000)], false),
+            "Delete for good the speech model a (1 MB), the speech model b (1 MB) and the speech model c (1 MB)"
+        );
+    }
+
+    #[test]
+    fn only_the_engines_own_leftovers_are_offered() {
+        let runtime = Path::new("/data/runtime");
+        let llama = runtime.join("llama");
+        let current = "llama-b13132";
+        assert!(is_old_engine(runtime, &llama, "llama-b12000", current));
+        assert!(is_old_engine(runtime, &llama, "llama-b13132.old", current));
+        assert!(is_old_engine(runtime, &llama, "llama-b13132-bin-ubuntu-vulkan-x64.tar.gz.part", current));
+        assert!(!is_old_engine(runtime, &llama, current, current));
+        assert!(!is_old_engine(runtime, &llama, "notes.txt", current));
+        assert!(is_old_engine(runtime, runtime, "ffmpeg.old", current));
+        assert!(is_old_engine(runtime, runtime, "ffmpeg-9.1-essentials_build.zip.part", current));
+        // Model downloads are left to their own code, and nothing else in the runtime folder is touched.
+        assert!(!is_old_engine(runtime, runtime, "models", current));
+        assert!(!is_old_engine(runtime, runtime, "llama-b12000", current));
+        assert!(!is_old_engine(runtime, &runtime.join("models"), "ggml-small.bin.part", current));
+        assert!(!is_old_engine(runtime, Path::new("/home/me"), "x.old", current));
+    }
+
+    #[test]
+    fn what_was_put_back_is_kept_30_days() {
+        let folder = std::env::temp_dir().join(format!("loudio-put-back-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        let now = 100 * DAY_MS;
+        for at in [now - 31 * DAY_MS, now - 29 * DAY_MS] {
+            fs::create_dir_all(folder.join(at.to_string())).unwrap();
+        }
+        fs::create_dir_all(folder.join("not-a-time")).unwrap();
+        empty_older(&folder, now);
+        let mut left: Vec<String> =
+            fs::read_dir(&folder).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, [(now - 29 * DAY_MS).to_string(), "not-a-time".to_string()]);
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn undo_says_what_comes_back() {
+        let moved = |note: &str| Moved { note: note.into(), from: PathBuf::new(), to: PathBuf::new() };
+        let cleaned = |made: Made| Cleaned { done: Vec::new(), skipped: Vec::new(), made };
+        assert_eq!(cleaned(Made::default()).undo(), None);
+        assert_eq!(cleaned(Made { moved: vec![moved("a")] }).undo().as_deref(), Some("1 recording"));
+        assert_eq!(cleaned(Made { moved: vec![moved("a"), moved("b")] }).undo().as_deref(), Some("2 recordings"));
+    }
+}

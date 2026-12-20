@@ -20,6 +20,10 @@ pub struct Archive {
 /// One at a time: two would replace the same folder under each other.
 static INSTALLING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+pub fn is_busy() -> bool {
+    INSTALLING.try_lock().is_err()
+}
+
 /// Puts what `archive` holds into `folder`, replacing an earlier copy only once
 /// the new one is whole. `pick` is what `tar` is told besides: which files, and
 /// how many folders to leave out.

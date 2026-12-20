@@ -98,6 +98,10 @@ pub enum Message {
         /// asks for that and not for an OK.
         #[serde(default)]
         turn: Option<String>,
+        /// What Undo puts back, in words, where it is not a file or a note:
+        /// "2 recordings".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        undo: Option<String>,
         at_ms: u64,
     },
     /// Something went wrong, in words for the person.
@@ -139,6 +143,12 @@ pub struct Chat {
     /// Answers pinned as chapters, by their place in `messages`.
     #[serde(default)]
     pub chapters: Vec<usize>,
+    /// What the model was told can be cleaned, by number.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cleanable: Vec<super::clean::Listed>,
+    /// The next number for something to clean; a number is never given twice.
+    #[serde(default)]
+    pub clean_next: u32,
 }
 
 impl Chat {
@@ -222,6 +232,8 @@ pub fn create(app: &AppHandle, area: Area, project: Option<String>, mode: Mode) 
         browser: false,
         sites: Vec::new(),
         chapters: Vec::new(),
+        cleanable: Vec::new(),
+        clean_next: 0,
     };
     save_to(&dir(app)?, &chat)?;
     Ok(chat)
@@ -348,6 +360,7 @@ mod tests {
             result: String::new(),
             change: Some(Change { path: "a.txt".into(), is_new: true, diff: super::super::diff::diff("", "x") }),
             turn: None,
+            undo: None,
             at_ms: 1,
         };
         let chat = Chat {
@@ -365,6 +378,8 @@ mod tests {
             browser: false,
             sites: Vec::new(),
             chapters: Vec::new(),
+            cleanable: Vec::new(),
+            clean_next: 0,
         };
         save_to(&dir, &chat).unwrap();
         let read = load_from(&dir, &chat.id).unwrap();

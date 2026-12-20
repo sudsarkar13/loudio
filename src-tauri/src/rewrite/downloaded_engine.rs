@@ -73,8 +73,11 @@ pub fn download_bytes() -> Option<u64> {
     archive().map(|archive| archive.bytes)
 }
 
+/// The folder the build in use is kept in, within `runtime/llama`.
+pub const FOLDER: &str = concat!("llama-", build!());
+
 fn dir(app: &AppHandle) -> Result<PathBuf> {
-    Ok(runtime_dir(app)?.join("llama").join(concat!("llama-", build!())))
+    Ok(runtime_dir(app)?.join("llama").join(FOLDER))
 }
 
 /// Where the downloaded `llama-server` is, whether or not it is there yet.

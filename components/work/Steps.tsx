@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
 	Brain,
+	BrushCleaning,
 	ChevronRight,
 	CircleAlert,
 	CircleCheck,
@@ -27,6 +28,12 @@ export interface StepActions {
 
 const BROWSING = new Set(["open_page", "read_page", "click", "fill", "choose", "your_turn"]);
 const MEMORY = new Set(["remember", "forget_note"]);
+const CLEAN = "clean_loudio_files";
+
+/** A done step that Undo can take back. */
+export function canUndo(step: ChatStep): boolean {
+	return step.status === "done" && Boolean(step.change || MEMORY.has(step.tool) || step.undo);
+}
 
 function StepIcon({ step }: { step: ChatStep }) {
 	if (step.status === "failed") return <CircleAlert size={14} aria-hidden="true" />;
@@ -35,6 +42,7 @@ function StepIcon({ step }: { step: ChatStep }) {
 	if (BROWSING.has(step.tool)) return <Globe size={14} aria-hidden="true" />;
 	if (step.tool === "look_at_computer") return <Monitor size={14} aria-hidden="true" />;
 	if (MEMORY.has(step.tool)) return <Brain size={14} aria-hidden="true" />;
+	if (step.tool === CLEAN) return <BrushCleaning size={14} aria-hidden="true" />;
 	return step.tool.startsWith("search") ? <Search size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />;
 }
 
@@ -58,7 +66,7 @@ function EndedStep({ step, actions, isWorking }: { step: ChatStep; actions: Step
 			{step.change ?
 				<DiffView change={step.change} />
 			:	<pre className="step-result">{step.result}</pre>}
-			{(step.change || MEMORY.has(step.tool)) && step.status === "done" ?
+			{canUndo(step) ?
 				<div className="step-actions">
 					{step.change ?
 						<button type="button" className="btn btn-ghost" onClick={() => actions.onOpenFile(step.change!.path)}>
@@ -87,7 +95,8 @@ function inShort(steps: ChatStep[]): string {
 	const browsed = count((step) => BROWSING.has(step.tool));
 	const looked = count((step) => step.tool === "look_at_computer");
 	const remembered = count((step) => MEMORY.has(step.tool));
-	const other = done.length - read - searched - made - changed - browsed - looked - remembered;
+	const cleaned = count((step) => step.tool === CLEAN);
+	const other = done.length - read - searched - made - changed - browsed - looked - remembered - cleaned;
 	const undone = steps.filter((step) => step.status === "undone").length;
 	const missed = steps.length - done.length - undone;
 	const parts = [
@@ -98,6 +107,7 @@ function inShort(steps: ChatStep[]): string {
 		browsed && "used the browser",
 		looked && "looked at the computer",
 		remembered && "changed the memory",
+		cleaned && "cleaned Loudio's files",
 		other && (other === 1 ? "took a step" : `took ${other} steps`),
 		undone && `${undone} undone`,
 		missed && `${missed} did not go through`,

@@ -32,6 +32,12 @@ pub mod converse;
 #[cfg(desktop)]
 mod downloaded_engine;
 
+/// The folder of the engine build in use; any other in `runtime/llama` is an older one.
+#[cfg(desktop)]
+pub fn engine_folder() -> &'static str {
+    downloaded_engine::FOLDER
+}
+
 /// A rewriting model Loudio can run. One is used at a time.
 pub struct RewriteModel {
     pub id: &'static str,
@@ -754,6 +760,22 @@ fn watch_idle(app: &AppHandle) {
             );
         }
     });
+}
+
+/// Whether a model is loaded now, and so holds memory.
+pub async fn is_loaded() -> bool {
+    SERVER.lock().await.is_some()
+}
+
+/// Gives the model's memory back now, unless it is answering. The next
+/// dictation or chat starts it again.
+pub async fn free_now() -> bool {
+    if IN_USE.load(Ordering::SeqCst) > 0 {
+        return false;
+    }
+    stop().await;
+    IDLED.store(true, Ordering::SeqCst);
+    true
 }
 
 /// As a dictation begins: starts again a model stopped for being unused, so

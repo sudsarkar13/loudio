@@ -3,12 +3,14 @@
 mod aloud;
 mod browsing;
 pub mod chats;
+mod clean;
 mod computer;
 mod diff;
 mod engine;
 mod files;
 mod memory;
 mod projects;
+mod warn;
 mod voice;
 pub mod servers;
 
@@ -190,6 +192,27 @@ pub fn chats_stop(id: String) {
             let _ = stop.send(true);
         }
     }
+}
+
+/// Starts watching the memory and the disk, to warn before they run out.
+pub fn watch_computer(app: &AppHandle) {
+    warn::watch(app);
+}
+
+#[tauri::command]
+pub fn computer_warnings() -> Vec<warn::Warning> {
+    warn::current()
+}
+
+/// Frees Loudio's model from memory. False while it is answering.
+#[tauri::command]
+pub async fn free_model() -> bool {
+    crate::rewrite::free_now().await
+}
+
+/// Deletes recordings put back by a clean more than 30 days ago.
+pub fn empty_put_back(app: &AppHandle) {
+    clean::empty_put_back(app);
 }
 
 /// The OK, or not, for a step. With `always`, the rest of this task needs none.

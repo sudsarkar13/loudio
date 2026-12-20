@@ -1,3 +1,4 @@
+import { ComputerWarnings } from "@/components/home/ComputerWarnings";
 import { EmptyState, KeyChip, PageHeader } from "@/components/home/parts";
 import type { PageId } from "@/components/home/nav";
 import type { SettingsSection } from "@/components/home/pages/SettingsPage";
@@ -17,6 +18,8 @@ interface HomePageProps {
 	onAllowAccess: () => void;
 	/** macOS: where it is set what its own fn key does. */
 	onOpenKeyboardSettings: () => void;
+	/** Starts a chat with this message and opens it. */
+	onOpenChat: (text: string) => Promise<void>;
 }
 
 const RECENT_COUNT = 6;
@@ -27,7 +30,7 @@ function DictationCard({
 	onOpenSettings,
 	onAllowAccess,
 	onOpenKeyboardSettings,
-}: Omit<HomePageProps, "history" | "onNavigate">) {
+}: Omit<HomePageProps, "history" | "onNavigate" | "onOpenChat">) {
 	if (dictation === null) return null;
 
 	if (!dictation.supported) {
@@ -114,12 +117,15 @@ export function HomePage({
 	onOpenSettings,
 	onAllowAccess,
 	onOpenKeyboardSettings,
+	onOpenChat,
 }: HomePageProps) {
 	const recent = history.entries.slice(0, RECENT_COUNT);
 
 	return (
 		<div className="app-page">
 			<PageHeader title="Home" />
+
+			<ComputerWarnings onOpenChat={onOpenChat} />
 
 			<DictationCard
 				settings={settings}

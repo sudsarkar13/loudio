@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { FileText } from "lucide-react";
+import { Brain, BrushCleaning, FileText } from "lucide-react";
 
 import { Counts } from "@/components/work/DiffView";
+import { canUndo } from "@/components/work/Steps";
 import type { ChatStep } from "@/lib/tauri/types";
 
 const FIRST_SHOWN = 3;
@@ -26,6 +27,20 @@ function byFile(steps: ChatStep[]): FileSum[] {
 	return [...files.values()];
 }
 
+const plural = (count: number, one: string) => (count === 1 ? `1 ${one}` : `${count} ${one}s`);
+
+/** "Changed 2 files, 1 note, cleaned Loudio's files" */
+function heading(files: FileSum[], others: ChatStep[]): string {
+	const notes = others.filter((step) => step.tool !== "clean_loudio_files").length;
+	const parts = [
+		files.length > 0 && `${files.every((file) => file.isNew) ? "made" : "changed"} ${plural(files.length, "file")}`,
+		notes > 0 && `${files.length > 0 ? "" : "changed "}${plural(notes, "note")}`,
+		notes < others.length && "cleaned Loudio's files",
+	].filter(Boolean);
+	const text = parts.join(", ");
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** What an answer changed, in one card, with Undo for all of it. */
 export function ChangedFiles({
 	steps,
@@ -45,28 +60,33 @@ export function ChangedFiles({
 	// Several files at once take a second press.
 	const [isSure, setIsSure] = useState<boolean>(false);
 	const files = byFile(steps);
+	const others = steps.filter((step) => !step.change);
+	const undoable = steps.filter(canUndo);
+	const count = files.length + others.filter(canUndo).length;
+	const rows = files.length + others.length;
 	const shown = showsAll ? files : files.slice(0, FIRST_SHOWN);
+	const shownOthers = showsAll ? others : others.slice(0, Math.max(0, FIRST_SHOWN - shown.length));
 	const undo = () => {
-		if (files.length > 1 && !isSure) return setIsSure(true);
+		if (count > 1 && !isSure) return setIsSure(true);
 		setIsSure(false);
 		// The latest first: each file then is as the change before left it.
-		onUndo(steps.map((step) => step.id).reverse());
+		onUndo(undoable.map((step) => step.id).reverse());
 	};
 
 	return (
-		<section className="changed" aria-label="Changed files">
+		<section className="changed" aria-label="Changes">
 			<header>
-				<span>
-					{files.every((file) => file.isNew) ? "Made" : "Changed"} {files.length === 1 ? "1 file" : `${files.length} files`}
-				</span>
+				<span>{heading(files, others)}</span>
 				{isSure ?
 					<button type="button" onClick={() => setIsSure(false)}>
 						Keep
 					</button>
 				:	null}
-				<button type="button" disabled={isWorking} onClick={undo}>
-					{isSure ? `Undo all ${files.length}?` : "Undo"}
-				</button>
+				{count > 0 ?
+					<button type="button" disabled={isWorking} onClick={undo}>
+						{isSure ? `Undo all ${count}?` : "Undo"}
+					</button>
+				:	null}
 			</header>
 			<ul>
 				{shown.map((file) => {
@@ -86,13 +106,26 @@ export function ChangedFiles({
 						</li>
 					);
 				})}
+				{shownOthers.map((step) => (
+					<li key={step.id}>
+						<div className="changed-row" title={step.label}>
+							{step.tool === "clean_loudio_files" ?
+								<BrushCleaning size={14} aria-hidden="true" />
+							:	<Brain size={14} aria-hidden="true" />}
+							<span className="changed-what">{step.label}</span>
+							{canUndo(step) ?
+								null
+							:	<em>Can&rsquo;t be undone</em>}
+						</div>
+					</li>
+				))}
 			</ul>
-			{files.length > FIRST_SHOWN ?
+			{rows > FIRST_SHOWN ?
 				<button type="button" className="changed-more" onClick={() => setShowsAll(!showsAll)}>
-					{showsAll ? "Show fewer" : `Show ${files.length - FIRST_SHOWN} more`}
+					{showsAll ? "Show fewer" : `Show ${rows - FIRST_SHOWN} more`}
 				</button>
 			:	null}
-			{onViewChanges ?
+			{onViewChanges && files.length > 0 ?
 				<button type="button" className="changed-all" onClick={onViewChanges}>
 					View changes <Counts diffs={files.flatMap((file) => file.diffs)} />
 				</button>

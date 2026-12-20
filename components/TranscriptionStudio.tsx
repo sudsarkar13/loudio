@@ -49,6 +49,7 @@ import {
 	listenModelChosen,
 	listenAppNavigate,
 	getPersistedSettings,
+	sendMessage,
 	showMainWindow,
 } from "@/lib/tauri";
 
@@ -280,6 +281,16 @@ export function TranscriptionStudio() {
 	}, [setPage, transcribeFile]);
 
 	useDesktopMenuBindings(settings.autoCopy);
+	const openChatWith = async (text: string): Promise<void> => {
+		try {
+			const opened = await sendMessage({ id: null, area: "chat", project: null, mode: "changes", text, files: [], autoFiles: false, browser: false });
+			await work.refresh();
+			goToWork({ area: "chat", view: "chat", id: opened.chat.id });
+		} catch (failure) {
+			openArea("chat");
+			setWorkProblem(String(failure));
+		}
+	};
 	const openProjectFolder = async (): Promise<void> => {
 		try {
 			const path = await chooseFolder("Choose the folder of one project");
@@ -475,6 +486,7 @@ export function TranscriptionStudio() {
 							onOpenSettings={openSettings}
 							onAllowAccess={dictation.requestAccess}
 							onOpenKeyboardSettings={dictation.openKeyboardSettings}
+							onOpenChat={openChatWith}
 						/>
 					: page === "history" ?
 						<HistoryPage
