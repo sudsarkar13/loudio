@@ -9,6 +9,7 @@ import {
 	FilePen,
 	FileText,
 	Globe,
+	Monitor,
 	Search,
 	Undo2,
 	X,
@@ -30,6 +31,7 @@ function StepIcon({ step }: { step: ChatStep }) {
 	if (step.status === "refused") return <X size={14} aria-hidden="true" />;
 	if (step.change) return <FilePen size={14} aria-hidden="true" />;
 	if (BROWSING.has(step.tool)) return <Globe size={14} aria-hidden="true" />;
+	if (step.tool === "look_at_computer") return <Monitor size={14} aria-hidden="true" />;
 	return step.tool.startsWith("search") ? <Search size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />;
 }
 
@@ -78,7 +80,8 @@ function inShort(steps: ChatStep[]): string {
 	const made = count((step) => step.change?.isNew === true);
 	const changed = count((step) => step.change?.isNew === false);
 	const browsed = count((step) => BROWSING.has(step.tool));
-	const other = done.length - read - searched - made - changed - browsed;
+	const looked = count((step) => step.tool === "look_at_computer");
+	const other = done.length - read - searched - made - changed - browsed - looked;
 	const undone = steps.filter((step) => step.status === "undone").length;
 	const missed = steps.length - done.length - undone;
 	const parts = [
@@ -87,6 +90,7 @@ function inShort(steps: ChatStep[]): string {
 		made && `made ${files(made)}`,
 		changed && `changed ${files(changed)}`,
 		browsed && "used the browser",
+		looked && "looked at the computer",
 		other && (other === 1 ? "took a step" : `took ${other} steps`),
 		undone && `${undone} undone`,
 		missed && `${missed} did not go through`,

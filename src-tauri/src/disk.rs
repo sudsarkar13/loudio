@@ -23,6 +23,11 @@ pub const RESERVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// the free space is reserved for root, and counting it would let a check pass
 /// on space the app cannot actually use.
 pub fn available_bytes(path: &Path) -> Result<u64> {
+    space(path).map(|(available, _)| available)
+}
+
+/// Bytes available to this user, and the size, of the filesystem holding `path`.
+pub fn space(path: &Path) -> Result<(u64, u64)> {
     // The path itself may not exist yet (a model directory created on demand),
     // so walk up to the nearest existing ancestor.
     let mut probe = path;
@@ -39,7 +44,7 @@ pub fn available_bytes(path: &Path) -> Result<u64> {
 }
 
 #[cfg(unix)]
-fn free_bytes(probe: &Path) -> Result<u64> {
+fn free_bytes(probe: &Path) -> Result<(u64, u64)> {
     let c_path = std::ffi::CString::new(probe.as_os_str().as_encoded_bytes())
         .map_err(|_| anyhow!("Path contains an interior NUL: {}", probe.display()))?;
 
@@ -57,11 +62,11 @@ fn free_bytes(probe: &Path) -> Result<u64> {
 
     // f_frsize is the fragment size the block counts are expressed in; f_bsize
     // is the preferred I/O size and is not always the same number.
-    Ok(stat.f_bavail as u64 * stat.f_frsize as u64)
+    Ok((stat.f_bavail as u64 * stat.f_frsize as u64, stat.f_blocks as u64 * stat.f_frsize as u64))
 }
 
 #[cfg(windows)]
-fn free_bytes(probe: &Path) -> Result<u64> {
+fn free_bytes(probe: &Path) -> Result<(u64, u64)> {
     use std::os::windows::ffi::OsStrExt;
 
     #[link(name = "kernel32")]
@@ -81,15 +86,15 @@ fn free_bytes(probe: &Path) -> Result<u64> {
         probe
     };
     let wide: Vec<u16> = directory.as_os_str().encode_wide().chain(Some(0)).collect();
-    let mut available = 0_u64;
+    let (mut available, mut total) = (0_u64, 0_u64);
 
-    // SAFETY: `wide` is NUL-terminated and outlives the call; the two unused
-    // outputs are documented as optional.
+    // SAFETY: `wide` is NUL-terminated and outlives the call; the unused output
+    // is documented as optional.
     let succeeded = unsafe {
         GetDiskFreeSpaceExW(
             wide.as_ptr(),
             &mut available,
-            std::ptr::null_mut(),
+            &mut total,
             std::ptr::null_mut(),
         )
     };
@@ -101,7 +106,7 @@ fn free_bytes(probe: &Path) -> Result<u64> {
         ));
     }
 
-    Ok(available)
+    Ok((available, total))
 }
 
 /// Renders a byte count the way a user would say it.

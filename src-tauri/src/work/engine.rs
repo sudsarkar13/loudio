@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::watch;
 
 use super::{
-    browsing,
+    browsing, computer,
     chats::{self, Area, Before, Change, Chat, Message, Mode, StepStatus},
     diff::diff,
     files, projects,
@@ -32,7 +32,7 @@ const ANSWER: u32 = 1_200;
 const LONG_ANSWER: u32 = 3_000;
 /// What the tools take of the room, beside the conversation, and those of the
 /// browser on top.
-const TOOLS: u32 = 600;
+const TOOLS: u32 = 700;
 const BROWSER_TOOLS: u32 = 700;
 /// Characters of one result, so that one file does not fill the room.
 const MOST_RESULT: usize = 7_000;
@@ -71,12 +71,15 @@ fn tools(chat: &Chat) -> Vec<Value> {
             json!({ "text": text("The exact text to look for") }),
             &["text"],
         )),
-        Area::Chat => tools.push(tool(
-            "search_notes",
-            "Look in the person's meeting notes.",
-            json!({ "words": text("A few words to look for") }),
-            &["words"],
-        )),
+        Area::Chat => {
+            tools.push(tool(
+                "search_notes",
+                "Look in the person's meeting notes.",
+                json!({ "words": text("A few words to look for") }),
+                &["words"],
+            ));
+            tools.push(computer::tool());
+        }
     }
     if chat.mode != Mode::Plan {
         tools.push(tool(
@@ -123,7 +126,10 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>) -> String {
              a .md file for text; for a flyer, poster or web page an .html file, nicely designed, \
              with its colours and layout in a <style> inside. \
              Do not write the document in your answer; after the tool has made it, tell the person in one sentence. \
-             Call search_notes for questions about meetings.\n",
+             Call search_notes for questions about meetings. \
+             Call look_at_computer when the person asks about this computer: its disk, memory, battery, \
+             what is running or slowing it, its system, or Loudio's own files. You can only look at the computer, \
+             not change anything on it; say so if asked to clean or stop something.\n",
         ),
     }
     if chat.browser {
@@ -368,6 +374,7 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
         "read_file" => format!("Read {path}"),
         "search_files" => format!("Search for “{}”", arguments["text"].as_str().unwrap_or_default()),
         "search_notes" => format!("Look in your notes for “{}”", arguments["words"].as_str().unwrap_or_default()),
+        computer::TOOL => computer::label(arguments["topic"].as_str().unwrap_or_default()),
         _ => String::new(),
     };
     if !reading.is_empty() {
@@ -384,6 +391,10 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
             "search_files" => argument(&arguments, "text").and_then(|text| files::search(root, text, 40)).map(|found| {
                 if found.is_empty() { "Nothing found.".into() } else { found.join("\n") }
             }),
+            computer::TOOL => match argument(&arguments, "topic") {
+                Ok(topic) => computer::look(app, topic).await,
+                Err(error) => Err(error),
+            },
             _ => argument(&arguments, "words").and_then(|words| crate::notes::store::search(app, words)),
         };
         return match found {

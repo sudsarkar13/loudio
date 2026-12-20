@@ -3,6 +3,7 @@
 mod aloud;
 mod browsing;
 pub mod chats;
+mod computer;
 mod diff;
 mod engine;
 mod files;

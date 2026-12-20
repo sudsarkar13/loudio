@@ -1,0 +1,853 @@
+//! Chat looks at this computer: its disk, memory, battery, the programs using
+//! it most, its system and Loudio's own files. It only looks. What the model
+//! reads is written here from what was measured, in rounded figures, and a
+//! program goes by its short name, never its command line.
+
+use std::{collections::HashMap, path::Path};
+#[cfg(any(target_os = "linux", windows))]
+use std::time::Duration;
+
+use anyhow::{anyhow, Result};
+use serde_json::{json, Value};
+use tauri::{AppHandle, Manager};
+
+pub const TOOL: &str = "look_at_computer";
+const TOPICS: [&str; 6] = ["disk", "memory", "battery", "programs", "system", "loudio"];
+/// Programs listed, the biggest first.
+const MOST_PROGRAMS: usize = 8;
+/// Between the two counts of each program's processor time.
+#[cfg(any(target_os = "linux", windows))]
+const SAMPLE: Duration = Duration::from_millis(800);
+
+pub fn tool() -> Value {
+    super::engine::tool(
+        TOOL,
+        "Look at this computer: its disk space, memory, battery, the programs using the most memory and processor, \
+         its system and version, or Loudio's own files.",
+        json!({ "topic": { "type": "string", "enum": TOPICS, "description": "What to look at" } }),
+        &["topic"],
+    )
+}
+
+pub fn label(topic: &str) -> String {
+    match topic {
+        "disk" => "Look at the disk",
+        "memory" => "Look at the memory",
+        "battery" => "Look at the battery",
+        "programs" => "Look at what is running",
+        "system" => "Look at the system",
+        "loudio" => "Look at Loudio's own files",
+        _ => "Look at the computer",
+    }
+    .into()
+}
+
+pub async fn look(app: &AppHandle, topic: &str) -> Result<String> {
+    match topic {
+        "disk" => disk(app),
+        "memory" => read_memory().map(|memory| memory.describe()).ok_or_else(|| anyhow!("The memory could not be read.")),
+        "battery" => Ok(read_battery().map_or_else(|| "This computer has no battery: it runs on mains power.".into(), |battery| battery.describe())),
+        "programs" => programs().await,
+        "system" => Ok(system()),
+        "loudio" => {
+            let app = app.clone();
+            tokio::task::spawn_blocking(move || loudio(&app)).await?
+        }
+        _ => Err(anyhow!("There is no such topic. Choose one of: {}.", TOPICS.join(", "))),
+    }
+}
+
+fn size(bytes: u64) -> String {
+    if bytes >= 1_000_000_000 {
+        format!("{:.1} GB", bytes as f64 / 1e9)
+    } else {
+        format!("{} MB", (bytes + 500_000) / 1_000_000)
+    }
+}
+
+/// Memory as the computer's maker counts it, like the Models page: 8 GB is
+/// 8 × 1024³ bytes.
+fn memory_size(bytes: u64) -> String {
+    let gib = bytes as f64 / (1u64 << 30) as f64;
+    if gib >= 10.0 {
+        format!("{gib:.0} GB")
+    } else if gib >= 1.0 {
+        format!("{gib:.1} GB").replace(".0 GB", " GB")
+    } else {
+        format!("{} MB", bytes >> 20)
+    }
+}
+
+fn percent(part: u64, whole: u64) -> u64 {
+    if whole == 0 {
+        0
+    } else {
+        (part * 100 + whole / 2) / whole
+    }
+}
+
+// --- Disk ----------------------------------------------------------------------------
+
+fn disk(app: &AppHandle) -> Result<String> {
+    let home = app.path().home_dir()?;
+    let (free, total) = crate::disk::space(&home)?;
+    let used = total.saturating_sub(free);
+    Ok(format!("The disk with the home folder: {} free of {} ({}% used).", size(free), size(total), percent(used, total)))
+}
+
+// --- Memory --------------------------------------------------------------------------
+
+#[derive(Debug, PartialEq)]
+struct Memory {
+    total: u64,
+    available: u64,
+    swap_total: u64,
+    swap_used: u64,
+}
+
+impl Memory {
+    fn describe(&self) -> String {
+        let used = self.total.saturating_sub(self.available);
+        let mut text = format!(
+            "Memory: {} in all, {} available ({}% in use).",
+            memory_size(self.total),
+            memory_size(self.available),
+            percent(used, self.total)
+        );
+        if self.swap_total > 0 {
+            text.push_str(&format!(
+                " Swap, used when memory runs short: {} of {} in use.",
+                memory_size(self.swap_used),
+                memory_size(self.swap_total)
+            ));
+        }
+        text
+    }
+}
+
+/// From Linux's `/proc/meminfo`.
+#[cfg(any(target_os = "linux", test))]
+fn parse_meminfo(text: &str) -> Option<Memory> {
+    let field = |name: &str| -> Option<u64> {
+        let line = text.lines().find(|line| line.starts_with(name))?;
+        Some(line[name.len()..].split_whitespace().next()?.parse::<u64>().ok()? * 1024)
+    };
+    let (swap_total, swap_free) = (field("SwapTotal:").unwrap_or(0), field("SwapFree:").unwrap_or(0));
+    Some(Memory {
+        total: field("MemTotal:")?,
+        available: field("MemAvailable:")?,
+        swap_total,
+        swap_used: swap_total.saturating_sub(swap_free),
+    })
+}
+
+/// Free pages from the Mac's `vm_stat`, in bytes: those it can hand out at once.
+#[cfg(any(target_os = "macos", test))]
+fn parse_vm_stat(text: &str) -> Option<u64> {
+    let page: u64 = text.split("page size of ").nth(1)?.split_whitespace().next()?.parse().ok()?;
+    let pages = |name: &str| -> u64 {
+        text.lines()
+            .find(|line| line.starts_with(name))
+            .and_then(|line| line.split(':').nth(1))
+            .and_then(|count| count.trim().trim_end_matches('.').parse().ok())
+            .unwrap_or(0)
+    };
+    let free = pages("Pages free") + pages("Pages inactive") + pages("Pages speculative") + pages("Pages purgeable");
+    Some(free * page)
+}
+
+/// `total = 2048.00M  used = 1186.25M  free = 861.75M  (encrypted)`, from the
+/// Mac's `sysctl vm.swapusage`.
+#[cfg(any(target_os = "macos", test))]
+fn parse_swap_usage(text: &str) -> Option<(u64, u64)> {
+    let value = |name: &str| -> Option<u64> {
+        let figure = text.split(&format!("{name} = ")).nth(1)?.split_whitespace().next()?;
+        let (number, unit) = figure.split_at(figure.len() - 1);
+        let scale = match unit {
+            "K" => 1e3,
+            "M" => 1e6,
+            "G" => 1e9,
+            _ => return None,
+        };
+        Some((number.parse::<f64>().ok()? * scale) as u64)
+    };
+    Some((value("total")?, value("used")?))
+}
+
+#[cfg(target_os = "macos")]
+fn output(program: &str, args: &[&str]) -> Option<String> {
+    let done = std::process::Command::new(program).args(args).output().ok()?;
+    done.status.success().then(|| String::from_utf8_lossy(&done.stdout).into_owned())
+}
+
+fn read_memory() -> Option<Memory> {
+    #[cfg(target_os = "linux")]
+    return parse_meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?);
+    #[cfg(target_os = "macos")]
+    {
+        let (swap_total, swap_used) = output("sysctl", &["-n", "vm.swapusage"]).and_then(|text| parse_swap_usage(&text)).unwrap_or((0, 0));
+        return Some(Memory {
+            total: crate::model_info::memory_bytes()?,
+            available: parse_vm_stat(&output("vm_stat", &[])?)?,
+            swap_total,
+            swap_used,
+        });
+    }
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        let mut memory = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+        // SAFETY: the struct says its own size.
+        unsafe { GlobalMemoryStatusEx(&mut memory) }.ok()?;
+        return Some(Memory { total: memory.ullTotalPhys, available: memory.ullAvailPhys, swap_total: 0, swap_used: 0 });
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+// --- Battery -------------------------------------------------------------------------
+
+#[derive(Debug, Default, PartialEq)]
+struct Battery {
+    percent: Option<u8>,
+    charging: bool,
+    full: bool,
+    on_power: bool,
+    /// As the system says it: "1:23".
+    left: Option<String>,
+}
+
+impl Battery {
+    fn describe(&self) -> String {
+        let charge = self.percent.map_or_else(|| "charge unknown".to_string(), |percent| format!("{percent}%"));
+        let state = if self.full {
+            "full, plugged in"
+        } else if self.charging {
+            "charging"
+        } else if self.on_power {
+            "plugged in, not charging"
+        } else {
+            "running on battery"
+        };
+        let left = match &self.left {
+            Some(left) if !self.on_power => format!(", about {left} left"),
+            _ => String::new(),
+        };
+        format!("Battery: {charge}, {state}{left}.")
+    }
+}
+
+/// From the folder Linux describes power supplies in: `/sys/class/power_supply`.
+#[cfg(any(target_os = "linux", test))]
+fn read_power_supplies(folder: &Path) -> Option<Battery> {
+    let read = |path: std::path::PathBuf| std::fs::read_to_string(path).map(|text| text.trim().to_string()).ok();
+    let mut battery = None;
+    let mut on_power = false;
+    for supply in std::fs::read_dir(folder).ok()?.flatten() {
+        let path = supply.path();
+        match read(path.join("type")).as_deref() {
+            Some("Battery") if battery.is_none() => {
+                let status = read(path.join("status")).unwrap_or_default();
+                battery = Some(Battery {
+                    percent: read(path.join("capacity")).and_then(|capacity| capacity.parse().ok()),
+                    charging: status == "Charging",
+                    full: status == "Full",
+                    on_power: status != "Discharging",
+                    left: None,
+                });
+            }
+            Some("Mains" | "USB") => on_power |= read(path.join("online")).as_deref() == Some("1"),
+            _ => {}
+        }
+    }
+    battery.map(|battery| Battery { on_power: battery.on_power || on_power, ..battery })
+}
+
+/// From the Mac's `pmset -g batt`.
+#[cfg(any(target_os = "macos", test))]
+fn parse_pmset(text: &str) -> Option<Battery> {
+    let line = text.lines().find(|line| line.contains("InternalBattery"))?;
+    let details = line.split('\t').nth(1).unwrap_or(line);
+    let parts: Vec<&str> = details.split(';').map(str::trim).collect();
+    let percent = parts.first()?.trim_end_matches('%').parse().ok();
+    let state = parts.get(1).copied().unwrap_or_default();
+    let left = parts
+        .get(2)
+        .and_then(|rest| rest.split_whitespace().next())
+        .filter(|time| time.contains(':') && *time != "0:00")
+        .map(str::to_string);
+    Some(Battery {
+        percent,
+        charging: state == "charging" || state == "finishing charge",
+        full: state == "charged",
+        on_power: text.contains("'AC Power'"),
+        left,
+    })
+}
+
+fn read_battery() -> Option<Battery> {
+    #[cfg(target_os = "linux")]
+    return read_power_supplies(Path::new("/sys/class/power_supply"));
+    #[cfg(target_os = "macos")]
+    return parse_pmset(&output("pmset", &["-g", "batt"])?);
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        #[derive(Default)]
+        struct PowerStatus {
+            ac_line: u8,
+            flag: u8,
+            percent: u8,
+            saver: u8,
+            seconds_left: u32,
+            seconds_full: u32,
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetSystemPowerStatus(status: *mut PowerStatus) -> i32;
+        }
+        let mut status = PowerStatus::default();
+        // SAFETY: the call fills the struct it is given.
+        if unsafe { GetSystemPowerStatus(&mut status) } == 0 || status.flag & 128 != 0 || status.flag == 255 {
+            return None;
+        }
+        let left = (status.seconds_left != u32::MAX)
+            .then(|| format!("{}:{:02}", status.seconds_left / 3600, status.seconds_left / 60 % 60));
+        return Some(Battery {
+            percent: (status.percent <= 100).then_some(status.percent),
+            charging: status.flag & 8 != 0,
+            full: status.ac_line == 1 && status.percent == 100,
+            on_power: status.ac_line == 1,
+            left,
+        });
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+// --- Programs ------------------------------------------------------------------------
+
+#[derive(Debug, Default, PartialEq)]
+struct Program {
+    name: String,
+    processes: usize,
+    memory: u64,
+    /// Of the whole processor, all its cores together.
+    cpu: f64,
+}
+
+/// One running process, as read.
+struct Process {
+    name: String,
+    memory: u64,
+    cpu: f64,
+}
+
+/// Processes of the same program together: a browser runs dozens.
+fn by_program(processes: Vec<Process>) -> Vec<Program> {
+    let mut programs: HashMap<String, Program> = HashMap::new();
+    for process in processes {
+        let program = programs.entry(process.name.clone()).or_insert_with(|| Program { name: process.name, ..Program::default() });
+        program.processes += 1;
+        program.memory += process.memory;
+        program.cpu += process.cpu;
+    }
+    programs.into_values().collect()
+}
+
+fn describe_programs(mut programs: Vec<Program>, count: usize) -> String {
+    let name = |program: &Program| {
+        if program.processes > 1 {
+            format!("{} ({} processes)", program.name, program.processes)
+        } else {
+            program.name.clone()
+        }
+    };
+    let mut text = format!("{count} processes are running.\nUsing the most memory:\n");
+    programs.sort_by(|a, b| b.memory.cmp(&a.memory));
+    for (at, program) in programs.iter().take(MOST_PROGRAMS).enumerate() {
+        text.push_str(&format!("{}. {}: {}\n", at + 1, name(program), size(program.memory)));
+    }
+    programs.retain(|program| program.cpu >= 1.0);
+    programs.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
+    if programs.is_empty() {
+        text.push_str("Nothing is using the processor much right now.");
+    } else {
+        text.push_str("Using the most of the processor, all cores together, just now:\n");
+        for (at, program) in programs.iter().take(MOST_PROGRAMS).enumerate() {
+            text.push_str(&format!("{}. {}: {:.0}%\n", at + 1, name(program), program.cpu));
+        }
+    }
+    text.trim_end().to_string()
+}
+
+async fn programs() -> Result<String> {
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        let first = tokio::task::spawn_blocking(cpu_times).await?;
+        let started = std::time::Instant::now();
+        tokio::time::sleep(SAMPLE).await;
+        let processes = tokio::task::spawn_blocking(move || processes(&first, started.elapsed())).await?;
+        let count = processes.len();
+        return Ok(describe_programs(by_program(processes), count));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let listed = output("ps", &["-axo", "pid=,pcpu=,rss=,comm="]).ok_or_else(|| anyhow!("The running programs could not be listed."))?;
+        let processes = parse_ps(&listed, cores());
+        let count = processes.len();
+        return Ok(describe_programs(by_program(processes), count));
+    }
+    #[allow(unreachable_code)]
+    Err(anyhow!("Running programs cannot be listed on this system."))
+}
+
+fn cores() -> f64 {
+    std::thread::available_parallelism().map_or(1, |cores| cores.get()) as f64
+}
+
+/// From the Mac's `ps -axo pid=,pcpu=,rss=,comm=`: its processor share is of
+/// one core, and its memory in kilobytes.
+#[cfg(any(target_os = "macos", test))]
+fn parse_ps(text: &str, cores: f64) -> Vec<Process> {
+    text.lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let _pid: u32 = fields.next()?.parse().ok()?;
+            let cpu: f64 = fields.next()?.parse().ok()?;
+            let kilobytes: u64 = fields.next()?.parse().ok()?;
+            let command = fields.collect::<Vec<_>>().join(" ");
+            let name = command.rsplit('/').next().filter(|name| !name.is_empty())?.to_string();
+            Some(Process { name, memory: kilobytes * 1024, cpu: cpu / cores })
+        })
+        .collect()
+}
+
+/// Processor time used so far by each process: Linux clock ticks.
+#[cfg(target_os = "linux")]
+fn cpu_times() -> HashMap<u32, u64> {
+    linux_processes().map(|(pid, stat, _)| (pid, stat.ticks)).collect()
+}
+
+#[cfg(target_os = "linux")]
+fn processes(before: &HashMap<u32, u64>, passed: Duration) -> Vec<Process> {
+    // SAFETY: plain queries of the system's constants.
+    let (page, tick) = unsafe { (libc::sysconf(libc::_SC_PAGESIZE) as u64, libc::sysconf(libc::_SC_CLK_TCK) as f64) };
+    let spent = passed.as_secs_f64() * tick * cores();
+    linux_processes()
+        .map(|(pid, stat, name)| Process {
+            name,
+            memory: stat.pages * page,
+            cpu: before.get(&pid).map_or(0.0, |&then| stat.ticks.saturating_sub(then) as f64 / spent * 100.0),
+        })
+        .collect()
+}
+
+#[cfg(any(target_os = "linux", test))]
+#[derive(Debug, PartialEq)]
+struct Stat {
+    ticks: u64,
+    pages: u64,
+}
+
+/// Processor ticks and memory pages from a line of `/proc/<pid>/stat`.
+#[cfg(any(target_os = "linux", test))]
+fn parse_stat(line: &str) -> Option<Stat> {
+    // The name is in brackets and may hold spaces or brackets itself.
+    let fields: Vec<&str> = line.get(line.rfind(')')? + 2..)?.split_whitespace().collect();
+    let number = |at: usize| fields.get(at)?.parse::<u64>().ok();
+    Some(Stat { ticks: number(11)? + number(12)?, pages: number(21)? })
+}
+
+/// Every process with its numbers and short name, from `/proc`. The name is
+/// from `comm`, never the command line, which can hold anything.
+#[cfg(target_os = "linux")]
+fn linux_processes() -> impl Iterator<Item = (u32, Stat, String)> {
+    std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|entry| {
+        let pid: u32 = entry.file_name().to_str()?.parse().ok()?;
+        let stat = parse_stat(&std::fs::read_to_string(entry.path().join("stat")).ok()?)?;
+        let name = std::fs::read_to_string(entry.path().join("comm")).ok()?.trim().to_string();
+        Some((pid, stat, name))
+    })
+}
+
+/// Windows: the processor time of each process, in units of 100 ns.
+#[cfg(windows)]
+fn cpu_times() -> HashMap<u32, u64> {
+    windows_processes().into_iter().filter_map(|(pid, _)| Some((pid, windows_usage(pid)?.0))).collect()
+}
+
+#[cfg(windows)]
+fn processes(before: &HashMap<u32, u64>, passed: Duration) -> Vec<Process> {
+    let spent = passed.as_secs_f64() * 10_000_000.0 * cores();
+    windows_processes()
+        .into_iter()
+        .map(|(pid, name)| {
+            let (time, memory) = windows_usage(pid).unwrap_or((0, 0));
+            let cpu = before.get(&pid).map_or(0.0, |&then| time.saturating_sub(then) as f64 / spent * 100.0);
+            Process { name: name.trim_end_matches(".exe").to_string(), memory, cpu }
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn windows_processes() -> Vec<(u32, String)> {
+    use windows::Win32::{
+        Foundation::CloseHandle,
+        System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS},
+    };
+    let mut programs = Vec::new();
+    // SAFETY: the entry says its own size, and the list is closed after use.
+    unsafe {
+        let Ok(list) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return programs;
+        };
+        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut found = Process32FirstW(list, &mut entry);
+        while found.is_ok() {
+            let end = entry.szExeFile.iter().position(|&unit| unit == 0).unwrap_or(entry.szExeFile.len());
+            programs.push((entry.th32ProcessID, String::from_utf16_lossy(&entry.szExeFile[..end])));
+            found = Process32NextW(list, &mut entry);
+        }
+        let _ = CloseHandle(list);
+    }
+    programs
+}
+
+/// A process's processor time and memory in use, where Windows lets a
+/// program of this user look.
+#[cfg(windows)]
+fn windows_usage(pid: u32) -> Option<(u64, u64)> {
+    use windows::Win32::{
+        Foundation::{CloseHandle, FILETIME},
+        System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+    };
+    #[repr(C)]
+    #[derive(Default)]
+    struct Counters {
+        size: u32,
+        page_faults: u32,
+        peak_working_set: usize,
+        working_set: usize,
+        quota_peak_paged_pool: usize,
+        quota_paged_pool: usize,
+        quota_peak_non_paged_pool: usize,
+        quota_non_paged_pool: usize,
+        pagefile: usize,
+        peak_pagefile: usize,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn K32GetProcessMemoryInfo(process: *mut std::ffi::c_void, counters: *mut Counters, size: u32) -> i32;
+    }
+    let ticks = |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+    // SAFETY: the handle is closed after use, and each struct is the size the
+    // call is told.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut created, mut ended, mut kernel, mut user) =
+            (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+        let timed = GetProcessTimes(process, &mut created, &mut ended, &mut kernel, &mut user).is_ok();
+        let size = std::mem::size_of::<Counters>() as u32;
+        let mut counters = Counters { size, ..Default::default() };
+        let measured = K32GetProcessMemoryInfo(process.0, &mut counters, size) != 0;
+        let _ = CloseHandle(process);
+        timed.then(|| (ticks(kernel) + ticks(user), if measured { counters.working_set as u64 } else { 0 }))
+    }
+}
+
+// --- System --------------------------------------------------------------------------
+
+fn uptime(seconds: u64) -> String {
+    let (days, hours, minutes) = (seconds / 86_400, seconds / 3_600 % 24, seconds / 60 % 60);
+    match days {
+        0 => format!("{hours} h {minutes} min"),
+        1 => format!("1 day {hours} h"),
+        _ => format!("{days} days {hours} h"),
+    }
+}
+
+/// `PRETTY_NAME` from `/etc/os-release`.
+#[cfg(any(target_os = "linux", test))]
+fn parse_os_release(text: &str) -> Option<String> {
+    let line = text.lines().find(|line| line.starts_with("PRETTY_NAME="))?;
+    Some(line["PRETTY_NAME=".len()..].trim_matches('"').to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn system() -> String {
+    let read = |path: &str| std::fs::read_to_string(path).map(|text| text.trim().to_string()).ok();
+    let name = read("/etc/os-release").and_then(|text| parse_os_release(&text)).unwrap_or_else(|| "Linux".into());
+    let kernel = read("/proc/sys/kernel/osrelease").unwrap_or_default();
+    let mut text = format!("System: {name}, Linux {kernel}");
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    if desktop.contains("GNOME") {
+        let version = std::process::Command::new("gnome-shell")
+            .arg("--version")
+            .output()
+            .ok()
+            .map(|done| String::from_utf8_lossy(&done.stdout).trim().trim_start_matches("GNOME Shell ").to_string())
+            .filter(|version| !version.is_empty());
+        text.push_str(&format!(", GNOME {}", version.unwrap_or_default()).trim_end().to_string());
+    } else if !desktop.is_empty() {
+        text.push_str(&format!(", {desktop}"));
+    }
+    if let Ok(session) = std::env::var("XDG_SESSION_TYPE") {
+        text.push_str(&format!(" on {}", if session == "wayland" { "Wayland" } else { "X11" }));
+    }
+    let vendor = read("/sys/class/dmi/id/sys_vendor").unwrap_or_default();
+    // Lenovo keeps the name people know in the version, and a part number in the name.
+    let model = read("/sys/class/dmi/id/product_version")
+        .filter(|version| version.chars().any(char::is_alphabetic) && !version.eq_ignore_ascii_case("none"))
+        .or_else(|| read("/sys/class/dmi/id/product_name"))
+        .unwrap_or_default();
+    let processor = read("/proc/cpuinfo")
+        .and_then(|info| info.lines().find(|line| line.starts_with("model name"))?.split(':').nth(1).map(|name| name.trim().to_string()))
+        .unwrap_or_default();
+    text.push_str(&format!(".\nComputer: {vendor} {model}, {processor}, {} threads.", cores()));
+    if let Some(seconds) = read("/proc/uptime").and_then(|up| up.split('.').next()?.parse().ok()) {
+        text.push_str(&format!("\nOn for {} since it was started.", uptime(seconds)));
+    }
+    text
+}
+
+/// `ProductName`, `ProductVersion` and `BuildVersion` from the Mac's `sw_vers`.
+#[cfg(any(target_os = "macos", test))]
+fn parse_sw_vers(text: &str) -> String {
+    let value = |name: &str| {
+        text.lines()
+            .find(|line| line.starts_with(name))
+            .and_then(|line| line.split(':').nth(1))
+            .map(|value| value.trim().to_string())
+            .unwrap_or_default()
+    };
+    format!("{} {} ({})", value("ProductName"), value("ProductVersion"), value("BuildVersion"))
+}
+
+#[cfg(target_os = "macos")]
+fn system() -> String {
+    let mut text = format!("System: {}", output("sw_vers", &[]).map(|text| parse_sw_vers(&text)).unwrap_or_else(|| "macOS".into()));
+    let model = output("sysctl", &["-n", "hw.model"]).unwrap_or_default();
+    let processor = output("sysctl", &["-n", "machdep.cpu.brand_string"]).unwrap_or_default();
+    text.push_str(&format!(".\nComputer: {}, {}, {} cores.", model.trim(), processor.trim(), cores()));
+    let booted = output("sysctl", &["-n", "kern.boottime"])
+        .and_then(|text| text.split("sec = ").nth(1)?.split(',').next()?.trim().parse::<u64>().ok());
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |now| now.as_secs());
+    if let Some(booted) = booted.filter(|&booted| booted <= now) {
+        text.push_str(&format!("\nOn for {} since it was started.", uptime(now - booted)));
+    }
+    text
+}
+
+#[cfg(windows)]
+fn system() -> String {
+    use windows::Win32::System::SystemInformation::GetTickCount64;
+    use windows_registry::LOCAL_MACHINE;
+    let value = |key: &str, name: &str| LOCAL_MACHINE.open(key).ok()?.get_string(name).ok();
+    const VERSION: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let build = value(VERSION, "CurrentBuild").unwrap_or_default();
+    let mut name = value(VERSION, "ProductName").unwrap_or_else(|| "Windows".into());
+    // Windows 11 still calls itself Windows 10 there.
+    if build.parse::<u32>().is_ok_and(|build| build >= 22_000) {
+        name = name.replace("Windows 10", "Windows 11");
+    }
+    let release = value(VERSION, "DisplayVersion").unwrap_or_default();
+    let mut text = format!("System: {name} {release} (build {build})");
+    const BIOS: &str = r"HARDWARE\DESCRIPTION\System\BIOS";
+    let computer = format!(
+        "{} {}",
+        value(BIOS, "SystemManufacturer").unwrap_or_default(),
+        value(BIOS, "SystemProductName").unwrap_or_default()
+    );
+    let processor = value(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString").unwrap_or_default();
+    text.push_str(&format!(".\nComputer: {}, {}, {} threads.", computer.trim(), processor.trim(), cores()));
+    // SAFETY: an argument-free query.
+    let up = unsafe { GetTickCount64() } / 1000;
+    text.push_str(&format!("\nOn for {} since it was started.", uptime(up)));
+    text
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn system() -> String {
+    std::env::consts::OS.to_string()
+}
+
+// --- Loudio's own files --------------------------------------------------------------
+
+/// What a folder of Loudio's holds, in words.
+fn what_it_is(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "runtime/models" => "Speech, rewriting and translation models",
+        "runtime/python-venv" => "Python tools for the older speech engine",
+        "runtime/voice" => "The read-aloud voice",
+        "runtime/llama" => "The rewrite engine (llama.cpp)",
+        "runtime/speakers" => "The speaker-labels model",
+        "runtime/tools" => "Speech tools Loudio downloaded",
+        "notes" => "Meeting notes and their recordings",
+        "history" => "History",
+        "logs" => "Logs",
+        "chats" => "Chats",
+        "documents" => "Documents made in Chat",
+        "projects" => "Code's projects",
+        "examples" => "Training examples",
+        _ => return None,
+    })
+}
+
+/// Bytes in a folder and all within it. Links are not followed.
+fn bytes_in(path: &Path) -> u64 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if !meta.is_dir() {
+        return meta.len();
+    }
+    std::fs::read_dir(path).into_iter().flatten().flatten().map(|entry| bytes_in(&entry.path())).sum()
+}
+
+fn loudio(app: &AppHandle) -> Result<String> {
+    let data = crate::paths::app_data_dir(app)?;
+    let mut parts: Vec<(String, u64)> = Vec::new();
+    let mut add = |name: String, bytes: u64| {
+        let named = what_it_is(&name).map_or_else(|| "The window's own data and other small files".to_string(), str::to_string);
+        match parts.iter_mut().find(|(was, _)| *was == named) {
+            Some((_, total)) => *total += bytes,
+            None => parts.push((named, bytes)),
+        }
+    };
+    for entry in std::fs::read_dir(&data)?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name == "runtime" {
+            for inner in std::fs::read_dir(entry.path())?.flatten() {
+                add(format!("runtime/{}", inner.file_name().to_string_lossy()), bytes_in(&inner.path()));
+            }
+        } else {
+            add(name, bytes_in(&entry.path()));
+        }
+    }
+    if let Ok(cache) = app.path().app_cache_dir() {
+        add("cache".into(), bytes_in(&cache));
+    }
+    parts.retain(|(_, bytes)| *bytes >= 1_000_000);
+    parts.sort_by(|a, b| b.1.cmp(&a.1));
+    let total: u64 = parts.iter().map(|(_, bytes)| bytes).sum();
+    let mut text = format!("Loudio's own files take {} in all:\n", size(total));
+    for (name, bytes) in parts {
+        text.push_str(&format!("- {name}: {}\n", size(bytes)));
+    }
+    Ok(text.trim_end().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn figures_are_rounded_for_people() {
+        assert_eq!(size(6_340_000_000), "6.3 GB");
+        assert_eq!(size(820_400_000), "820 MB");
+        assert_eq!(percent(3, 4), 75);
+        assert_eq!(memory_size(8 << 30), "8 GB");
+        assert_eq!(memory_size(6_450 << 20), "6.3 GB");
+        assert_eq!(memory_size(512 << 20), "512 MB");
+        assert_eq!(percent(1, 0), 0);
+        assert_eq!(uptime(3 * 3_600 + 12 * 60), "3 h 12 min");
+        assert_eq!(uptime(2 * 86_400 + 5 * 3_600), "2 days 5 h");
+    }
+
+    #[test]
+    fn linux_memory_is_read() {
+        let info = "MemTotal:       15528000 kB\nMemFree:          444000 kB\nMemAvailable:    6300000 kB\n\
+                    SwapTotal:      11800000 kB\nSwapFree:        8700000 kB\n";
+        let memory = parse_meminfo(info).unwrap();
+        assert_eq!(memory.swap_used, 3_100_000 * 1024);
+        assert_eq!(
+            memory.describe(),
+            "Memory: 15 GB in all, 6 GB available (59% in use). Swap, used when memory runs short: 3 GB of 11 GB in use."
+        );
+    }
+
+    #[test]
+    fn mac_memory_is_read() {
+        let vm = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:      10000.\n\
+                  Pages active:    50000.\nPages inactive:  20000.\nPages speculative:  1000.\nPages purgeable:  500.\n";
+        assert_eq!(parse_vm_stat(vm), Some(31_500 * 16_384));
+        assert_eq!(parse_swap_usage("total = 2048.00M  used = 1186.25M  free = 861.75M  (encrypted)"), Some((2_048_000_000, 1_186_250_000)));
+    }
+
+    #[test]
+    fn a_linux_battery_is_read() {
+        let folder = std::env::temp_dir().join(format!("loudio-power-{}", std::process::id()));
+        let write = |supply: &str, file: &str, text: &str| {
+            std::fs::create_dir_all(folder.join(supply)).unwrap();
+            std::fs::write(folder.join(supply).join(file), text).unwrap();
+        };
+        write("BAT0", "type", "Battery\n");
+        write("BAT0", "capacity", "82\n");
+        write("BAT0", "status", "Charging\n");
+        write("ACAD", "type", "Mains\n");
+        write("ACAD", "online", "1\n");
+        let battery = read_power_supplies(&folder).unwrap();
+        assert_eq!(battery.describe(), "Battery: 82%, charging.");
+        write("BAT0", "status", "Discharging\n");
+        write("ACAD", "online", "0\n");
+        assert_eq!(read_power_supplies(&folder).unwrap().describe(), "Battery: 82%, running on battery.");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_mac_battery_is_read() {
+        let on_battery = "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=4653155)\t64%; discharging; 3:12 remaining present: true\n";
+        assert_eq!(parse_pmset(on_battery).unwrap().describe(), "Battery: 64%, running on battery, about 3:12 left.");
+        let full = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=4653155)\t100%; charged; 0:00 remaining present: true\n";
+        assert_eq!(parse_pmset(full).unwrap().describe(), "Battery: 100%, full, plugged in.");
+    }
+
+    #[test]
+    fn a_process_line_is_read_whatever_its_name() {
+        let line = "1234 (Web Content (2)) S 1 1234 1234 0 -1 4194560 100 0 0 0 250 50 0 0 20 0 30 0 5000 900000000 20000 18446744073709551615";
+        assert_eq!(parse_stat(line), Some(Stat { ticks: 300, pages: 20_000 }));
+        let processes = parse_ps("  412  12.0  204800 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n   88   0.0    1024 /usr/sbin/cfprefsd\n", 8.0);
+        assert_eq!(processes[0].name, "Google Chrome");
+        assert_eq!((processes[0].memory, processes[0].cpu), (204_800 * 1024, 1.5));
+    }
+
+    #[test]
+    fn processes_of_a_program_are_counted_together() {
+        let process = |name: &str, memory: u64, cpu: f64| Process { name: name.into(), memory, cpu };
+        let programs = by_program(vec![
+            process("chrome", 1_000_000_000, 2.0),
+            process("chrome", 1_500_000_000, 1.6),
+            process("rustc", 1_300_000_000, 60.0),
+            process("bash", 5_000_000, 0.0),
+        ]);
+        let text = describe_programs(programs, 4);
+        assert_eq!(
+            text,
+            "4 processes are running.\nUsing the most memory:\n1. chrome (2 processes): 2.5 GB\n2. rustc: 1.3 GB\n3. bash: 5 MB\n\
+             Using the most of the processor, all cores together, just now:\n1. rustc: 60%\n2. chrome (2 processes): 4%"
+        );
+    }
+
+    #[test]
+    fn system_names_are_read() {
+        assert_eq!(parse_os_release("NAME=\"Ubuntu\"\nPRETTY_NAME=\"Ubuntu 26.04.1 LTS\"\n").as_deref(), Some("Ubuntu 26.04.1 LTS"));
+        assert_eq!(parse_sw_vers("ProductName:\t\tmacOS\nProductVersion:\t\t15.2\nBuildVersion:\t\t24C101\n"), "macOS 15.2 (24C101)");
+    }
+
+    /// What Chat is told about this computer: `cargo test shows_this_computer -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore]
+    async fn shows_this_computer() {
+        println!("{}", read_memory().map(|memory| memory.describe()).unwrap_or_default());
+        println!("{}", read_battery().map(|battery| battery.describe()).unwrap_or_else(|| "No battery.".into()));
+        println!("{}", system());
+        println!("{}", programs().await.unwrap());
+    }
+
+    #[test]
+    fn loudio_folders_have_names() {
+        assert_eq!(what_it_is("runtime/voice"), Some("The read-aloud voice"));
+        assert_eq!(what_it_is("WebKitCache"), None);
+    }
+}
