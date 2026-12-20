@@ -600,8 +600,8 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 		</div>
 	</div>
 
-	<h2>8. Settings: cursor presets, and make your own</h2>
-	<p>A free feature for everyone. Pick one of 128 looks (the original eight and 120 presets), then change anything: shape, style, extra, colour, size, glow and trail. Export your cursor as a short code to share, or paste someone else's. The cursor on the desktop above follows whatever you choose here.</p>
+	<h2>8. Settings: cursor packs, and make your own</h2>
+	<p>A free feature for everyone. Pick one of 128 cursor packs (the original eight and 120 more), then change anything: shape, style, extra, colour, size, glow and trail. Export your cursor as a short code to share, or paste someone else's. The cursor on the desktop above follows whatever you choose here.</p>
 	<div class="maker">
 		<div class="sbox">
 			<h3>Your cursor</h3>
@@ -1153,19 +1153,19 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 	}
 	function buildCursorUI() {
 		var dsel = $("#dsel");
-		dsel.innerHTML = '<optgroup label="Original eight">' + ORDER.map(function (k) { return '<option value="h:' + k + '">' + INFO[k][0] + "</option>"; }).join("") + "</optgroup>" + [0, 30, 60, 90].map(function (o) { return '<optgroup label="Presets ' + (o + 1) + " to " + (o + 30) + '">' + PRESETS.slice(o, o + 30).map(function (p, i) { return '<option value="p:' + (o + i) + '">' + p[0] + "</option>"; }).join("") + "</optgroup>"; }).join("") + '<option value="custom" hidden>My cursor</option>';
+		dsel.innerHTML = '<optgroup label="Packs 1 to 8">' + ORDER.map(function (k) { return '<option value="h:' + k + '">' + INFO[k][0] + "</option>"; }).join("") + "</optgroup>" + [0, 30, 60, 90].map(function (o) { return '<optgroup label="Packs ' + (o + 9) + " to " + (o + 38) + '">' + PRESETS.slice(o, o + 30).map(function (p, i) { return '<option value="p:' + (o + i) + '">' + p[0] + "</option>"; }).join("") + "</optgroup>"; }).join("") + '<option value="custom" hidden>My cursor</option>';
 		dsel.addEventListener("change", function () { var v = dsel.value; if (v.indexOf("h:") === 0) applyDesign(v.slice(2)); else if (v.indexOf("p:") === 0) applyPreset(Number(v.slice(2))); });
-		var g = $("#gallery"), h1 = document.createElement("div"); h1.className = "gal-head"; h1.textContent = "Original eight"; g.appendChild(h1);
+		var g = $("#gallery"), h1 = document.createElement("div"); h1.className = "gal-head"; h1.textContent = "Packs 1 to 8, hand-drawn"; g.appendChild(h1);
 		function gcard(c, sub) { var b = document.createElement("button"); b.type = "button"; b.className = "gcard"; b.dataset.id = c.id; b.setAttribute("aria-pressed", "false"); b.innerHTML = '<div class="gprev">' + cursorEl(c, "rest") + "</div><b>" + c.name + "</b><small>" + sub + "</small>"; b.addEventListener("mouseenter", function () { b.querySelector(".cur").dataset.st = "listening"; }); b.addEventListener("mouseleave", function () { b.querySelector(".cur").dataset.st = "rest"; }); return b; }
 		ORDER.forEach(function (k) { var c = handCfg(k), b = gcard(c, "hand-drawn"); b.addEventListener("click", function () { applyDesign(k); }); g.appendChild(b); });
 		PRESETS.forEach(function (p, i) {
-			if (i % 30 === 0) { var h = document.createElement("div"); h.className = "gal-head"; h.textContent = "Presets " + (i + 1) + " to " + (i + 30); g.appendChild(h); }
+			if (i % 30 === 0) { var h = document.createElement("div"); h.className = "gal-head"; h.textContent = "Packs " + (i + 9) + " to " + (i + 38); g.appendChild(h); }
 			var c = presetCfg(i), b = gcard(c, SHAPES[p[1]].n + " \u00b7 " + STYLES[p[2]]); b.dataset.style = p[2]; b.dataset.extra = p[3]; b.dataset.pal = p[4]; g.appendChild(b); b.addEventListener("click", function () { applyPreset(i); });
 		});
 		$$("#gallery .gcard").forEach(function (b) { b.dataset.name = b.querySelector("b").textContent.toLowerCase(); });
 		var fb = document.createElement("div"); fb.className = "gal-filter";
 		function opts(o, all) { return '<option value="">' + all + "</option>" + Object.keys(o).map(function (k) { return '<option value="' + k + '">' + (Array.isArray(o[k]) ? o[k][0] : o[k]) + "</option>"; }).join(""); }
-		fb.innerHTML = '<input type="search" id="fq" class="sel" placeholder="Search by name" aria-label="Search looks"><select class="sel" id="fst" aria-label="Filter by style">' + opts(STYLES, "Any style") + '</select><select class="sel" id="fex" aria-label="Filter by extra">' + opts(EXTRAS, "Any extra") + '</select><select class="sel" id="fpl" aria-label="Filter by colour">' + opts(PALETTE, "Any colour") + '</select><span class="mknote" id="fcount"></span>';
+		fb.innerHTML = '<input type="search" id="fq" class="sel" placeholder="Search cursor packs" aria-label="Search cursor packs"><select class="sel" id="fst" aria-label="Filter by style">' + opts(STYLES, "Any style") + '</select><select class="sel" id="fex" aria-label="Filter by extra">' + opts(EXTRAS, "Any extra") + '</select><select class="sel" id="fpl" aria-label="Filter by colour">' + opts(PALETTE, "Any colour") + '</select><span class="mknote" id="fcount"></span>';
 		g.insertBefore(fb, g.firstChild);
 		function applyFilter() {
 			var q = $("#fq").value.trim().toLowerCase(), st = $("#fst").value, ex = $("#fex").value, pl = $("#fpl").value, any = q || st || ex || pl, n = 0, all = $$("#gallery .gcard");

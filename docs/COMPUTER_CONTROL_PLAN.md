@@ -296,24 +296,24 @@ has no way to glow around an arbitrary shape or to morph a path. So each design 
 pre-rendered pictures, one per state (the glow is baked in), plus simple moves that the extension, the Mac
 panel and the Windows window all have: translate, rotate, scale, fade, and a few rings. Designs that need
 the shape to change (Wave's ripple, Orbit's travelling dot, Chevrons' pulse) become short frame sets. A
-hand-drawn look costs real work on each system, which is why the 30 new presets are generated from parts
+hand-drawn look costs real work on each system, which is why the cursor packs after the first eight are generated from parts
 (next section) and rendered on the person's computer. The owner picks (question A2).
 
-### Cursor presets and make your own (a free feature for everyone)
+### Cursor packs, and make your own (a free feature for everyone)
 
-Beyond the eight hand-drawn looks, the cursor is built from parts, so a look is data, not code:
+A **cursor pack** is one ready-made look: the shape, style, extra and colour set together, with a name. Beyond the eight hand-drawn packs, the cursor is built from parts, so a pack is data, not code:
 
 - **Parts:** 25 shapes (14 hand-drawn silhouettes, 8 from one parametric arrowhead whose length, width, notch
   depth and edge curve vary, and 3 more: lozenge, ribbon, sickle) x 11 styles (neon tube, solid, two-tone,
   glass, neon rim, wireframe, thin outline, double rail, fade, stipple, inline) x 11 extras (nothing, comet
   tail, voice bars, orbit ring, echo, spark, halo, dots, speed lines, shadow, tip ring) x 22 colours = 66,550
   looks.
-- **128 ready looks:** the original eight plus **120 named presets** in four sets of thirty, with search and
-  filters by style, extra and colour, listed in the sketch. Every one can be changed. The parametric
+- **128 cursor packs:** the original eight plus **120 more**, named and listed in four sets of thirty, with
+  search and filters by style, extra and colour (in the sketch). Every pack can be changed. The parametric
   arrowhead is the cheap way to add more: a new silhouette is four numbers.
-- **Make your own** (Settings, Computer control): shape, style, extra, colour (the seven or any colour),
+- **Make your own** (Settings, Computer control): shape, style, extra, colour (the 22 or any colour),
   size (0.8x to 1.8x, for people who need a bigger cursor), glow, and whether it leaves a trail.
-- **Share:** export a cursor as a short code (a few fields of JSON, no code in it) and import someone else's.
+- **Share:** export a pack as a short code (a few fields of JSON, no code in it) and import someone else's.
   Import checks every field against the lists above and refuses anything else.
 - **Guards, because it is the person's own to change but must stay safe to read:**
   - The status colours are **fixed**: waiting is amber, error is red, done is green, and each also has its
@@ -494,7 +494,7 @@ person has used Look and Show me. F, G and I are the parts most likely to go wro
 
 - **A1 (E).** The OK: one card for the task and a card for each risky step (recommended), or a card for
   every action?
-- **A2 (C).** The default cursor is **Orbit** (the owner's choice). Changes to any look. With presets as data, all
+- **A2 (C).** The default cursor is **Orbit** (the owner's choice). Changes to any look. With packs as data, all
   128 can ship, but only the pictures of the one in use are rendered.
   *Your design.* All three stay selectable in Settings whichever is the default.
 - **A3 (D).** How the person speaks to it: hold fn and talk, press the Bar button for hands-free, or both;
