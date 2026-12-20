@@ -32,7 +32,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | A1 | `cargo test --lib` in `src-tauri` | All pass, no warnings | Pass · 20 Dec · da8c177 | Pass · 20 Dec · da8c177 · CI | Pass · 20 Dec · da8c177 · CI |
 | A2 | `cargo test --lib shows_this_computer -- --ignored --nocapture` | Memory, battery, system version, programs and the space breakdown match the system's own tools (System Monitor, Activity Monitor, Task Manager); counting stops within 8 s | Pass · 20 Dec · dbdc448 | Not run | Not run |
-| A3 | `cargo test --lib shows_what_can_be_cleaned -- --ignored --nocapture` | The caches and Bin listed match the folders' real sizes; a cache of a program that is open is left, with the reason | Pass · 21 Dec · not committed yet | Not run | Not run |
+| A3 | `cargo test --lib shows_what_can_be_cleaned -- --ignored --nocapture` | The caches and Bin listed match the folders' real sizes; a cache of a program that is open is left, with the reason | Pass · 21 Dec · 72e016a | Not run | Not run |
 
 ## Step 1a: look and explain
 
@@ -124,4 +124,4 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F3 | 20 Dec | Ubuntu | 0dd4d8b | Asked about the computer, the small model answered that it had no information, without looking | dbdc448 (Loudio looks first) | Not yet |
 | F4 | 20 Dec | Ubuntu | 0dd4d8b | "Which program is taking up my space?" got no answer: the disk look gave only free and total space | dbdc448 (folders and apps that take the space) | Not yet |
 | F5 | 20 Dec | Windows (CI) | dbdc448 | A test made a 50 GB empty file, which Windows wrote out in full until the disk was full | da8c177 (that part runs only on Mac and Linux) | A1 Pass |
-| F6 | 21 Dec | Ubuntu | before 2a was committed | pip's cache was left as "in use": PipeWire's name starts with "pip" | Same change (whole names only) | A3 Pass |
+| F6 | 21 Dec | Ubuntu | before 72e016a | pip's cache was left as "in use": PipeWire's name starts with "pip" | 72e016a (whole names only) | A3 Pass |
