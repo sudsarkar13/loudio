@@ -620,7 +620,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 		</div>
 	</div>
 				</section>
-				<section class="setsec" id="set-packs"><h3 class="sech">Cursor packs</h3><p class="secd">A free feature for everyone. Pick one of 128 cursor packs (the original eight and 120 more), then change anything: shape, style, extra, colour, size, glow and trail. Export your cursor as a short code to share, or paste someone else's. The cursor on the desktop above follows whatever you choose here.</p>
+				<section class="setsec" id="set-packs"><h3 class="sech">Cursor packs</h3><p class="secd">A free feature for everyone. Pick one of 128 cursor packs (the original eight and 120 more), then change anything: shape, style, extra, colour, size, glow and trail. The cursor on the desktop above follows whatever you choose here.</p>
 	<div class="maker">
 		<div class="sbox">
 			<h3>Your cursor</h3>
@@ -634,8 +634,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 				<label>Glow<input type="range" id="mkGlow" min="0" max="1.6" step="0.1"><output id="mkGlowO"></output></label>
 				<label>Trail<span><input type="checkbox" id="mkTrail"> while it flies</span></label>
 				<p class="mknote" id="mkHint">Waiting, error and done always show in amber, red and green with their own badge, so they can never look like a normal state.</p>
-				<textarea class="mkjson" id="mkJson" rows="3" spellcheck="false" aria-label="Cursor code"></textarea>
-				<div class="row"><button class="btn" id="mkExport" type="button">Export</button><button class="btn" id="mkImport" type="button">Import</button><button class="btn btn-ghost" id="mkReset" type="button">Reset</button></div>
+				<div class="row"><button class="btn btn-ghost" id="mkReset" type="button">Reset to Orbit</button></div>
 			</div>
 		</div>
 		<div class="gallery" id="gallery"></div>
@@ -1148,17 +1147,6 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 	function applyPreset(i) { var k = S.cfg; S.cfg = Object.assign(presetCfg(i), { size: k.size, glow: k.glow, trail: k.trail }); applyCursor(); }
 	function toGen() { var c = S.cfg; if (c.kind === "gen") return; var m = HANDGEN[c.key]; S.cfg = Object.assign({}, c, { kind: "gen", shape: m[0], style: m[1], acc: m[2], id: null, name: "My cursor" }); }
 	function edit(fn) { toGen(); fn(S.cfg); S.cfg.id = null; S.cfg.name = "My cursor"; applyCursor(); }
-	function exportCode() { var c = S.cfg, o = { v: 1, accent: c.accent, size: c.size, glow: c.glow, trail: c.trail }; if (c.kind === "hand") o.base = c.key; else { o.shape = c.shape; o.style = c.style; o.extra = c.acc; } return JSON.stringify(o); }
-	function importCode(text) {
-		var o; try { o = JSON.parse(text); } catch (e) { return "That is not a cursor code."; }
-		if (!o || o.v !== 1) return "That code is not a cursor from this version.";
-		var c = baseCfg({}); 
-		if (o.base) { if (!INFO[o.base]) return "Unknown cursor."; c = Object.assign(handCfg(o.base), { id: null, name: "My cursor" }); }
-		else { if (!SHAPES[o.shape] || !STYLES[o.style] || !EXTRAS[o.extra]) return "Unknown shape, style or extra."; c = Object.assign(c, { kind: "gen", shape: o.shape, style: o.style, acc: o.extra, id: null, name: "My cursor" }); }
-		if (!/^#[0-9a-f]{6}$/i.test(o.accent || "")) return "The colour is not valid.";
-		c.accent = lighten(o.accent.toLowerCase()); c.pal = ""; c.size = Math.max(0.8, Math.min(1.8, Number(o.size) || 1)); c.glow = Math.max(0, Math.min(1.6, Number(o.glow) || 0)); c.trail = o.trail !== false;
-		S.cfg = c; applyCursor(); return "";
-	}
 	var mk = {};
 	function syncUI() {
 		var c = S.cfg, dsel = $("#dsel"); if (!dsel) return;
@@ -1201,7 +1189,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 		}
 		["#fq", "#fst", "#fex", "#fpl"].forEach(function (id) { $(id).addEventListener("input", applyFilter); });
 		applyFilter();
-		mk.shape = $("#mkShape"); mk.style = $("#mkStyle"); mk.acc = $("#mkAcc"); mk.size = $("#mkSize"); mk.glow = $("#mkGlow"); mk.sizeO = $("#mkSizeO"); mk.glowO = $("#mkGlowO"); mk.trail = $("#mkTrail"); mk.hint = $("#mkHint"); mk.json = $("#mkJson");
+		mk.shape = $("#mkShape"); mk.style = $("#mkStyle"); mk.acc = $("#mkAcc"); mk.size = $("#mkSize"); mk.glow = $("#mkGlow"); mk.sizeO = $("#mkSizeO"); mk.glowO = $("#mkGlowO"); mk.trail = $("#mkTrail"); mk.hint = $("#mkHint");
 		mk.shape.innerHTML = SHAPE_ORDER.map(function (k) { return '<option value="' + k + '">' + SHAPES[k].n + "</option>"; }).join("");
 		mk.style.innerHTML = Object.keys(STYLES).map(function (k) { return '<option value="' + k + '">' + STYLES[k] + "</option>"; }).join("");
 		mk.acc.innerHTML = Object.keys(EXTRAS).map(function (k) { return '<option value="' + k + '">' + EXTRAS[k] + "</option>"; }).join("");
@@ -1214,9 +1202,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 		mk.size.addEventListener("input", function () { var v = Number(mk.size.value); S.cfg.size = v; S.cfg.id = null; S.cfg.name = "My cursor"; applyCursor(); });
 		mk.glow.addEventListener("input", function () { var v = Number(mk.glow.value); S.cfg.glow = v; S.cfg.id = null; S.cfg.name = "My cursor"; applyCursor(); });
 		mk.trail.addEventListener("change", function () { S.cfg.trail = mk.trail.checked; applyCursor(); });
-		$("#mkExport").addEventListener("click", function () { mk.json.value = exportCode(); });
-		$("#mkImport").addEventListener("click", function () { var msg = importCode(mk.json.value.trim()); mk.hint.className = "mknote" + (msg ? " warn" : ""); if (msg) mk.hint.textContent = msg; });
-		$("#mkReset").addEventListener("click", function () { S.cfg = handCfg("o"); applyCursor(); mk.json.value = ""; });
+		$("#mkReset").addEventListener("click", function () { S.cfg = handCfg("o"); applyCursor(); });
 	}
 	function initCursor() { S.cfg = handCfg("o"); buildCursorUI(); applyCursor(); }
 

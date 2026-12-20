@@ -313,8 +313,7 @@ A **cursor pack** is one ready-made look: the shape, style, extra and colour set
   arrowhead is the cheap way to add more: a new silhouette is four numbers.
 - **Make your own** (Settings, Computer control): shape, style, extra, colour (the 22 or any colour),
   size (0.8x to 1.8x, for people who need a bigger cursor), glow, and whether it leaves a trail.
-- **Share:** export a pack as a short code (a few fields of JSON, no code in it) and import someone else's.
-  Import checks every field against the lists above and refuses anything else.
+- **Sharing packs** (export and import) is **parked, not in scope**: see section 15.
 - **Guards, because it is the person's own to change but must stay safe to read:**
   - The status colours are **fixed**: waiting is amber, error is red, done is green, and each also has its
     own badge and motion, so a custom colour can never make "waiting for your OK" look like "working". If a
@@ -553,3 +552,47 @@ Sources for the subscription terms:
 [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance.md),
 [Google limits Antigravity bans to the coding tool (InfoWorld)](https://infoworld.com/article/4255695/google-limits-antigravity-bans-to-the-coding-tool-spells-out-banned-agent-setups.html),
 [Google forum: third-party desktop app and the Antigravity CLI](https://discuss.ai.google.dev/t/can-a-third-party-desktop-app-run-the-official-antigravity-cli-with-the-user-s-own-google-ai-pro-ultra-subscription/190447).
+
+## 15. Parked: not in scope
+
+Kept here so the thinking is not lost. Nothing below is built, planned into a step, or sketched. Each item is
+built only if people using Loudio ask for it.
+
+### Cursor pack export and import
+
+**Status:** parked on 20 December 2026 by the owner. **Build it only if users show they want it.**
+
+**What it would be.** A way to move a cursor pack between computers and people, from Settings, Computer
+control, Cursor packs.
+
+- **Export:** turns the current look into a few lines of plain text, for example
+  `{"v":1,"base":"o","accent":"#a78bfa","size":1.3,"glow":1,"trail":false}`, to copy, or (a later addition) to
+  save as a small file. It names only parts Loudio already has: a shape, a style, an extra, a colour, a size.
+  No pictures, no scripts, no links.
+- **Import:** paste a code or open a file. Loudio checks every field against its lists, refuses anything
+  unknown, oversized or from a newer version, shows the pack in the live preview on a dark and a light app,
+  and applies it only when the person presses Apply. A failed import gives one plain sentence saying why.
+- Everything stays on the computer: no upload, no account, no server.
+
+**Where it would be used.** Moving a look between one's own Mac, Ubuntu and Windows computers; restoring it
+after a reinstall; handing someone a large, high-contrast pack for accessibility; one look for a class or a
+team that presents on a shared screen; posting a pack as plain text in a chat or a gist.
+
+**The rules an import would have to pass** (the guards in section 6 already hold for any pack): only known
+shapes, styles, extras and colours; names limited in length and shown as plain text; size and glow limited; a
+colour too dark to see lightened; at most about 4 KB per pack and 100 packs per file; the status colours
+(waiting, error, done) cannot be overridden; a newer version number is refused with a clear message.
+
+**Possible later additions, each only on demand:** a "My packs" list saved in a file in Loudio's data folder
+(the same on every system); collection files holding several packs; folding cursor packs into one general
+"export settings".
+
+**Deliberately never:** an online gallery or store, automatic updates, or packs that carry pictures or code.
+A store needs moderation, and image or code packs open a security hole.
+
+**Honest limits.** Most people will pick one of the 128 built-in packs and never export anything. A shared file
+only works if the other person's Loudio knows the same parts, which is why the file would carry a version
+number. The practical value is mostly moving one's own look between computers and accessibility packs.
+
+**Why parked.** Without users asking, it is work for little use. The pack data is already plain and bounded,
+so adding export and import later is small: it needs no change to how packs are drawn.
