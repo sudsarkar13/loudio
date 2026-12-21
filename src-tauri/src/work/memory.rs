@@ -244,7 +244,11 @@ fn facts_said(said: &str, message: &str) -> Vec<String> {
     for fact in facts.iter().filter_map(Value::as_str) {
         let Ok(fact) = checked(fact.trim().trim_end_matches('.')) else { continue };
         let lower = fact.to_lowercase();
-        if PASSING.iter().any(|start| lower.starts_with(start)) || (comparable && !is_said(&fact)) || kept.contains(&fact) {
+        // True only for now: "Moved last month".
+        const SOON_OLD: [&str; 12] =
+            ["today", "tonight", "tomorrow", "yesterday", "right now", "this week", "this month", "this morning", "last week", "last month", "next week", "next month"];
+        let is_brief = PASSING.iter().any(|start| lower.starts_with(start)) || SOON_OLD.iter().any(|when| lower.contains(when));
+        if is_brief || (comparable && !is_said(&fact)) || kept.contains(&fact) {
             continue;
         }
         kept.push(fact);
@@ -820,6 +824,7 @@ mod tests {
         assert_eq!(kept(r#""Name is not mentioned","Works as a teacher at a school in Pune""#, "I work as a teacher at a school in Pune."), ["Works as a teacher at a school in Pune"]);
         assert_eq!(kept(r#""Is vegetarian.""#, "I'm vegetarian. What can I cook?"), ["Is vegetarian"]);
         assert!(kept(r#""Wants to clean pip's cache""#, "I want to clean pip's cache first.").is_empty());
+        assert_eq!(kept(r#""Moved last month","Lives in Kolkata""#, "I moved last month, I live in Kolkata now."), ["Lives in Kolkata"]);
         assert!(kept(r#""Password is tulip42""#, "My password is tulip42").is_empty());
         assert_eq!(kept(r#""Name is Ravi""#, "मेरा नाम रवि है"), ["Name is Ravi"]);
         assert!(facts_said("not json", "I am Ravi").is_empty());
@@ -832,6 +837,7 @@ mod tests {
         let note = |number, text: &str| Note { number, text: text.into(), kind: Kind::Person, by: By::Chat, made_ms: 1, changed_ms: 1, used_ms: 0 };
         let notes = [note(1, "Lives in Kolkata"), note(2, "Has a dog called Bruno"), note(3, "I like short answers")];
         assert_eq!(as_note(&notes, "Lives in Pune").unwrap()["replaces"], 1);
+        assert_eq!(as_note(&notes, "I live in Delhi").unwrap()["replaces"], 1);
         assert_eq!(as_note(&notes, "Prefers detailed answers").unwrap()["replaces"], 3);
         assert!(as_note(&notes, "Has a cat called Mina").unwrap().get("replaces").is_none());
         assert!(as_note(&notes, "Has a dog called Bruno").is_none() && as_note(&notes, "Dog called Bruno").is_none());

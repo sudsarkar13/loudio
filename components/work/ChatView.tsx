@@ -137,7 +137,7 @@ export function ChatView(props: ChatViewProps) {
 	const isAtEnd = useRef<boolean>(true);
 	useEffect(() => {
 		if (isAtEnd.current) feed.current?.scrollTo({ top: feed.current.scrollHeight });
-	}, [chat, live, pane]);
+	}, [chat, live, liveThought, isWorking, pane]);
 	useEffect(() => {
 		isAtEnd.current = true;
 	}, [id]);

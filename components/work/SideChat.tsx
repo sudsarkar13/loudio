@@ -23,7 +23,7 @@ export function SideChat({ about, onOpenChat }: { about: string; onOpenChat: (id
 	useEffect(() => field.current?.focus(), []);
 	useEffect(() => {
 		feed.current?.scrollTo({ top: feed.current.scrollHeight });
-	}, [opened, live]);
+	}, [opened, live, liveThought]);
 
 	const send = async () => {
 		const asked = text.trim();

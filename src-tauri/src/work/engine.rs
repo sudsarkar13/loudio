@@ -1110,6 +1110,13 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
     if let Some(number) = note_to_forget(app, chat) {
         calls = vec![(memory::FORGET, json!({ "number": number }))];
     }
+    // A new name or home asked for plainly takes the old note's place too.
+    let notes = memory::list(app).unwrap_or_default();
+    for (_, arguments) in calls.iter_mut().filter(|(tool, _)| *tool == memory::REMEMBER) {
+        if let Some(note) = arguments["text"].as_str().and_then(|text| memory::as_note(&notes, text)) {
+            *arguments = note;
+        }
+    }
     if calls.is_empty() {
         return Ok(false);
     }
