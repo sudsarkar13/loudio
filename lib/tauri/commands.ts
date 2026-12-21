@@ -563,6 +563,11 @@ export async function useModel(id: string): Promise<void> {
 	await invokeCommand<void>("models_use", { id });
 }
 
+/** How long Chat lets a model that can think do so: "off", "low", "medium" or "high". */
+export async function chooseThinking(level: string): Promise<void> {
+	await invokeCommand<void>("models_thinking", { level });
+}
+
 /** Deletes a model from this computer to free space. */
 export async function deleteModel(id: string): Promise<void> {
 	await invokeCommand<void>("models_delete", { id });

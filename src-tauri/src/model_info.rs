@@ -75,6 +75,8 @@ pub struct Facts {
     pub capabilities: Vec<Capability>,
     /// How a rewriting model did in Loudio's tests.
     pub scores: Option<crate::rewrite::Scores>,
+    /// It can think before it answers in Chat.
+    pub thinks: bool,
 }
 
 /// This computer's memory and free disk, for the Models page.
@@ -328,6 +330,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
                 source: Some(WHISPER_PAGE.into()),
                 capabilities: vec![Capability::Audio],
                 scores: None,
+                thinks: false,
             },
             name: format!("Whisper {size}"),
             role: "Speech to text".into(),
@@ -367,6 +370,7 @@ pub async fn list(app: &AppHandle) -> Vec<ModelInfo> {
                 source: Some(model.page.into()),
                 capabilities: model.capabilities(),
                 scores: model.scores,
+                thinks: model.thinks,
             },
             name: model.name.into(),
             role: "Rewriting".into(),
@@ -490,6 +494,22 @@ pub fn choose(app: &AppHandle, id: &str) -> anyhow::Result<()> {
     let _ = app.emit(CHOSEN_EVENT, chosen);
     Ok(())
 }
+
+/// How long Chat lets a model that can think do so: "off", "low", "medium" or "high".
+pub fn choose_thinking(app: &AppHandle, level: &str) -> anyhow::Result<()> {
+    if !THINKING.contains(&level) {
+        return Err(anyhow::anyhow!("Unknown thinking level."));
+    }
+    let path = settings_path(app)?;
+    let mut settings = AppSettings::load_or_default(&path)?;
+    settings.chat_thinking = level.to_string();
+    let chosen = Chosen { custom_model: settings.custom_model.clone(), rewrite_model: settings.rewrite_model.clone() };
+    crate::commands::save_settings(app.clone(), settings).map_err(|error| anyhow::anyhow!(error))?;
+    let _ = app.emit(CHOSEN_EVENT, chosen);
+    Ok(())
+}
+
+pub const THINKING: [&str; 4] = ["off", "low", "medium", "high"];
 
 /// The Whisper size in a "whisper:<size>" id, if it is one Loudio knows. The id
 /// comes from the page, so it is checked before it names a file.

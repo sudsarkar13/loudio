@@ -249,6 +249,8 @@ export interface ModelInfo {
 		capabilities: ModelCapability[];
 		/** How a rewriting model did in Loudio's tests. */
 		scores: ModelScores | null;
+		/** It can think before it answers in Chat. */
+		thinks: boolean;
 	};
 }
 
@@ -453,7 +455,7 @@ export interface ChatStep {
 
 export type ChatMessage =
 	| { kind: "user"; text: string; files: string[]; atMs: number }
-	| { kind: "assistant"; text: string; atMs: number }
+	| { kind: "assistant"; text: string; thought?: { text: string; ms: number }; atMs: number }
 	| { kind: "problem"; text: string; atMs: number }
 	| ChatStep;
 

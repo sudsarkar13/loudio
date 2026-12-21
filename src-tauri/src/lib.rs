@@ -279,6 +279,7 @@ pub fn run() {
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             commands::download_status,
             commands::models_use,
+            commands::models_thinking,
             commands::models_device,
             commands::open_link,
             dictation::bar_snapshot,

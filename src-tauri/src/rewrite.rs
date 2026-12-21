@@ -59,6 +59,8 @@ pub struct RewriteModel {
     /// Lookup tables that stay on disk and are read as needed, not held in
     /// memory.
     pub on_disk_bytes: u64,
+    /// Its chat template can think before it answers (`enable_thinking`).
+    pub thinks: bool,
     /// How it did in Loudio's tests, or nothing until it has taken them.
     pub scores: Option<Scores>,
 }
@@ -139,6 +141,7 @@ pub static REWRITE_MODELS: [RewriteModel; 8] = [
         page: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
         pictures: None,
         on_disk_bytes: 0,
+        thinks: false,
         scores: Some(Scores {
             rewriting: 9,
             code: 2,
@@ -161,6 +164,7 @@ pub static REWRITE_MODELS: [RewriteModel; 8] = [
         page: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF",
         pictures: None,
         on_disk_bytes: 0,
+        thinks: false,
         scores: Some(Scores {
             rewriting: 14,
             code: 4,
@@ -183,6 +187,7 @@ pub static REWRITE_MODELS: [RewriteModel; 8] = [
         page: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
         pictures: None,
         on_disk_bytes: 0,
+        thinks: false,
         scores: Some(Scores {
             rewriting: 11,
             code: 5,
@@ -205,6 +210,7 @@ pub static REWRITE_MODELS: [RewriteModel; 8] = [
         page: "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF",
         pictures: None,
         on_disk_bytes: 0,
+        thinks: false,
         scores: None,
     },
     RewriteModel {
@@ -224,6 +230,7 @@ pub static REWRITE_MODELS: [RewriteModel; 8] = [
             bytes: 113_564_288,
         }),
         on_disk_bytes: 0,
+        thinks: false,
         scores: Some(Scores {
             rewriting: 7,
             code: 0,
@@ -250,6 +257,7 @@ pub static REWRITE_MODELS: [RewriteModel; 8] = [
             bytes: 445_053_216,
         }),
         on_disk_bytes: 0,
+        thinks: false,
         scores: Some(Scores {
             rewriting: 12,
             code: 3,
@@ -276,6 +284,7 @@ pub static REWRITE_MODELS: [RewriteModel; 8] = [
             bytes: 557_368_096,
         }),
         on_disk_bytes: 1_749_000_000,
+        thinks: true,
         scores: Some(Scores {
             rewriting: 16,
             code: 5,
@@ -302,6 +311,7 @@ pub static REWRITE_MODELS: [RewriteModel; 8] = [
             bytes: 453_974_304,
         }),
         on_disk_bytes: 0,
+        thinks: false,
         scores: None,
     },
 ];

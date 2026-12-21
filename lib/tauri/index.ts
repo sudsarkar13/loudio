@@ -44,6 +44,7 @@ export {
 	pauseModelDownload,
 	cancelModelDownload,
 	useModel,
+	chooseThinking,
 	deleteModel,
 	deleteNote,
 	getNote,

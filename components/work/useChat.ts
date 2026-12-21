@@ -9,6 +9,8 @@ import type { OpenedChat } from "@/lib/tauri/types";
 export function useChat(id: string | null) {
 	const [opened, setOpened] = useState<OpenedChat | null>(null);
 	const [live, setLive] = useState<string>("");
+	/** What the model thinks before it answers, as it is written. */
+	const [liveThought, setLiveThought] = useState<string>("");
 	const [error, setError] = useState<string>("");
 	const current = useRef<string | null>(id);
 	current.current = id;
@@ -17,6 +19,7 @@ export function useChat(id: string | null) {
 		if (next.chat.id !== current.current) return;
 		// What was written is in the chat now, or the answer ended.
 		setLive("");
+		setLiveThought("");
 		setOpened(next);
 	}, []);
 
@@ -36,6 +39,7 @@ export function useChat(id: string | null) {
 	useEffect(() => {
 		setOpened(null);
 		setLive("");
+		setLiveThought("");
 		setError("");
 		if (!id) return;
 		let disposed = false;
@@ -56,8 +60,10 @@ export function useChat(id: string | null) {
 		void listenChatsChanged((changed) => {
 			if (changed === id) void load();
 		}).then(keep);
-		void listenChatText((from, text) => {
-			if (from === id && !disposed) setLive((now) => now + text);
+		void listenChatText((from, text, thought) => {
+			if (from !== id || disposed) return;
+			if (thought) setLiveThought((now) => now + text);
+			else setLive((now) => now + text);
 		}).then(keep);
 		return () => {
 			disposed = true;
@@ -65,5 +71,5 @@ export function useChat(id: string | null) {
 		};
 	}, [id, show]);
 
-	return { opened, live, error, setError, act };
+	return { opened, live, liveThought, error, setError, act };
 }

@@ -156,6 +156,38 @@ export function FoldedSteps({ steps, actions, isWorking }: { steps: ChatStep[]; 
 	);
 }
 
+/** What the model thought before it answered: one line that opens to read it.
+ *  `since` while it is still thinking. */
+export function ThoughtLine({ text, ms, since }: { text: string; ms?: number; since?: number }) {
+	const [isOpen, setIsOpen] = useState<boolean>(false);
+	const [now, setNow] = useState<number>(() => Date.now());
+	useEffect(() => {
+		if (since === undefined) return;
+		const timer = window.setInterval(() => setNow(Date.now()), 1000);
+		return () => window.clearInterval(timer);
+	}, [since]);
+	return (
+		<div className="steps">
+			<button type="button" className="steps-line" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
+				{since === undefined ?
+					<span>{ms === undefined ? "Thought" : `Thought for ${lasted(ms)}`}</span>
+				:	<>
+						<span className="busy-ring" aria-hidden="true" />
+						<span role="status">Thinking…</span>
+						<span className="busy-time" aria-hidden="true">
+							{lasted(now - since)}
+						</span>
+					</>
+				}
+				<ChevronRight size={13} className="step-arrow" aria-hidden="true" />
+			</button>
+			{isOpen ?
+				<p className="thought">{text}</p>
+			:	null}
+		</div>
+	);
+}
+
 /** What was done so far for the message being answered, and what is going on. */
 export function LiveSteps({ steps, doing, since }: { steps: ChatStep[]; doing: string; since: number }) {
 	const [now, setNow] = useState<number>(() => Date.now());

@@ -120,10 +120,12 @@ export async function freeModel(): Promise<boolean> {
 	return invokeCommand("free_model");
 }
 
-/** Each piece of an answer, as it is written. */
-export async function listenChatText(callback: (id: string, text: string) => void): Promise<() => void> {
+/** Each piece of an answer, or of what the model thinks first, as it is written. */
+export async function listenChatText(callback: (id: string, text: string, thought: boolean) => void): Promise<() => void> {
 	if (!isTauriRuntime()) return () => {};
-	return listen<{ id: string; text: string }>("chats://token", ({ payload }) => callback(payload.id, payload.text));
+	return listen<{ id: string; text: string; thought?: boolean }>("chats://token", ({ payload }) =>
+		callback(payload.id, payload.text, payload.thought === true),
+	);
 }
 
 export async function listMemory(): Promise<MemoryNote[]> {

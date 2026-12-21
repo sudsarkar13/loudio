@@ -23,7 +23,7 @@ import {
 
 import { MenuButton, MenuList, type MenuItem } from "@/components/work/Menu";
 import { MODES, modeLabel } from "@/components/work/places";
-import { plainName, type LocalModel } from "@/components/work/useModel";
+import { plainName, THINKING, type LocalModel } from "@/components/work/useModel";
 import { toggleDictation } from "@/lib/tauri";
 import type { WorkArea, WorkMode } from "@/lib/tauri/types";
 
@@ -61,6 +61,8 @@ const MOST_SHOWN = 8;
 
 export function Composer(props: ComposerProps) {
 	const { area, paths, mode, onMode, model, isWorking, used, onSend, seed } = props;
+	// Only a model that can think is given a level.
+	const thinking = model.current?.facts.thinks ? THINKING.find((one) => one.id === model.thinking) : undefined;
 	const [text, setText] = useState<string>("");
 	const [files, setFiles] = useState<string[]>([]);
 	const [isSending, setIsSending] = useState<boolean>(false);
@@ -255,7 +257,7 @@ export function Composer(props: ComposerProps) {
 				:	null}
 				<span className="work-space" />
 				<MenuButton
-					label={`Model: ${model.current ? plainName(model.current) : "none"}`}
+					label={`Model: ${model.current ? plainName(model.current) : "none"}${thinking ? `, thinking ${thinking.label}` : ""}`}
 					className="work-chip"
 					items={[
 						...model.installed.map((one) => ({
@@ -264,9 +266,21 @@ export function Composer(props: ComposerProps) {
 							onPick: () => void model.choose(one.id).catch(() => undefined),
 						})),
 						...(model.installed.length > 0 ? (["line"] as const) : []),
+						...(thinking ?
+							[
+								...THINKING.map((one) => ({
+									label: `Thinking: ${one.label}`,
+									hint: one.hint,
+									checked: one.id === thinking.id,
+									onPick: () => void model.chooseThinking(one.id).catch(() => undefined),
+								})),
+								"line" as const,
+							]
+						:	[]),
 						{ label: "All models", hint: "Sizes, scores and downloads", icon: Boxes, onPick: props.onOpenModels },
 					]}>
 					{model.current ? plainName(model.current) : "No model"}
+					{thinking ? ` · ${thinking.label}` : null}
 					<ChevronDown size={13} aria-hidden="true" />
 				</MenuButton>
 				{used !== null ?

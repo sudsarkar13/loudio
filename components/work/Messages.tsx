@@ -7,7 +7,7 @@ import { AnswerTools } from "@/components/work/AnswerTools";
 import { ChangedFiles } from "@/components/work/ChangedFiles";
 import { DiffCount, DiffView } from "@/components/work/DiffView";
 import { RichText } from "@/components/work/RichText";
-import { canUndo, FoldedSteps, isClean, isSystemChange, LiveSteps, STOP, type StepActions } from "@/components/work/Steps";
+import { canUndo, FoldedSteps, isClean, isSystemChange, LiveSteps, STOP, ThoughtLine, type StepActions } from "@/components/work/Steps";
 import { shownText } from "@/lib/shown-text";
 import { copyToClipboard } from "@/lib/tauri";
 import type { Chat, ChatMessage, ChatStep } from "@/lib/tauri/types";
@@ -151,6 +151,8 @@ export interface MessagesProps extends StepActions {
 	chat: Chat;
 	/** The answer as it is being written. */
 	live: string;
+	/** What the model thinks before it answers, as it is written. */
+	liveThought: string;
 	isWorking: boolean;
 	onShowSummary: () => void;
 	onAnswer: (step: string, allow: boolean, always?: boolean) => void;
@@ -166,16 +168,21 @@ export interface MessagesProps extends StepActions {
 }
 
 export function Messages(props: MessagesProps) {
-	const { chat, live, isWorking } = props;
+	const { chat, live, liveThought, isWorking } = props;
 	const turns = turnsOf(chat);
 
 	const drawPart = ({ at, message, steps }: Part) =>
 		steps ? <FoldedSteps steps={steps} actions={props} isWorking={isWorking} />
 		: message.kind === "user" ? <Said message={message} />
 		: message.kind === "assistant" ?
-			<div data-message={at}>
-				<RichText text={message.text} />
-			</div>
+			<>
+				{message.thought ?
+					<ThoughtLine text={message.thought.text} ms={message.thought.ms} />
+				:	null}
+				<div data-message={at}>
+					<RichText text={message.text} />
+				</div>
+			</>
 		: message.kind === "problem" ?
 			<p className="app-status app-status-error" role="alert">
 				{message.text}
@@ -206,10 +213,16 @@ export function Messages(props: MessagesProps) {
 								{drawPart(part)}
 							</div>
 						))}
+						{isBusy && liveThought ?
+							<ThoughtLine
+								text={liveThought}
+								since={live ? undefined : (turn.asked?.atMs ?? chat.messages[turn.parts[0].at].atMs)}
+							/>
+						:	null}
 						{isBusy && live ?
 							<RichText text={live} />
 						:	null}
-						{isBusy ?
+						{isBusy && !(liveThought && !live && !going) ?
 							<LiveSteps
 								steps={going ?? []}
 								doing={live ? "Writing…" : "Reading and thinking…"}

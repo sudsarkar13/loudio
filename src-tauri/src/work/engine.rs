@@ -21,7 +21,7 @@ use super::{
     memory::{self, Note},
     projects, stop,
 };
-use crate::rewrite::converse::{converse, room, ToolCall};
+use crate::rewrite::converse::{converse, room, thinking_budget, ToolCall};
 
 pub const TOKEN_EVENT: &str = "chats://token";
 
@@ -867,10 +867,10 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
         // Asked after a no, a small model says that it made the change. So
         // Loudio answers, and the person goes on.
         if !allow && !chat.is_waiting() {
-            chat.messages.push(Message::Assistant { text: left_as_it_was(chat), at_ms: chats::now_ms() });
+            chat.messages.push(Message::Assistant { text: left_as_it_was(chat), thought: None, at_ms: chats::now_ms() });
         }
         if says_itself && !chat.is_waiting() {
-            chat.messages.push(Message::Assistant { text: after_a_card(&said, is_clean), at_ms: chats::now_ms() });
+            chat.messages.push(Message::Assistant { text: after_a_card(&said, is_clean), thought: None, at_ms: chats::now_ms() });
         }
     })?;
     let go_on = allow && !says_itself && !chat.is_waiting();
@@ -1144,6 +1144,8 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         }
         let taken = estimate(&messages) + TOOLS + if chat.browser { BROWSER_TOOLS } else { 0 };
         let most = room().saturating_sub(taken).clamp(ANSWER, LONG_ANSWER);
+        // Thinking takes its tokens from what is left of the room.
+        let thinking = thinking_budget(app).min(room().saturating_sub(taken + most));
         // One that asks for the same again has what it needs: without tools, it answers.
         let has_files = files::list(&root).is_ok_and(|all| all.iter().any(|entry| !entry.is_folder));
         let offered = if is_stuck { Vec::new() } else { fit(tools(&chat, learn), &chat, has_files, !notes.is_empty(), picks_tools_poorly(app)) };
@@ -1154,8 +1156,8 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
             messages.push(json!({ "role": "user", "content": NOT_DONE }));
             correct_now = false;
         }
-        let mut turn = converse(app, &messages, &offered, most, stopping, |text| {
-            let _ = app.emit(TOKEN_EVENT, json!({ "id": id, "text": text }));
+        let mut turn = converse(app, &messages, &offered, most, thinking, stopping, |text, thought| {
+            let _ = app.emit(TOKEN_EVENT, json!({ "id": id, "text": text, "thought": thought }));
         })
         .await?;
 
@@ -1216,6 +1218,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
             steps.clear();
         }
         has_spoken |= !turn.text.is_empty();
+        let thought = (!turn.thought.is_empty()).then(|| chats::Thought { text: turn.thought.clone(), ms: turn.thought_ms });
         let is_last = steps.is_empty();
         if is_last && !turn.text.is_empty() && cleans(&chat) {
             if let Some(text) = with_numbers(&chat, &turn.text) {
@@ -1228,7 +1231,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
                 chat.used = turn.used;
             }
             if !turn.text.is_empty() {
-                chat.messages.push(Message::Assistant { text: turn.text.clone(), at_ms: chats::now_ms() });
+                chat.messages.push(Message::Assistant { text: turn.text.clone(), thought: thought.clone(), at_ms: chats::now_ms() });
             }
             chat.messages.extend(steps);
             if nothing {
@@ -1236,7 +1239,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
             } else if is_last && turn.cut {
                 chat.messages.push(problem("The answer was too long and stops here. Write “go on” for the rest."));
             } else if is_last && chat.mode == Mode::Plan && !turn.stopped {
-                chat.messages.push(Message::Assistant { text: after_a_plan(chat.area).into(), at_ms: chats::now_ms() });
+                chat.messages.push(Message::Assistant { text: after_a_plan(chat.area).into(), thought: None, at_ms: chats::now_ms() });
             }
         })?;
         if is_last || turn.stopped || chat.is_waiting() {
@@ -1388,7 +1391,7 @@ mod tests {
                     undo: None,
                     at_ms: 0,
                 },
-                Message::Assistant { text: said.into(), at_ms: 0 },
+                Message::Assistant { text: said.into(), thought: None, at_ms: 0 },
                 user(asked),
             ]
         };
@@ -1503,7 +1506,7 @@ mod tests {
 
     #[test]
     fn steps_are_told_as_calls_of_the_answer_before_them() {
-        let said = Message::Assistant { text: "I will look.".into(), at_ms: 0 };
+        let said = Message::Assistant { text: "I will look.".into(), thought: None, at_ms: 0 };
         let all = conversation(
             &chat(
                 Area::Code,
@@ -1711,7 +1714,7 @@ mod tests {
         assert_eq!(first_calls(&closing, true)[0], (stop::TOOL, json!({ "numbers": [4], "force": true })));
         // A yes to the one thing the last answer offered.
         let pip = clean::Item::Cache { id: "pip".into(), name: "pip's download cache".into(), paths: Vec::new(), bytes: 1, newest_ms: 1, cutoff_ms: None };
-        let said = |text: &str| Message::Assistant { text: text.into(), at_ms: 0 };
+        let said = |text: &str| Message::Assistant { text: text.into(), thought: None, at_ms: 0 };
         let mut agreed = chat(Area::Chat, Mode::Changes, vec![said("pip's download cache is [3]. Shall I clean it?"), user("Yes, please clean that.")]);
         agreed.cleanable = vec![clean::Listed { number: 3, item: pip.clone() }];
         assert_eq!(first_calls(&agreed, true)[0], (clean::COMPUTER_TOOL, json!({ "numbers": [3] })));

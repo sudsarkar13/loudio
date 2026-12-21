@@ -13,7 +13,7 @@ const MOST_QUOTED = 6000;
 /** A small chat beside another, about one of its answers. It is kept in Chat. */
 export function SideChat({ about, onOpenChat }: { about: string; onOpenChat: (id: string) => void }) {
 	const [id, setId] = useState<string | null>(null);
-	const { opened, live, error, setError, act } = useChat(id);
+	const { opened, live, liveThought, error, setError, act } = useChat(id);
 	const [text, setText] = useState<string>("");
 	const [isSending, setIsSending] = useState<boolean>(false);
 	const field = useRef<HTMLTextAreaElement>(null);
@@ -58,6 +58,7 @@ export function SideChat({ about, onOpenChat }: { about: string; onOpenChat: (id
 					<Messages
 						chat={opened.chat}
 						live={live}
+						liveThought={liveThought}
 						isWorking={isWorking}
 						onShowSummary={() => onOpenChat(id)}
 						onAnswer={(step, allow, always) => void act(() => answerStep(id, step, allow, always))}

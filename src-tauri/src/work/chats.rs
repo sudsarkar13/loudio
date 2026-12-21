@@ -62,6 +62,13 @@ pub struct Change {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Thought {
+    pub text: String,
+    pub ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Message {
     User {
@@ -81,6 +88,9 @@ pub enum Message {
     },
     Assistant {
         text: String,
+        /// What a model that can think thought before this answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thought: Option<Thought>,
         at_ms: u64,
     },
     Step {

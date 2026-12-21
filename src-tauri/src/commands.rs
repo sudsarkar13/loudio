@@ -139,6 +139,12 @@ pub fn models_use(app: tauri::AppHandle, id: String) -> Result<(), String> {
     crate::model_info::choose(&app, &id).map_err(|e| format!("{e:#}"))
 }
 
+/// How long Chat lets a model that can think do so.
+#[tauri::command]
+pub fn models_thinking(app: tauri::AppHandle, level: String) -> Result<(), String> {
+    crate::model_info::choose_thinking(&app, &level).map_err(|e| format!("{e:#}"))
+}
+
 /// Deletes a model from the Models page, to free space.
 #[tauri::command]
 pub async fn models_delete(app: tauri::AppHandle, id: String) -> Result<(), String> {

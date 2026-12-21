@@ -79,7 +79,7 @@ function chapterTitle(text: string): string {
 /** A chat or a task: what was said, the message box, and its files beside it. */
 export function ChatView(props: ChatViewProps) {
 	const { area, id, project, model, autoFiles } = props;
-	const { opened, live, error, setError, act } = useChat(id);
+	const { opened, live, liveThought, error, setError, act } = useChat(id);
 	const chat = opened?.chat ?? null;
 	const isWorking = opened?.working ?? false;
 
@@ -370,6 +370,7 @@ export function ChatView(props: ChatViewProps) {
 							<Messages
 								chat={chat}
 								live={live}
+								liveThought={liveThought}
 								isWorking={isWorking}
 								onShowSummary={() => setDialog("summary")}
 								onAnswer={(step, allow, always) => void act(() => answerStep(id, step, allow, always))}

@@ -7,6 +7,9 @@ publish a tag with no matching section.
 ## [Unreleased]
 
 ### 🚀 Highlights & Features
+- Chat can let a model think before it answers: Off, Low, Medium (the start) or High, in the model menu,
+  for models that can think (Gemma 4 E2B). A "Thinking…" line shows while it thinks, then "Thought for
+  12 s", which opens to read its thoughts. Dictation never thinks, so it stays instant.
 - Cleaning Google Chrome now covers every profile: its caches, GPU and shader caches, downloaded
   components and crash reports, on Mac, Ubuntu and Windows. Sign-ins, passwords, cookies, history,
   bookmarks and the data sites keep offline are never touched, and nothing is cleaned while Chrome is open.

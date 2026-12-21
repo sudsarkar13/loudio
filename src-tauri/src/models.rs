@@ -124,6 +124,14 @@ pub struct AppSettings {
     /// Chat may offer notes to remember. Each waits for the person's OK.
     #[serde(default = "default_true")]
     pub learn_from_chats: bool,
+    /// How long a model that can think does so before it answers in Chat:
+    /// "off", "low", "medium" or "high".
+    #[serde(default = "default_chat_thinking")]
+    pub chat_thinking: String,
+}
+
+fn default_chat_thinking() -> String {
+    "medium".into()
 }
 
 fn default_read_aloud_voice() -> String {

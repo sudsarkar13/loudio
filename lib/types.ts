@@ -69,6 +69,8 @@ export interface AppSettings {
 	readAloudVoice?: string;
 	/** Chat may offer notes to remember; each waits for an OK. */
 	learnFromChats?: boolean;
+	/** How long a model that can think does so in Chat: "off", "low", "medium" or "high". */
+	chatThinking?: string;
 	/** With text selected, a spoken instruction ("make this shorter") edits it. */
 	editByVoice: boolean;
 	/** Closing the window leaves Loudio running in the menu bar. */

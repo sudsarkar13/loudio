@@ -39,6 +39,9 @@ pub struct Turn {
     pub stopped: bool,
     /// It ran out of room before it was finished.
     pub cut: bool,
+    /// What a model that can think thought before it answered, and for how long.
+    pub thought: String,
+    pub thought_ms: u64,
 }
 
 /// How many tokens a conversation may take. Rewriting has its own beside it.
@@ -51,13 +54,32 @@ pub fn room() -> u32 {
     }
 }
 
+/// How many tokens the model in use may think for before it answers: 0 when
+/// it cannot, or the person chose Off. Rewriting never thinks.
+pub fn thinking_budget(app: &AppHandle) -> u32 {
+    if !super::chosen_model(app).thinks {
+        return 0;
+    }
+    let level = crate::paths::settings_path(app)
+        .and_then(|path| crate::models::AppSettings::load_or_default(&path))
+        .map(|settings| settings.chat_thinking)
+        .unwrap_or_default();
+    match level.as_str() {
+        "low" => 256,
+        "medium" => 1024,
+        "high" => 4096,
+        _ => 0,
+    }
+}
+
 pub async fn converse(
     app: &AppHandle,
     messages: &[Value],
     tools: &[Value],
     max_tokens: u32,
+    thinking: u32,
     stopping: &mut watch::Receiver<bool>,
-    mut on_text: impl FnMut(&str),
+    mut on_text: impl FnMut(&str, bool),
 ) -> Result<Turn> {
     if !model_ready(app) {
         return Err(anyhow!("No model is downloaded yet. Get one in Settings, under Models."));
@@ -66,7 +88,7 @@ pub async fn converse(
         port = ensure_started_with(app, room() + BASE_CONTEXT) => port?,
         _ = stopping.wait_for(|stop| *stop) => return Ok(Turn { stopped: true, ..Turn::default() }),
     };
-    let turn = ask(port, &request(messages, tools, max_tokens).to_string(), stopping, &mut on_text).await;
+    let turn = ask(port, &request(messages, tools, max_tokens, thinking).to_string(), stopping, &mut on_text).await;
     if let Ok(mut last) = LAST_ANSWER.lock() {
         *last = Some(Instant::now());
     }
@@ -74,16 +96,20 @@ pub async fn converse(
     turn
 }
 
-fn request(messages: &[Value], tools: &[Value], max_tokens: u32) -> Value {
+/// `thinking` tokens are allowed for thinking, on top of the answer's.
+fn request(messages: &[Value], tools: &[Value], max_tokens: u32, thinking: u32) -> Value {
     let mut request = json!({
         "messages": messages,
         "temperature": 0.3,
-        "max_tokens": max_tokens,
+        "max_tokens": max_tokens + thinking,
         "cache_prompt": true,
         "stream": true,
         "stream_options": { "include_usage": true },
-        "chat_template_kwargs": { "enable_thinking": false },
+        "chat_template_kwargs": { "enable_thinking": thinking > 0 },
     });
+    if thinking > 0 {
+        request["thinking_budget_tokens"] = thinking.into();
+    }
     if !tools.is_empty() {
         request["tools"] = Value::from(tools.to_vec());
     }
@@ -95,7 +121,7 @@ fn request(messages: &[Value], tools: &[Value], max_tokens: u32) -> Value {
 #[cfg(test)]
 pub async fn converse_on(port: u16, messages: &[Value], tools: &[Value], max_tokens: u32) -> Result<Turn> {
     let (_keep, mut stopping) = watch::channel(false);
-    ask(port, &request(messages, tools, max_tokens).to_string(), &mut stopping, &mut |_| {}).await
+    ask(port, &request(messages, tools, max_tokens, 0).to_string(), &mut stopping, &mut |_, _| {}).await
 }
 
 static LAST_ANSWER: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
@@ -122,7 +148,7 @@ async fn ask(
     port: u16,
     body: &str,
     stopping: &mut watch::Receiver<bool>,
-    on_text: &mut impl FnMut(&str),
+    on_text: &mut impl FnMut(&str, bool),
 ) -> Result<Turn> {
     let _in_use = super::InUse::new();
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await?;
@@ -139,9 +165,10 @@ async fn ask(
 async fn read_answer<R: AsyncRead + Unpin>(
     mut reader: BufReader<R>,
     stopping: &mut watch::Receiver<bool>,
-    on_text: &mut impl FnMut(&str),
+    on_text: &mut impl FnMut(&str, bool),
 ) -> Result<Turn> {
     let mut turn = Turn::default();
+    let mut thinking: Option<(Instant, Instant)> = None;
     let reading = async {
         let (status, chunked) = read_head(&mut reader).await?;
         let mut body = Body { reader, chunked, left: 0, ended: false };
@@ -161,7 +188,10 @@ async fn read_answer<R: AsyncRead + Unpin>(
             if data == "[DONE]" {
                 break;
             }
-            take_piece(&mut turn, data, on_text)?;
+            if take_piece(&mut turn, data, on_text)? {
+                let now = Instant::now();
+                thinking = Some((thinking.map_or(now, |(began, _)| began), now));
+            }
         }
         Ok(())
     };
@@ -170,6 +200,8 @@ async fn read_answer<R: AsyncRead + Unpin>(
         _ = stopping.wait_for(|stop| *stop) => true,
     };
     turn.stopped = stopped;
+    turn.thought = turn.thought.trim().to_string();
+    turn.thought_ms = thinking.map_or(0, |(began, ended)| ended.duration_since(began).as_millis() as u64);
     if stopped {
         // Half a tool call is of no use.
         turn.calls.clear();
@@ -192,7 +224,8 @@ async fn read_answer<R: AsyncRead + Unpin>(
     Ok(turn)
 }
 
-fn take_piece(turn: &mut Turn, data: &str, on_text: &mut impl FnMut(&str)) -> Result<()> {
+/// Takes one piece of the answer; true when it was a piece of thinking.
+fn take_piece(turn: &mut Turn, data: &str, on_text: &mut impl FnMut(&str, bool)) -> Result<bool> {
     let piece: Value = serde_json::from_str(data)?;
     if piece["error"].is_object() {
         return Err(server_error(500, data));
@@ -202,9 +235,14 @@ fn take_piece(turn: &mut Turn, data: &str, on_text: &mut impl FnMut(&str)) -> Re
     }
     turn.cut |= piece["choices"][0]["finish_reason"] == "length";
     let delta = &piece["choices"][0]["delta"];
+    let thought = delta["reasoning_content"].as_str().filter(|text| !text.is_empty());
+    if let Some(text) = thought {
+        turn.thought.push_str(text);
+        on_text(text, true);
+    }
     if let Some(text) = delta["content"].as_str().filter(|text| !text.is_empty()) {
         turn.text.push_str(text);
-        on_text(text);
+        on_text(text, false);
     }
     for part in delta["tool_calls"].as_array().into_iter().flatten() {
         let index = part["index"].as_u64().unwrap_or(0) as usize;
@@ -225,7 +263,7 @@ fn take_piece(turn: &mut Turn, data: &str, on_text: &mut impl FnMut(&str)) -> Re
             call.arguments.push_str(arguments);
         }
     }
-    Ok(())
+    Ok(thought.is_some())
 }
 
 /// Small models sometimes write the call out as text instead of making it.
@@ -343,10 +381,27 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let mut heard = String::new();
         let (_keep, mut stopping) = watch::channel(false);
-        let turn = runtime.block_on(read_answer(BufReader::new(answer.as_slice()), &mut stopping, &mut |text: &str| {
-            heard.push_str(text)
+        let turn = runtime.block_on(read_answer(BufReader::new(answer.as_slice()), &mut stopping, &mut |text: &str, thought: bool| {
+            if !thought {
+                heard.push_str(text)
+            }
         }));
         (turn, heard)
+    }
+
+    #[test]
+    fn thinking_is_kept_apart_from_the_answer() {
+        let (turn, heard) = read(chunks(&[
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"3 pens cost 10, \"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"so 12 cost 40.\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"40 rupees.\"}}]}\n\ndata: [DONE]\n\n",
+        ]));
+        let turn = turn.unwrap();
+        assert_eq!((turn.thought.as_str(), turn.text.as_str(), heard.as_str()), ("3 pens cost 10, so 12 cost 40.", "40 rupees.", "40 rupees."));
+        let asked = request(&[], &[], 500, 1024);
+        assert_eq!((asked["max_tokens"].as_u64(), asked["thinking_budget_tokens"].as_u64()), (Some(1524), Some(1024)));
+        assert_eq!(asked["chat_template_kwargs"]["enable_thinking"], true);
+        assert!(request(&[], &[], 500, 0).get("thinking_budget_tokens").is_none());
     }
 
     #[test]
