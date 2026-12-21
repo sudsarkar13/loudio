@@ -90,7 +90,7 @@ function WaitingStep({ step, area, onAnswer }: { step: ChatStep; area: Chat["are
 					{step.change ?
 						step.change.isNew ? "Make it" : "Change it"
 					: step.tool === "remember" ?
-						"Remember"
+						step.label.startsWith("Change") ? "Change" : "Remember"
 					: step.tool === "forget_note" ?
 						"Forget"
 					: isClean(step.tool) ?

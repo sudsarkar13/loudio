@@ -608,7 +608,19 @@ pub fn notes_for(app: &AppHandle, chat: &Chat, text: &str) -> Vec<u32> {
         _ => None,
     });
     let most = if room() >= 16_384 { 3_000 } else { 1_200 };
-    memory::for_message(app, text, most, &given.flatten().collect())
+    let mut given: std::collections::HashSet<u32> = given.flatten().collect();
+    given.extend(learned_here(chat, &memory::list(app).unwrap_or_default()));
+    memory::for_message(app, text, most, &given)
+}
+
+/// Notes made from what was said in this chat, which the model still reads
+/// there: told again, it recites them.
+fn learned_here(chat: &Chat, notes: &[Note]) -> Vec<u32> {
+    let kept = chat.messages.iter().skip(chat.summarized).filter_map(|message| match message {
+        Message::Step { tool, arguments, status: StepStatus::Done, .. } if tool == memory::REMEMBER => arguments["text"].as_str(),
+        _ => None,
+    });
+    kept.filter_map(|text| notes.iter().find(|note| note.text == text)).map(|note| note.number).collect()
 }
 
 /// What outside text the model read in this answer, which may have asked it
@@ -1867,6 +1879,37 @@ mod tests {
         assert_eq!(after_a_card(&closed, false), "Asked chrome (33 processes, 1006 MB) to close.");
         let failed = (StepStatus::Failed, "Tried to close a program".to_string(), String::new());
         assert!(after_a_card(&failed, false).starts_with("That did not go through"));
+    }
+
+    #[test]
+    fn what_was_learned_in_a_chat_is_not_told_there_again() {
+        let step = Message::Step {
+            id: "1".into(),
+            tool: memory::REMEMBER.into(),
+            arguments: json!({ "text": "Lives in Pune" }),
+            label: "Remembered".into(),
+            status: StepStatus::Done,
+            result: String::new(),
+            change: None,
+            turn: None,
+            undo: None,
+            at_ms: 0,
+        };
+        let note = |number: u32, text: &str| Note {
+            number,
+            text: text.into(),
+            kind: memory::Kind::Person,
+            by: memory::By::Chat,
+            made_ms: 1,
+            changed_ms: 1,
+            used_ms: 0,
+        };
+        let mut talk = chat(Area::Chat, Mode::Changes, vec![user("I live in Pune"), step]);
+        let notes = [note(6, "Lives in Pune"), note(7, "Has a dog")];
+        assert_eq!(learned_here(&talk, &notes), [6]);
+        // Once shortened away, the model needs the note.
+        talk.summarized = 2;
+        assert!(learned_here(&talk, &notes).is_empty());
     }
 
     #[test]

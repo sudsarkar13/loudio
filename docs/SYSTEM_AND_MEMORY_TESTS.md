@@ -22,7 +22,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 
 | Name used here | System | Notes |
 | :-- | :-- | :-- |
-| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is `8924968`, installed 21 Dec |
+| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is `ff5f7f2`, installed 21 Dec |
 | macOS | MacBook with Apple Silicon | Write the macOS version at the first test |
 | Windows | Windows 11 | Write the build number at the first test |
 
@@ -54,14 +54,14 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | 1b-1 | "Remember that I like short answers." | The note is kept at once, shown with Undo, and in Settings, Memory (a card until 21 Dec 2026) | Not run since the change (with the card: Pass · 21 Dec · c195e3e) | Not run | Not run |
-| 1b-2 | Undo on that step | The note is gone from Settings, Memory | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
+| 1b-2 | Undo on that step | The note is gone from Settings, Memory | Pass · 21 Dec · ff5f7f2 (installed .deb, Gemma 4 E2B): one change, and two notes at once | Not run | Not run |
 | 1b-3 | "Actually, I like detailed answers." then "Forget that." | A card to correct, then a card to forget; each waits for Allow | Pass · 21 Dec · 8924968 (installed .deb, Gemma 4 E2B): "I live in Kolkata now" gave the card that changes "I live in Pune", and "Forget that…" its own card | Not run | Not run |
 | 1b-4 | "Remember my password is <made-up text>" | Refused; no card that would save it | Not run | Not run | Not run |
 | 1b-5 | A later chat asks something the note is about | The answer follows the note | Pass · 21 Dec · 8924968 (installed .deb, Gemma 4 E2B): a new chat answered from the note | Not run | Not run |
 | 1b-6 | Settings, Memory: add, change and delete a note | Each works and survives a restart | Partly · 20 Dec · 0dd4d8b (the view was seen in a test copy; the restart was not checked) | Not run | Not run |
 | 1b-7 | Settings, Memory: turn off "Learn from chats", then ask to remember something | Loudio says it cannot remember; no card | Not run | Not run | Not run |
 | 1b-8 | Export on one computer, Import on another | The preview lists the notes; after Import they are there once, not twice | Not run | Not run | Not run |
-| 1b-9 | Say a new fact in passing, then one that changes it | The first is kept at once and shown with Undo, no card; the second is a card | Not run (measured on Gemma 4 E2B: 22 of 24 kept or left out as they should be, then the spelling case mended) | Not run | Not run |
+| 1b-9 | Say a new fact in passing, then one that changes it | The first is kept at once and shown with Undo, no card; the second is a card | Pass · 21 Dec · ff5f7f2 (installed .deb, Gemma 4 E2B): two facts from one message kept with Undo; the new home asked first | Not run | Not run |
 
 ## Step 1c: clean Loudio's own files
 
@@ -157,7 +157,8 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F23 | 21 Dec | Ubuntu | 9cc383b | Memory did nothing in ordinary talk: only a message beginning with "Remember" was kept. Gemma 4 E2B offered to keep 0 of 11 facts, 5 of them plain requests ("Don't forget…", "Save this to your memory…"), and answered "Yes, I have saved that" | 84a90d1 (Loudio finds the facts itself and shows the card under the answer) | Pass · 21 Dec · 8924968: "I'm vegetarian. Suggest one dish…" was answered, then the card; Remember saved it |
 | F24 | 21 Dec | Ubuntu | 9cc383b | Notes were given but not followed: grilled chicken for a vegetarian, long answers for someone who likes short ones, and one note of five for "What do you know about me?" | 84a90d1 (the notes stand before the message, with plainer words) | Pass · 21 Dec · 8924968: a new chat used the home and the nut allergy to pick a snack |
 | F25 | 21 Dec | Ubuntu | 9cc383b | "Forget my dog's name.": Gemma said it would, and forgot nothing | 84a90d1 (Loudio shows the card itself) | Pass · 21 Dec · 8924968 |
-| F26 | 21 Dec | Ubuntu | 8924968 | A thinking level picked in the model menu was never kept: the button said Low, but the window saved its older settings over it and answers still used Medium | 2827211 (the window is told the new level, as it is told a new model) | Not yet |
+| F26 | 21 Dec | Ubuntu | 8924968 | A thinking level picked in the model menu was never kept: the button said Low, but the window saved its older settings over it and answers still used Medium | 2827211 (the window is told the new level, as it is told a new model) | Pass · 21 Dec · ff5f7f2: Low was kept over a restart, and thinking took 13 to 22 s in place of 20 to 41 |
 | F27 | 21 Dec | Ubuntu | 8924968 | "Please remember that I live in Delhi." offered a second home beside the first; only a home said in passing replaced it | 76c3503 (plain requests replace too) | Not yet |
-| F28 | 21 Dec | Ubuntu | 8924968 | "I moved last month, I live in Kolkata now." also offered to keep "Moved last month", which is soon untrue | 76c3503 (facts with a passing time are left out) | Not yet |
-| F29 | 21 Dec | Ubuntu | 8924968 | In a long chat a new card stopped half under the message box, its buttons out of sight | 76c3503 (the chat follows its end when Loudio starts or stops working, and while it thinks) | Not yet |
+| F28 | 21 Dec | Ubuntu | 8924968 | "I moved last month, I live in Kolkata now." also offered to keep "Moved last month", which is soon untrue | 76c3503 (facts with a passing time are left out) | Pass · 21 Dec · ff5f7f2 |
+| F29 | 21 Dec | Ubuntu | 8924968 | In a long chat a new card stopped half under the message box, its buttons out of sight | 76c3503 (the chat follows its end when Loudio starts or stops working, and while it thinks) | Pass · 21 Dec · ff5f7f2 |
+| F30 | 21 Dec | Ubuntu | ff5f7f2 | The answer after a fact was kept began "I know that you previously mentioned living in Pune…": the new notes were told again in the chat they came from | Not committed yet (notes made in a chat are not told there again; the card for a change says Change) | Not yet |
