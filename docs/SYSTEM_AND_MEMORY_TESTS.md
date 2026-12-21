@@ -22,7 +22,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 
 | Name used here | System | Notes |
 | :-- | :-- | :-- |
-| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory. Test models only on the charger: on battery it cut out while one answered (21 Dec) | The installed `.deb` is `5ae8472`, installed 21 Dec |
+| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory. Test models only on the charger: on battery it cut out while one answered (21 Dec) | The installed `.deb` is `e62b827`, installed 21 Dec |
 | macOS | MacBook with Apple Silicon | Write the macOS version at the first test |
 | Windows | Windows 11 | Write the build number at the first test |
 
@@ -178,6 +178,6 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F32 | 21 Dec | Ubuntu | bdd148e | "Is it hot in Kolkata in May?" was refused as live weather | 5c9a482 (only the news, today's weather and today's prices need the internet) | Pass · 21 Dec · ff91d25 in a new chat; in a chat that already held the refusal, Gemma repeated it |
 | F33 | 21 Dec | Ubuntu | b02f57c | "Did not work" beside a long step was squeezed into three lines, and "Run it yourself" on a card with caches too did not say that it does only the admin parts | 44d6b33 (never squeezed; the commands say so first) | Not yet |
 | F34 | 21 Dec | Ubuntu | b02f57c | "My address pin code is …" was refused as a secret PIN without a word, and correcting something never offered to change the saved note, not even on "update that in the memory too" | 825e6f0 (a postal PIN code is an address; the note it belongs to is offered, changed, on a card) | Pass · 21 Dec · 5ae8472 (installed .deb, Gemma 4 E2B): a correction is a card, Don't leaves the note, Change changes it; a phone PIN is refused, and correcting a letter touches no note |
-| F35 | 21 Dec | Ubuntu | 5ae8472 | A second, different PIN code said without "not" or "wrong" became a note of its own beside the address with the first | 15442f3 (another number in the place of one is a change, on a card) | Not yet |
-| F36 | 21 Dec | Ubuntu | 5ae8472 | "Update the same thing in the memory" took over a minute, with a search of the meeting notes first; and an answer said "I have updated your address" while the card still waited | 15442f3 (Loudio shows the card itself; that sentence is left out until the yes) | Not yet |
+| F35 | 21 Dec | Ubuntu | 5ae8472 | A second, different PIN code said without "not" or "wrong" became a note of its own beside the address with the first | 15442f3 (another number in the place of one is a change, on a card) | Pass · 21 Dec · e62b827 (installed .deb, Gemma 4 E2B): the second number is a card, with no second note |
+| F36 | 21 Dec | Ubuntu | 5ae8472 | "Update the same thing in the memory" took over a minute, with a search of the meeting notes first; and an answer said "I have updated your address" while the card still waited | 15442f3 (Loudio shows the card itself; that sentence is left out until the yes) | Pass · 21 Dec · e62b827 (installed .deb): the card in 6 s, no search. A bare "Remembered." was still said above a waiting card; left out since, not yet tried in the app |
 | F37 | 21 Dec | Ubuntu | 5ae8472 | Told one new fact in a new chat ("My dog is called Bruno."), Gemma answered by reciting the name, home and work in the notes | Open | Not yet |

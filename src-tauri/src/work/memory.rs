@@ -290,7 +290,7 @@ pub fn without_claim(answer: &str) -> Option<&str> {
     let end = answer.find(['.', '!', '\n']).map_or(answer.len(), |at| at + 1);
     let (first, rest) = answer.split_at(end);
     let lower = first.trim().to_lowercase().replace('’', "'");
-    let claims = ["i have ", "i've ", "okay, i", "ok, i", "your "].iter().any(|start| lower.starts_with(start)) && says_it_changed(&lower);
+    let claims = ["i have ", "i've ", "okay, i", "ok, i", "your ", "remembered", "noted", "updated", "changed", "saved"].iter().any(|start| lower.starts_with(start)) && says_it_changed(&lower);
     Some(if claims { rest.trim() } else { answer }).filter(|left| !left.is_empty())
 }
 
@@ -1018,6 +1018,7 @@ mod tests {
     fn an_answer_claims_no_change_that_waits() {
         assert_eq!(without_claim("I have updated your address information. Your full address is 5 Lake Road."), Some("Your full address is 5 Lake Road."));
         assert_eq!(without_claim("I’ve updated your address."), None);
+        assert_eq!(without_claim("Remembered."), None);
         assert_eq!(without_claim("Max is a lovely name. Is he a puppy?"), Some("Max is a lovely name. Is he a puppy?"));
         assert_eq!(without_claim("Your full address is 5 Lake Road."), Some("Your full address is 5 Lake Road."));
     }
