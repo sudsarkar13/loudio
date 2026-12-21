@@ -966,8 +966,8 @@ fn after_a_card((status, label, result): &(StepStatus, String, String), is_clean
     match status {
         StepStatus::Done if is_clean => result.replace("the person presses", "you press"),
         StepStatus::Done => format!("{label}."),
-        // The reason: "the password window was closed".
-        _ if is_clean => result.trim_start_matches("Error: ").to_string(),
+        // The reason: "the password window was closed", "the one listed had already ended".
+        _ if is_clean || !result.is_empty() => result.trim_start_matches("Error: ").to_string(),
         _ => format!("That did not go through: {label}. Nothing else was changed."),
     }
 }
@@ -2079,6 +2079,8 @@ mod tests {
         assert_eq!(after_a_card(&closed_window, true), "Nothing was cleaned. Left as it was: old logs (the password window was closed).");
         let failed = (StepStatus::Failed, "Tried to close a program".to_string(), String::new());
         assert!(after_a_card(&failed, false).starts_with("That did not go through"));
+        let ended = (StepStatus::Failed, "Close TextEdit".to_string(), "Error: TextEdit: the one listed had already ended, so nothing was closed.".to_string());
+        assert_eq!(after_a_card(&ended, false), "TextEdit: the one listed had already ended, so nothing was closed.");
     }
 
     #[test]
