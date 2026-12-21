@@ -7,6 +7,10 @@ publish a tag with no matching section.
 ## [Unreleased]
 
 ### 🚀 Highlights & Features
+- Cleaning Google Chrome now covers every profile: its caches, GPU and shader caches, downloaded
+  components and crash reports, on Mac, Ubuntu and Windows. Sign-ins, passwords, cookies, history,
+  bookmarks and the data sites keep offline are never touched, and nothing is cleaned while Chrome is open.
+- The model menu in Chat shows the real model names, such as Gemma 4 E2B and Qwen2.5 1.5B.
 - Answers are read aloud in Loudio's own voice, made on this computer: 28 English voices,
   American and British, women and men, each with Listen and Use. A one-time 395 MB
   download (the sherpa-onnx engine and the Kokoro model). Until then, and for Hindi or
@@ -47,6 +51,10 @@ publish a tag with no matching section.
   offered; the card says everything is deleted for good, and that the Bin can't be got back.
 
 ### 🐛 Fixed Bugs & Issues
+- When Chat names what can be cleaned but leaves out Loudio's numbers, Loudio adds its own numbered
+  list under the answer, so you can say "clean 3".
+- "Yes, please clean that" now shows the card for the one thing Chat offered, and Chat can no
+  longer keep saying it cleaned something when nothing was cleaned.
 - Loudio's own voice left out every word its word lists lack: numbers, sizes like GB, names
   such as Loudio and program names. Numbers and short forms are now read as words, and other
   words are said from the words they are made of.

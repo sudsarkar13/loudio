@@ -260,7 +260,6 @@ export function Composer(props: ComposerProps) {
 					items={[
 						...model.installed.map((one) => ({
 							label: plainName(one),
-							hint: one.name,
 							checked: one.inUse,
 							onPick: () => void model.choose(one.id).catch(() => undefined),
 						})),

@@ -41,7 +41,27 @@ const fn known(id: &'static str, name: &'static str, places: &'static [&'static 
 #[cfg(target_os = "linux")]
 pub const KNOWN: &[Known] = &[
     known("thumbnails", "the picture previews (thumbnails)", &["~/.cache/thumbnails"], &[], 0),
-    known("chrome", "Google Chrome's cache", &["~/.cache/google-chrome"], &["chrome"], 0),
+    known(
+        "chrome",
+        "Google Chrome's caches and crash reports",
+        &[
+            "~/.cache/google-chrome",
+            "~/.config/google-chrome/*/GPUCache",
+            "~/.config/google-chrome/*/DawnGraphiteCache",
+            "~/.config/google-chrome/*/DawnWebGPUCache",
+            "~/.config/google-chrome/GrShaderCache",
+            "~/.config/google-chrome/ShaderCache",
+            "~/.config/google-chrome/GraphiteDawnCache",
+            "~/.config/google-chrome/GPUPersistentCache",
+            "~/.config/google-chrome/component_crx_cache",
+            "~/.config/google-chrome/Crash Reports/completed",
+            "~/.config/google-chrome/Crash Reports/pending",
+            "~/.config/google-chrome/Crash Reports/new",
+            "~/.config/google-chrome/Crash Reports/attachments",
+        ],
+        &["chrome"],
+        0,
+    ),
     known("chromium", "Chromium's cache", &["~/.cache/chromium", "~/snap/chromium/common/.cache/chromium"], &["chromium", "chrome"], 0),
     known("firefox", "Firefox's cache", &["~/.cache/mozilla/firefox", "~/snap/firefox/common/.cache/mozilla/firefox"], &["firefox"], 0),
     known("brave", "Brave's cache", &["~/.cache/BraveSoftware"], &["brave"], 0),
@@ -67,7 +87,25 @@ pub const KNOWN: &[Known] = &[
 
 #[cfg(target_os = "macos")]
 pub const KNOWN: &[Known] = &[
-    known("chrome", "Google Chrome's cache", &["~/Library/Caches/Google/Chrome"], &["google chrome"], 0),
+    known(
+        "chrome",
+        "Google Chrome's caches and crash reports",
+        &[
+            "~/Library/Caches/Google/Chrome",
+            "~/Library/Application Support/Google/Chrome/*/GPUCache",
+            "~/Library/Application Support/Google/Chrome/*/DawnGraphiteCache",
+            "~/Library/Application Support/Google/Chrome/*/DawnWebGPUCache",
+            "~/Library/Application Support/Google/Chrome/GrShaderCache",
+            "~/Library/Application Support/Google/Chrome/ShaderCache",
+            "~/Library/Application Support/Google/Chrome/GraphiteDawnCache",
+            "~/Library/Application Support/Google/Chrome/component_crx_cache",
+            "~/Library/Application Support/Google/Chrome/Crashpad/completed",
+            "~/Library/Application Support/Google/Chrome/Crashpad/pending",
+            "~/Library/Application Support/Google/Chrome/Crashpad/new",
+        ],
+        &["google chrome"],
+        0,
+    ),
     known("firefox", "Firefox's cache", &["~/Library/Caches/Firefox"], &["firefox"], 0),
     known("brave", "Brave's cache", &["~/Library/Caches/BraveSoftware"], &["brave browser"], 0),
     known("edge", "Microsoft Edge's cache", &["~/Library/Caches/Microsoft Edge"], &["microsoft edge"], 0),
@@ -95,11 +133,19 @@ pub const KNOWN: &[Known] = &[
 pub const KNOWN: &[Known] = &[
     known(
         "chrome",
-        "Google Chrome's cache",
+        "Google Chrome's caches and crash reports",
         &[
             "%LOCALAPPDATA%/Google/Chrome/User Data/*/Cache",
             "%LOCALAPPDATA%/Google/Chrome/User Data/*/Code Cache",
             "%LOCALAPPDATA%/Google/Chrome/User Data/*/GPUCache",
+            "%LOCALAPPDATA%/Google/Chrome/User Data/*/DawnGraphiteCache",
+            "%LOCALAPPDATA%/Google/Chrome/User Data/*/DawnWebGPUCache",
+            "%LOCALAPPDATA%/Google/Chrome/User Data/GrShaderCache",
+            "%LOCALAPPDATA%/Google/Chrome/User Data/ShaderCache",
+            "%LOCALAPPDATA%/Google/Chrome/User Data/GraphiteDawnCache",
+            "%LOCALAPPDATA%/Google/Chrome/User Data/component_crx_cache",
+            "%LOCALAPPDATA%/Google/Chrome/User Data/Crashpad/reports",
+            "%LOCALAPPDATA%/Google/Chrome/User Data/Crashpad/attachments",
         ],
         &["chrome"],
         0,
@@ -432,6 +478,16 @@ pub fn empty_bin(_: &Path, _: &Bin) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_browser_s_signed_in_data_is_never_listed() {
+        let kept = ["Cookies", "Login Data", "Local Storage", "IndexedDB", "Session Storage", "CacheStorage", "Preferences", "History", "Bookmarks", "Web Data"];
+        for known in KNOWN {
+            for place in known.places {
+                assert!(!kept.iter().any(|name| place.contains(name)), "{place}");
+            }
+        }
+    }
     use std::time::Duration;
 
     fn folder(name: &str) -> PathBuf {

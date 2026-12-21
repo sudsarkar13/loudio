@@ -1024,6 +1024,27 @@ fn first_calls(chat: &Chat, learn: bool) -> Vec<(&'static str, Value)> {
     calls
 }
 
+/// The answer with Loudio's own numbered list added, when it leaves out every
+/// number a look since the person's message gave.
+fn with_numbers(chat: &Chat, answer: &str) -> Option<String> {
+    let shown: Vec<u32> = chat
+        .messages
+        .iter()
+        .rev()
+        .take_while(|message| !matches!(message, Message::User { .. }))
+        .filter_map(|message| match message {
+            Message::Step { tool, result, .. } if tool == computer::TOOL => Some(result.as_str()),
+            _ => None,
+        })
+        .flat_map(|result| result.split('[').skip(1).filter_map(|after| after.split_once(']')?.0.parse::<u32>().ok()))
+        .collect();
+    let listed: Vec<&clean::Listed> = chat.cleanable.iter().filter(|listed| shown.contains(&listed.number)).collect();
+    if listed.is_empty() || listed.iter().any(|listed| answer.contains(&format!("[{}]", listed.number))) {
+        return None;
+    }
+    Some(format!("{answer}\n\n{}", clean::for_person(&listed)))
+}
+
 /// The answer just before the person's last message.
 fn last_answer(chat: &Chat) -> Option<&str> {
     chat.messages.iter().rev().skip(1).take_while(|message| !matches!(message, Message::User { .. })).find_map(|message| match message {
@@ -1176,6 +1197,11 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         }
         has_spoken |= !turn.text.is_empty();
         let is_last = steps.is_empty();
+        if is_last && !turn.text.is_empty() && cleans(&chat) {
+            if let Some(text) = with_numbers(&chat, &turn.text) {
+                turn.text = text;
+            }
+        }
         let nothing = is_last && turn.text.is_empty() && !turn.stopped && !has_plan;
         let chat = chats::update(app, id, |chat| {
             if turn.used > 0 {
@@ -1611,6 +1637,28 @@ mod tests {
         assert!(has(&talk, "open_page") && !has(&talk, "click"));
         talk.mode = Mode::Changes;
         assert!(has(&talk, "click") && has(&talk, "your_turn"));
+    }
+
+    #[test]
+    fn numbers_left_out_are_added_by_loudio() {
+        let look = Message::Step {
+            id: "1".into(),
+            tool: computer::TOOL.into(),
+            arguments: json!({ "topic": "disk" }),
+            label: "Look at the disk".into(),
+            status: StepStatus::Done,
+            result: "What can be cleaned:\n[3] pip's download cache (354 MB)".into(),
+            change: None,
+            turn: None,
+            undo: None,
+            at_ms: 0,
+        };
+        let mut talk = chat(Area::Chat, Mode::Changes, vec![user("What can be cleaned?"), look]);
+        let pip = clean::Item::Cache { id: "pip".into(), name: "pip's download cache".into(), paths: Vec::new(), bytes: 354_000_000, newest_ms: 1, cutoff_ms: None };
+        talk.cleanable = vec![clean::Listed { number: 3, item: pip }, clean::Listed { number: 9, item: clean::Item::Bin { entries: Vec::new(), items: 2, bytes: Some(1) } }];
+        let added = with_numbers(&talk, "You can clean pip's download cache.").unwrap();
+        assert!(added.ends_with("\n- [3] pip's download cache (354 MB)") && !added.contains("[9]"));
+        assert!(with_numbers(&talk, "Clean [3] to free 354 MB.").is_none());
     }
 
     #[test]

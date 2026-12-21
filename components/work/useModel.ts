@@ -5,14 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { getModelsInfo, getRewriteStatus, listenModelChosen, useModel as chooseModel } from "@/lib/tauri";
 import type { ModelInfo, RewriteStatus } from "@/lib/tauri/types";
 
-/** Plain names for the models a person is offered here. */
-const PLAIN: Record<string, string> = {
-	"rewrite:gemma4-e2b": "Standard",
-	"rewrite:qwen2.5-1.5b": "Quick",
-	"rewrite:qwen3-vl-2b": "Pictures",
-};
-
-export const plainName = (model: ModelInfo): string => PLAIN[model.id] ?? model.name;
+/** The model's real name, without the "Instruct" every chat model has. */
+export const plainName = (model: ModelInfo): string => model.name.replace(/ Instruct$/, "");
 
 /** The model that chats, and the others on this computer. */
 export function useLocalModel() {

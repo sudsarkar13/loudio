@@ -464,6 +464,26 @@ fn programs_listing(listed: &[Listed]) -> String {
     text
 }
 
+/// Loudio's list as the person reads it, for an answer that left its numbers out.
+pub fn for_person(listed: &[&Listed]) -> String {
+    let programs = listed.iter().filter(|listed| listed.item.topic() == PROGRAMS).count();
+    let first = listed.first().map_or(1, |listed| listed.number);
+    let mut text = match programs {
+        0 => format!("Loudio's list. Say which to clean, like “clean {first}”:"),
+        all if all == listed.len() => format!("Loudio's list. Say which to close, like “close {first}”:"),
+        _ => "Loudio's list. Say which, by number:".to_string(),
+    };
+    for Listed { number, item } in listed {
+        let note = match item {
+            Item::Bin { .. } => ": what is in it can't be got back",
+            _ if item.is_kept() => ": kept 30 days, then deleted",
+            _ => "",
+        };
+        text.push_str(&format!("\n- [{number}] {}{note}", item.words()));
+    }
+    text
+}
+
 /// Finds the programs that may be closed, keeps the list in the chat and says it for the model.
 pub async fn list_programs_for(app: &AppHandle, chat: &str) -> Result<String> {
     let found = tokio::task::spawn_blocking(stop::find).await?;
@@ -824,6 +844,18 @@ mod tests {
         assert!(picked("Clean my room").is_empty());
         assert_eq!(tool_for(&saved[2].item), COMPUTER_TOOL);
         assert!(has_listed(&saved, TOOL) && has_listed(&saved, COMPUTER_TOOL));
+    }
+
+    #[test]
+    fn the_person_sees_loudios_numbers() {
+        let pip = Listed { number: 3, item: cache("pip", 2_000_000) };
+        let bin = Listed { number: 4, item: Item::Bin { entries: vec!["a".into()], items: 1, bytes: Some(8_000) } };
+        assert_eq!(
+            for_person(&[&pip, &bin]),
+            "Loudio's list. Say which to clean, like “clean 3”:\n- [3] pip's cache (2 MB)\n- [4] the one item in the Bin (less than 1 MB): what is in it can't be got back"
+        );
+        let firefox = Listed { number: 7, item: program("firefox") };
+        assert!(for_person(&[&firefox]).starts_with("Loudio's list. Say which to close, like “close 7”:"));
     }
 
     #[test]
