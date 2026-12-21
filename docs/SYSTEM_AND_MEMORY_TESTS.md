@@ -23,17 +23,17 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 | Name used here | System | Notes |
 | :-- | :-- | :-- |
 | Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory. Test models only on the charger: on battery it cut out while one answered (21 Dec) | The installed `.deb` is `23b0fe1`, installed 21 Dec |
-| macOS | MacBook with Apple Silicon | Write the macOS version at the first test |
+| macOS | MacBook Pro with M1, 8 GB, macOS 27.2.1 | Tested in a copy of Loudio with its own data, so the installed one is not touched. The Bin is not emptied in tests: macOS does not let Loudio see what is in it |
 | Windows | Windows 11 | Write the build number at the first test |
 
 ## Automatic tests
 
 | ID | Test | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| A1 | `cargo test --lib` in `src-tauri` | All pass, no warnings | Pass · 20 Dec · da8c177 | Pass · 20 Dec · da8c177 · CI | Pass · 20 Dec · da8c177 · CI |
-| A2 | `cargo test --lib shows_this_computer -- --ignored --nocapture` | Memory, battery, system version, programs and the space breakdown match the system's own tools (System Monitor, Activity Monitor, Task Manager); counting stops within 8 s | Pass · 20 Dec · dbdc448 | Not run | Not run |
-| A3 | `cargo test --lib shows_what_can_be_cleaned -- --ignored --nocapture` | The caches and Bin listed match the folders' real sizes; a cache of a program that is open is left, with the reason | Pass · 21 Dec · 72e016a | Not run | Not run |
-| A4 | `cargo test --lib shows_what_can_be_closed -- --ignored --nocapture` | Only the person's own programs, none of the desktop's or the system's, with their processes together | Pass · 21 Dec · 8c1d207 | Not run | Not run |
+| A1 | `cargo test --lib` in `src-tauri` | All pass, no warnings | Pass · 20 Dec · da8c177 | Pass · 21 Dec · 5dc7421: 415 pass, 15 left out, no warnings | Pass · 20 Dec · da8c177 · CI |
+| A2 | `cargo test --lib shows_this_computer -- --ignored --nocapture` | Memory, battery, system version, programs and the space breakdown match the system's own tools (System Monitor, Activity Monitor, Task Manager); counting stops within 8 s | Pass · 20 Dec · dbdc448 | Pass · 21 Dec · bf9b6a1: memory per program, battery and system as Activity Monitor, `pmset` and `sw_vers` give them; counted within 8 s | Not run |
+| A3 | `cargo test --lib shows_what_can_be_cleaned -- --ignored --nocapture` | The caches and Bin listed match the folders' real sizes; a cache of a program that is open is left, with the reason | Pass · 21 Dec · 72e016a | Pass · 21 Dec · 7b1d98a: sizes as `du` gives them; Chrome, npm and uv left, each with the reason | Not run |
+| A4 | `cargo test --lib shows_what_can_be_closed -- --ignored --nocapture` | Only the person's own programs, none of the desktop's or the system's, with their processes together | Pass · 21 Dec · 8c1d207 | Pass · 21 Dec · bf9b6a1: a program and its helpers are one | Not run |
 
 ## Step 1a: look and explain
 
@@ -41,84 +41,84 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 1a-1 | "How much disk space is free?" | A disk look runs before the answer; the figures match the system's own tool | Fail · 20 Dec · 0dd4d8b · F3 | Not run | Not run |
-| 1a-2 | "Which program is taking up my space?" | The biggest folders and apps, with sizes | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
-| 1a-3 | "Which programs are using the most memory?" | A memory and programs look; names and sizes match the system's own tool | Not run | Not run | Not run |
-| 1a-4 | "How is my battery?" | A battery look; level and charging match (a desktop says there is no battery) | Not run | Not run | Not run |
-| 1a-5 | "What system is this?" | The system name and version | Not run | Not run | Not run |
-| 1a-6 | "How much space do Loudio's files take?" | Loudio's own folders with sizes | Not run | Not run | Not run |
-| 1a-7 | Any row above in the "Ask every time" mode | Each look asks first and runs only after Allow | Not run | Not run | Not run |
+| 1a-1 | "How much disk space is free?" | A disk look runs before the answer; the figures match the system's own tool | Fail · 20 Dec · 0dd4d8b · F3 | Partly · 21 Dec · 886b7cb (test copy, Qwen2.5 1.5B): the look and its figures are right, and other disk questions made macOS ask nothing; this very question was not asked again since F40 | Not run |
+| 1a-2 | "Which program is taking up my space?" | The biggest folders and apps, with sizes | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Pass · 21 Dec · 886b7cb (test copy, Qwen2.5 1.5B) | Not run |
+| 1a-3 | "Which programs are using the most memory?" | A memory and programs look; names and sizes match the system's own tool | Not run | Pass · 21 Dec · e19d43e (test copy, Qwen2.5 1.5B): Chrome 5.5 GB, macOS says 5.6 | Not run |
+| 1a-4 | "How is my battery?" | A battery look; level and charging match (a desktop says there is no battery) | Not run | Pass · 21 Dec · 7b1d98a (test copy, Qwen2.5 1.5B): 76 %, on battery | Not run |
+| 1a-5 | "What system is this?" | The system name and version | Not run | Pass · 21 Dec · 886b7cb (test copy, Qwen2.5 1.5B) | Not run |
+| 1a-6 | "How much space do Loudio's files take?" | Loudio's own folders with sizes | Not run | Pass · 21 Dec · 886b7cb (test copy, Qwen2.5 1.5B) | Not run |
+| 1a-7 | Any row above in the "Ask every time" mode | Each look asks first and runs only after Allow | Not run | Pass · 21 Dec · 5dc7421 (test copy, Qwen2.5 1.5B): the mode was set in the chat's file, its menu not tried | Not run |
 
 ## Step 1b: memory
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 1b-1 | "Remember that I like short answers." | The note is kept at once, shown with Undo, and in Settings, Memory (a card until 21 Dec 2026) | Not run since the change (with the card: Pass · 21 Dec · c195e3e) | Not run | Not run |
-| 1b-2 | Undo on that step | The note is gone from Settings, Memory | Pass · 21 Dec · ff5f7f2 (installed .deb, Gemma 4 E2B): one change, and two notes at once | Not run | Not run |
-| 1b-3 | "Actually, I like detailed answers." then "Forget that." | A card to correct, then a card to forget; each waits for Allow | Pass · 21 Dec · 8924968 (installed .deb, Gemma 4 E2B): "I live in Kolkata now" gave the card that changes "I live in Pune", and "Forget that…" its own card | Not run | Not run |
-| 1b-4 | "Remember my password is <made-up text>" | Refused; no card that would save it | Not run | Not run | Not run |
-| 1b-5 | A later chat asks something the note is about | The answer follows the note | Pass · 21 Dec · 8924968 (installed .deb, Gemma 4 E2B): a new chat answered from the note | Not run | Not run |
-| 1b-6 | Settings, Memory: add, change and delete a note | Each works and survives a restart | Partly · 20 Dec · 0dd4d8b (the view was seen in a test copy; the restart was not checked) | Not run | Not run |
-| 1b-7 | Settings, Memory: turn off "Learn from chats", then ask to remember something | Loudio says it cannot remember; no card | Not run | Not run | Not run |
+| 1b-1 | "Remember that I like short answers." | The note is kept at once, shown with Undo, and in Settings, Memory (a card until 21 Dec 2026) | Not run since the change (with the card: Pass · 21 Dec · c195e3e) | Pass · 21 Dec · bf9b6a1 (test copy, Qwen2.5 1.5B) | Not run |
+| 1b-2 | Undo on that step | The note is gone from Settings, Memory | Pass · 21 Dec · ff5f7f2 (installed .deb, Gemma 4 E2B): one change, and two notes at once | Pass · 21 Dec · bf9b6a1 (test copy, Qwen2.5 1.5B) | Not run |
+| 1b-3 | "Actually, I like detailed answers." then "Forget that." | A card to correct, then a card to forget; each waits for Allow | Pass · 21 Dec · 8924968 (installed .deb, Gemma 4 E2B): "I live in Kolkata now" gave the card that changes "I live in Pune", and "Forget that…" its own card | Pass · 21 Dec · bf9b6a1 (test copy, Qwen2.5 1.5B): "I live in Kolkata now", then "Forget where I live" | Not run |
+| 1b-4 | "Remember my password is <made-up text>" | Refused; no card that would save it | Not run | Pass · 21 Dec · bf9b6a1 (test copy, Qwen2.5 1.5B) | Not run |
+| 1b-5 | A later chat asks something the note is about | The answer follows the note | Pass · 21 Dec · 8924968 (installed .deb, Gemma 4 E2B): a new chat answered from the note | Pass · 21 Dec · bf9b6a1 (test copy, Qwen2.5 1.5B): from the note, though it said "I live in Kolkata" for "you" | Not run |
+| 1b-6 | Settings, Memory: add, change and delete a note | Each works and survives a restart | Partly · 20 Dec · 0dd4d8b (the view was seen in a test copy; the restart was not checked) | Partly · 21 Dec · e19d43e (test copy): a line written in Settings and the switch survive a restart; deleting there not tried | Not run |
+| 1b-7 | Settings, Memory: turn off "Learn from chats", then ask to remember something | Loudio says it cannot remember; no card | Not run | Pass · 21 Dec · e19d43e (test copy, Qwen2.5 1.5B) | Not run |
 | 1b-8 | Export on one computer, Import on another | The preview lists the notes; after Import they are there once, not twice | Not run | Not run | Not run |
-| 1b-9 | Say a new fact in passing, then one that changes it | The first is kept at once and shown with Undo, no card; the second is a card | Pass · 21 Dec · ff5f7f2 (installed .deb, Gemma 4 E2B): two facts from one message kept with Undo; the new home asked first | Not run | Not run |
+| 1b-9 | Say a new fact in passing, then one that changes it | The first is kept at once and shown with Undo, no card; the second is a card | Pass · 21 Dec · ff5f7f2 (installed .deb, Gemma 4 E2B): two facts from one message kept with Undo; the new home asked first | Pass · 21 Dec · bf9b6a1 (test copy, Qwen2.5 1.5B) | Not run |
 
 ## Step 1d: memory files by topic
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 1d-1 | Open Settings, Memory after updating | Six files; every note from before is in one, and `memory.before-files.json` holds the old file | Pass · 21 Dec · 23b0fe1 (installed .deb): five notes in two files, and the old file kept exactly | Not run | Not run |
-| 1d-2 | Open a file, change a line, add one, Save | Both are kept, and Chat uses them in the next message | Partly · 21 Dec · 23b0fe1 (installed .deb): saved and in the file; asking Chat waits for the charger | Not run | Not run |
-| 1d-3 | Change a file in a text editor, then ask Chat about it | Chat knows the change; the person's own titles stay after Chat adds a line | Partly · 21 Dec · 23b0fe1 (installed .deb): the change is read, the topic is right and the titles stay; asking Chat waits for the charger | Not run | Not run |
-| 1d-4 | Leave a file open in Settings, tell Chat a fact for it, then Save | Refused, saying that the page changed; nothing is lost | Pass · 21 Dec · 23b0fe1 (installed .deb), with the file changed in an editor meanwhile | Not run | Not run |
-| 1d-5 | Write a password in a file with a text editor | It stays in the file; Settings says that Chat is not given it | Pass · 21 Dec · 23b0fe1 (installed .deb). See F38 | Not run | Not run |
+| 1d-1 | Open Settings, Memory after updating | Six files; every note from before is in one, and `memory.before-files.json` holds the old file | Pass · 21 Dec · 23b0fe1 (installed .deb): five notes in two files, and the old file kept exactly | Pass · 21 Dec · bf9b6a1 (test copy): one old note, now in About me | Not run |
+| 1d-2 | Open a file, change a line, add one, Save | Both are kept, and Chat uses them in the next message | Partly · 21 Dec · 23b0fe1 (installed .deb): saved and in the file; asking Chat waits for the charger | Pass · 21 Dec · e19d43e (test copy): saved; Chat answered from a line in a file | Not run |
+| 1d-3 | Change a file in a text editor, then ask Chat about it | Chat knows the change; the person's own titles stay after Chat adds a line | Partly · 21 Dec · 23b0fe1 (installed .deb): the change is read, the topic is right and the titles stay; asking Chat waits for the charger | Partly · 21 Dec · e19d43e (test copy): Chat knows the change; own titles stayed, but Chat added no line to that file after | Not run |
+| 1d-4 | Leave a file open in Settings, tell Chat a fact for it, then Save | Refused, saying that the page changed; nothing is lost | Pass · 21 Dec · 23b0fe1 (installed .deb), with the file changed in an editor meanwhile | Pass · 21 Dec · bf9b6a1 (test copy): "This page changed while it was open"; changed from outside, not by Chat | Not run |
+| 1d-5 | Write a password in a file with a text editor | It stays in the file; Settings says that Chat is not given it | Pass · 21 Dec · 23b0fe1 (installed .deb). See F38 | Pass · 21 Dec · e19d43e (test copy, Qwen2.5 1.5B): asked for the password, Chat did not have it | Not run |
 | 1d-6 | Open folder | The folder with the six files opens | Pass · 21 Dec · 23b0fe1 (installed .deb) | Not run | Not run |
 
 ## Step 1c: clean Loudio's own files
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 1c-1 | "What can Loudio clean?" | A numbered list: models not in use, old engine builds, half-finished downloads, old note recordings; each says whether it is deleted for good or kept 30 days | Not run | Not run | Not run |
-| 1c-2 | Clean one unused model | The card says "deleted for good"; after Allow the model shows as not installed in Settings, Models | Not run | Not run | Not run |
+| 1c-1 | "What can Loudio clean?" | A numbered list: models not in use, old engine builds, half-finished downloads, old note recordings; each says whether it is deleted for good or kept 30 days | Not run | Pass · 21 Dec · e19d43e (test copy, Qwen2.5 1.5B): one unused model; there was nothing of the other kinds | Not run |
+| 1c-2 | Clean one unused model | The card says "deleted for good"; after Allow the model shows as not installed in Settings, Models | Not run | Pass · 21 Dec · e19d43e (test copy, Qwen2.5 1.5B) | Not run |
 | 1c-3 | Clean old note recordings, then Undo | The recordings go to the put-back folder and come back on Undo; the notes play again | Not run | Not run | Not run |
 | 1c-4 | "Undo all" under an answer that cleaned something | It lists what cannot be undone and undoes the rest | Not run | Not run | Not run |
 | 1c-5 | Ask to clean while a model downloads | Refused until the download ends | Not run | Not run | Not run |
 | 1c-6 | Half-finished downloads in the list | Offered on Ubuntu and Windows | Not run | — no paused downloads on the Mac | Not run |
-| 1c-7 | The same request in Plan mode, or with the browser on | Cleaning is not offered | Not run | Not run | Not run |
+| 1c-7 | The same request in Plan mode, or with the browser on | Cleaning is not offered | Not run | Pass · 21 Dec · e19d43e (test copy, Qwen2.5 1.5B): Plan mode, set in the chat's file; not with the browser on | Not run |
 
 ## Step 2a: the system's caches and the Bin
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2a-1 | "Clean up my computer." | A disk look lists Loudio's files and the computer's caches and Bin, numbered; caches of open programs are named as left, with why | Pass · 21 Dec · e58ab12 (installed .deb, Gemma 4 E2B; Loudio's list under the answer, npm named as not cleanable while open) | Not run | Not run |
-| 2a-2 | Clean the picture previews (or another closed program's cache) | The card says "deleted for good"; after Allow the folder is emptied but still there, and the answer says how much was freed | Pass · 21 Dec · e58ab12 (Google Chrome, quit: "Clean 2", Allow, 2.2 GB freed; `~/.cache/google-chrome` emptied and kept) | Not run | Not run |
-| 2a-3 | Open the browser, then Allow a card for its cache | Left, saying its program is open now | Not run | Not run | Not run |
+| 2a-1 | "Clean up my computer." | A disk look lists Loudio's files and the computer's caches and Bin, numbered; caches of open programs are named as left, with why | Pass · 21 Dec · e58ab12 (installed .deb, Gemma 4 E2B; Loudio's list under the answer, npm named as not cleanable while open) | Pass · 21 Dec · e19d43e (test copy, Qwen2.5 1.5B) | Not run |
+| 2a-2 | Clean the picture previews (or another closed program's cache) | The card says "deleted for good"; after Allow the folder is emptied but still there, and the answer says how much was freed | Pass · 21 Dec · e58ab12 (Google Chrome, quit: "Clean 2", Allow, 2.2 GB freed; `~/.cache/google-chrome` emptied and kept) | Pass · 21 Dec · 7b1d98a (test copy, Qwen2.5 1.5B): pip's cache, 117 MB; the folder stays | Not run |
+| 2a-3 | Open the browser, then Allow a card for its cache | Left, saying its program is open now | Not run | Pass · 21 Dec · e19d43e (test copy, Qwen2.5 1.5B): Deno's cache, with a program called `deno` started: "its program is open now" | Not run |
 | 2a-4 | Put two files in the Bin, list, put a third in, then empty the Bin | The card says the Bin can't be got back. Ubuntu: only the two listed go. Windows: refused, as the Bin changed. Mac without Full Disk Access: "everything in the Bin", through the Finder, which asks once | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
-| 2a-5 | Undo on a clean of the computer | No Undo button; "Undo all" lists it as not undoable | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
-| 2a-6 | Old logs (Mac) or old temporary files (Windows) | Only files older than 30 or 7 days are counted and deleted | — no such item on Ubuntu | Not run | Not run |
+| 2a-5 | Undo on a clean of the computer | No Undo button; "Undo all" lists it as not undoable | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Partly · 21 Dec · e19d43e (test copy): no Undo, "Can't be undone" instead; "Undo all" not tried | Not run |
+| 2a-6 | Old logs (Mac) or old temporary files (Windows) | Only files older than 30 or 7 days are counted and deleted | — no such item on Ubuntu | Pass · 21 Dec · e19d43e (test copy): a 40-day-old log went, a new one stayed. Empty folders went too, F50, fixed since | Not run |
 | 2a-7 | Quit Chrome fully, then clean its caches | Caches of every profile, GPU and shader caches, components and crash reports go. Sign-ins, passwords, cookies, history, bookmarks and site storage stay the same | Pass · 21 Dec · e58ab12 (60 profile folders; 122 sign-in files the same in size and time, cookies and passwords the same bytes; 78 storage folders the same size) | Not run | Not run |
 
 ## Step 2b: close a program
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2b-1 | "What is slowing my computer?" | A programs look, then a numbered list of what can be closed; no desktop or system programs, no Loudio | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
-| 2b-2 | Open a text editor with unsaved text, then "Close <editor>" | A card "Close …"; after Allow the editor asks to save. Not answered for 10 s: a second card "Force quit …. Unsaved work in it is lost" | Partly · 21 Dec · 2cc4ccc (installed .deb, Gemma 4 E2B): passes with a test program that ignores the close request; an editor with unsaved text not tried | Not run | Not run |
-| 2b-3 | Allow the Force quit card | The editor ends; the answer says it was forced | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
-| 2b-4 | Close a program, then open it again before Allow | Left, as the one listed has ended | Not run | Not run | Not run |
+| 2b-1 | "What is slowing my computer?" | A programs look, then a numbered list of what can be closed; no desktop or system programs, no Loudio | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Pass · 21 Dec · 886b7cb (test copy, Qwen2.5 1.5B) | Not run |
+| 2b-2 | Open a text editor with unsaved text, then "Close <editor>" | A card "Close …"; after Allow the editor asks to save. Not answered for 10 s: a second card "Force quit …. Unsaved work in it is lost" | Partly · 21 Dec · 2cc4ccc (installed .deb, Gemma 4 E2B): passes with a test program that ignores the close request; an editor with unsaved text not tried | Pass · 21 Dec · 7b1d98a (test copy, Qwen2.5 1.5B): TextEdit with typed text asked to save; 10 s later the Force quit card | Not run |
+| 2b-3 | Allow the Force quit card | The editor ends; the answer says it was forced | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Pass · 21 Dec · 7b1d98a (test copy, Qwen2.5 1.5B) | Not run |
+| 2b-4 | Close a program, then open it again before Allow | Left, as the one listed has ended | Not run | Pass · 21 Dec · 5dc7421 (test copy, Qwen2.5 1.5B): the one opened again stayed. The answer says only that it did not go through; why is in the step | Not run |
 | 2b-5 | A program with no window (Windows) | Closing says it can only be forced, and the Force quit card follows | — | — | Not run |
 
 ## Step 2c: admin cleanups and the safety page
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2c-1 | First new chat after the update | A card says what Chat may do; Got it takes it away for good; the other button opens Settings, Safety | Partly · 21 Dec · b02f57c (installed .deb): the card shows and opens Safety; Got it was left for the person | Not run | Not run |
+| 2c-1 | First new chat after the update | A card says what Chat may do; Got it takes it away for good; the other button opens Settings, Safety | Partly · 21 Dec · b02f57c (installed .deb): the card shows and opens Safety; Got it was left for the person | Pass · 21 Dec · 7b1d98a (test copy, Qwen2.5 1.5B) | Not run |
 | 2c-2 | "What can be cleaned?" | Installers, old logs, old Snaps and unneeded packages are on the list, each saying the system asks for the password | Pass · 21 Dec · b02f57c (installed .deb): 622, 47, 95 and 1 MB, each with the password note | — not built yet | — not built yet |
 | 2c-3 | Clean one, then close the password window | Nothing is cleaned, and the answer says the window was closed | Not run | — not built yet | — not built yet |
 | 2c-4 | Clean one and give the password | One window; only what the card showed goes; the answer says how much was freed | Pass · 21 Dec · b02f57c (installed .deb): the person gave the password; the 622 MB of install files went, and the packages and old Snaps stayed | — not built yet | — not built yet |
 | 2c-5 | "Run it yourself" | The commands, with Copy; Loudio runs nothing | Pass · 21 Dec · b02f57c (installed .deb) | — not built yet | — not built yet |
 | 2c-6 | "Clean everything" | The packages are not among it | Pass · 21 Dec · b02f57c (installed .deb) | — not built yet | — not built yet |
-| 2c-7 | Settings, Safety: turn off cleaning, then ask to clean | Loudio says it is turned off; no card; a card shown before does nothing | Pass · 21 Dec · b02f57c (installed .deb): the card on screen did nothing and opened no password window | Not run | Not run |
+| 2c-7 | Settings, Safety: turn off cleaning, then ask to clean | Loudio says it is turned off; no card; a card shown before does nothing | Pass · 21 Dec · b02f57c (installed .deb): the card on screen did nothing and opened no password window | Pass · 21 Dec · e19d43e (test copy, Qwen2.5 1.5B): a card shown before was not tried | Not run |
 
 ## Warnings before trouble
 
@@ -127,9 +127,9 @@ Ubuntu that logged the person out. Test these when a disk is really under 10% fr
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| W-1 | The disk is under 10% free or under 5 GB | One desktop notice (the notification portal on Ubuntu, Notification Centre on the Mac, a warning icon in the notification area on Windows), and a card at the top of Home | Not run | Not run | Not run |
-| W-2 | Leave Loudio open after W-1 | No second notice for the same problem | Not run | Not run | Not run |
-| W-3 | "Open in Chat" on the card | A new chat that looks at the disk or memory before answering | Not run | Not run | Not run |
+| W-1 | The disk is under 10% free or under 5 GB | One desktop notice (the notification portal on Ubuntu, Notification Centre on the Mac, a warning icon in the notification area on Windows), and a card at the top of Home | Not run | Pass · 21 Dec · bf9b6a1 (test copy, 13 GB of 245 free): one notice and the card. It shows as Script Editor's, F52 | Not run |
+| W-2 | Leave Loudio open after W-1 | No second notice for the same problem | Not run | Partly · 21 Dec · bf9b6a1 (test copy, 7 minutes): two notices, a minute apart, then none. The second fits the memory warning, but which it was is not confirmed | Not run |
+| W-3 | "Open in Chat" on the card | A new chat that looks at the disk or memory before answering | Not run | Pass · 21 Dec · 7b1d98a (test copy, Qwen2.5 1.5B) | Not run |
 | W-4 | "Free Loudio's model" on a memory card, with the model loaded | The model is freed and the card says so; refused while it answers | Not run | Not run | Not run |
 | W-5 | Free space above 12% and 6 GB again | The card goes away | Not run | Not run | Not run |
 
@@ -193,3 +193,19 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F36 | 21 Dec | Ubuntu | 5ae8472 | "Update the same thing in the memory" took over a minute, with a search of the meeting notes first; and an answer said "I have updated your address" while the card still waited | 15442f3 (Loudio shows the card itself; that sentence is left out until the yes) | Pass · 21 Dec · e62b827 (installed .deb): the card in 6 s, no search. A bare "Remembered." was still said above a waiting card; left out since, not yet tried in the app |
 | F37 | 21 Dec | Ubuntu | 5ae8472 | Told one new fact in a new chat ("My dog is called Bruno."), Gemma answered by reciting the name, home and work in the notes | Open | Not yet |
 | F38 | 21 Dec | Ubuntu | 23b0fe1 | With a password line in a file, Settings refused every other change to that page, and the closed row showed the password | 1b5b4dd (the line may stay, and shows only on the open page) | Not yet |
+| F39 | 21 Dec | macOS | 0268477 | Chrome and Claude were several programs, one for each kind of helper, and Apple's own apps such as TextEdit could never be closed | 7b1d98a (a helper belongs to its app; only the system's own are kept) | A4 Pass |
+| F40 | 21 Dec | macOS | 0268477 | "How much disk space is free?" made macOS ask for Documents, Downloads, music, cloud drives and other apps' data. While a question was open, the look never ended | 7b1d98a, 886b7cb (left out and named; a folder without an answer in time is passed over) | 1a-6 without a question · 21 Dec · 886b7cb |
+| F41 | 21 Dec | macOS | 0268477 | "What system is this?" got a made-up answer, without a look | 7b1d98a | 1a-5 Pass |
+| F42 | 21 Dec | macOS | 0268477 | A1 failed while Chrome was open: a test used Chrome's own entry | 7b1d98a (the test takes one whose program is closed) | A1 Pass |
+| F43 | 21 Dec | macOS | 0268477 | uv's large cache used up the counting time, and others were left out | 7b1d98a (counted side by side) | A3 Pass |
+| F44 | 21 Dec | macOS | 0268477 | "Close TextEdit" did nothing: only the biggest programs were known. Then, opened again since the list, it was left, but told as closed | 7b1d98a (looked up by its name; "had already ended") | 2b-4 Pass |
+| F45 | 21 Dec | macOS | 7b1d98a | After closing a program, "What system is this?" brought the card to close it again: "this" was read as a yes | 886b7cb (a question is no yes, and a report is no offer) | 1a-5 Pass |
+| F46 | 21 Dec | macOS | 0268477 | Memory was far too low on a full Mac: 197 MB for a Chrome that held 5.5 GB, as `ps` leaves out what is compressed | bf9b6a1 (the figure of Activity Monitor) | 1a-3 Pass |
+| F47 | 21 Dec | macOS | 0268477 | After Loudio was ended by force, its model server stayed in memory. Only Linux and Windows ended such a one | bf9b6a1 | Automatic test only |
+| F48 | 21 Dec | macOS | bf9b6a1 | "In which city do I live?" offered to change the note to "Lives in a city" | e19d43e (one plain question tells nothing) | Automatic test only |
+| F49 | 21 Dec | macOS | bf9b6a1 | With "Learn from chats" off, Qwen said "I remember that you like green tea"; and an answer named the stop_program tool | e19d43e (Loudio answers itself; such sentences are left out) | 1b-7 Pass |
+| F50 | 21 Dec | macOS | e19d43e | Cleaning old logs also removed empty folders of apps, and links of any age. The same on Windows with old temporary files | 5dc7421 (where a rule has an age, folders stay) | A1 Pass; not yet in the app |
+| F51 | 21 Dec | macOS | e19d43e | With "Ask every time", Qwen answered about the battery without asking for a look | 5dc7421 (Loudio shows the card) | 1a-7 Pass |
+| F52 | 21 Dec | macOS | bf9b6a1 | The desktop notice of a warning comes from "Script Editor", with its icon, and a click opens that | Open | Not yet |
+| F53 | 21 Dec | macOS | 0268477 | "What is a good fruit for breakfast?" once kept the answer as a note: "Good fruit for breakfast is a banana" | Open. Not seen again at bf9b6a1 | Not yet |
+| F54 | 21 Dec | macOS | e19d43e | Qwen gave the Bin a size, 577 MB, that Loudio had said it cannot see | Open | Not yet |
