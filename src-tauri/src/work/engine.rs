@@ -1117,12 +1117,13 @@ fn first_calls(chat: &Chat, learn: bool) -> Vec<(&'static str, Value)> {
             calls.push((memory::REMEMBER, json!({ "text": note })));
         }
     }
-    // "Ask every time" asks before each look, so the model asks there.
-    if calls.is_empty() && chat.mode != Mode::Every {
+    // In "Ask every time" each of these is a card first. Left to a small model
+    // there, no look was asked for and the answer was made up.
+    if calls.is_empty() {
         calls.extend(computer::topics_in(text).into_iter().map(|topic| (computer::TOOL, json!({ "topic": topic }))));
     }
     // The search leaves out common words itself, so the whole question goes in.
-    if calls.is_empty() && chat.mode != Mode::Every && about_notes(text) {
+    if calls.is_empty() && about_notes(text) {
         calls.push(("search_notes", json!({ "words": text })));
     }
     calls
@@ -2169,6 +2170,8 @@ mod tests {
         assert_eq!(first("Remember that I like tea")[0], (memory::REMEMBER, json!({ "text": "I like tea" })));
         assert_eq!(first("How much disk space is free?")[0].1, json!({ "topic": "disk" }));
         assert!(first("What is the capital of Australia?").is_empty());
+        let asks = chat(Area::Chat, Mode::Every, vec![user("How is my battery?")]);
+        assert_eq!(first_calls(&asks, true)[0].1, json!({ "topic": "battery" }));
         let mut closing = chat(Area::Chat, Mode::Changes, vec![user("Force quit Firefox")]);
         let proc = stop::Proc { pid: 7, start: "1".into() };
         closing.cleanable = vec![clean::Listed {

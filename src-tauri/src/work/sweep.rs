@@ -363,9 +363,12 @@ pub fn check_again(id: &str, paths: &[PathBuf], newest_ms: u64, cutoff_ms: Optio
 }
 
 /// Deletes what a folder holds, keeping the folder. Files in use are left.
+/// Where only older files go, everything else stays: the folders in it too,
+/// which an app may expect to find.
 /// Returns the space freed and how many files stayed.
 pub fn empty(folder: &Path, cutoff_ms: Option<u64>) -> (u64, u64) {
     let (mut freed, mut left) = (0, 0);
+    let is_kept = |meta: &fs::Metadata| cutoff_ms.is_some_and(|cutoff| modified_ms(meta) > cutoff);
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = entry.path();
         let Ok(meta) = fs::symlink_metadata(&path) else { continue };
@@ -373,10 +376,14 @@ pub fn empty(folder: &Path, cutoff_ms: Option<u64>) -> (u64, u64) {
             let (more, stayed) = empty(&path, cutoff_ms);
             freed += more;
             left += stayed;
-            let _ = fs::remove_dir(&path);
+            if cutoff_ms.is_none() {
+                let _ = fs::remove_dir(&path);
+            }
         } else if meta.file_type().is_symlink() {
-            let _ = fs::remove_file(&path);
-        } else if !cutoff_ms.is_some_and(|cutoff| modified_ms(&meta) > cutoff) {
+            if !is_kept(&meta) {
+                let _ = fs::remove_file(&path);
+            }
+        } else if !is_kept(&meta) {
             match fs::remove_file(&path) {
                 Ok(()) => freed += taken(&meta),
                 Err(_) => left += 1,
@@ -578,6 +585,7 @@ mod tests {
         write(&logs.join("old.log"), 4096);
         write(&logs.join("app/old.log"), 4096);
         write(&logs.join("new.log"), 4096);
+        fs::create_dir_all(logs.join("quiet-app")).unwrap();
         make_old(&logs.join("old.log"), 40);
         make_old(&logs.join("app/old.log"), 40);
         let cutoff = Some(now_ms() - 30 * DAY_MS);
@@ -585,7 +593,9 @@ mod tests {
         assert_eq!(measure.files, 2);
         let (freed, left) = empty(&logs, cutoff);
         assert!(freed >= 8192 && left == 0, "{freed} {left}");
-        assert!(logs.join("new.log").exists() && !logs.join("app").exists() && logs.exists());
+        assert!(logs.join("new.log").exists() && !logs.join("app/old.log").exists());
+        // An app's folder stays, though nothing is in it.
+        assert!(logs.join("app").exists() && logs.join("quiet-app").exists());
         let _ = fs::remove_dir_all(&logs);
     }
 
