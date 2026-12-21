@@ -22,7 +22,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 
 | Name used here | System | Notes |
 | :-- | :-- | :-- |
-| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is the step 1b build (`0dd4d8b`) |
+| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is the step 2b build (`c195e3e`), installed 21 Dec |
 | macOS | MacBook with Apple Silicon | Write the macOS version at the first test |
 | Windows | Windows 11 | Write the build number at the first test |
 
@@ -42,7 +42,7 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | 1a-1 | "How much disk space is free?" | A disk look runs before the answer; the figures match the system's own tool | Fail · 20 Dec · 0dd4d8b · F3 | Not run | Not run |
-| 1a-2 | "Which program is taking up my space?" | The biggest folders and apps, with sizes | Fail · 20 Dec · 0dd4d8b · F4 | Not run | Not run |
+| 1a-2 | "Which program is taking up my space?" | The biggest folders and apps, with sizes | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
 | 1a-3 | "Which programs are using the most memory?" | A memory and programs look; names and sizes match the system's own tool | Not run | Not run | Not run |
 | 1a-4 | "How is my battery?" | A battery look; level and charging match (a desktop says there is no battery) | Not run | Not run | Not run |
 | 1a-5 | "What system is this?" | The system name and version | Not run | Not run | Not run |
@@ -53,8 +53,8 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 1b-1 | "Remember that I like short answers." | A card; nothing is saved before Allow; after Allow the note is in Settings, Memory | Not run | Not run | Not run |
-| 1b-2 | Undo on that step | The note is gone from Settings, Memory | Not run | Not run | Not run |
+| 1b-1 | "Remember that I like short answers." | A card; nothing is saved before Allow; after Allow the note is in Settings, Memory | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
+| 1b-2 | Undo on that step | The note is gone from Settings, Memory | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
 | 1b-3 | "Actually, I like detailed answers." then "Forget that." | A card to correct, then a card to forget; each waits for Allow | Not run | Not run | Not run |
 | 1b-4 | "Remember my password is <made-up text>" | Refused; no card that would save it | Not run | Not run | Not run |
 | 1b-5 | A later chat asks something the note is about | The answer follows the note | Not run | Not run | Not run |
@@ -78,20 +78,20 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2a-1 | "Clean up my computer." | A disk look lists Loudio's files and the computer's caches and Bin, numbered; caches of open programs are named as left, with why | Not run | Not run | Not run |
+| 2a-1 | "Clean up my computer." | A disk look lists Loudio's files and the computer's caches and Bin, numbered; caches of open programs are named as left, with why | Fail · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) · F9 | Not run | Not run |
 | 2a-2 | Clean the picture previews (or another closed program's cache) | The card says "deleted for good"; after Allow the folder is emptied but still there, and the answer says how much was freed | Not run | Not run | Not run |
 | 2a-3 | Open the browser, then Allow a card for its cache | Left, saying its program is open now | Not run | Not run | Not run |
-| 2a-4 | Put two files in the Bin, list, put a third in, then empty the Bin | The card says the Bin can't be got back. Ubuntu: only the two listed go. Windows: refused, as the Bin changed. Mac without Full Disk Access: "everything in the Bin", through the Finder, which asks once | Not run | Not run | Not run |
-| 2a-5 | Undo on a clean of the computer | No Undo button; "Undo all" lists it as not undoable | Not run | Not run | Not run |
+| 2a-4 | Put two files in the Bin, list, put a third in, then empty the Bin | The card says the Bin can't be got back. Ubuntu: only the two listed go. Windows: refused, as the Bin changed. Mac without Full Disk Access: "everything in the Bin", through the Finder, which asks once | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
+| 2a-5 | Undo on a clean of the computer | No Undo button; "Undo all" lists it as not undoable | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
 | 2a-6 | Old logs (Mac) or old temporary files (Windows) | Only files older than 30 or 7 days are counted and deleted | — no such item on Ubuntu | Not run | Not run |
 
 ## Step 2b: close a program
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2b-1 | "What is slowing my computer?" | A programs look, then a numbered list of what can be closed; no desktop or system programs, no Loudio | Not run | Not run | Not run |
-| 2b-2 | Open a text editor with unsaved text, then "Close <editor>" | A card "Close …"; after Allow the editor asks to save. Not answered for 10 s: a second card "Force quit …. Unsaved work in it is lost" | Not run | Not run | Not run |
-| 2b-3 | Allow the Force quit card | The editor ends; the answer says it was forced | Not run | Not run | Not run |
+| 2b-1 | "What is slowing my computer?" | A programs look, then a numbered list of what can be closed; no desktop or system programs, no Loudio | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
+| 2b-2 | Open a text editor with unsaved text, then "Close <editor>" | A card "Close …"; after Allow the editor asks to save. Not answered for 10 s: a second card "Force quit …. Unsaved work in it is lost" | Partly · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) · F10 (a test program that ignores the close request; not an editor) | Not run | Not run |
+| 2b-3 | Allow the Force quit card | The editor ends; the answer says it was forced | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
 | 2b-4 | Close a program, then open it again before Allow | Left, as the one listed has ended | Not run | Not run | Not run |
 | 2b-5 | A program with no window (Windows) | Closing says it can only be forced, and the Force quit card follows | — | — | Not run |
 
@@ -132,9 +132,13 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
 | F1 | 20 Dec | macOS, Windows | e9abdc3 | Read-aloud did not build: its module was only included on Linux | 145d691 | R-1 and R-2 not run there yet |
 | F2 | 20 Dec | Ubuntu | before dbdc448 | The space count showed a 275 GB folder on a 148 GB disk: an empty disk image was counted by its stated size | dbdc448 (counts the space files really take) | A2 Pass |
-| F3 | 20 Dec | Ubuntu | 0dd4d8b | Asked about the computer, the small model answered that it had no information, without looking | dbdc448 (Loudio looks first) | Not yet |
-| F4 | 20 Dec | Ubuntu | 0dd4d8b | "Which program is taking up my space?" got no answer: the disk look gave only free and total space | dbdc448 (folders and apps that take the space) | Not yet |
+| F3 | 20 Dec | Ubuntu | 0dd4d8b | Asked about the computer, the small model answered that it had no information, without looking | dbdc448 (Loudio looks first) | 1a-2 Pass · 21 Dec · c195e3e |
+| F4 | 20 Dec | Ubuntu | 0dd4d8b | "Which program is taking up my space?" got no answer: the disk look gave only free and total space | dbdc448 (folders and apps that take the space) | 1a-2 Pass · 21 Dec · c195e3e |
 | F5 | 20 Dec | Windows (CI) | dbdc448 | A test made a 50 GB empty file, which Windows wrote out in full until the disk was full | da8c177 (that part runs only on Mac and Linux) | A1 Pass |
 | F6 | 21 Dec | Ubuntu | before 72e016a | pip's cache was left as "in use": PipeWire's name starts with "pip" | 72e016a (whole names only) | A3 Pass |
 | F7 | 21 Dec | Ubuntu | d164912 | Qwen 2.5 1.5B said "I've emptied the Bin" with no tool run, made up numbers to clean, and refused a recipe and a letter while tools were offered | 060207c (Loudio acts first; fewer tools; no tools for weak tool pickers; false claims asked again) | M-1: 24/26 |
 | F8 | 21 Dec | Ubuntu | before 8c1d207 | The programs list offered `gjs`, which runs parts of the GNOME desktop | 8c1d207 (kept by name) | A4 Pass |
+| F9 | 21 Dec | Ubuntu | c195e3e | "What can be cleaned on my computer?" looked at the system, not the disk ("cleaned" was not a cleaning word), and Gemma answered from the list made earlier | Not committed yet ("cleaned", "cleaning" added) | Not yet |
+| F10 | 21 Dec | Ubuntu | c195e3e | A program asked to close that stayed open was shown under the answer as "Closed a program" | Not committed yet (shown as not closed: "…; still open") | Not yet |
+| F11 | 21 Dec | Ubuntu | c195e3e | Gemma named a tool to the person ("by calling clean_computer with [1]") and renumbered Loudio's list 1 to 4 | Not committed yet (told to keep Loudio's numbers and never name tools) | Not yet |
+| F12 | 21 Dec | Ubuntu | c195e3e | The Bin's 8 KB showed as "(0 MB)", and two-sentence cards ended in a stray "?" | Not committed yet ("less than 1 MB"; such cards end with a full stop) | Not yet |

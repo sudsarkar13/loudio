@@ -27,6 +27,10 @@ interface Turn {
 	isWaiting: boolean;
 }
 
+/** A card's words as a question. One that says more after its question, like
+ * "Close Firefox. Each is asked to close…", reads as it is. */
+const asking = (label: string) => (label.includes(". ") ? `${label}.` : `${label}?`);
+
 function turnsOf({ messages, summarized }: Chat): Turn[] {
 	const turns: Turn[] = [];
 	messages.forEach((message, at) => {
@@ -73,7 +77,7 @@ function WaitingStep({ step, area, onAnswer }: { step: ChatStep; area: Chat["are
 		<section className="ask-card" aria-label={step.label}>
 			<h3>
 				<ShieldQuestion size={16} aria-hidden="true" />
-				{step.label}?
+				{asking(step.label)}
 				{step.change ?
 					<DiffCount change={step.change} />
 				:	null}

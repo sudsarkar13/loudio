@@ -245,7 +245,8 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool) ->
              numbers the person wants. To free space on the computer, look at the disk, then call clean_computer with \
              the numbers the person wants. To close a program, look at what is running, then call stop_program with \
              the numbers the person wants. Anything else on the computer you can only look at, not change; say so if \
-             asked.\n",
+             asked. Keep Loudio's own numbers, like [4], when you show its lists, and speak of what you can do in plain \
+             words, never by a tool's name.\n",
         );
     } else if chat.area == Area::Chat {
         told.push_str("You can only look at the computer, not change anything on it; say so if asked to clean or stop something.\n");
@@ -756,8 +757,13 @@ async fn use_stop(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Val
     if closed.is_empty() && still_open.is_empty() {
         return Outcome::failed(label, result);
     }
-    let done_label = if closed.is_empty() { label } else { clean::stop_label(&closed, force, true) };
-    Outcome { still_open, ..Outcome::done(done_label, result) }
+    // Nothing closed: the step did not do what it says, and the Force quit card follows.
+    if closed.is_empty() {
+        let left: Vec<clean::Item> = listed.iter().filter(|listed| still_open.contains(&listed.number)).map(|listed| listed.item.clone()).collect();
+        let label = format!("{}; still open", clean::stop_label(&left, false, true));
+        return Outcome { still_open, status: StepStatus::Failed, ..Outcome::done(label, result) };
+    }
+    Outcome { still_open, ..Outcome::done(clean::stop_label(&closed, force, true), result) }
 }
 
 /// A memory change always waits for the person's OK, in every mode.

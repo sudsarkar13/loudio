@@ -59,7 +59,7 @@ pub fn topics_in(text: &str) -> Vec<&'static str> {
     let has = |phrases: &[&str]| phrases.iter().any(|phrase| text.contains(&format!(" {phrase} ")));
     let about_loudio = words.iter().any(|word| word.starts_with("loudio"));
     let mut topics = Vec::new();
-    let cleaning = has(&["clean", "clean up", "cleanup", "free up", "cache", "caches", "bin", "trash", "recycle bin", "thumbnails"]);
+    let cleaning = has(&["clean", "cleaned", "cleaning", "clean up", "cleanup", "free up", "cache", "caches", "bin", "trash", "recycle bin", "thumbnails"]);
     let disk = has(&[
                 "storage", "disk", "disks", "hard drive", "ssd", "free space", "space left", "how much space", "drive space",
                 "my space", "taking space", "taking up", "takes up", "take up", "using space", "uses space", "space is used",
@@ -97,7 +97,7 @@ pub fn topics_in(text: &str) -> Vec<&'static str> {
         (
             "loudio",
             (about_loudio && has(&["files", "file", "space", "storage", "size", "clean", "models", "folder", "take", "takes", "use", "uses"]))
-                || has(&["clean", "clean up", "cleanup", "free up"]),
+                || has(&["clean", "cleaned", "cleaning", "clean up", "cleanup", "free up"]),
         ),
     ];
     for (topic, is_asked) in asked {
@@ -131,7 +131,9 @@ pub async fn look(app: &AppHandle, topic: &str) -> Result<String> {
 }
 
 pub(super) fn size(bytes: u64) -> String {
-    if bytes >= 1_000_000_000 {
+    if bytes > 0 && bytes < 500_000 {
+        "less than 1 MB".into()
+    } else if bytes >= 1_000_000_000 {
         format!("{:.1} GB", bytes as f64 / 1e9)
     } else {
         format!("{} MB", (bytes + 500_000) / 1_000_000)
@@ -1040,6 +1042,8 @@ mod tests {
     fn figures_are_rounded_for_people() {
         assert_eq!(size(6_340_000_000), "6.3 GB");
         assert_eq!(size(820_400_000), "820 MB");
+        assert_eq!(size(8_192), "less than 1 MB");
+        assert_eq!(size(0), "0 MB");
         assert_eq!(percent(3, 4), 75);
         assert_eq!(memory_size(8 << 30), "8 GB");
         assert_eq!(memory_size(6_450 << 20), "6.3 GB");
@@ -1221,6 +1225,7 @@ mod tests {
         assert_eq!(asked("Which version of Ubuntu am I running?"), ["system"]);
         assert_eq!(asked("Do I have enough room to download a 20 GB game?"), ["disk"]);
         assert_eq!(asked("My computer feels full, can you check?"), ["disk"]);
+        assert_eq!(asked("What can be cleaned on my computer?"), ["disk", "loudio"]);
         assert_eq!(asked("Can you tell me which program is taking up my space so I can at least fix that?"), ["disk"]);
         assert_eq!(asked("Which program is using the most?"), ["programs"]);
         // Nothing about the computer, or words that only look like it.
