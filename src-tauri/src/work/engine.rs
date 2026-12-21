@@ -213,6 +213,10 @@ const NOT_DONE: &str = "No tool ran, so nothing was done. Call the tool now, or 
 const STILL_NOT_DONE: &str =
     "Nothing was changed yet. Ask again, naming what to change or its number in the list, and Loudio will show it for your OK.";
 
+const NO_NOTE_CHANGED: &str =
+    "No note was changed. Tell me what is different, for example “My office is on the second floor”, and I will show the note for your OK.";
+const NOTE_TO_CHANGE: &str = "This is how the note would read. It changes once you say yes.";
+
 /// What the person lets Chat do on this computer: Settings, Safety.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct May {
@@ -1183,7 +1187,10 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
         calls = vec![(memory::FORGET, json!({ "number": number }))];
     }
     if let Some((memory::REMEMBER, arguments)) = calls.first() {
-        let said = remember_asked(app, chat, arguments["text"].as_str().unwrap_or_default());
+        let text = arguments["text"].as_str().unwrap_or_default();
+        let notes = memory::list(app).unwrap_or_default();
+        let change = memory::change_in(app, &notes, text).await;
+        let said = remember_asked(app, chat, &notes, text, change);
         chats::update(app, &chat.id, |chat| chat.messages.extend(said))?;
         return Ok(true);
     }
@@ -1278,6 +1285,16 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
 
         let calls: Vec<&ToolCall> = turn.calls.iter().filter(|call| !call.name.is_empty()).collect();
         let learned = if calls.is_empty() && !turn.stopped { learn_from(app, &chat, &notes, learn).await } else { Vec::new() };
+        // A small model says that it changed the note. Loudio says what is so.
+        let asks_to_update = matches!(chat.messages.iter().rev().find(|message| matches!(message, Message::User { .. })),
+            Some(Message::User { text, .. }) if memory::asks_to_update(text));
+        if asks_to_update && learn && calls.is_empty() && !turn.stopped && chat.area == Area::Chat && !did_something(&chat) {
+            if !learned.is_empty() {
+                turn.text = NOTE_TO_CHANGE.into();
+            } else if memory::says_it_changed(&turn.text) {
+                turn.text = NO_NOTE_CHANGED.into();
+            }
+        }
         // Told it did something no tool did: asked once more, and the untrue words are not kept.
         if calls.is_empty() && learned.is_empty() && !turn.stopped && chat.area == Area::Chat && claims_done(&turn.text) && !did_something(&chat) {
             // The window drops the words it was shown.
@@ -1387,16 +1404,33 @@ async fn learn_from(app: &AppHandle, chat: &Chat, notes: &[Note], learn: bool) -
     };
     let Message::User { text, .. } = &chat.messages[at] else { return Vec::new() };
     let has_step = chat.messages[at..].iter().any(|message| matches!(message, Message::Step { tool, .. } if memory::is_tool(tool)));
-    if has_step || !memory::about_self(text) {
+    let asks = memory::asks_to_update(text);
+    if has_step || !(asks || memory::about_self(text)) {
         return Vec::new();
     }
     // One that was undone or refused in this chat is not kept again.
     let was_shown = |note: &str| {
         chat.messages.iter().any(|message| matches!(message, Message::Step { arguments, .. } if arguments["text"] == note))
     };
+    let change = memory::change_in(app, notes, &if asks { said_lately(chat) } else { text.clone() }).await;
+    if asks {
+        return change.and_then(|change| keep_note(app, chat, change).ok()).into_iter().collect();
+    }
     let facts = memory::facts_in(app, text).await;
-    let arguments = facts.iter().filter(|fact| !was_shown(fact)).filter_map(|fact| memory::as_note(notes, fact));
-    arguments.filter_map(|arguments| keep_note(app, chat, arguments).ok()).collect()
+    let new = facts.iter().filter(|fact| !was_shown(fact) && !change.as_ref().is_some_and(|change| memory::is_in_change(notes, change, fact)));
+    let arguments = new.filter_map(|fact| memory::as_note(notes, fact));
+    let change = change.clone().filter(|change| !was_shown(change["text"].as_str().unwrap_or_default()));
+    change.into_iter().chain(arguments).filter_map(|arguments| keep_note(app, chat, arguments).ok()).collect()
+}
+
+/// The person's last few messages, for one that speaks of them: "Update that in the memory too".
+fn said_lately(chat: &Chat) -> String {
+    let said = chat.messages.iter().filter_map(|message| match message {
+        Message::User { text, .. } if text.chars().count() <= 400 => Some(text.as_str()),
+        _ => None,
+    });
+    let said: Vec<&str> = said.collect();
+    said[said.len().saturating_sub(3)..].join("\n")
 }
 
 /// A new fact in the person's own words is kept at once, with Undo. One that
@@ -1432,10 +1466,9 @@ fn keep_note(app: &AppHandle, chat: &Chat, arguments: Value) -> Result<Message> 
 
 /// What Loudio does and says when the person plainly asks it to remember
 /// something, with no need of the model.
-fn remember_asked(app: &AppHandle, chat: &Chat, text: &str) -> Vec<Message> {
+fn remember_asked(app: &AppHandle, chat: &Chat, notes: &[Note], text: &str, change: Option<Value>) -> Vec<Message> {
     let say = |text: String| Message::Assistant { text, thought: None, at_ms: chats::now_ms() };
-    let notes = memory::list(app).unwrap_or_default();
-    let Some(arguments) = memory::as_note(&notes, text) else {
+    let Some(arguments) = change.or_else(|| memory::as_note(notes, text)) else {
         return vec![say(format!("I remember that already: “{text}”."))];
     };
     match keep_note(app, chat, arguments) {
@@ -1558,7 +1591,8 @@ mod tests {
     /// Not a check of Loudio but of a model: whether it offers to remember what
     /// a person says in passing, and uses the notes it is given. Run like
     /// `tool_choice_by_a_model`; THINK is a thinking budget in tokens, and
-    /// PART=used runs the second half instead, or its questions with ONLY in them.
+    /// PART=used runs the second half instead, or its questions with ONLY in them,
+    /// and PART=changed the notes that are put right.
     #[tokio::test]
     #[ignore]
     async fn memory_by_a_model() {
@@ -1593,6 +1627,52 @@ mod tests {
             ("I want to clean my computer.", false),
             ("How do I change my password?", false),
         ];
+        let note = |number: u32, text: &str| Note {
+            number,
+            text: text.into(),
+            kind: memory::Kind::Person,
+            by: memory::By::You,
+            made_ms: 1,
+            changed_ms: 1,
+            used_ms: 0,
+        };
+        if std::env::var("PART").is_ok_and(|part| part == "changed") {
+            let notes = [
+                note(1, "Name is Ravi Kumar"),
+                note(2, "Lives in Kolkata, West Bengal"),
+                note(3, "Home address is Flat no. 204, 15A, Lake View Road, Green Park Colony, Near City Library"),
+                note(4, "Has a dog called Bruno"),
+                note(5, "Works as a teacher in Pune"),
+            ];
+            let mut right = 0;
+            let said = [
+                ("my address pin code is 700029", 3, "700029"),
+                ("The pin code of my home address is 700029.", 3, "700029"),
+                ("My flat number is 304, not 204.", 3, "304"),
+                ("No, my address is wrong. It is Lake View Street, not Lake View Road.", 3, "Street"),
+                ("My dog Bruno is a beagle.", 4, "beagle"),
+                ("Actually my dog is called Max, not Bruno.", 4, "Max"),
+                ("I teach maths, I am a maths teacher in Pune.", 5, "maths"),
+                ("my address pin code is 700029\nNow please tell me my full address.\nYou should update the same thing in the memory itself also.", 3, "700029"),
+                ("Now please tell me my full address.", 0, ""),
+                ("What is my dog called?", 0, ""),
+                ("My dog is sick today, what should I do?", 0, ""),
+                ("I also have a cat called Milo.", 0, ""),
+                ("Write my address on one line.", 0, ""),
+                ("My friend Arun lives in Pune.", 0, ""),
+                ("My phone pin code is 482159", 0, ""),
+                ("Is there a good library near my home?", 0, ""),
+            ];
+            for (text, number, has) in said {
+                let is_read = memory::about_self(text) || memory::asks_to_update(text);
+                let change = if is_read { memory::change_on(port, &notes, text).await } else { None };
+                let ok = change.as_ref().map_or(number == 0, |change| change["replaces"] == number && change["text"].as_str().unwrap().contains(has));
+                right += ok as u32;
+                println!("{} {}\n      {}", if ok { "ok   " } else { "WRONG" }, text.replace('\n', " / "), change.map_or("none".into(), |change| change.to_string()));
+            }
+            println!("Changed as expected: {right} of {}", said.len());
+            return;
+        }
         let mut right = 0;
         let used_only = std::env::var("PART").is_ok_and(|part| part == "used");
         for (text, keeps) in said.into_iter().filter(|_| !used_only) {
@@ -1615,15 +1695,6 @@ mod tests {
             return;
         }
 
-        let note = |number: u32, text: &str| Note {
-            number,
-            text: text.into(),
-            kind: memory::Kind::Person,
-            by: memory::By::You,
-            made_ms: 1,
-            changed_ms: 1,
-            used_ms: 0,
-        };
         let notes = [
             note(1, "Name is Ravi"),
             note(2, "Vegetarian"),

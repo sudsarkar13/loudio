@@ -262,6 +262,122 @@ fn facts_said(said: &str, message: &str) -> Vec<String> {
     kept
 }
 
+// --- A note put right ---------------------------------------------------------------
+
+/// Whether a message plainly asks to change what is remembered: "Update that in
+/// the memory too". What to change was said just before.
+pub fn asks_to_update(text: &str) -> bool {
+    const KEPT: [&str; 11] = [
+        " the memory ", " your memory ", " my memory ", " in memory ", " to memory ", " that note ", " saved note ", " saved notes ",
+        " your note ", " your notes ", " memory too ",
+    ];
+    const ASKING: [&str; 10] = ["how", "what", "why", "when", "where", "who", "did", "do", "does", "write"];
+    let words = words_of(text);
+    let line = format!(" {} ", words.join(" "));
+    let changes = words.iter().any(|word| ["update", "change", "correct", "fix", "edit", "add"].contains(&word.as_str()));
+    // A longer one is about a text or a story, not a note.
+    changes
+        && words.len() <= 25
+        && !words.first().is_some_and(|word| ASKING.contains(&word.as_str()))
+        && KEPT.iter().any(|kept| line.contains(kept))
+}
+
+/// Whether an answer says that a note was changed.
+pub fn says_it_changed(answer: &str) -> bool {
+    let answer = answer.to_lowercase();
+    ["updated", "changed", "corrected", "added", "saved", "noted", "remember"].iter().any(|word| answer.contains(word))
+}
+
+/// The notes a message may put right or add to: those that share a word with it.
+pub fn may_change<'a>(notes: &'a [Note], said: &str) -> Vec<&'a Note> {
+    let own = keywords(said);
+    notes.iter().filter(|note| !keywords(&note.text).is_disjoint(&own)).take(8).collect()
+}
+
+const CHANGE: &str = "You keep short notes about a person. You read some notes and what the person just said. If they correct \
+    one of the notes, or give a missing detail of the very thing it is about, answer with its number and the whole note as it \
+    should read now: keep every word of it that is still true. If they only ask or talk about it, or speak of something else, \
+    answer 0 and an empty text.";
+
+const CHANGE_EXAMPLES: [(&str, &str); 3] = [
+    ("Notes:\n3. Office address is 4 Hill Road, Pune\n\nThey said: The office is on the second floor.", r#"{"note":3,"text":"Office address is 4 Hill Road, second floor, Pune"}"#),
+    ("Notes:\n2. Has a cat called Milo\n\nThey said: What should I feed my cat?", r#"{"note":0,"text":""}"#),
+    ("Notes:\n5. Sister Tara lives in Delhi\n\nThey said: No, my sister lives in Jaipur, not Delhi.", r#"{"note":5,"text":"Sister Tara lives in Jaipur"}"#),
+];
+
+fn change_question(notes: &[&Note], said: &str) -> String {
+    let list: Vec<String> = notes.iter().map(|note| format!("{}. {}", note.number, note.text)).collect();
+    format!("Notes:\n{}\n\nThey said: {said}", list.join("\n"))
+}
+
+/// Written in the order of the alphabet: the note is chosen before its text is written.
+fn change_schema() -> Value {
+    serde_json::json!({
+        "type": "object",
+        "properties": { "note": { "type": "integer" }, "text": { "type": "string" } },
+        "required": ["note", "text"],
+    })
+}
+
+/// What to call `remember` with to put right the note a message corrects or adds to.
+pub async fn change_in(app: &AppHandle, notes: &[Note], said: &str) -> Option<Value> {
+    let near = may_change(notes, said);
+    if near.is_empty() || said.chars().count() > MOST_SAID {
+        return None;
+    }
+    let wait = std::time::Duration::from_secs(30);
+    let answer = crate::rewrite::chat(app, CHANGE, &CHANGE_EXAMPLES, &change_question(&near, said), 160, wait, Some(change_schema())).await;
+    change_said(&answer.ok()?, &near, said)
+}
+
+/// For measuring a model: `change_in` on a server already running.
+#[cfg(test)]
+pub async fn change_on(port: u16, notes: &[Note], said: &str) -> Option<Value> {
+    let near = may_change(notes, said);
+    if near.is_empty() {
+        return None;
+    }
+    let answer = crate::rewrite::chat_at(port, CHANGE, &CHANGE_EXAMPLES, &change_question(&near, said), change_schema()).await.unwrap();
+    change_said(&answer, &near, said)
+}
+
+/// The change in the model's answer, when each word and number of the new note
+/// is in the old one or in what was said. Only a correction may drop a word.
+fn change_said(answer: &str, notes: &[&Note], said: &str) -> Option<Value> {
+    const CORRECTS: [&str; 17] = [
+        "not", "no", "wrong", "incorrect", "correct", "correction", "mistake", "actually", "instead", "change", "changed", "update",
+        "updated", "now", "longer", "moved", "isn",
+    ];
+    const JOINING: [&str; 5] = ["who", "which", "and", "with", "the"];
+    // "I also have a cat" is a note of its own, not more about the dog.
+    let lower = said.to_lowercase();
+    if ["also have", "also a ", "another "].iter().any(|more| lower.contains(more)) {
+        return None;
+    }
+    let answer: Value = serde_json::from_str(answer).ok()?;
+    let old = notes.iter().find(|note| Some(u64::from(note.number)) == answer["note"].as_u64())?;
+    let text = checked(answer["text"].as_str()?.trim().trim_end_matches('.')).ok()?;
+    let (was, new, own) = (words_of(&old.text), words_of(&text), words_of(said));
+    let is_known = |word: &String| word.chars().count() < 3 && !word.chars().any(|c| c.is_ascii_digit()) || JOINING.contains(&word.as_str()) || was.contains(word) || own.contains(word);
+    let drops = keywords(&old.text).difference(&keywords(&text)).next().is_some();
+    let adds = new.iter().any(|word| !was.contains(word));
+    let corrects = own.iter().any(|word| CORRECTS.contains(&word.as_str()));
+    if !new.iter().all(is_known) || !(adds || drops) || (drops && !corrects) || keywords(&old.text).is_disjoint(&keywords(&text)) {
+        return None;
+    }
+    Some(serde_json::json!({ "text": text, "replaces": old.number }))
+}
+
+/// Whether a fact is what a changed note now says, so it is not kept beside it.
+pub fn is_in_change(notes: &[Note], change: &Value, fact: &str) -> bool {
+    let old = notes.iter().find(|note| Some(u64::from(note.number)) == change["replaces"].as_u64());
+    let mut added = keywords(change["text"].as_str().unwrap_or_default());
+    if let Some(old) = old {
+        added = added.difference(&keywords(&old.text)).cloned().collect();
+    }
+    !added.is_disjoint(&keywords(fact))
+}
+
 /// What to call `remember` with for a fact, or nothing when a note says it
 /// already. A new name, home, job, diet or way of answering is a change to the
 /// old one.
@@ -365,8 +481,26 @@ pub fn checked(text: &str) -> Result<String> {
     Ok(text)
 }
 
+/// In India the postal code is called the PIN code. Six digits with a word of an
+/// address are one, unless something that has a PIN to keep secret is named.
+fn is_postal(text: &str) -> bool {
+    const PLACE: [&str; 13] =
+        ["address", "postal", "post", "postcode", "zip", "live", "lives", "city", "town", "village", "district", "road", "street"];
+    const LOCKED: [&str; 20] = [
+        "bank", "card", "atm", "upi", "debit", "credit", "account", "phone", "mobile", "sim", "lock", "locker", "door", "gate", "alarm",
+        "safe", "login", "app", "laptop", "computer",
+    ];
+    let words = words_of(text);
+    let has = |any: &[&str]| words.iter().any(|word| any.contains(&word.as_str()));
+    let is_code = |word: &String| word.len() == 6 && !word.starts_with('0') && word.chars().all(|c| c.is_ascii_digit());
+    words.iter().any(is_code) && has(&PLACE) && !has(&LOCKED)
+}
+
 fn is_secret(text: &str) -> bool {
-    let lower = text.to_lowercase();
+    let mut lower = text.to_lowercase();
+    if is_postal(text) {
+        lower = lower.replace("pin", "postal");
+    }
     const WORDS: [&str; 18] = [
         "password", "passwd", "passcode", "pin code", "pin is", "pin number", "api key", "secret key",
         "private key", "access token", "-----begin", "account number", "bank account", "iban", "ifsc",
@@ -827,6 +961,55 @@ mod tests {
     }
 
     #[test]
+    fn a_note_is_put_right_only_with_what_was_said() {
+        let notes = [note(1, "Name is Ravi", 1), note(2, "Home address is 5 Lake Road, Kolkata", 1)];
+        let change = |said: &str, answer: &str| change_said(answer, &may_change(&notes, said), said).map(|change| change["text"].as_str().unwrap().to_string());
+        let said = "my address pin code is 700001";
+        let new = "Home address is 5 Lake Road, Kolkata, PIN code 700001";
+        assert_eq!(change(said, &format!(r#"{{"note":2,"text":"{new}"}}"#)).as_deref(), Some(new));
+        for wrong in [
+            // Another number, a word nobody said, a part that got lost, no change, and no such note.
+            r#"{"note":2,"text":"Home address is 5 Lake Road, Kolkata, PIN code 700010"}"#,
+            r#"{"note":2,"text":"Home address is 5 Lake Road, Kolkata, India, 700001"}"#,
+            r#"{"note":2,"text":"Home address is Kolkata, PIN code 700001"}"#,
+            r#"{"note":2,"text":"Home address is 5 Lake Road, Kolkata"}"#,
+            r#"{"note":1,"text":"Name is Ravi, 700001"}"#,
+            r#"{"note":0,"text":""}"#,
+        ] {
+            assert_eq!(change(said, wrong), None, "{wrong}");
+        }
+        let said = "No, my address is 7 Lake Road, not 5.";
+        assert_eq!(change(said, r#"{"note":2,"text":"Home address is 7 Lake Road, Kolkata"}"#).as_deref(), Some("Home address is 7 Lake Road, Kolkata"));
+
+        let notes = [note(4, "Has a dog called Bruno", 1), note(2, "Home address is 5 Lake Road, Kolkata", 1)];
+        let change = |said: &str, answer: &str| change_said(answer, &may_change(&notes, said), said);
+        assert!(change("My dog Bruno is a beagle.", r#"{"note":4,"text":"Has a dog called Bruno, who is a beagle"}"#).is_some());
+        assert!(change("I also have a cat called Milo.", r#"{"note":4,"text":"Has a dog called Bruno, has a cat called Milo"}"#).is_none());
+
+        let made = serde_json::json!({ "text": new, "replaces": 2 });
+        assert!(is_in_change(&notes, &made, "Address PIN code is 700001"));
+        assert!(!is_in_change(&notes, &made, "Has a dog called Bruno"));
+    }
+
+    #[test]
+    fn asking_to_update_the_memory_is_heard() {
+        for said in ["You should update the same thing in the memory itself also.", "Please correct that note.", "Add it to your memory too"] {
+            assert!(asks_to_update(said), "{said}");
+        }
+        for said in [
+            "How do I change a note?",
+            "Add more memory, 16 GB of RAM",
+            "What is in your memory?",
+            "Update my computer",
+            "Write a note to my teacher and correct the spelling.",
+            "Add a thank-you note for my colleague",
+            "Fix the grammar in this note: see you soon",
+        ] {
+            assert!(!asks_to_update(said), "{said}");
+        }
+    }
+
+    #[test]
     fn asking_to_forget_finds_the_one_note() {
         let note = |number, text: &str| Note { number, text: text.into(), kind: Kind::Person, by: By::Chat, made_ms: 1, changed_ms: 1, used_ms: 0 };
         let notes = [note(1, "Name is Ravi"), note(2, "Has a dog called Bruno"), note(3, "Has a cat called Mina")];
@@ -916,12 +1099,19 @@ mod tests {
             "Key x9f8e7d6c5b4a3f2e1d0c9b8a7",
             "PIN is 4821",
             "IFSC SBIN0001234",
+            "PIN code is 700001",
+            "UPI pin is 482159, address 5 Lake Road",
+            "Address of the bank, card pin code 482159",
+            "Door pin code at my address is 482159",
+            "Address pin code is 4821",
         ] {
             assert!(checked(secret).is_err(), "{secret}");
         }
         assert_eq!(checked("  Lives in   Kolkata ").unwrap(), "Lives in Kolkata");
         assert!(checked("Born in 1990, has 2 cats").is_ok());
         assert!(checked("Phone +91 98300 12345").is_ok());
+        assert!(checked("Address PIN code is 700001").is_ok());
+        assert!(checked("Home address is 5 Lake Road, Kolkata, pin code 700001").is_ok());
         assert!(checked(&"a".repeat(MOST_CHARS + 1)).is_err());
         assert!(checked("   ").is_err());
     }
