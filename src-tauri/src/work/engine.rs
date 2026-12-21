@@ -1128,12 +1128,27 @@ fn first_calls(chat: &Chat, learn: bool) -> Vec<(&'static str, Value)> {
     calls
 }
 
+/// An answer without the sentences that name one of Loudio's tools. A small
+/// model copies them from what a look says: "using the stop_program tool".
+fn without_tool_names(answer: &str) -> String {
+    let names = [clean::TOOL, clean::COMPUTER_TOOL, computer::TOOL, stop::TOOL];
+    let is_said = |text: &str| !names.iter().any(|name| text.contains(name));
+    if is_said(answer) {
+        return answer.to_string();
+    }
+    let lines = answer.lines().filter_map(|line| {
+        let kept: Vec<&str> = line.split_inclusive(". ").filter(|sentence| is_said(sentence)).collect();
+        (line.is_empty() || !kept.is_empty()).then(|| kept.concat().trim_end().to_string())
+    });
+    lines.collect::<Vec<_>>().join("\n").replace("\n\n\n", "\n\n").trim().to_string()
+}
+
 /// The answer with Loudio's own numbered list added, when it leaves out every
 /// number a look since the person's message gave.
 fn with_numbers(chat: &Chat, answer: &str) -> Option<String> {
     // A list the model copied may be out of date: Loudio writes its own.
-    let kept = clean::without_list(answer);
-    let changed = (kept.len() != answer.len()).then(|| kept.to_string());
+    let kept = without_tool_names(clean::without_list(answer));
+    let changed = (kept.len() != answer.len()).then(|| kept.clone());
     let shown: Vec<u32> = chat
         .messages
         .iter()
@@ -1189,6 +1204,11 @@ fn note_to_forget(app: &AppHandle, chat: &Chat) -> Option<u32> {
     memory::asked_to_forget(&memory::list(app).ok()?, text, last)
 }
 
+const NOT_LEARNING: &str = "I did not keep that: “Learn from chats” is turned off in Settings, under Memory. You can write it in \
+    one of the files there yourself, or turn it on and tell me again.";
+
+/// Does what the last message plainly asks before the model reads it. True
+/// where that was all of the answer.
 async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Result<bool> {
     // "Close TextEdit" of a program too small to be on the list.
     let named = match chat.messages.last() {
@@ -1196,6 +1216,13 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
         _ => None,
     };
     let chat = named.as_ref().unwrap_or(chat);
+    // Left to a small model, it says that it remembers.
+    let asked_to_keep = matches!(chat.messages.last(), Some(Message::User { text, .. }) if memory::asked_to_remember(text).is_some());
+    if !learn && cleans(chat) && asked_to_keep {
+        let said = Message::Assistant { text: NOT_LEARNING.into(), thought: None, at_ms: chats::now_ms() };
+        chats::update(app, &chat.id, |chat| chat.messages.push(said))?;
+        return Ok(true);
+    }
     let mut calls = first_calls(chat, learn);
     if let Some(number) = note_to_forget(app, chat) {
         calls = vec![(memory::FORGET, json!({ "number": number }))];
@@ -2127,6 +2154,14 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_never_names_a_tool() {
+        let said = "Chrome uses the most.\n\nYou can close these by using the stop_program tool. The system's own are not listed.\n\n- one";
+        assert_eq!(without_tool_names(said), "Chrome uses the most.\n\nThe system's own are not listed.\n\n- one");
+        assert_eq!(without_tool_names("Say \"clean 1\".\n\nCall clean_computer with it."), "Say \"clean 1\".");
+        assert_eq!(without_tool_names("Nothing.  To\n\n\n change"), "Nothing.  To\n\n\n change");
+    }
+
+    #[test]
     fn loudio_does_the_plain_requests_itself() {
         let first = |text: &str| first_calls(&chat(Area::Chat, Mode::Changes, vec![user(text)]), true);
         assert_eq!(first("What did we decide in yesterday's meeting about the budget?")[0].0, "search_notes");
@@ -2168,7 +2203,7 @@ mod tests {
         };
         closing.messages = vec![did, said("Forced firefox (1 MB) to quit."), user("Okay")];
         assert!(first_calls(&closing, true).is_empty());
-        // Not learning: the model says where to add the note.
+        // Not learning: Loudio says so itself, in `act_first`.
         assert!(first_calls(&chat(Area::Chat, Mode::Changes, vec![user("Remember that I like tea")]), false).is_empty());
         // Code tasks are the model's own.
         assert!(first_calls(&chat(Area::Code, Mode::Changes, vec![user("How much disk space is free?")]), true).is_empty());

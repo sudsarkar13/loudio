@@ -242,10 +242,25 @@ pub fn about_self(text: &str) -> bool {
     ];
     let lower = text.to_lowercase().replace('’', "'");
     text.chars().count() <= MOST_SAID
+        && !only_asks(&lower)
         && !words_of(&lower).iter().any(|word| ON_A_TEXT.contains(&word.as_str()))
         && lower
             .split(|c: char| c.is_whitespace() || (c.is_ascii_punctuation() && c != '\'') || c == '।')
             .any(|word| SELF.contains(&word))
+}
+
+/// Whether a message is one question and tells nothing: "In which city do I
+/// live?" had offered to change the note to "Lives in a city". "What can I cook,
+/// I'm vegetarian?" still tells something.
+fn only_asks(lower: &str) -> bool {
+    const ASKING: [&str; 10] = ["what", "what's", "which", "who", "whose", "where", "when", "why", "how", "do"];
+    // Not "I work" or "I like", which "Where do I work?" holds too.
+    const TELLING: [&str; 7] = [" i'm ", " i am ", " i've ", " i have ", " i can't ", " i cannot ", " i don't "];
+    let Some(asked) = lower.trim().strip_suffix('?') else { return false };
+    let spaced = format!(" {} ", asked.replace(',', " "));
+    !asked.contains(['.', '!', '?', '\n'])
+        && asked.split_whitespace().take(2).any(|word| ASKING.contains(&word))
+        && !TELLING.iter().any(|telling| spaced.contains(telling))
 }
 
 const FACTS: &str = "You read one message a person sent to their assistant. List the lasting facts it states about the \
@@ -1322,6 +1337,10 @@ mod tests {
         assert!(facts_said("not json", "I am Ravi").is_empty());
         assert!(about_self("I'm vegetarian") && about_self("मेरा नाम रवि है।") && !about_self("What is the capital of Italy?"));
         assert!(about_self("From now on, answer me in one sentence."));
+        for asked in ["In which city do I live?", "What is my dog called?", "Where do I work?"] {
+            assert!(!about_self(asked), "{asked}");
+        }
+        assert!(about_self("What can I cook, I'm vegetarian?") && about_self("I live in Pune. What can I see there?"));
         assert!(!about_self("Can you check my spelling: I lives in London.") && !about_self("Write an email saying I am sick"));
         assert!(!about_self(&format!("I {}", "word ".repeat(300))));
     }

@@ -73,6 +73,8 @@ publish a tag with no matching section.
 - Chat no longer says it closed a program that had already ended, and a question such as "What system
   is this?" after closing one no longer brings the card back.
 - "What system is this?" is answered from the computer, not made up.
+- With "Learn from chats" off, "remember that…" is answered by Loudio itself: it was not kept, and why.
+  A small model had said that it remembers. A question about yourself no longer offers to change a note.
 - On the Mac, a program's memory is what Activity Monitor gives. A full Mac moves memory out of sight, and
   Chat had said 197 MB for a Chrome that held 5.5 GB.
 - After a crash on the Mac, the model Loudio had loaded no longer stays in memory once it is used again.
