@@ -464,14 +464,17 @@ fn programs_listing(listed: &[Listed]) -> String {
     text
 }
 
+/// How Loudio's own list under an answer starts.
+pub const LIST_START: &str = "Loudio's list.";
+
 /// Loudio's list as the person reads it, for an answer that left its numbers out.
 pub fn for_person(listed: &[&Listed]) -> String {
     let programs = listed.iter().filter(|listed| listed.item.topic() == PROGRAMS).count();
     let first = listed.first().map_or(1, |listed| listed.number);
     let mut text = match programs {
-        0 => format!("Loudio's list. Say which to clean, like “clean {first}”:"),
-        all if all == listed.len() => format!("Loudio's list. Say which to close, like “close {first}”:"),
-        _ => "Loudio's list. Say which, by number:".to_string(),
+        0 => format!("{LIST_START} Say which to clean, like “clean {first}”:"),
+        all if all == listed.len() => format!("{LIST_START} Say which to close, like “close {first}”:"),
+        _ => format!("{LIST_START} Say which, by number:"),
     };
     for Listed { number, item } in listed {
         let note = match item {
@@ -482,6 +485,12 @@ pub fn for_person(listed: &[&Listed]) -> String {
         text.push_str(&format!("\n- [{number}] {}{note}", item.words()));
     }
     text
+}
+
+/// An answer without Loudio's list under it: the model is not shown the list,
+/// so it never copies numbers that may since have changed.
+pub fn without_list(answer: &str) -> &str {
+    answer.find(LIST_START).map_or(answer, |at| answer[..at].trim_end())
 }
 
 /// Finds the programs that may be closed, keeps the list in the chat and says it for the model.

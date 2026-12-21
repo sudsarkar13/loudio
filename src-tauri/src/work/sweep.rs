@@ -27,8 +27,10 @@ pub struct Known {
     /// `%APPDATA%/`. A `*` stands for any one folder, such as a browser profile.
     places: &'static [&'static str],
     /// Programs that use the folder: while one runs, it is left alone. A running
-    /// program matches by its whole name, or the start of it before a space, a
-    /// dash or a line ("google chrome helper", "firefox-bin"), in any case.
+    /// program matches by its whole name, or the start of it before a space or a
+    /// dash ("google chrome helper", "firefox-bin"), in any case. Helpers other
+    /// programs bring along, such as Electron's `chrome_crashpad_handler`, are
+    /// not the program.
     closed: &'static [&'static str],
     /// Only files older than this many days are cleaned; 0 means all of it.
     older_days: u64,
@@ -223,11 +225,12 @@ pub fn paths_of(known: &Known, home: &Path) -> Vec<PathBuf> {
     known.places.iter().filter_map(|place| place_path(place, home)).flat_map(|place| folders(&place)).collect()
 }
 
+/// Programs named like a browser that belong to others.
+const NOT_THE_BROWSER: [&str; 2] = ["chrome-devtools", "chrome-devtools-mcp"];
+
 fn is_running(known: &Known, running: &[String]) -> bool {
-    running.iter().any(|name| {
-        known.closed.iter().any(|closed| {
-            name.strip_prefix(closed).is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '-', '_']))
-        })
+    running.iter().filter(|name| !NOT_THE_BROWSER.contains(&name.as_str())).any(|name| {
+        known.closed.iter().any(|closed| name.strip_prefix(closed).is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '-'])))
     })
 }
 
@@ -558,6 +561,8 @@ mod tests {
         assert!(is_running(&chrome, &["chrome".into(), "bash".into()]));
         assert!(!is_running(&chrome, &["firefox".into()]));
         assert!(is_running(&chrome, &["chrome-sandbox".into()]));
+        // Electron apps and tools named after Chrome are not Chrome.
+        assert!(!is_running(&chrome, &["chrome_crashpad".into(), "chrome_crashpad_handler".into(), "chrome-devtools".into()]));
         // PipeWire is not pip.
         let pip = known("pip", "pip's cache", &[], &["pip"], 0);
         assert!(!is_running(&pip, &["pipewire".into(), "pipewire-pulse".into()]));

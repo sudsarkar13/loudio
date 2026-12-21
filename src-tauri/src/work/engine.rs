@@ -336,7 +336,7 @@ fn conversation(chat: &Chat, told: &str, most_result: usize, notes: &[Note]) -> 
                 }
                 all.push(json!({ "role": "user", "content": content }));
             }
-            Message::Assistant { text, .. } => all.push(json!({ "role": "assistant", "content": text })),
+            Message::Assistant { text, .. } => all.push(json!({ "role": "assistant", "content": clean::without_list(text) })),
             Message::Step { id, tool, arguments, result, .. } => {
                 let call = json!({ "id": id, "type": "function",
                     "function": { "name": tool, "arguments": arguments.to_string() } });
@@ -1027,6 +1027,9 @@ fn first_calls(chat: &Chat, learn: bool) -> Vec<(&'static str, Value)> {
 /// The answer with Loudio's own numbered list added, when it leaves out every
 /// number a look since the person's message gave.
 fn with_numbers(chat: &Chat, answer: &str) -> Option<String> {
+    // A list the model copied may be out of date: Loudio writes its own.
+    let kept = clean::without_list(answer);
+    let changed = (kept.len() != answer.len()).then(|| kept.to_string());
     let shown: Vec<u32> = chat
         .messages
         .iter()
@@ -1039,10 +1042,10 @@ fn with_numbers(chat: &Chat, answer: &str) -> Option<String> {
         .flat_map(|result| result.split('[').skip(1).filter_map(|after| after.split_once(']')?.0.parse::<u32>().ok()))
         .collect();
     let listed: Vec<&clean::Listed> = chat.cleanable.iter().filter(|listed| shown.contains(&listed.number)).collect();
-    if listed.is_empty() || listed.iter().any(|listed| answer.contains(&format!("[{}]", listed.number))) {
-        return None;
+    if listed.is_empty() || listed.iter().any(|listed| kept.contains(&format!("[{}]", listed.number))) {
+        return changed;
     }
-    Some(format!("{answer}\n\n{}", clean::for_person(&listed)))
+    Some(format!("{kept}\n\n{}", clean::for_person(&listed)).trim_start().to_string())
 }
 
 /// The answer just before the person's last message.
@@ -1659,6 +1662,9 @@ mod tests {
         let added = with_numbers(&talk, "You can clean pip's download cache.").unwrap();
         assert!(added.ends_with("\n- [3] pip's download cache (354 MB)") && !added.contains("[9]"));
         assert!(with_numbers(&talk, "Clean [3] to free 354 MB.").is_none());
+        // A list copied from an earlier answer, with a number now gone, is written again.
+        let copied = with_numbers(&talk, "You can clean pip.\n\nLoudio's list. Say which to clean, like “clean 3”:\n- [4] the Bin").unwrap();
+        assert!(copied.contains("- [3] pip's download cache") && !copied.contains("[4]"));
     }
 
     #[test]
