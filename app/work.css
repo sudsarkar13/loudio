@@ -986,6 +986,12 @@ button.work-tag:hover {
 	cursor: pointer;
 }
 
+.steps-line > svg,
+.steps-line > em {
+	flex: none;
+	white-space: nowrap;
+}
+
 .steps-line:hover {
 	color: var(--text);
 }

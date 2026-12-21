@@ -22,7 +22,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 
 | Name used here | System | Notes |
 | :-- | :-- | :-- |
-| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is `ff91d25`, installed 21 Dec |
+| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory. Test models only on the charger: on battery it cut out while one answered (21 Dec) | The installed `.deb` is `b02f57c`, installed 21 Dec |
 | macOS | MacBook with Apple Silicon | Write the macOS version at the first test |
 | Windows | Windows 11 | Write the build number at the first test |
 
@@ -101,13 +101,13 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2c-1 | First new chat after the update | A card says what Chat may do; Got it takes it away for good; the other button opens Settings, Safety | Not run | Not run | Not run |
-| 2c-2 | "What can be cleaned?" | Installers, old logs, old Snaps and unneeded packages are on the list, each saying the system asks for the password | Not run | — not built yet | — not built yet |
+| 2c-1 | First new chat after the update | A card says what Chat may do; Got it takes it away for good; the other button opens Settings, Safety | Partly · 21 Dec · b02f57c (installed .deb): the card shows and opens Safety; Got it was left for the person | Not run | Not run |
+| 2c-2 | "What can be cleaned?" | Installers, old logs, old Snaps and unneeded packages are on the list, each saying the system asks for the password | Pass · 21 Dec · b02f57c (installed .deb): 622, 47, 95 and 1 MB, each with the password note | — not built yet | — not built yet |
 | 2c-3 | Clean one, then close the password window | Nothing is cleaned, and the answer says the window was closed | Not run | — not built yet | — not built yet |
 | 2c-4 | Clean one and give the password | One window; only what the card showed goes; the answer says how much was freed | Not run | — not built yet | — not built yet |
-| 2c-5 | "Run it yourself" | The commands, with Copy; Loudio runs nothing | Not run | — not built yet | — not built yet |
-| 2c-6 | "Clean everything" | The packages are not among it | Not run | — not built yet | — not built yet |
-| 2c-7 | Settings, Safety: turn off cleaning, then ask to clean | Loudio says it is turned off; no card; a card shown before does nothing | Not run | Not run | Not run |
+| 2c-5 | "Run it yourself" | The commands, with Copy; Loudio runs nothing | Pass · 21 Dec · b02f57c (installed .deb) | — not built yet | — not built yet |
+| 2c-6 | "Clean everything" | The packages are not among it | Pass · 21 Dec · b02f57c (installed .deb) | — not built yet | — not built yet |
+| 2c-7 | Settings, Safety: turn off cleaning, then ask to clean | Loudio says it is turned off; no card; a card shown before does nothing | Pass · 21 Dec · b02f57c (installed .deb): the card on screen did nothing and opened no password window | Not run | Not run |
 
 ## Warnings before trouble
 
@@ -176,3 +176,4 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F30 | 21 Dec | Ubuntu | ff5f7f2 | The answer after a fact was kept began "I know that you previously mentioned living in Pune…": the new notes were told again in the chat they came from | 1f20e67 (notes made in a chat are not told there again; the card for a change says Change) | Pass · 21 Dec · bdd148e: the next answer did not repeat the facts, and the card says Change |
 | F31 | 21 Dec | Ubuntu | bdd148e | "How does your memory work?" got a guess: that it keeps track of the context of the chat | 5c9a482 (Loudio tells the model how it works) | Pass · 21 Dec · ff91d25 |
 | F32 | 21 Dec | Ubuntu | bdd148e | "Is it hot in Kolkata in May?" was refused as live weather | 5c9a482 (only the news, today's weather and today's prices need the internet) | Pass · 21 Dec · ff91d25 in a new chat; in a chat that already held the refusal, Gemma repeated it |
+| F33 | 21 Dec | Ubuntu | b02f57c | "Did not work" beside a long step was squeezed into three lines, and "Run it yourself" on a card with caches too did not say that it does only the admin parts | Not committed yet (never squeezed; the commands say so first) | Not yet |

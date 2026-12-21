@@ -606,7 +606,8 @@ pub fn propose(app: &AppHandle, chat: &str, arguments: &Value) -> Result<Vec<Ite
 /// What a person can run in a terminal instead of the card's admin cleanups.
 pub fn by_hand(items: &[Item]) -> Option<String> {
     let jobs = admin_jobs(items);
-    (!jobs.is_empty()).then(|| admin::by_hand(&jobs))
+    let rest = if jobs.len() < items.len() { "# Only the parts that need your password:\n" } else { "" };
+    (!jobs.is_empty()).then(|| format!("{rest}{}", admin::by_hand(&jobs)))
 }
 
 fn admin_jobs(items: &[Item]) -> Vec<&admin::Job> {
@@ -956,7 +957,8 @@ mod tests {
         assert_eq!(picked("Clean everything"), [1, 3]);
         assert_eq!(picked("Remove the packages nothing needs"), [2]);
         assert_eq!(picked("Clean the apt files"), [1]);
-        assert_eq!(by_hand(&[listed[0].item.clone(), listed[2].item.clone()]).as_deref(), Some("sudo apt-get clean"));
+        assert_eq!(by_hand(&[listed[0].item.clone()]).as_deref(), Some("sudo apt-get clean"));
+        assert_eq!(by_hand(&[listed[0].item.clone(), listed[2].item.clone()]).as_deref(), Some("# Only the parts that need your password:\nsudo apt-get clean"));
         assert_eq!(by_hand(&[listed[2].item.clone()]), None);
     }
 
