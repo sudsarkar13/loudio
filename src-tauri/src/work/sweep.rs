@@ -24,7 +24,8 @@ pub struct Known {
     /// In words, as the card says it.
     pub name: &'static str,
     /// From the home folder (`~/`) or, on Windows, `%LOCALAPPDATA%/` and
-    /// `%APPDATA%/`. A `*` stands for any one folder, such as a browser profile.
+    /// `%APPDATA%/`. A `*` stands for any one folder, such as a browser profile,
+    /// and `*.ShipIt` for one whose name ends so.
     places: &'static [&'static str],
     /// Programs that use the folder: while one runs, it is left alone. A running
     /// program matches by its whole name, or the start of it before a space or a
@@ -85,6 +86,9 @@ pub const KNOWN: &[Known] = &[
     known("npm", "npm's download cache", &["~/.npm/_cacache"], &["npm"], 0),
     known("yarn", "Yarn's download cache", &["~/.cache/yarn"], &["yarn"], 0),
     known("go", "Go's build cache", &["~/.cache/go-build"], &["go"], 0),
+    known("uv", "uv's download cache (Python)", &["~/.cache/uv"], &["uv", "uvx"], 0),
+    known("cargo", "Rust's download cache", &["~/.cargo/registry/cache", "~/.cargo/registry/src"], &["cargo", "rustc"], 0),
+    known("gradle", "Gradle's download cache", &["~/.gradle/caches"], &["gradle", "java"], 0),
 ];
 
 #[cfg(target_os = "macos")]
@@ -127,6 +131,16 @@ pub const KNOWN: &[Known] = &[
     known("pip", "pip's download cache", &["~/Library/Caches/pip"], &[], 0),
     known("npm", "npm's download cache", &["~/.npm/_cacache"], &["npm"], 0),
     known("yarn", "Yarn's download cache", &["~/Library/Caches/Yarn"], &[], 0),
+    known("uv", "uv's download cache (Python)", &["~/.cache/uv"], &["uv", "uvx"], 0),
+    known("cargo", "Rust's download cache", &["~/.cargo/registry/cache", "~/.cargo/registry/src"], &["cargo", "rustc"], 0),
+    known("gradle", "Gradle's download cache", &["~/.gradle/caches"], &["gradle", "java"], 0),
+    known("go", "Go's build cache", &["~/Library/Caches/go-build"], &["go"], 0),
+    known("deno", "Deno's download cache", &["~/Library/Caches/deno"], &["deno"], 0),
+    known("cocoapods", "CocoaPods' download cache", &["~/Library/Caches/CocoaPods"], &["pod"], 0),
+    known("xcode", "Xcode's build files", &["~/Library/Developer/Xcode/DerivedData"], &["xcode", "xcodebuild"], 0),
+    // Apps built on Electron keep each update they downloaded, long after it
+    // was installed: 1.4 GB of VS Code's on the first Mac this was tried on.
+    known("updates", "updates that apps downloaded and already installed", &["~/Library/Caches/*.ShipIt"], &["shipit"], 1),
     known("homebrew", "Homebrew's download cache", &["~/Library/Caches/Homebrew"], &["brew"], 0),
     known("logs", "app logs older than 30 days", &["~/Library/Logs"], &[], 30),
 ];
@@ -177,6 +191,9 @@ pub const KNOWN: &[Known] = &[
     known("yarn", "Yarn's download cache", &["%LOCALAPPDATA%/Yarn/Cache"], &["yarn"], 0),
     known("temp", "temporary files older than 7 days", &["%LOCALAPPDATA%/Temp"], &[], 7),
     known("crashdumps", "crash reports", &["%LOCALAPPDATA%/CrashDumps"], &[], 0),
+    known("uv", "uv's download cache (Python)", &["%LOCALAPPDATA%/uv/cache"], &["uv", "uvx"], 0),
+    known("cargo", "Rust's download cache", &["~/.cargo/registry/cache", "~/.cargo/registry/src"], &["cargo", "rustc"], 0),
+    known("gradle", "Gradle's download cache", &["~/.gradle/caches"], &["gradle", "java"], 0),
 ];
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
@@ -206,11 +223,16 @@ fn place_path(place: &str, home: &Path) -> Option<PathBuf> {
 fn folders(place: &Path) -> Vec<PathBuf> {
     let mut found = vec![PathBuf::new()];
     for part in place.components() {
-        if part == Component::Normal("*".as_ref()) {
+        let ending = match part {
+            Component::Normal(name) => name.to_str().and_then(|name| name.strip_prefix('*')),
+            _ => None,
+        };
+        if let Some(ending) = ending {
             found = found
                 .iter()
                 .flat_map(|folder| fs::read_dir(folder).into_iter().flatten().flatten())
                 .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                .filter(|entry| entry.file_name().to_string_lossy().ends_with(ending))
                 .map(|entry| entry.path())
                 .collect();
         } else {
@@ -285,14 +307,26 @@ pub struct Found {
 /// the person knows, for example, to close a browser first.
 pub fn find(home: &Path, now: u64, running: &[String], deadline: Instant) -> (Vec<Found>, Vec<String>) {
     let (mut found, mut left) = (Vec::new(), Vec::new());
-    for known in KNOWN {
-        let paths = paths_of(known, home);
-        if paths.is_empty() {
-            continue;
-        }
-        let cutoff_ms = (known.older_days > 0).then(|| now.saturating_sub(known.older_days * DAY_MS));
-        let Some(measure) = measure_all(&paths, cutoff_ms, deadline) else {
-            left.push(format!("{} (too big to count in time)", known.name));
+    // Side by side: one with a great many files would leave no time for the rest.
+    let counted: Vec<_> = std::thread::scope(|scope| {
+        let counting: Vec<_> = KNOWN
+            .iter()
+            .map(|known| {
+                scope.spawn(move || {
+                    let paths = paths_of(known, home);
+                    let cutoff_ms = (known.older_days > 0).then(|| now.saturating_sub(known.older_days * DAY_MS));
+                    let measure = (!paths.is_empty()).then(|| measure_all(&paths, cutoff_ms, deadline));
+                    (known, paths, cutoff_ms, measure)
+                })
+            })
+            .collect();
+        counting.into_iter().filter_map(|one| one.join().ok()).collect()
+    });
+    for (known, paths, cutoff_ms, measure) in counted {
+        let Some(measure) = measure else { continue };
+        let Some(measure) = measure else {
+            let why = if is_running(known, running) { "because its program is open: close it first" } else { "too many files to count in time" };
+            left.push(format!("{}, {why}", known.name));
             continue;
         };
         if measure.files == 0 || measure.bytes < 1_000_000 {
@@ -570,10 +604,51 @@ mod tests {
         assert!(!is_running(&known("thumbnails", "", &[], &[], 0), &["chrome".into()]));
     }
 
+    /// Learned from cleaning real computers. Each of these looks like a cache by
+    /// its name or its size, and is not one.
+    #[test]
+    fn what_only_looks_like_a_cache_is_never_on_the_list() {
+        let never = [
+            "docker",       // Its disk image can be the only copy of a database.
+            "node_modules", // A project does not start without it.
+            "_npx",         // Programs run from here, such as Claude's own tools.
+            "whisper", "huggingface", "models", // Models, not downloads that come back by themselves.
+            "hermes",       // Two programs have this name; one keeps `node` in it.
+            "pnpm",         // Shared with every project by links: cleaning frees next to nothing.
+            "cookies", "login data", "local storage", "indexeddb", "history", "bookmarks",
+            "documents", "desktop", "downloads",
+        ];
+        for known in KNOWN {
+            assert!(!known.places.is_empty() && known.places.iter().all(|place| place.starts_with(['~', '%'])), "{}", known.id);
+            for place in known.places {
+                let place = place.to_lowercase();
+                assert!(!never.iter().any(|word| place.contains(word)), "{place}");
+            }
+        }
+        let ids: std::collections::HashSet<_> = KNOWN.iter().map(|known| known.id).collect();
+        assert_eq!(ids.len(), KNOWN.len(), "an id is there twice");
+    }
+
+    #[test]
+    fn a_star_with_an_ending_finds_only_those_folders() {
+        let home = folder("ending");
+        for name in ["com.example.ShipIt", "com.example", "other.ShipIt"] {
+            write(&home.join("caches").join(name).join("a"), 10);
+        }
+        write(&home.join("caches/file.ShipIt"), 10);
+        let mut names: Vec<_> = folders(&home.join("caches/*.ShipIt")).iter().map(|path| path.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, ["com.example.ShipIt", "other.ShipIt"]);
+        assert_eq!(folders(&home.join("caches/*")).len(), 3);
+        let _ = fs::remove_dir_all(&home);
+    }
+
     #[test]
     fn a_folder_changed_since_the_list_is_left() {
         let home = folder("again");
-        let known = KNOWN.first().unwrap();
+        // One whose program is closed on this computer: Chrome may well be open.
+        let names = running_names();
+        let Some(known) = KNOWN.iter().find(|known| !known.places.is_empty() && !is_running(known, &names)) else { return };
         let place = place_path(known.places[0], &home);
         // Only where the first known place is under the home folder.
         let Some(place) = place.filter(|place| place.starts_with(&home)) else { return };

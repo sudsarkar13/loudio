@@ -228,7 +228,7 @@ GTK apps, Chrome and Electron apps do. Terminals do not: there the words are typ
 | Dictation in any app, the Bar, learning from fixes, editing by voice | Works | Works on GNOME 50 (Wayland). In terminals, dictation only | Dictation and the Bar work; learning and editing by voice are built, untested | Floating button, experimental |
 | Notes for calls | Works | Built, untested | Works; a real call is untested | Not built |
 | Call offer | Works | Works on GNOME | Built, untested | Not built |
-| Updates | Works | Built, untested | Built, untested | Not built |
+| Updates | Works | Works | Works | Not built |
 
 The full table, and what to build on each system, is in
 [FEATURE_GUIDE.md](FEATURE_GUIDE.md#2-what-works-on-each-system).

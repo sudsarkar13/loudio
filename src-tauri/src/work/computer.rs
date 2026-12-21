@@ -92,6 +92,7 @@ pub fn topics_in(text: &str) -> Vec<&'static str> {
                 "operating system", "os", "os version", "ubuntu version", "windows version", "macos version", "system version",
                 "version of ubuntu", "version of windows", "version of macos",
                 "kernel", "uptime", "computer model", "laptop model",
+                "what system", "which system", "what computer", "which computer", "what laptop", "which laptop", "what mac", "which mac",
             ]),
         ),
         (
@@ -240,6 +241,8 @@ fn count_in(folder: &Path, disk: u64, deadline: Instant) -> Vec<Counted> {
         .into_iter()
         .flatten()
         .flatten()
+        // Apple's film library: one more question from a Mac, about "Media".
+        .filter(|entry| !(cfg!(target_os = "macos") && entry.path().ends_with("Movies/TV")))
         .map(|entry| {
             let (bytes, finished) = bytes_until(&entry.path(), disk, deadline);
             Counted { name: entry.file_name().to_string_lossy().into_owned(), bytes, finished }
@@ -262,7 +265,14 @@ fn what_takes_space(home: &Path) -> String {
         return "What takes the space could not be counted.".into();
     };
     let deadline = Instant::now() + COUNTING;
-    let tops: Vec<PathBuf> = std::fs::read_dir(home).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
+    let left_out = folders_the_mac_asks_about(home);
+    let tops: Vec<PathBuf> = std::fs::read_dir(home)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| !left_out.contains(path))
+        .collect();
     let apps = app_folders(home);
     let (mut folders, apps) = std::thread::scope(|scope| {
         let folders: Vec<_> = tops
@@ -290,13 +300,38 @@ fn what_takes_space(home: &Path) -> String {
         (folders, apps)
     });
     folders.sort_by_key(|(folder, _)| std::cmp::Reverse(folder.bytes));
-    let text = space_words(&folders, &apps);
+    let mut text = space_words(&folders, &apps);
+    text.push_str(&left_out_words(&left_out));
     let finished = folders.iter().all(|(folder, _)| folder.finished)
         && apps.iter().all(|(_, apps)| apps.iter().all(|app| app.finished));
     if let (true, Ok(mut counted)) = (finished, COUNTED.lock()) {
         *counted = Some((Instant::now(), text.clone()));
     }
     text
+}
+
+/// Folders a Mac asks the person about before a program may look in them: one
+/// question each, for something as small as "how much space is free". None
+/// where Loudio has Full Disk Access, which covers them.
+fn folders_the_mac_asks_about(home: &Path) -> Vec<PathBuf> {
+    // Readable only with that access, and reading it never asks.
+    let has_full_access = || std::fs::File::open(home.join("Library/Application Support/com.apple.TCC/TCC.db")).is_ok();
+    if !cfg!(target_os = "macos") || has_full_access() {
+        return Vec::new();
+    }
+    ["Documents", "Desktop", "Downloads", "Music"].iter().map(|name| home.join(name)).filter(|folder| folder.is_dir()).collect()
+}
+
+fn left_out_words(folders: &[PathBuf]) -> String {
+    if folders.is_empty() {
+        return String::new();
+    }
+    let names: Vec<_> = folders.iter().filter_map(|folder| folder.file_name()).map(|name| name.to_string_lossy()).collect();
+    format!(
+        "\nNot counted, because macOS would ask about each: {}. They can be large. With Full Disk Access for Loudio, in \
+         System Settings, Privacy & Security, they are counted too.",
+        names.join(", ")
+    )
 }
 
 /// Where apps installed for everyone are kept, by how they were installed.
@@ -699,6 +734,14 @@ fn cores() -> f64 {
     std::thread::available_parallelism().map_or(1, |cores| cores.get()) as f64
 }
 
+/// The program a Mac's process belongs to. An app keeps its helpers inside
+/// itself: "…/Google Chrome.app/…/Google Chrome Helper" is Google Chrome.
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn program_of(path: &str) -> Option<String> {
+    let app = path.split('/').find_map(|part| part.strip_suffix(".app"));
+    app.or_else(|| path.rsplit('/').next()).map(str::to_string)
+}
+
 /// From the Mac's `ps -axo pid=,pcpu=,rss=,comm=`: its processor share is of
 /// one core, and its memory in kilobytes.
 #[cfg(any(target_os = "macos", test))]
@@ -709,8 +752,7 @@ fn parse_ps(text: &str, cores: f64) -> Vec<Process> {
             let _pid: u32 = fields.next()?.parse().ok()?;
             let cpu: f64 = fields.next()?.parse().ok()?;
             let kilobytes: u64 = fields.next()?.parse().ok()?;
-            let command = fields.collect::<Vec<_>>().join(" ");
-            let name = command.rsplit('/').next().filter(|name| !name.is_empty())?.to_string();
+            let name = program_of(&fields.collect::<Vec<_>>().join(" ")).filter(|name| !name.is_empty())?;
             Some(Process { name, memory: kilobytes * 1024, cpu: cpu / cores })
         })
         .collect()
@@ -1038,6 +1080,21 @@ fn loudio(app: &AppHandle) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asking_what_the_computer_is_looks_at_it() {
+        for asked in ["What system is this?", "Which Mac is this?", "what computer do I have"] {
+            assert_eq!(topics_in(asked), ["system"], "{asked}");
+        }
+        assert!(topics_in("What is a good filing system?").is_empty());
+    }
+
+    #[test]
+    fn folders_the_mac_would_ask_about_are_named_and_not_counted() {
+        assert_eq!(left_out_words(&[]), "");
+        let said = left_out_words(&["/Users/a/Documents".into(), "/Users/a/Desktop".into()]);
+        assert!(said.contains("Documents, Desktop"), "{said}");
+    }
 
     #[test]
     fn figures_are_rounded_for_people() {

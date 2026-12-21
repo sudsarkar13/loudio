@@ -1,0 +1,63 @@
+# What Loudio knows about cleaning a computer
+
+Learned from about ten rounds of cleaning a real Mac by hand between September and December 2026, and from
+[Xclense](https://github.com/sudsarkar13/xclense), the owner's own cleaning app (its `docs/macos-storage-reclaim.md`).
+Read this before adding to the list in `src-tauri/src/work/sweep.rs`. How cleaning works in Chat is in
+[SYSTEM_AND_MEMORY_PLAN.md](SYSTEM_AND_MEMORY_PLAN.md), step 2a.
+
+## What may be on the list
+
+All of it comes back by itself, by a download or a build. The program it belongs to has to be closed.
+
+| What | Mac | Ubuntu | Windows | Usual size |
+| :-- | :-- | :-- | :-- | :-- |
+| Browser caches (Chrome, Edge, Brave, Firefox) | Yes | Yes | Yes | 1 to 5 GB |
+| uv's download cache (Python) | Yes | Yes | Yes | 3 to 16 GB, back within days |
+| Updates apps downloaded and already installed (`*.ShipIt`) | Yes | Not there | Not looked into | 1 to 2 GB |
+| npm, Yarn, pip | Yes | Yes | Yes | 1 to 4 GB each |
+| Rust's and Gradle's downloads | Yes | Yes | Yes | 0.4 to 3 GB |
+| Go, Deno, CocoaPods, Homebrew, Xcode's build files | Yes | Go | Not yet | Under 1 GB, Xcode much more |
+| VS Code's caches, old app logs | Yes | VS Code | VS Code | Under 1 GB |
+
+## What is never on it
+
+A test in `sweep.rs` fails if one of these gets onto the list.
+
+| What | Why it looks like a cache | Why it is not |
+| :-- | :-- | :-- |
+| Docker's disk image | The biggest file on many computers | It can be the only copy of a database |
+| `node_modules` | Can be installed again | A project does not start without it |
+| `~/.npm/_npx` | It lies beside npm's cache | Programs run from it, such as the tools of an AI assistant |
+| Model folders (`whisper`, `huggingface`) | They lie in `.cache` | Gigabytes someone chose and waited for |
+| `~/.hermes` | React Native has a cache of that name | Another program of that name keeps the computer's `node` in it |
+| pnpm's store | It is large | Projects share its files by links: cleaning it freed next to nothing |
+| A browser's cookies, history, bookmarks, site storage | They lie beside its cache | Sign-ins and work are lost |
+| Documents, Desktop, Downloads | Large | The person's own files |
+
+## What fills a disk again
+
+In the order it was seen: a Rust project's `target` folder (8 to 33 GB, back within four days), uv's cache, npm's and
+Yarn's caches, a browser's cache. Cleaning them helps for a week, so look at these first the next time.
+
+**Not built: the build folders of projects.** They were the biggest find in most rounds, but they lie in the person's
+own folders, and the Safety page promises that those are never cleaned. If the owner wants it: only a folder that holds a
+valid `CACHEDIR.TAG` beside a `Cargo.toml`, through `cargo clean`, each project named on the card.
+
+## Lessons
+
+1. **Names lie.** Look at what is in a folder, and at what runs from it, before calling it a cache.
+2. **Count what a file really takes.** Docker's image said 228 GB on a disk of 228 GB, and took 8.7 GB.
+3. **What was deleted is not what was freed.** uv reported 11.8 GB, and the disk gained 1.2 GB: its files were shared.
+   Chrome's old copies of itself said 8.7 GB and gave 1.5 GB.
+4. **The Bin is on the same disk.** Moving things there frees nothing until it is emptied.
+5. **An open program is a reason to wait, not to force.** Quitting a browser can lose its open tabs.
+6. **A Mac asks for each folder.** Counting Documents, Desktop, Downloads or Music brings up a question for each, for
+   something as small as "how much space is free". Loudio leaves them out and says so, unless it has Full Disk Access.
+7. **Count side by side.** A cache with hundreds of thousands of files left no time for the others.
+8. **Say what a thing is before asking.** A folder once called "scratch files" held someone's work with an assistant.
+
+## Adding something
+
+Know which program owns it, that it comes back by itself, and what the person notices afterwards. Give it the names of
+the programs that use it. Look at its real size on a computer that has it (`cargo test --lib
+shows_what_can_be_cleaned -- --ignored --nocapture`), and write the row above.

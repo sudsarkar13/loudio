@@ -58,8 +58,20 @@ publish a tag with no matching section.
   browser caches while that browser is closed, VS Code's caches, package download caches, and on
   the Mac old app logs and on Windows old temporary files. Only folders on Loudio's own list are
   offered; the card says everything is deleted for good, and that the Bin can't be got back.
+- More can be cleaned: the download caches of uv, Rust and Gradle on every system, and on the Mac those
+  of Go, Deno and CocoaPods, Xcode's build files, and updates that apps downloaded and already installed.
 
 ### 🐛 Fixed Bugs & Issues
+- "Close TextEdit" shows its card at once, however little memory the program uses. Before, Chat could
+  close only the biggest programs, and only after listing them.
+- On the Mac, a program and its helpers are one: Chrome and Claude no longer show up several times, and
+  Apple's own apps, such as TextEdit, can be closed too.
+- On the Mac, asking about disk space no longer makes the system ask for your Documents, Desktop,
+  Downloads and music. Chat leaves those folders out, and says so.
+- "What system is this?" is answered from the computer, not made up.
+- One very large cache no longer uses up the counting time of the others.
+- Loudio's browser tells the model which days a train runs where a site shows them by colour only, and
+  keeps each train's name, times and fares on one line.
 - Chat's memory works in ordinary talk. Say something lasting about yourself, such as "I'm vegetarian,
   what can I cook?", and Loudio remembers it by itself and shows it under the answer, with Undo. It asks
   only before it changes a note you have, such as a new home, or forgets one. Before, only a message

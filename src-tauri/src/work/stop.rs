@@ -61,6 +61,8 @@ const KEPT_STARTS: [&str; 22] = [
     "systemd", "gnome-shell", "gnome-session", "gsd-", "gdm", "dbus", "pipewire", "wireplumber", "pulseaudio", "at-spi", "ibus",
     "xdg-", "gvfs", "polkit", "kwin", "plasma", "kded", "kglobalaccel", "mutter", "evolution-", "tracker-", "com.apple.",
 ];
+/// Apps that come with a Mac and are the person's to close, such as TextEdit.
+const MAC_APPS: [&str; 2] = ["/System/Applications/", "/System/Cryptexes/App/System/Applications/"];
 const KEPT_FOLDERS: [&str; 7] = ["/usr/libexec/", "/usr/lib/systemd/", "/usr/lib/xorg/", "/usr/sbin/", "/sbin/", "/System/", "/Library/Apple/"];
 
 fn is_kept(name: &str, path: Option<&Path>) -> bool {
@@ -71,7 +73,7 @@ fn is_kept(name: &str, path: Option<&Path>) -> bool {
     }
     let Some(path) = path else { return true };
     let path = path.to_string_lossy();
-    if KEPT_FOLDERS.iter().any(|folder| path.starts_with(folder)) {
+    if KEPT_FOLDERS.iter().any(|folder| path.starts_with(folder)) && !MAC_APPS.iter().any(|folder| path.starts_with(folder)) {
         return true;
     }
     // Windows' own programs live in its own folder.
@@ -91,15 +93,15 @@ fn own_tree(running: &[Running]) -> HashSet<u32> {
     }
 }
 
-/// The programs to offer, from processes as read: the person's own, not the
-/// system's, not Loudio's, those using the most memory or processor.
-fn pick(running: Vec<Running>) -> Vec<Found> {
+/// The programs that may be closed, from processes as read, each with its share
+/// of the processor: the person's own, not the system's, not Loudio's.
+fn together(running: Vec<Running>) -> Vec<(Found, f64)> {
     let own = own_tree(&running);
     let mut programs: HashMap<String, Vec<Running>> = HashMap::new();
     for process in running.into_iter().filter(|process| process.own_user && !own.contains(&process.pid) && !is_kept(&process.name, process.path.as_deref())) {
         programs.entry(process.name.trim_end_matches(".exe").to_string()).or_default().push(process);
     }
-    let mut found: Vec<(Found, f64)> = programs
+    programs
         .into_iter()
         .map(|(name, processes)| {
             let pids: HashSet<u32> = processes.iter().map(|process| process.pid).collect();
@@ -112,7 +114,12 @@ fn pick(running: Vec<Running>) -> Vec<Found> {
             };
             (program, processes.iter().map(|process| process.cpu).sum())
         })
-        .collect();
+        .collect()
+}
+
+/// The programs to offer: those using the most memory or processor.
+fn pick(running: Vec<Running>) -> Vec<Found> {
+    let mut found = together(running);
     found.sort_by_key(|(program, _)| std::cmp::Reverse(program.memory));
     let mut chosen: Vec<Found> = found.iter().take(MOST_BY_MEMORY).map(|(program, _)| program.clone()).collect();
     found.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -129,6 +136,26 @@ fn pick(running: Vec<Running>) -> Vec<Found> {
 /// measured over 0.8 s.
 pub fn find() -> Vec<Found> {
     pick(running())
+}
+
+/// Words in a program's name that say too little to know it by.
+const COMMON_WORDS: [&str; 10] = ["google", "microsoft", "visual", "studio", "code", "adobe", "apple", "desktop", "helper", "the"];
+
+/// Whether `text` names the program: in full, or by a word of its own, as
+/// "chrome" does Google Chrome.
+fn is_named(name: &str, text: &str) -> bool {
+    let words = |text: &str| -> Vec<String> {
+        text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_string).collect()
+    };
+    let (name, text) = (words(name), words(text));
+    let in_full = !name.is_empty() && text.windows(name.len()).any(|part| part == name);
+    in_full || name.iter().any(|word| word.len() >= 4 && !COMMON_WORDS.contains(&word.as_str()) && text.contains(word))
+}
+
+/// The programs a message names, however little they use: the list holds only
+/// the biggest, and "close TextEdit" is as plain as "close Chrome".
+pub fn find_named(text: &str) -> Vec<Found> {
+    together(running()).into_iter().map(|(program, _)| program).filter(|program| is_named(&program.name, text)).collect()
 }
 
 /// The processes of a listed program still running as listed, still the
@@ -152,6 +179,10 @@ fn wait_for_end(procs: &[Proc], most: Duration) -> Vec<Proc> {
     }
 }
 
+/// Said where a listed program is gone: opened again, it is another one, which
+/// the person has not allowed.
+const HAD_ENDED: &str = "the one listed had already ended, so nothing was closed";
+
 /// Asks a program to close and waits for it. Returns what is still open.
 pub fn close(program: &Found) -> anyhow::Result<Vec<Proc>> {
     close_within(program, WAIT)
@@ -160,19 +191,22 @@ pub fn close(program: &Found) -> anyhow::Result<Vec<Proc>> {
 fn close_within(program: &Found, wait: Duration) -> anyhow::Result<Vec<Proc>> {
     let leaders = alive(&program.leaders);
     if leaders.is_empty() {
-        return Ok(Vec::new());
+        return Err(anyhow::anyhow!(HAD_ENDED));
     }
     ask_to_close(&leaders, &alive(&program.procs))?;
     Ok(wait_for_end(&leaders, wait))
 }
 
 /// Ends every process of a program at once. Returns what is still running.
-pub fn force(procs: &[Proc]) -> Vec<Proc> {
+pub fn force(procs: &[Proc]) -> anyhow::Result<Vec<Proc>> {
     let left = alive(procs);
+    if left.is_empty() {
+        return Err(anyhow::anyhow!(HAD_ENDED));
+    }
     for proc in &left {
         end_now(proc.pid);
     }
-    wait_for_end(&left, Duration::from_secs(3))
+    Ok(wait_for_end(&left, Duration::from_secs(3)))
 }
 
 // --- Each system ---------------------------------------------------------------------
@@ -256,7 +290,7 @@ fn parse_ps_line(line: &str, user: u32, cores: f64) -> Option<Running> {
         memory: fields[3].parse::<u64>().ok()? * 1024,
         cpu: fields[4].parse::<f64>().ok()? / cores,
         start: fields[5..10].join(" "),
-        name: path.rsplit('/').next()?.to_string(),
+        name: super::computer::program_of(&path)?,
         path: Some(PathBuf::from(path)),
     })
 }
@@ -513,6 +547,34 @@ mod tests {
         assert!(!parse_ps_line(line, 0, 8.0).unwrap().own_user);
     }
 
+    #[test]
+    fn a_mac_app_and_its_helpers_are_one_program() {
+        let program = crate::work::computer::program_of;
+        let helper = "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Google Chrome Helper (Renderer)";
+        assert_eq!(program(helper).as_deref(), Some("Google Chrome"));
+        assert_eq!(program("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome").as_deref(), Some("Google Chrome"));
+        assert_eq!(program("/opt/homebrew/bin/node").as_deref(), Some("node"));
+    }
+
+    #[test]
+    fn a_program_is_known_by_its_name_or_a_word_of_its_own() {
+        for (name, text) in [("TextEdit", "Close TextEdit"), ("Google Chrome", "please quit chrome"), ("Visual Studio Code", "close visual studio code"), ("zoom.us", "quit Zoom")] {
+            assert!(is_named(name, text), "{name}: {text}");
+        }
+        for (name, text) in [("Visual Studio Code", "close the code block"), ("Google Chrome", "close my google account"), ("Preview", "close the door")] {
+            assert!(!is_named(name, text), "{name}: {text}");
+        }
+    }
+
+    #[test]
+    fn apples_own_apps_may_be_closed_but_not_the_system() {
+        let kept = |name: &str, path: &str| is_kept(name, Some(Path::new(path)));
+        assert!(!kept("TextEdit", "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit"));
+        assert!(kept("Finder", "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"));
+        assert!(kept("Dock", "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock"));
+        assert!(kept("Loudio", "/Applications/Loudio.app/Contents/MacOS/loudio"));
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn a_program_asked_to_close_closes_and_a_stubborn_one_is_forced() {
@@ -534,8 +596,10 @@ mod tests {
         let (polite, stubborn) = (listed(polite), listed(stubborn));
         assert!(close_within(&polite, Duration::from_secs(2)).unwrap().is_empty());
         assert_eq!(close_within(&stubborn, Duration::from_secs(1)).unwrap(), stubborn.procs);
-        assert!(force(&stubborn.procs).is_empty());
-        // Gone, it is never closed again, whatever comes to have its number.
+        assert!(force(&stubborn.procs).unwrap().is_empty());
+        // Gone, it is never closed again, whatever comes to have its number,
+        // and never told as closed.
         assert!(alive(&polite.procs).is_empty());
+        assert!(close(&polite).is_err() && force(&stubborn.procs).is_err());
     }
 }

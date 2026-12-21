@@ -529,6 +529,32 @@ pub async fn list_programs_for(app: &AppHandle, chat: &str) -> Result<String> {
     Ok(programs_listing(&chat.cleanable))
 }
 
+/// Whether a message is a plain request to close something: short, and with the
+/// word near its start.
+fn asks_to_close(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
+    words.len() <= 10 && words.iter().take(4).any(|word| ["close", "quit", "exit", "kill", "stop"].contains(word)) && !["how", "why", "what"].contains(words.first().unwrap_or(&""))
+}
+
+/// Puts a program the message asks to close by name on the chat's list, so the
+/// card can be shown at once. One listed before may have been opened again since.
+pub async fn list_named_program(app: &AppHandle, chat: &str, text: &str, listed: &[Listed]) -> Result<Option<super::chats::Chat>> {
+    if !asks_to_close(text) || text.contains(|c: char| c.is_ascii_digit()) {
+        return Ok(None);
+    }
+    let said = text.to_string();
+    let found = tokio::task::spawn_blocking(move || stop::find_named(&said)).await?;
+    if found.is_empty() {
+        return Ok(None);
+    }
+    let found: Vec<Item> =
+        found.into_iter().map(|found| Item::Program { name: found.name, procs: found.procs, leaders: found.leaders, bytes: found.memory }).collect();
+    let others = listed.iter().map(|listed| &listed.item).filter(|item| item.topic() == PROGRAMS && !found.iter().any(|now| now.key() == item.key()));
+    let items = others.cloned().chain(found.iter().cloned()).collect();
+    super::chats::update(app, chat, |chat| number(&mut chat.cleanable, &mut chat.clean_next, items, PROGRAMS)).map(Some)
+}
+
 /// What a card to close programs shows. Forced, it says what is lost.
 pub fn stop_label(items: &[Item], force: bool, done: bool) -> String {
     let names: Vec<String> = items.iter().map(Item::words).collect();
@@ -975,6 +1001,16 @@ mod tests {
     fn program(name: &str) -> Item {
         let proc = stop::Proc { pid: 7, start: "1".into() };
         Item::Program { name: name.into(), procs: vec![proc.clone(), proc.clone()], leaders: vec![proc], bytes: 1_500_000_000 }
+    }
+
+    #[test]
+    fn only_a_plain_request_looks_for_a_program_to_close() {
+        for text in ["Close TextEdit", "Can you quit Chrome please", "force quit zoom"] {
+            assert!(asks_to_close(text), "{text}");
+        }
+        for text in ["How do I close a bank account?", "Write a letter to my landlord that says I want to stop the contract", "What stops a program?"] {
+            assert!(!asks_to_close(text), "{text}");
+        }
     }
 
     #[test]

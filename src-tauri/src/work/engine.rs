@@ -797,7 +797,7 @@ async fn use_stop(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Val
             .map(|item| {
                 let clean::Item::Program { name, procs, leaders, bytes } = &item else { unreachable!() };
                 let left = if force {
-                    Ok(stop::force(procs))
+                    stop::force(procs)
                 } else {
                     stop::close(&stop::Found { name: name.clone(), procs: procs.clone(), leaders: leaders.clone(), memory: *bytes })
                 };
@@ -1182,6 +1182,12 @@ fn note_to_forget(app: &AppHandle, chat: &Chat) -> Option<u32> {
 }
 
 async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Result<bool> {
+    // "Close TextEdit" of a program too small to be on the list.
+    let named = match chat.messages.last() {
+        Some(Message::User { text, .. }) if cleans(chat) => clean::list_named_program(app, &chat.id, text, &chat.cleanable).await?,
+        _ => None,
+    };
+    let chat = named.as_ref().unwrap_or(chat);
     let mut calls = first_calls(chat, learn);
     if let Some(number) = note_to_forget(app, chat) {
         calls = vec![(memory::FORGET, json!({ "number": number }))];

@@ -128,6 +128,8 @@ stays at the top of Home. "Open in Chat" starts a chat whose question makes Loud
 "Free Loudio's model" stops the rewrite model unless it is answering. Tested by `cargo test`; the
 Home card was not yet seen in the app.
 
+What belongs on the list, what never does, and why: [CLEANING_KNOWLEDGE.md](CLEANING_KNOWLEDGE.md).
+
 **Step 2a, as built.** `work/sweep.rs`, through the same list, card and checks as 1c. In a Chat that
 may change things, looking at the disk also lists what can be cleaned on the computer, numbered in
 the same list as Loudio's files (a look at one keeps the other's numbers): folders from a known list

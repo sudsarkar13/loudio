@@ -109,7 +109,7 @@ or meeting.
 | Models, in Settings | Works (no Pause) | Works, with Pause | Works, with Pause | Not built |
 | Tray icon and menu | Works | Works | Built, untested | Not built |
 | Open at login | Works | Works (not the snap) | Built, untested | Not built |
-| Updates from inside the app | Works | Built, untested (`.deb`) | Built, untested | Not built |
+| Updates from inside the app | Works | Works (`.deb`) | Works | Not built |
 | Training examples | Works | Works | Built, untested | Not built |
 
 The detail, and what to build next on each, is in
@@ -1961,8 +1961,8 @@ GNOME, a computer with an NVIDIA card, and **Cancel** in the desktop's question 
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Package | `.dmg`, Apple Silicon, macOS 13 or later | `.deb`; snap | NSIS installer, CI only | Debug APK |
-| Updates itself | Works | `.deb`: built, untested. Snap: the store does it | Built, untested | Not built |
+| Package | `.dmg`, Apple Silicon, macOS 13 or later | `.deb`; snap | NSIS installer, from v1.1.0-alpha.8 on | Debug APK |
+| Updates itself | Works: install, then **Restart** | `.deb` works: install, then **Restart**. Snap: the store does it | Works: one click installs it, and Loudio starts again by itself | Not built |
 | Signing | Loudio's own certificate, so permissions stay. Not notarized: the first start needs Open Anyway | | None | None |
 
 **Settings.** Automatic updates, kept in the window's storage as `loudio:update:auto:v1`.
@@ -2899,6 +2899,11 @@ train, day and passenger, and all 10 stopped at Your turn. None paid. On real si
 DuckDuckGo) it found the trains and their times in 1 of 8 searches, and called a fare the number of seats. The others went
 round in circles or stopped early. Check what it says against the page beside it.
 
+**Since 21 December 2026** a page's running days are told in words even where the site shows them by colour only
+("days: Thu, Sat (greyed out: Mon, …)"), and a train's name, times and fares come as one line. Read this way on
+RailYatri, eRail and Goibibo, the days are right. The ten searches with Gemma are still to be run:
+[REAL_SITE_TESTS.md](REAL_SITE_TESTS.md).
+
 ### Still open
 
 Open in v1.1.0-alpha.10. Tests with the model wait until the owner asks for them: it heats the test
@@ -2907,7 +2912,7 @@ laptop to 97 °C. Then run a few at a time, with a break between them.
 | # | What | What is known | Done when |
 | :-- | :-- | :-- | :-- |
 | 1 | A dictation beside a chat is slow on Linux | 11 to 19 s instead of 5 to 7 s, on a laptop that reaches 100 °C and slows its graphics. Holding the chat saved 1 s; fewer processor threads saved nothing | It takes at most 8 s beside a chat, or what was tried is written here |
-| 2 | Loudio goes in circles on large sites | When the model said "I will open the link" and opened it, its template put those words after the page. It read them last, and opened it again. Built, not tried: the words are now a message of their own before the step, a page it asks for twice comes with "You have this page already", and a model that is stuck is told to answer in words | The same searches end with an answer in 8 of 10 tries, and steps 3 to 5 of the test of Chat and Code still pass, as every chat is told in the new way |
+| 2 | Loudio goes in circles on large sites | When the model said "I will open the link" and opened it, its template put those words after the page. It read them last, and opened it again. Built, not tried: the words are now a message of their own before the step, a page it asks for twice comes with "You have this page already", and a model that is stuck is told to answer in words | The searches in [REAL_SITE_TESTS.md](REAL_SITE_TESTS.md) are right in 8 of 10 tries, and steps 3 to 5 of the test of Chat and Code still pass, as every chat is told in the new way |
 | 3 | Not tried on Linux | The new menus and shortcuts, questions about meeting notes, Ask every time, Always in this task, shortening a long chat, adding files, `LOUDIO.md`, a new project, correcting a document beside the chat | Each is tried in the app, what fails is fixed, and the Linux column says so |
 | 4 | macOS | GitHub builds this branch on all three systems at each push, and keeps a Windows installer for 14 days. On a Mac the window, setup, dictation, a sound file and a question in Chat were tried on 17 December 2026; Code, the browser, documents and the wider sidebar were not | The steps under "Check it" are done on a Mac |
 | 5 | Windows | Not tried: what needs a voice beyond holding the key, a real call, opening at login | Each is tried in the app |
