@@ -11,11 +11,13 @@ use std::{
 use anyhow::{anyhow, Result};
 use tauri::AppHandle;
 
-use super::voice;
+use super::{spoken, voice};
 
 /// About fifteen minutes of speech.
 const MOST: usize = 12_000;
 const LOOKS_EVERY: Duration = Duration::from_millis(150);
+/// The words of the text being read that the voice's lists lack.
+const UNKNOWN_WORDS: &str = "unknown-words.txt";
 
 struct Reading {
     child: Child,
@@ -60,7 +62,15 @@ fn local_voice(app: &AppHandle, text: &str, voice: &str) -> Result<Command> {
     let (speaker, id) = voice::speaker(voice);
     // A British voice says words the British way first.
     let lexicons = if id.starts_with('b') { ["gb", "us"] } else { ["us", "gb"] };
-    let lexicons = lexicons.map(|one| voice::model_file(&format!("lexicon-{one}-en.txt"))).join(",");
+    let mut lexicons = lexicons.map(|one| voice::model_file(&format!("lexicon-{one}-en.txt"))).to_vec();
+    let words = spoken::Words::load(&lexicons.iter().map(|file| dir.join(file)).collect::<Vec<_>>())?;
+    let text = spoken::text(&plain(text));
+    let unknown = spoken::unknown_words(&text, &words);
+    if !unknown.is_empty() {
+        std::fs::write(dir.join(UNKNOWN_WORDS), unknown)?;
+        lexicons.insert(0, UNKNOWN_WORDS.to_string());
+    }
+    let lexicons = lexicons.join(",");
     let threads = std::thread::available_parallelism().map_or(2, |count| count.get().min(4));
     let mut command = Command::new(voice::player(&dir));
     command
@@ -73,7 +83,7 @@ fn local_voice(app: &AppHandle, text: &str, voice: &str) -> Result<Command> {
         .arg(format!("--sid={speaker}"))
         .arg("--output-filename=last-read.wav")
         .arg("--")
-        .arg(plain(text));
+        .arg(text);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

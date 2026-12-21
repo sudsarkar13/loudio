@@ -12,6 +12,7 @@ mod engine;
 mod files;
 mod memory;
 mod projects;
+mod spoken;
 mod warn;
 mod voice;
 pub mod servers;

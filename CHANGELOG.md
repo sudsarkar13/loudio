@@ -47,6 +47,11 @@ publish a tag with no matching section.
   offered; the card says everything is deleted for good, and that the Bin can't be got back.
 
 ### 🐛 Fixed Bugs & Issues
+- Loudio's own voice left out every word its word lists lack: numbers, sizes like GB, names
+  such as Loudio and program names. Numbers and short forms are now read as words, and other
+  words are said from the words they are made of.
+- The name of a button under an answer shows above it, where the chat's edge no longer cuts
+  it off.
 - The rewriting model is freed after 10 minutes unused, giving back about 1.3 GB of
   memory. A dictation started after that loads it again while you speak, and waits up
   to 8 seconds for it.

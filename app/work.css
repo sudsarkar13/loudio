@@ -437,9 +437,12 @@
 	animation: overlay-in 120ms var(--ease-out) 350ms both;
 }
 
-/* Below the browser's bar is the website, which covers all of Loudio's page. */
+/* Above, where a name below would be hidden: under the browser's bar is the
+   website, and under an answer the chat's edge cuts it off. */
 .composer [data-tip]:hover::after,
 .composer [data-tip]:focus-visible::after,
+.answer-tools [data-tip]:hover::after,
+.answer-tools [data-tip]:focus-visible::after,
 .browser-bar [data-tip]:hover::after,
 .browser-bar [data-tip]:focus-visible::after {
 	top: auto;
@@ -456,7 +459,9 @@
 	transform: none;
 }
 
-.tree-bar [data-tip]:first-child:hover::after {
+.tree-bar [data-tip]:first-child:hover::after,
+.answer-tools > [data-tip]:first-child:hover::after,
+.answer-tools > [data-tip]:first-child:focus-visible::after {
 	left: 0;
 	transform: none;
 }
