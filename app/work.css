@@ -971,9 +971,12 @@ button.work-tag:hover {
 	padding: 0.1rem 0 0.1rem 0.8rem;
 	border-left: 2px solid var(--border-soft);
 	color: var(--text-muted);
-	font-size: 0.85rem;
-	white-space: pre-wrap;
 	animation: overlay-in 160ms var(--ease-out);
+}
+
+.thought .rich-text {
+	color: inherit;
+	font-size: 0.85rem;
 }
 
 .live-steps {

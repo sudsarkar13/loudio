@@ -129,12 +129,12 @@ export async function listenLearnedCorrection(
 	});
 }
 
-/** The models in use, after one was chosen on the Models page and saved. */
+/** The models in use and the thinking level, after one was chosen and saved. */
 export async function listenModelChosen(
-	callback: (chosen: Pick<AppSettings, "customModel" | "rewriteModel">) => void,
+	callback: (chosen: Pick<AppSettings, "customModel" | "rewriteModel" | "chatThinking">) => void,
 ): Promise<() => void> {
 	if (!isTauriRuntime()) return () => {};
-	return listen<Pick<AppSettings, "customModel" | "rewriteModel">>("models://chosen", (event) =>
+	return listen<Pick<AppSettings, "customModel" | "rewriteModel" | "chatThinking">>("models://chosen", (event) =>
 		callback(event.payload),
 	);
 }

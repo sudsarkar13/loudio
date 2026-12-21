@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import { Counts, DiffCount, DiffView } from "@/components/work/DiffView";
+import { RichText } from "@/components/work/RichText";
 import { lasted } from "@/lib/dates";
 import type { ChatStep } from "@/lib/tauri/types";
 
@@ -182,7 +183,9 @@ export function ThoughtLine({ text, ms, since }: { text: string; ms?: number; si
 				<ChevronRight size={13} className="step-arrow" aria-hidden="true" />
 			</button>
 			{isOpen ?
-				<p className="thought">{text}</p>
+				<div className="thought">
+					<RichText text={text} />
+				</div>
 			:	null}
 		</div>
 	);

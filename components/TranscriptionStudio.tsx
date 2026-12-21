@@ -211,13 +211,13 @@ export function TranscriptionStudio() {
 			unlisten?.();
 		};
 	}, [setSettings]);
-	// A model chosen on the Models page is saved by Loudio itself; the window
-	// takes it, or its next save would put the old model back.
+	// A model or thinking level that is chosen is saved by Loudio itself; the
+	// window takes it, or its next save would put the old one back.
 	useEffect(() => {
 		let disposed = false;
 		let unlisten: (() => void) | null = null;
-		void listenModelChosen(({ customModel, rewriteModel }) => {
-			setSettings((prev) => ({ ...prev, customModel, rewriteModel }));
+		void listenModelChosen(({ customModel, rewriteModel, chatThinking }) => {
+			setSettings((prev) => ({ ...prev, customModel, rewriteModel, chatThinking }));
 		}).then((stop) => {
 			if (disposed) stop();
 			else unlisten = stop;

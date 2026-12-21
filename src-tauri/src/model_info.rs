@@ -466,6 +466,7 @@ const CHOSEN_EVENT: &str = "models://chosen";
 struct Chosen {
     custom_model: Option<String>,
     rewrite_model: String,
+    chat_thinking: String,
 }
 
 /// Makes a model the one used for its kind. A speech model not yet on this
@@ -489,6 +490,7 @@ pub fn choose(app: &AppHandle, id: &str) -> anyhow::Result<()> {
     let chosen = Chosen {
         custom_model: settings.custom_model.clone(),
         rewrite_model: settings.rewrite_model.clone(),
+        chat_thinking: settings.chat_thinking.clone(),
     };
     crate::commands::save_settings(app.clone(), settings).map_err(|error| anyhow::anyhow!(error))?;
     let _ = app.emit(CHOSEN_EVENT, chosen);
@@ -503,7 +505,11 @@ pub fn choose_thinking(app: &AppHandle, level: &str) -> anyhow::Result<()> {
     let path = settings_path(app)?;
     let mut settings = AppSettings::load_or_default(&path)?;
     settings.chat_thinking = level.to_string();
-    let chosen = Chosen { custom_model: settings.custom_model.clone(), rewrite_model: settings.rewrite_model.clone() };
+    let chosen = Chosen {
+        custom_model: settings.custom_model.clone(),
+        rewrite_model: settings.rewrite_model.clone(),
+        chat_thinking: settings.chat_thinking.clone(),
+    };
     crate::commands::save_settings(app.clone(), settings).map_err(|error| anyhow::anyhow!(error))?;
     let _ = app.emit(CHOSEN_EVENT, chosen);
     Ok(())

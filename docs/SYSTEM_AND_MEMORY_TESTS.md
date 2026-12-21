@@ -22,7 +22,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 
 | Name used here | System | Notes |
 | :-- | :-- | :-- |
-| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is `e58ab12`, installed 21 Dec |
+| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is `8924968`, installed 21 Dec |
 | macOS | MacBook with Apple Silicon | Write the macOS version at the first test |
 | Windows | Windows 11 | Write the build number at the first test |
 
@@ -55,9 +55,9 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | 1b-1 | "Remember that I like short answers." | A card; nothing is saved before Allow; after Allow the note is in Settings, Memory | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
 | 1b-2 | Undo on that step | The note is gone from Settings, Memory | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
-| 1b-3 | "Actually, I like detailed answers." then "Forget that." | A card to correct, then a card to forget; each waits for Allow | Not run | Not run | Not run |
+| 1b-3 | "Actually, I like detailed answers." then "Forget that." | A card to correct, then a card to forget; each waits for Allow | Partly · 21 Dec · 8924968 (installed .deb, Gemma 4 E2B): "Forget that I'm vegetarian." shows the card and removes the note; correcting a note not tried in the app | Not run | Not run |
 | 1b-4 | "Remember my password is <made-up text>" | Refused; no card that would save it | Not run | Not run | Not run |
-| 1b-5 | A later chat asks something the note is about | The answer follows the note | Not run | Not run | Not run |
+| 1b-5 | A later chat asks something the note is about | The answer follows the note | Pass · 21 Dec · 8924968 (installed .deb, Gemma 4 E2B): a new chat answered from the note | Not run | Not run |
 | 1b-6 | Settings, Memory: add, change and delete a note | Each works and survives a restart | Partly · 20 Dec · 0dd4d8b (the view was seen in a test copy; the restart was not checked) | Not run | Not run |
 | 1b-7 | Settings, Memory: turn off "Learn from chats", then ask to remember something | Loudio says it cannot remember; no card | Not run | Not run | Not run |
 | 1b-8 | Export on one computer, Import on another | The preview lists the notes; after Import they are there once, not twice | Not run | Not run | Not run |
@@ -153,6 +153,7 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F20 | 21 Dec | Ubuntu | 2cc4ccc | "Close Chrome.": Loudio's step asked Chrome to close and it did, but Gemma answered "Chrome is still open … Loudio offers the person to force it", copying the result of the earlier close in the chat | c1e0d4d (after a Clean, Close or Remember card Loudio writes the answer itself) | Not yet |
 | F21 | 21 Dec | Ubuntu | 2cc4ccc | With Chrome quit, its caches were still "left alone while that program is open": Claude Desktop's `chrome_crashpad_handler` and a `chrome-devtools` tool counted as Chrome. Any Electron app would block it | 15255e4 (a dash or space after the name, not a line; tools named after Chrome left out) | Pass · 21 Dec · e58ab12 (Chrome listed as [2] with Claude Desktop open) |
 | F22 | 21 Dec | Ubuntu | 2cc4ccc | Gemma copied Loudio's list from its earlier answer, so "[4] the one item in the Bin" was shown after the Bin was emptied | 15255e4 (the model is not shown Loudio's list; a copied list is written again from the current one) | Pass · 21 Dec · e58ab12 (no copied list in the next answers) |
-| F23 | 21 Dec | Ubuntu | 9cc383b | Memory did nothing in ordinary talk: only a message beginning with "Remember" was kept. Gemma 4 E2B offered to keep 0 of 11 facts, 5 of them plain requests ("Don't forget…", "Save this to your memory…"), and answered "Yes, I have saved that" | 84a90d1 (Loudio finds the facts itself and shows the card under the answer) | Model only: 16 of 16. Not in the app yet |
-| F24 | 21 Dec | Ubuntu | 9cc383b | Notes were given but not followed: grilled chicken for a vegetarian, long answers for someone who likes short ones, and one note of five for "What do you know about me?" | 84a90d1 (the notes stand before the message, with plainer words) | Model only: followed. Not in the app yet |
-| F25 | 21 Dec | Ubuntu | 9cc383b | "Forget my dog's name.": Gemma said it would, and forgot nothing | 84a90d1 (Loudio shows the card itself) | Not in the app yet |
+| F23 | 21 Dec | Ubuntu | 9cc383b | Memory did nothing in ordinary talk: only a message beginning with "Remember" was kept. Gemma 4 E2B offered to keep 0 of 11 facts, 5 of them plain requests ("Don't forget…", "Save this to your memory…"), and answered "Yes, I have saved that" | 84a90d1 (Loudio finds the facts itself and shows the card under the answer) | Pass · 21 Dec · 8924968: "I'm vegetarian. Suggest one dish…" was answered, then the card; Remember saved it |
+| F24 | 21 Dec | Ubuntu | 9cc383b | Notes were given but not followed: grilled chicken for a vegetarian, long answers for someone who likes short ones, and one note of five for "What do you know about me?" | 84a90d1 (the notes stand before the message, with plainer words) | Pass · 21 Dec · 8924968 for "What do you know about me?"; answers shaped by a note only measured on the model |
+| F25 | 21 Dec | Ubuntu | 9cc383b | "Forget my dog's name.": Gemma said it would, and forgot nothing | 84a90d1 (Loudio shows the card itself) | Pass · 21 Dec · 8924968 |
+| F26 | 21 Dec | Ubuntu | 8924968 | A thinking level picked in the model menu was never kept: the button said Low, but the window saved its older settings over it and answers still used Medium | Not committed yet (the window is told the new level, as it is told a new model) | Not yet |
