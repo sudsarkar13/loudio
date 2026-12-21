@@ -1194,6 +1194,15 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
         chats::update(app, &chat.id, |chat| chat.messages.extend(said))?;
         return Ok(true);
     }
+    // The model would look for the change in files and meeting notes first.
+    if chat.area == Area::Chat && calls.is_empty() && matches!(chat.messages.last(), Some(Message::User { text, .. }) if memory::asks_to_update(text)) {
+        let change = learn_from(app, chat, &memory::list(app).unwrap_or_default(), learn).await;
+        if !change.is_empty() {
+            let said = Message::Assistant { text: NOTE_TO_CHANGE.into(), thought: None, at_ms: chats::now_ms() };
+            chats::update(app, &chat.id, |chat| chat.messages.extend(std::iter::once(said).chain(change)))?;
+            return Ok(true);
+        }
+    }
     let may = May::now(app);
     if let Some(why) = calls.iter().find_map(|(tool, _)| may.refuses(tool)) {
         let said = Message::Assistant { text: format!("{why} Nothing was done."), thought: None, at_ms: chats::now_ms() };
@@ -1289,11 +1298,12 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         let asks_to_update = matches!(chat.messages.iter().rev().find(|message| matches!(message, Message::User { .. })),
             Some(Message::User { text, .. }) if memory::asks_to_update(text));
         if asks_to_update && learn && calls.is_empty() && !turn.stopped && chat.area == Area::Chat && !did_something(&chat) {
-            if !learned.is_empty() {
-                turn.text = NOTE_TO_CHANGE.into();
-            } else if memory::says_it_changed(&turn.text) {
+            if learned.is_empty() && memory::says_it_changed(&turn.text) {
                 turn.text = NO_NOTE_CHANGED.into();
             }
+        }
+        if learned.iter().any(|step| matches!(step, Message::Step { status: StepStatus::Waiting, .. })) {
+            turn.text = memory::without_claim(&turn.text).unwrap_or(NOTE_TO_CHANGE).into();
         }
         // Told it did something no tool did: asked once more, and the untrue words are not kept.
         if calls.is_empty() && learned.is_empty() && !turn.stopped && chat.area == Area::Chat && claims_done(&turn.text) && !did_something(&chat) {

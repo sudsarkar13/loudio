@@ -272,14 +272,26 @@ pub fn asks_to_update(text: &str) -> bool {
         " your note ", " your notes ", " memory too ",
     ];
     const ASKING: [&str; 10] = ["how", "what", "why", "when", "where", "who", "did", "do", "does", "write"];
+    const OTHER: [&str; 9] = ["leak", "leaks", "usage", "card", "ram", "code", "function", "program", "story"];
     let words = words_of(text);
     let line = format!(" {} ", words.join(" "));
     let changes = words.iter().any(|word| ["update", "change", "correct", "fix", "edit", "add"].contains(&word.as_str()));
     // A longer one is about a text or a story, not a note.
     changes
         && words.len() <= 25
+        && !words.iter().any(|word| OTHER.contains(&word.as_str()))
         && !words.first().is_some_and(|word| ASKING.contains(&word.as_str()))
         && KEPT.iter().any(|kept| line.contains(kept))
+}
+
+/// An answer without the first sentence, when that says a note was changed
+/// that waits for the person's yes. Nothing when no more is left.
+pub fn without_claim(answer: &str) -> Option<&str> {
+    let end = answer.find(['.', '!', '\n']).map_or(answer.len(), |at| at + 1);
+    let (first, rest) = answer.split_at(end);
+    let lower = first.trim().to_lowercase().replace('’', "'");
+    let claims = ["i have ", "i've ", "okay, i", "ok, i", "your "].iter().any(|start| lower.starts_with(start)) && says_it_changed(&lower);
+    Some(if claims { rest.trim() } else { answer }).filter(|left| !left.is_empty())
 }
 
 /// Whether an answer says that a note was changed.
@@ -359,7 +371,11 @@ fn change_said(answer: &str, notes: &[&Note], said: &str) -> Option<Value> {
     let text = checked(answer["text"].as_str()?.trim().trim_end_matches('.')).ok()?;
     let (was, new, own) = (words_of(&old.text), words_of(&text), words_of(said));
     let is_known = |word: &String| word.chars().count() < 3 && !word.chars().any(|c| c.is_ascii_digit()) || JOINING.contains(&word.as_str()) || was.contains(word) || own.contains(word);
-    let drops = keywords(&old.text).difference(&keywords(&text)).next().is_some();
+    // Another number in the place of one is a change that needs no "not" or "wrong":
+    // "My PIN code is …", said again.
+    let is_number = |word: &str| word.chars().any(|c| c.is_ascii_digit());
+    let is_swapped = |word: &String| is_number(word) && new.iter().any(|other| is_number(other) && other.len() == word.len() && !was.contains(other));
+    let drops = keywords(&old.text).difference(&keywords(&text)).any(|word| !is_swapped(word));
     let adds = new.iter().any(|word| !was.contains(word));
     let corrects = own.iter().any(|word| CORRECTS.contains(&word.as_str()));
     if !new.iter().all(is_known) || !(adds || drops) || (drops && !corrects) || keywords(&old.text).is_disjoint(&keywords(&text)) {
@@ -986,9 +1002,24 @@ mod tests {
         assert!(change("My dog Bruno is a beagle.", r#"{"note":4,"text":"Has a dog called Bruno, who is a beagle"}"#).is_some());
         assert!(change("I also have a cat called Milo.", r#"{"note":4,"text":"Has a dog called Bruno, has a cat called Milo"}"#).is_none());
 
+        let notes = [note(2, new, 1)];
+        let again = "Home address is 5 Lake Road, Kolkata, PIN code 700029";
+        let change = |answer: &str| change_said(answer, &may_change(&notes, "My address pin code is 700029."), "My address pin code is 700029.");
+        assert!(change(&format!(r#"{{"note":2,"text":"{again}"}}"#)).is_some());
+        assert!(change(r#"{"note":2,"text":"Home address is 5 Lake Road, PIN code 700029"}"#).is_none());
+
+        let notes = [note(4, "Has a dog called Bruno", 1), note(2, "Home address is 5 Lake Road, Kolkata", 1)];
         let made = serde_json::json!({ "text": new, "replaces": 2 });
         assert!(is_in_change(&notes, &made, "Address PIN code is 700001"));
         assert!(!is_in_change(&notes, &made, "Has a dog called Bruno"));
+    }
+
+    #[test]
+    fn an_answer_claims_no_change_that_waits() {
+        assert_eq!(without_claim("I have updated your address information. Your full address is 5 Lake Road."), Some("Your full address is 5 Lake Road."));
+        assert_eq!(without_claim("I’ve updated your address."), None);
+        assert_eq!(without_claim("Max is a lovely name. Is he a puppy?"), Some("Max is a lovely name. Is he a puppy?"));
+        assert_eq!(without_claim("Your full address is 5 Lake Road."), Some("Your full address is 5 Lake Road."));
     }
 
     #[test]
@@ -1001,6 +1032,7 @@ mod tests {
             "Add more memory, 16 GB of RAM",
             "What is in your memory?",
             "Update my computer",
+            "Fix the memory leak in my code",
             "Write a note to my teacher and correct the spelling.",
             "Add a thank-you note for my colleague",
             "Fix the grammar in this note: see you soon",
