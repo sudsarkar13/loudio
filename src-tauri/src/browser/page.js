@@ -74,7 +74,7 @@
 		const tag = element.tagName;
 		return {
 			kind: kindOf(element) || "button",
-			label: labelOf(element),
+			label: labelOf(element) || nameless(element),
 			input: tag === "INPUT" ? element.type.toLowerCase() : "",
 			autocomplete: (element.getAttribute("autocomplete") || "").toLowerCase(),
 			name: cut(`${element.name || ""} ${element.id || ""}`.trim(), 80),
@@ -105,18 +105,86 @@
 				element.getBoundingClientRect().height > 10,
 		);
 
+	// How strongly an element's words stand out: grey on white is weak.
+	const strength = (element) => {
+		const style = getComputedStyle(element);
+		const light = (colour) => {
+			const [red = 0, green = 0, blue = 0, alpha = 1] = (colour.match(/[\d.]+/g) || []).map(Number);
+			return { alpha, value: (0.299 * red + 0.587 * green + 0.114 * blue) / 255 };
+		};
+		let behind = 1;
+		for (let at = element; at; at = at.parentElement) {
+			const { alpha, value } = light(getComputedStyle(at).backgroundColor);
+			if (alpha > 0.5) {
+				behind = value;
+				break;
+			}
+		}
+		return Math.abs(light(style.color).value - behind) * Number(style.opacity);
+	};
+
+	// "M T W T F S S" where only the colour says on which days a train runs.
+	const DAYS = { MTWTFSS: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], SMTWTFS: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] };
+	const daysOf = (element) => {
+		// The seven may follow a "Runs on:" in the same box.
+		if (element.children.length < 7 || element.children.length > 9) return null;
+		const seven = [...element.children].slice(-7);
+		const letters = seven.map((child) => clean(child.innerText));
+		const names = DAYS[letters.join("").toUpperCase()];
+		if (!names) return null;
+		const strengths = seven.map((child) => {
+			let words = child;
+			while (words.firstElementChild && clean(words.firstElementChild.innerText)) words = words.firstElementChild;
+			return strength(words);
+		});
+		const [weak, strong] = [Math.min(...strengths), Math.max(...strengths)];
+		if (strong - weak < 0.15) return `${letters.join(" ")} (none greyed out)`;
+		const isOn = (at) => strengths[at] > (strong + weak) / 2;
+		return `days: ${names.filter((_, at) => isOn(at)).join(", ")} (greyed out: ${names.filter((_, at) => !isOn(at)).join(", ")})`;
+	};
+
+	// A button with a picture only: what the page calls it in its code, if that
+	// says anything. One without a name is of no use to a reader.
+	const nameless = (element) => {
+		const said = `${element.id} ${element.getAttribute("class") || ""} ${element.getAttribute("data-testid") || ""}`;
+		return /close|cross|dismiss/i.test(said) ? "close" : /search/i.test(said) ? "search" : /menu|hamburger/i.test(said) ? "menu" : "";
+	};
+
 	const look = () => {
 		const things = [];
-		const out = [];
+		const rows = [];
 		let line = "";
+		let place = null;
+		let isInRow = false;
+		// What stands beside something is one row, however the page is built:
+		// a price without its class, or a time without its station, says little.
 		const flush = () => {
 			const text = clean(line);
-			if (text) out.push(text);
+			const before = rows.at(-1);
+			if (text) {
+				const isBeside =
+					before?.place && place && place.height < 60 && before.place.height < 60 &&
+					Math.min(place.bottom, before.place.bottom) - Math.max(place.top, before.place.top) > Math.min(place.height, before.place.height) * 0.6 &&
+					place.left >= before.place.right - 4 && before.text.length + text.length < 240;
+				if (isBeside) {
+					before.text += ` · ${text}`;
+					before.place = { ...before.place, right: place.right };
+				} else rows.push({ text, place });
+			}
 			line = "";
+			place = null;
+		};
+		const at = (element) => {
+			const box = element.getBoundingClientRect();
+			if (!box.height) return;
+			if (!place) place = { left: box.left, right: box.right, top: box.top, bottom: box.bottom, height: box.height };
+			else place = { left: Math.min(place.left, box.left), right: Math.max(place.right, box.right), top: Math.min(place.top, box.top), bottom: Math.max(place.bottom, box.bottom), height: Math.max(place.bottom, box.bottom) - Math.min(place.top, box.top) };
 		};
 		const tell = (element, kind) => {
+			const label = labelOf(element) || (kind === "button" || kind === "link" ? nameless(element) : "");
+			if (!label && (kind === "button" || kind === "link")) return;
 			const number = things.push(element);
-			const label = labelOf(element);
+			at(element);
 			let state = "";
 			if (kind === "text box") {
 				const isSecret = element.type === "password";
@@ -136,15 +204,25 @@
 			line += ` [${number} ${kind} "${label}"${state}] `;
 		};
 		const walk = (node) => {
-			if (things.length > 600 || out.length > 3000) return;
+			if (things.length > 600 || rows.length > 3000) return;
 			if (node.nodeType === Node.TEXT_NODE) {
 				line += node.textContent;
+				if (node.parentElement && clean(node.textContent)) at(node.parentElement);
 				return;
 			}
 			if (node.nodeType !== Node.ELEMENT_NODE || SKIP.has(node.tagName.toUpperCase()) || !isSeen(node)) return;
 			if (node.getAttribute("aria-hidden") === "true") return;
-			const isBlock = BLOCK.test(getComputedStyle(node).display);
+			// A table's row is one line, whatever its cells are built of.
+			const isBlock = !isInRow && BLOCK.test(getComputedStyle(node).display);
 			if (isBlock) flush();
+			else if (isInRow) line += " ";
+			if (node.tagName === "TR" && !isInRow && clean(node.innerText).length < 600) {
+				isInRow = true;
+				for (const child of node.childNodes) walk(child);
+				isInRow = false;
+				flush();
+				return;
+			}
 			if (node.tagName === "IFRAME") {
 				let inside = null;
 				try {
@@ -152,6 +230,14 @@
 				} catch {}
 				if (inside) walk(inside);
 				else if (node.getBoundingClientRect().height > 40) line += ` (a part from another site that cannot be read here) `;
+				return;
+			}
+			const days = daysOf(node);
+			if (days) {
+				for (const child of [...node.children].slice(0, -7)) line += ` ${clean(child.innerText)} `;
+				line += ` ${days} `;
+				at(node);
+				if (isBlock) flush();
 				return;
 			}
 			const kind = kindOf(node);
@@ -168,7 +254,7 @@
 		walk(top || document.body);
 		flush();
 		window.__loudioThings = things;
-		return { text: out.join("\n"), dialog: !!top, robot: isRobotCheck(), pays: isPaying() };
+		return { text: rows.map((row) => row.text).join("\n"), dialog: !!top, robot: isRobotCheck(), pays: isPaying() };
 	};
 
 	const thing = (number) => {
@@ -255,7 +341,7 @@
 		if (!element) return { gone: true };
 		if (ask.do === "facts") return { ...facts(element), robot: isRobotCheck() };
 		// Between the OK and now the page may have put something else there.
-		if (labelOf(element) !== ask.label) return { gone: true };
+		if ((labelOf(element) || nameless(element)) !== ask.label) return { gone: true };
 		if (ask.do === "aim") {
 			element.scrollIntoView({ block: "center", behavior: "instant" });
 			cursor().moveTo(element);
