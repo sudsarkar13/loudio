@@ -135,7 +135,7 @@ export function WorkSidebar({
 					className={place.view === "documents" ? "side-row side-row-on" : "side-row"}
 					onClick={() => onGo({ area: "chat", view: "documents" })}>
 					<Files size={16} aria-hidden="true" />
-					<span>Documents</span>
+					<span>Your library</span>
 				</button>
 			:	null}
 			<input

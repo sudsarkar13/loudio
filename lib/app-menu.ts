@@ -145,7 +145,7 @@ export const APP_MENUS: AppMenu[] = [
 			{ command: "home", label: "Home", keys: "Mod+Shift+H" },
 			{ command: "history", label: "History" },
 			{ command: "notes", label: "Notes" },
-			{ command: "documents", label: "Documents" },
+			{ command: "documents", label: "Your library" },
 			"line",
 			{ command: "dictionary", label: "Dictionary" },
 			{ command: "snippets", label: "Snippets" },

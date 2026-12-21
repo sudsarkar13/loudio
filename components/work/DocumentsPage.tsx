@@ -20,7 +20,7 @@ export function DocumentsPage({ changedAt, onOpen }: { changedAt: unknown; onOpe
 			<div className="work-scroll">
 				<div className="app-page">
 					<header className="page-head">
-						<h1>Documents</h1>
+						<h1>Your library</h1>
 					</header>
 					{documents?.length === 0 ?
 						<p className="work-empty">Nothing yet. Ask for a letter, a list or a page in a chat, and it is kept here.</p>

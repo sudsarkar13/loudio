@@ -226,7 +226,7 @@ const FEATURES: Feature[] = [
 		what: "Ask a question, or have a letter, list or page written, by a model on this computer. Nothing is sent anywhere.",
 		how: [
 			"Press the speech bubble at the top left, then write or dictate a message.",
-			"A document it makes opens beside the chat. Correct it there, or save a copy. Documents lists them all.",
+			"A document it makes opens beside the chat. Correct it there, or save a copy. Your library lists them all.",
 			"It can look in your meeting notes: ask what was decided.",
 			"Type / for commands, such as /compact. The small ring under the message box shows how full the chat is; older messages are shortened by themselves.",
 			"A small model makes mistakes. Check names, dates and numbers.",
