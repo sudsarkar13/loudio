@@ -207,6 +207,9 @@ fn did_something(chat: &Chat) -> bool {
 }
 
 const NOT_DONE: &str = "No tool ran, so nothing was done. Call the tool now, or tell the person plainly that you could not do it.";
+/// Said by Loudio when the model claims a change twice that no tool made.
+const STILL_NOT_DONE: &str =
+    "Nothing was changed yet. Ask again, naming what to change or its number in the list, and Loudio will show it for your OK.";
 
 fn cleans(chat: &Chat) -> bool {
     chat.area == Area::Chat && chat.mode != Mode::Plan && !chat.browser
@@ -980,14 +983,26 @@ fn first_calls(chat: &Chat, learn: bool) -> Vec<(&'static str, Value)> {
     }
     let mut calls = Vec::new();
     if cleans(chat) {
-        let chosen = clean::chosen_in(text, &chat.cleanable);
+        let mut chosen = clean::chosen_in(text, &chat.cleanable);
+        let mut closing = clean::chosen_to_close(text, &chat.cleanable);
+        // "Yes, please": the one thing the last answer offered.
+        if chosen.is_empty() && closing.is_empty() && clean::agrees(text) {
+            if let Some(answer) = last_answer(chat) {
+                let (offered, to_close) = (clean::chosen_in(answer, &chat.cleanable), clean::chosen_to_close(answer, &chat.cleanable));
+                if offered.len() == 1 {
+                    chosen = offered;
+                } else if offered.is_empty() && to_close.len() == 1 {
+                    closing = to_close;
+                }
+            }
+        }
         for tool in [clean::TOOL, clean::COMPUTER_TOOL] {
             let numbers: Vec<u32> = chosen.iter().filter(|listed| clean::tool_for(&listed.item) == tool).map(|listed| listed.number).collect();
             if !numbers.is_empty() {
                 calls.push((tool, json!({ "numbers": numbers })));
             }
         }
-        let closing: Vec<u32> = clean::chosen_to_close(text, &chat.cleanable).iter().map(|listed| listed.number).collect();
+        let closing: Vec<u32> = closing.iter().map(|listed| listed.number).collect();
         if calls.is_empty() && !closing.is_empty() {
             let force = text.to_lowercase().contains("force");
             calls.push((stop::TOOL, json!({ "numbers": closing, "force": force })));
@@ -1007,6 +1022,14 @@ fn first_calls(chat: &Chat, learn: bool) -> Vec<(&'static str, Value)> {
         calls.push(("search_notes", json!({ "words": text })));
     }
     calls
+}
+
+/// The answer just before the person's last message.
+fn last_answer(chat: &Chat) -> Option<&str> {
+    chat.messages.iter().rev().skip(1).take_while(|message| !matches!(message, Message::User { .. })).find_map(|message| match message {
+        Message::Assistant { text, .. } => Some(text.as_str()),
+        _ => None,
+    })
 }
 
 /// A question about the person's meetings or notes.
@@ -1090,18 +1113,21 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
             messages.push(json!({ "role": "user", "content": NOT_DONE }));
             correct_now = false;
         }
-        let turn = converse(app, &messages, &offered, most, stopping, |text| {
+        let mut turn = converse(app, &messages, &offered, most, stopping, |text| {
             let _ = app.emit(TOKEN_EVENT, json!({ "id": id, "text": text }));
         })
         .await?;
 
         let calls: Vec<&ToolCall> = turn.calls.iter().filter(|call| !call.name.is_empty()).collect();
         // Told it did something no tool did: asked once more, and the untrue words are not kept.
-        if calls.is_empty() && !turn.stopped && !corrected && chat.area == Area::Chat && claims_done(&turn.text) && !did_something(&chat) {
-            (corrected, correct_now) = (true, true);
+        if calls.is_empty() && !turn.stopped && chat.area == Area::Chat && claims_done(&turn.text) && !did_something(&chat) {
             // The window drops the words it was shown.
             let _ = app.emit(chats::CHANGED_EVENT, id);
-            continue;
+            if !corrected {
+                (corrected, correct_now) = (true, true);
+                continue;
+            }
+            turn.text = STILL_NOT_DONE.into();
         }
         let mut steps = Vec::new();
         for (index, call) in calls.iter().enumerate() {
@@ -1602,6 +1628,17 @@ mod tests {
             item: clean::Item::Program { name: "firefox".into(), procs: vec![proc.clone()], leaders: vec![proc], bytes: 1 },
         }];
         assert_eq!(first_calls(&closing, true)[0], (stop::TOOL, json!({ "numbers": [4], "force": true })));
+        // A yes to the one thing the last answer offered.
+        let pip = clean::Item::Cache { id: "pip".into(), name: "pip's download cache".into(), paths: Vec::new(), bytes: 1, newest_ms: 1, cutoff_ms: None };
+        let said = |text: &str| Message::Assistant { text: text.into(), at_ms: 0 };
+        let mut agreed = chat(Area::Chat, Mode::Changes, vec![said("pip's download cache is [3]. Shall I clean it?"), user("Yes, please clean that.")]);
+        agreed.cleanable = vec![clean::Listed { number: 3, item: pip.clone() }];
+        assert_eq!(first_calls(&agreed, true)[0], (clean::COMPUTER_TOOL, json!({ "numbers": [3] })));
+        agreed.messages = vec![said("I can clean [3] pip's download cache or [4] the Bin."), user("Yes")];
+        agreed.cleanable.push(clean::Listed { number: 4, item: clean::Item::Bin { entries: vec!["a".into()], items: 1, bytes: Some(1) } });
+        assert!(first_calls(&agreed, true).is_empty());
+        agreed.messages = vec![said("Shall I clean [3]?"), user("No, not yet")];
+        assert!(first_calls(&agreed, true).is_empty());
         // Not learning: the model says where to add the note.
         assert!(first_calls(&chat(Area::Chat, Mode::Changes, vec![user("Remember that I like tea")]), false).is_empty());
         // Code tasks are the model's own.

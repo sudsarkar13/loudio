@@ -127,10 +127,11 @@ impl Item {
                 };
             }
             Item::Bin { entries, items, bytes } => {
+                let things = if *items == 1 { "the one item".to_string() } else { format!("the {items} items") };
                 return match (entries.is_empty() && *items == 0, bytes) {
                     (true, _) => "everything in the Bin (Loudio can't see how much is in it)".into(),
-                    (false, Some(bytes)) => format!("the {items} items in the Bin ({})", size(*bytes)),
-                    (false, None) => format!("the {items} items in the Bin"),
+                    (false, Some(bytes)) => format!("{things} in the Bin ({})", size(*bytes)),
+                    (false, None) => format!("{things} in the Bin"),
                 };
             }
         };
@@ -382,11 +383,30 @@ pub fn chosen_to_close<'a>(text: &str, listed: &'a [Listed]) -> Vec<&'a Listed> 
 fn picked(text: &str, listed: &[Listed], verbs: &[&str]) -> Vec<u32> {
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
-    let asks = words.iter().any(|word| verbs.contains(word));
+    let asks = words.iter().any(|word| verbs.iter().any(|verb| is_verb(word, verb)));
     if !asks || listed.is_empty() {
         return Vec::new();
     }
     picked_from(&words, listed).into_iter().map(|listed| listed.number).collect()
+}
+
+/// `verb` in any of its forms: "clear", "clearing", "emptied", "freed".
+fn is_verb(word: &str, verb: &str) -> bool {
+    let stem = verb.strip_suffix('e').unwrap_or(verb);
+    let forms = [format!("{verb}s"), format!("{verb}d"), format!("{stem}ed"), format!("{verb}ing"), format!("{stem}ing")];
+    word == verb || forms.iter().any(|form| form == word) || verb.strip_suffix('y').is_some_and(|stem| word == format!("{stem}ied"))
+}
+
+/// A short yes to what the last answer offered: "Yes, please clean that."
+pub fn agrees(text: &str) -> bool {
+    let lower = text.to_lowercase().replace('’', "'");
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|word| !word.is_empty()).collect();
+    let refuses = words.iter().any(|word| ["no", "not", "don't", "dont", "never", "wait"].contains(word));
+    let yes = ["yes", "yeah", "yep", "sure", "ok", "okay", "please", "go", "do"];
+    let back = ["that", "it", "them", "those", "this"];
+    !refuses
+        && (1..=8).contains(&words.len())
+        && (yes.contains(&words[0]) || words.iter().any(|word| back.contains(word)))
 }
 
 fn picked_from<'a>(words: &[&str], listed: &'a [Listed]) -> Vec<&'a Listed> {
@@ -651,7 +671,8 @@ pub async fn carry_out(app: &AppHandle, items: &[Item]) -> Result<Cleaned> {
                 match tokio::task::spawn_blocking(move || sweep::empty_bin(&home, &bin)).await? {
                     Ok(left) => {
                         if left > 0 {
-                            cleaned.skipped.push(format!("{left} items in the Bin, which could not be deleted"));
+                            let things = if left == 1 { "1 item".to_string() } else { format!("{left} items") };
+                            cleaned.skipped.push(format!("{things} in the Bin, which could not be deleted"));
                         }
                         cleaned.done.push(item.clone());
                     }
@@ -796,11 +817,23 @@ mod tests {
         assert_eq!(picked("Delete the Phi model"), [2]);
         assert_eq!(picked("Clear pip's cache please"), [3]);
         assert_eq!(picked("Clean everything"), [1, 2, 3, 4]);
+        assert_eq!(picked("I think clearing the pip download cache is first"), [3]);
+        assert_eq!(picked("Emptied bin, please"), [4]);
         // No asking word, or nothing named: the model decides.
         assert!(picked("What is in the bin?").is_empty());
         assert!(picked("Clean my room").is_empty());
         assert_eq!(tool_for(&saved[2].item), COMPUTER_TOOL);
         assert!(has_listed(&saved, TOOL) && has_listed(&saved, COMPUTER_TOOL));
+    }
+
+    #[test]
+    fn a_short_yes_agrees() {
+        assert!(agrees("Yes, please clean that."));
+        assert!(agrees("ok"));
+        assert!(agrees("Clean it"));
+        assert!(!agrees("No, don't."));
+        assert!(!agrees("What is in the bin?"));
+        assert!(!agrees("Yes, and tell me more about how the caches are made and kept on this computer"));
     }
 
     fn program(name: &str) -> Item {
@@ -839,6 +872,8 @@ mod tests {
             "Delete for good chrome's cache (2 MB) and the 2 items in the Bin (3 MB). What is in the Bin can't be got back"
         );
         assert_eq!(label(&[bin], true), "Deleted for good the 2 items in the Bin (3 MB)");
+        let one = Item::Bin { entries: vec!["a".into()], items: 1, bytes: Some(8_000) };
+        assert_eq!(one.words(), "the one item in the Bin (less than 1 MB)");
         let whole = Item::Bin { entries: Vec::new(), items: 0, bytes: None };
         assert_eq!(whole.words(), "everything in the Bin (Loudio can't see how much is in it)");
     }
