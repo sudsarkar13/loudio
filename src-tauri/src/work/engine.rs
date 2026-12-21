@@ -110,7 +110,7 @@ fn tools(chat: &Chat, learn: bool) -> Vec<Value> {
                 "Keep a short lasting fact about the person for later chats. The person says yes first.",
                 json!({
                     "text": text("One short line about the person, like: Works as a nurse"),
-                    "kind": { "type": "string", "enum": ["person", "work", "likes", "other"] },
+                    "kind": { "type": "string", "enum": ["person", "work", "likes", "projects", "problems", "other"] },
                     "replaces": { "type": "integer", "description": "The number of a note this corrects" },
                 }),
                 &["text"],

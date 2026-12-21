@@ -393,11 +393,11 @@ pub fn run() {
             #[cfg(desktop)]
             work::free_model,
             #[cfg(desktop)]
-            work::memory_list,
+            work::memory_pages,
             #[cfg(desktop)]
-            work::memory_save,
+            work::memory_save_page,
             #[cfg(desktop)]
-            work::memory_delete,
+            work::memory_show_folder,
             #[cfg(desktop)]
             work::memory_export,
             #[cfg(desktop)]

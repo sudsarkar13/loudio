@@ -416,7 +416,17 @@ export interface FileChange {
 	diff: { added: number; removed: number; lines: DiffLine[] };
 }
 
-export type MemoryKind = "person" | "work" | "likes" | "other";
+export type MemoryKind = "person" | "work" | "likes" | "projects" | "problems" | "other";
+
+/** One topic's file of what Chat remembers. */
+export interface MemoryPage {
+	kind: MemoryKind;
+	title: string;
+	/** One fact to a line. */
+	text: string;
+	/** Lines in the file that may not be kept, which no chat is given. */
+	left: string[];
+}
 
 /** A note Chat remembers about the person. */
 export interface MemoryNote {

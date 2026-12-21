@@ -1,30 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
-
-import { EmptyState, Select, SettingGroup, SettingRow, Switch } from "@/components/home/parts";
+import { MemoryPageRow } from "@/components/home/MemoryPageRow";
+import { SettingGroup, SettingRow, Switch } from "@/components/home/parts";
 import {
 	checkMemoryImport,
-	deleteMemoryNote,
 	exportMemory,
 	importMemory,
-	listMemory,
-	saveMemoryNote,
+	memoryPages,
+	saveMemoryPage,
+	showMemoryFolder,
 } from "@/lib/tauri";
 import { exportTextFile, importTextFile } from "@/lib/tauri/clipboard";
-import type { MemoryImport, MemoryKind, MemoryNote } from "@/lib/tauri/types";
+import type { MemoryImport, MemoryPage } from "@/lib/tauri/types";
 
-const MOST_NOTES = 200;
-const MOST_CHARS = 160;
+const MOST_LINES = 200;
 const FILE_TYPE = { name: "Loudio memory", extensions: ["json"] };
-
-const KINDS: Array<{ value: MemoryKind; label: string }> = [
-	{ value: "person", label: "About you" },
-	{ value: "work", label: "Work" },
-	{ value: "likes", label: "Likes" },
-	{ value: "other", label: "Other" },
-];
 
 const notesCount = (count: number) => (count === 1 ? "1 note" : `${count} notes`);
 
@@ -48,23 +39,17 @@ interface MemorySettingsProps {
 	onLearn: (learn: boolean) => void;
 }
 
-/** What Chat remembers about the person: the notes, and the file they are in. */
+/** What Chat remembers about the person: a file for each topic. */
 export function MemorySettings({ learn, onLearn }: MemorySettingsProps) {
-	const [notes, setNotes] = useState<MemoryNote[] | null>(null);
-	const [text, setText] = useState<string>("");
-	const [kind, setKind] = useState<MemoryKind>("person");
-	const [editing, setEditing] = useState<number | null>(null);
+	const [pages, setPages] = useState<MemoryPage[]>([]);
 	const [problem, setProblem] = useState<string>("");
 	const [said, setSaid] = useState<string>("");
 	const [importing, setImporting] = useState<{ text: string; found: MemoryImport } | null>(null);
 
 	useEffect(() => {
-		listMemory()
-			.then(setNotes)
-			.catch((error: unknown) => {
-				setNotes([]);
-				setProblem(String(error));
-			});
+		memoryPages()
+			.then(setPages)
+			.catch((error: unknown) => setProblem(String(error)));
 	}, []);
 
 	async function act(doing: () => Promise<void>) {
@@ -77,29 +62,14 @@ export function MemorySettings({ learn, onLearn }: MemorySettingsProps) {
 		}
 	}
 
-	function cancelEdit() {
-		setEditing(null);
-		setText("");
-		setKind("person");
-	}
-
-	const save = () =>
-		act(async () => {
-			setNotes(await saveMemoryNote(editing, text, kind));
-			cancelEdit();
+	async function openPage(kind: MemoryPage["kind"]) {
+		let now: MemoryPage[] = [];
+		await act(async () => {
+			now = await memoryPages();
+			setPages(now);
 		});
-
-	function edit(note: MemoryNote) {
-		setEditing(note.number);
-		setText(note.text);
-		setKind(note.kind);
+		return now.find((page) => page.kind === kind);
 	}
-
-	const remove = (note: MemoryNote) =>
-		act(async () => {
-			setNotes(await deleteMemoryNote(note.number));
-			if (editing === note.number) cancelEdit();
-		});
 
 	const chooseFile = () =>
 		act(async () => {
@@ -113,7 +83,7 @@ export function MemorySettings({ learn, onLearn }: MemorySettingsProps) {
 			if (!importing) return;
 			const found = await importMemory(importing.text);
 			setImporting(null);
-			setNotes(await listMemory());
+			setPages(await memoryPages());
 			setSaid([`Imported: ${inShort(found)}.`, refusedLine(found.rejected)].filter(Boolean).join(" "));
 		});
 
@@ -122,26 +92,25 @@ export function MemorySettings({ learn, onLearn }: MemorySettingsProps) {
 			if (await exportTextFile("memory.json", await exportMemory(), FILE_TYPE)) setSaid("Exported.");
 		});
 
-	const isFull = (notes?.length ?? 0) >= MOST_NOTES;
-	const kindLabel = (value: MemoryKind) => KINDS.find((item) => item.value === value)?.label ?? value;
+	const lines = pages.reduce((sum, page) => sum + (page.text ? page.text.split("\n").length : 0), 0);
 
 	return (
 		<>
 			<SettingGroup
 				title="Memory"
-				info="Short notes Chat keeps about you, in memory.json on this computer. Loudio gives each chat the notes most related to it, not all of them every time. Notes never go to a website, are never sent anywhere and are never used for training.">
+				info="Text files on this computer, one for each topic, with one thing to a line. Loudio gives each chat the lines most related to it, not all of them every time. They never go to a website, are never sent anywhere and are never used for training.">
 				<SettingRow
 					title="Learn from chats"
-					hint="Chat remembers lasting facts you tell it about yourself, shows each one, and can undo it. It asks before it changes or forgets a note. Turning this off keeps the notes you have.">
+					hint="Chat remembers lasting facts you tell it about yourself, shows each one, and can undo it. It asks before it changes or forgets one. Turning this off keeps what is there.">
 					<Switch label="Learn from chats" checked={learn} onChange={onLearn} />
 				</SettingRow>
 				<SettingRow
-					title="Memory file"
-					hint="Export a copy to keep or to use on another computer. Import adds the notes of a file to these, after you see what it brings.">
+					title="Another computer"
+					hint="Export everything as one file to keep or to use there. Import adds what is in such a file, after you see what it brings.">
 					<button type="button" className="btn btn-ghost" onClick={chooseFile}>
 						Import
 					</button>
-					<button type="button" className="btn btn-ghost" disabled={!notes?.length} onClick={exportFile}>
+					<button type="button" className="btn btn-ghost" disabled={lines === 0} onClick={exportFile}>
 						Export
 					</button>
 				</SettingRow>
@@ -180,42 +149,20 @@ export function MemorySettings({ learn, onLearn }: MemorySettingsProps) {
 				:	null}
 			</SettingGroup>
 
-			<SettingGroup title={notes ? `Notes (${notes.length} of ${MOST_NOTES})` : "Notes"}>
-				<form
-					className="add-form memory-add"
-					onSubmit={(event) => {
-						event.preventDefault();
-						void save();
-					}}>
-					<label className="add-field">
-						<span className="label">{editing === null ? "Something to remember" : "The note"}</span>
-						<input
-							className="field"
-							value={text}
-							maxLength={MOST_CHARS}
-							placeholder="Works as a nurse"
-							onChange={(event) => setText(event.target.value)}
-						/>
-					</label>
-					<Select label="Kind" value={kind} onChange={(value) => setKind(value as MemoryKind)}>
-						{KINDS.map((item) => (
-							<option key={item.value} value={item.value}>
-								{item.label}
-							</option>
-						))}
-					</Select>
-					<button
-						type="submit"
-						className="btn btn-primary"
-						disabled={!text.trim() || (editing === null && isFull)}>
-						{editing === null ? "Add" : "Save"}
+			<SettingGroup title={`Files (${lines} of ${MOST_LINES} lines)`}>
+				{pages.map((page) => (
+					<MemoryPageRow
+						key={page.kind}
+						page={page}
+						onOpen={() => openPage(page.kind)}
+						onSave={async (was, text) => setPages(await saveMemoryPage(page.kind, was, text))}
+					/>
+				))}
+				<SettingRow title="The files themselves" hint="Change them in any text editor. Chat reads them again for each message.">
+					<button type="button" className="btn btn-ghost" onClick={() => void act(showMemoryFolder)}>
+						Open folder
 					</button>
-					{editing !== null ?
-						<button type="button" className="btn btn-ghost" onClick={cancelEdit}>
-							Cancel
-						</button>
-					:	null}
-				</form>
+				</SettingRow>
 				{problem ?
 					<p className="setting-problem" role="alert">
 						{problem}
@@ -224,40 +171,7 @@ export function MemorySettings({ learn, onLearn }: MemorySettingsProps) {
 					<p className="setting-note" role="status">
 						{said}
 					</p>
-				: isFull ?
-					<p className="setting-note">The memory is full. Delete notes you no longer need to make room.</p>
 				:	null}
-				{notes === null ?
-					null
-				: notes.length === 0 ?
-					<EmptyState title="Nothing remembered yet">
-						Notes you add here, and what Chat remembers from what you tell it, show up in this list.
-					</EmptyState>
-				:	<ul className="list memory-list">
-						{[...notes].reverse().map((note) => (
-							<li className="list-row" key={note.number}>
-								<span className="list-row-main">
-									{note.text}
-									<span className="chip chip-quiet">{kindLabel(note.kind)}</span>
-								</span>
-								<button
-									type="button"
-									className="icon-btn"
-									aria-label={`Edit “${note.text}”`}
-									onClick={() => edit(note)}>
-									<Pencil size={15} />
-								</button>
-								<button
-									type="button"
-									className="icon-btn"
-									aria-label={`Delete “${note.text}”`}
-									onClick={() => void remove(note)}>
-									<Trash2 size={15} />
-								</button>
-							</li>
-						))}
-					</ul>
-				}
 			</SettingGroup>
 		</>
 	);

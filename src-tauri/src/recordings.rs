@@ -426,28 +426,30 @@ pub fn current_recordings_output_dir(app: &tauri::AppHandle) -> Result<String, S
 /// "Show in Finder" action so users can verify where their files actually
 /// live.
 pub fn reveal_recordings_output_dir(app: &tauri::AppHandle) -> Result<(), String> {
-    let dir = recordings_output_dir(app).map_err(|e| e.to_string())?;
-    fs::create_dir_all(&dir)
-        .map_err(|e| format!("Failed to ensure recordings directory exists: {e}"))?;
+    open_folder(&recordings_output_dir(app).map_err(|e| e.to_string())?)
+}
+
+pub fn open_folder(dir: &std::path::Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| format!("Failed to make the folder: {e}"))?;
 
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
-            .arg(&dir)
+            .arg(dir)
             .spawn()
             .map_err(|e| format!("Failed to open Finder: {e}"))?;
     }
     #[cfg(target_os = "linux")]
     {
         std::process::Command::new("xdg-open")
-            .arg(&dir)
+            .arg(dir)
             .spawn()
             .map_err(|e| format!("Failed to open file manager: {e}"))?;
     }
     #[cfg(target_os = "windows")]
     {
         std::process::Command::new("explorer")
-            .arg(&dir)
+            .arg(dir)
             .spawn()
             .map_err(|e| format!("Failed to open Explorer: {e}"))?;
     }

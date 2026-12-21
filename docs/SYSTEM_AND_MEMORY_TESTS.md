@@ -63,6 +63,17 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 | 1b-8 | Export on one computer, Import on another | The preview lists the notes; after Import they are there once, not twice | Not run | Not run | Not run |
 | 1b-9 | Say a new fact in passing, then one that changes it | The first is kept at once and shown with Undo, no card; the second is a card | Pass · 21 Dec · ff5f7f2 (installed .deb, Gemma 4 E2B): two facts from one message kept with Undo; the new home asked first | Not run | Not run |
 
+## Step 1d: memory files by topic
+
+| ID | Ask or do | Expected | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| 1d-1 | Open Settings, Memory after updating | Six files; every note from before is in one, and `memory.before-files.json` holds the old file | Not run | Not run | Not run |
+| 1d-2 | Open a file, change a line, add one, Save | Both are kept, and Chat uses them in the next message | Not run | Not run | Not run |
+| 1d-3 | Change a file in a text editor, then ask Chat about it | Chat knows the change; the person's own titles stay after Chat adds a line | Not run | Not run | Not run |
+| 1d-4 | Leave a file open in Settings, tell Chat a fact for it, then Save | Refused, saying that the page changed; nothing is lost | Not run | Not run | Not run |
+| 1d-5 | Write a password in a file with a text editor | It stays in the file; Settings says that Chat is not given it | Not run | Not run | Not run |
+| 1d-6 | Open folder | The folder with the six files opens | Not run | Not run | Not run |
+
 ## Step 1c: clean Loudio's own files
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |

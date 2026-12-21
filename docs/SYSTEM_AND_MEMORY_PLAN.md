@@ -39,6 +39,7 @@ three computers.
 | :-- | :-- | :-- | :-- |
 | **1a. Look and explain** | Disk, memory, battery, what is running and slowing the computer, system version, Loudio's own files | No | **Done** 20 Dec 2026 |
 | **1b. Memory** | Remember, correct, forget; the memory file; export and import; the memory view | Notes only | **Done** 20 Dec 2026 |
+| **1d. Memory files** | One text file for each topic (section 5a); then remembering fixes, then checks for known problems | Notes only | **Started** 21 Dec 2026 |
 | **1c. Clean Loudio's own files** | Unused models, old engine builds, half-finished downloads, old note audio | Yes | **Done** 20 Dec 2026 |
 | **2a. The system's caches** | Known caches, thumbnails, the Bin, old logs, in the person's own folders | Yes | **Done** 21 Dec 2026 |
 | **2b. Stop a program** | Ask a program to close; a separate Force quit card if it stays | Yes | **Done** 21 Dec 2026 |
@@ -234,7 +235,7 @@ first-chat card stands above the message box until "Got it".
 
 ## 5. Memory
 
-- **One file:** `memory.json` in Loudio's data folder (`~/.local/share/io.github.sudsarkar13.loudio`
+- **One file** (until 1d, section 5a): `memory.json` in Loudio's data folder (`~/.local/share/io.github.sudsarkar13.loudio`
   on Ubuntu, `~/Library/Application Support/io.github.sudsarkar13.loudio` on the Mac,
   `%APPDATA%\io.github.sudsarkar13.loudio` on Windows), the same format everywhere.
 - **A note:** one line of up to 160 characters, a kind (person, work, likes, computer), who made it
@@ -258,6 +259,36 @@ first-chat card stands above the message box until "Got it".
   change wins, the same text is kept once) and shows the list for an OK. Notes that cannot be read
   are kept in `memory.rejected.json` (last import only), with one plain line saying how many.
 - **Never training data,** and never sent anywhere.
+
+## 5a. Memory files by topic (asked by the owner on 21 Dec 2026)
+
+The owner wants to read and write their memory as files, one for each topic, instead of loose lines, and
+wants Loudio to help with problems on the computer from what it learnt before.
+
+**M-1. The files.** A `memory` folder in Loudio's data folder holds `about-me.md`, `work.md`, `likes.md`,
+`projects.md`, `problems-and-fixes.md` and `other.md`: a title, then one fact to a line.
+
+- **The files are the memory.** A change made in any text editor counts from the next message on.
+  `memory.json` stays beside them as the index: numbers, dates and who made each line, needed for Undo.
+- **Chat still changes one line at a time.** The room of a small model is too small for whole files, and one
+  that writes a file again loses or mixes up lines. It is given the lines most related to the message.
+- **Nothing is lost.** The files are written before the index, so a stop halfway loses no line. A file that is
+  deleted is made again; one that is emptied is empty. A line that may not be kept (a password, or one over
+  300 characters) stays in the file, and Chat is never given it. `memory.json` from before is copied once
+  to `memory.before-files.json`.
+- **Topics are chosen by Loudio's own code** from the words of the fact, so it costs no time; a line can be
+  moved to another file by hand.
+- **Settings, Memory** shows the files. Each opens as one page of text to change and save. A page that Chat
+  changed meanwhile is not written over.
+- Export and Import stay one file, `memory.json`, as in section 5. To move to another computer, use them.
+
+**M-2. Remember fixes.** When a problem was solved in a chat, offer one line for `problems-and-fixes.md`: what
+was wrong, and what solved it. It is given to later chats about the same problem.
+
+**M-3. Look before answering.** For known kinds of problem, Loudio's own code reads the real state (errors,
+versions, settings) and gives it to the model, as it does for storage and memory now. A fix is a card with
+an OK, by the rule of section 2. One kind at a time; the owner chooses the first. A small model will not
+work out an unknown problem as a large one does, so the checks and the known fixes carry this, not the model.
 
 ## 6. Admin commands and passwords
 

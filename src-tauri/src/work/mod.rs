@@ -318,19 +318,19 @@ pub async fn voice_install(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn memory_list(app: AppHandle) -> Result<Vec<memory::Note>, String> {
-    memory::list(&app).map_err(text_error)
+pub async fn memory_pages(app: AppHandle) -> Result<Vec<memory::Page>, String> {
+    memory::pages(&app).map_err(text_error)
 }
 
-/// A new note, or a change to note `number`.
+/// A page the person changed; `was` is what it said when it was opened.
 #[tauri::command]
-pub async fn memory_save(app: AppHandle, number: Option<u32>, text: String, kind: memory::Kind) -> Result<Vec<memory::Note>, String> {
-    memory::save(&app, number, &text, kind).map_err(text_error)
+pub async fn memory_save_page(app: AppHandle, kind: memory::Kind, was: String, text: String) -> Result<Vec<memory::Page>, String> {
+    memory::save_page(&app, kind, &was, &text).map_err(text_error)
 }
 
 #[tauri::command]
-pub async fn memory_delete(app: AppHandle, number: u32) -> Result<Vec<memory::Note>, String> {
-    memory::delete(&app, number).map_err(text_error)
+pub async fn memory_show_folder(app: AppHandle) -> Result<(), String> {
+    crate::recordings::open_folder(&memory::folder(&app).map_err(text_error)?)
 }
 
 #[tauri::command]

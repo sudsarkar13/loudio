@@ -12,7 +12,7 @@ import type {
 	FilePlace,
 	MemoryImport,
 	MemoryKind,
-	MemoryNote,
+	MemoryPage,
 	OpenedChat,
 	Project,
 	WorkArea,
@@ -128,17 +128,18 @@ export async function listenChatText(callback: (id: string, text: string, though
 	);
 }
 
-export async function listMemory(): Promise<MemoryNote[]> {
-	return isTauriRuntime() ? invokeCommand("memory_list") : [];
+/** The memory's files, one for each topic. */
+export async function memoryPages(): Promise<MemoryPage[]> {
+	return isTauriRuntime() ? invokeCommand("memory_pages") : [];
 }
 
-/** A new note, or a change to note `number`. */
-export async function saveMemoryNote(number: number | null, text: string, kind: MemoryKind): Promise<MemoryNote[]> {
-	return invokeCommand("memory_save", { number, text, kind });
+/** Saves a page; `was` is what it said when it was opened. */
+export async function saveMemoryPage(kind: MemoryKind, was: string, text: string): Promise<MemoryPage[]> {
+	return invokeCommand("memory_save_page", { kind, was, text });
 }
 
-export async function deleteMemoryNote(number: number): Promise<MemoryNote[]> {
-	return invokeCommand("memory_delete", { number });
+export async function showMemoryFolder(): Promise<void> {
+	return invokeCommand("memory_show_folder");
 }
 
 /** The memory file as it is, to be saved elsewhere. */

@@ -1,7 +1,7 @@
-//! What Chat remembers about the person: short notes in one file,
-//! `memory.json`, the same on every system. It is read fresh before every
-//! change and written whole, so a file copied in while Loudio runs is kept.
-//! Nothing here is sent anywhere.
+//! What Chat remembers about the person: a text file for each topic, one fact
+//! to a line, which the person may change in any editor. `memory.json` beside
+//! them holds the number and dates of each line. All are read fresh before
+//! every change. Nothing here is sent anywhere.
 
 use std::collections::HashSet;
 use std::fs;
@@ -19,9 +19,23 @@ use crate::paths::app_data_dir;
 pub const REMEMBER: &str = "remember";
 pub const FORGET: &str = "forget_note";
 pub const MOST_NOTES: usize = 200;
-pub const MOST_CHARS: usize = 160;
+pub const MOST_CHARS: usize = 300;
 const FILE: &str = "memory.json";
 const REJECTED: &str = "memory.rejected.json";
+/// `memory.json` as it was before the files.
+const BEFORE_FILES: &str = "memory.before-files.json";
+const FOLDER: &str = "memory";
+/// Version 2 has the files.
+const VERSION: u32 = 2;
+
+const PAGES: [(Kind, &str, &str); 6] = [
+    (Kind::Person, "about-me.md", "About me"),
+    (Kind::Work, "work.md", "Work"),
+    (Kind::Likes, "likes.md", "Likes"),
+    (Kind::Projects, "projects.md", "Projects"),
+    (Kind::Problems, "problems-and-fixes.md", "Problems and fixes"),
+    (Kind::Other, "other.md", "Other"),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -30,14 +44,42 @@ pub enum Kind {
     Person,
     Work,
     Likes,
+    Projects,
+    Problems,
     Other,
 }
 
 impl Kind {
+    /// The topic of a fact, by its words.
+    fn of(text: &str) -> Self {
+        const PROBLEMS: [&str; 9] = ["fixed", "solved", "fix", "error", "broken", "crash", "crashes", "workaround", "bug"];
+        const LIKES: [&str; 12] =
+            ["like", "likes", "love", "loves", "prefer", "prefers", "favourite", "favorite", "enjoys", "hates", "dislikes", "answers"];
+        const PROJECTS: [&str; 5] = ["building", "developing", "project", "projects", "app"];
+        const WORK: [&str; 10] =
+            ["works", "job", "profession", "office", "company", "colleague", "client", "clients", "manager", "salary"];
+        let words = words_of(text);
+        let has = |any: &[&str]| words.iter().any(|word| any.contains(&word.as_str()));
+        let line = words.join(" ");
+        if has(&PROBLEMS) {
+            Self::Problems
+        } else if has(&LIKES) {
+            Self::Likes
+        } else if has(&PROJECTS) {
+            Self::Projects
+        } else if has(&WORK) || ["i work as", "i work at", "i work for"].iter().any(|start| line.contains(start)) {
+            Self::Work
+        } else {
+            Self::Person
+        }
+    }
+
     fn from_word(word: &str) -> Self {
         match word.trim().to_lowercase().as_str() {
             "work" => Self::Work,
             "likes" => Self::Likes,
+            "projects" => Self::Projects,
+            "problems" => Self::Problems,
             "other" => Self::Other,
             _ => Self::Person,
         }
@@ -78,9 +120,25 @@ struct Memory {
     next: u32,
     #[serde(default)]
     notes: Vec<Note>,
+    /// Lines of the files that may not be kept: left there, and never told.
+    #[serde(skip)]
+    left: Vec<(Kind, String)>,
 }
 
 impl Memory {
+    /// The lines of a topic's file.
+    fn lines(&self, kind: Kind) -> Vec<String> {
+        let notes = self.notes.iter().filter(|note| note.kind == kind).map(|note| note.text.clone());
+        notes.chain(self.left.iter().filter(|(of, _)| *of == kind).map(|(_, line)| line.clone())).collect()
+    }
+
+    /// Before the files, every note from a chat was about the person.
+    fn sort_by_topic(&mut self) {
+        for note in self.notes.iter_mut().filter(|note| note.by == By::Chat && note.kind == Kind::Person) {
+            note.kind = Kind::of(&note.text);
+        }
+    }
+
     fn number(&mut self) -> u32 {
         let highest = self.notes.iter().map(|note| note.number).max().unwrap_or(0);
         self.next = self.next.max(highest + 1).max(1);
@@ -442,21 +500,148 @@ fn path(app: &AppHandle) -> Result<PathBuf> {
 }
 
 fn load_from(path: &Path) -> Result<Memory> {
-    match fs::read(path) {
+    let mut memory: Memory = match fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| {
             anyhow!("memory.json could not be read, so Loudio leaves it as it is. Fix it or move it away to start again.")
-        }),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Memory::default()),
-        Err(error) => Err(error).context("memory.json could not be read"),
+        })?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Memory::default(),
+        Err(error) => return Err(error).context("memory.json could not be read"),
+    };
+    if memory.version < VERSION {
+        memory.sort_by_topic();
     }
+    read_pages(&path.with_file_name(FOLDER), &mut memory)?;
+    Ok(memory)
+}
+
+/// The facts of a file: its lines without titles, bullets and empty ones.
+fn lines_of(page: &str) -> Vec<String> {
+    let is_title = |line: &str| line.starts_with('#') && line.trim_start_matches('#').starts_with([' ', '\t']);
+    page.trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .filter(|line| !is_title(line))
+        .map(|line| ["- ", "* ", "• "].iter().find_map(|bullet| line.strip_prefix(bullet)).unwrap_or(line))
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|line| !line.is_empty() && line != "-")
+        .collect()
+}
+
+/// Takes in what the person changed in the files. One that is missing changes nothing.
+fn read_pages(folder: &Path, memory: &mut Memory) -> Result<()> {
+    let mut pages = Vec::new();
+    for (kind, file, _) in PAGES {
+        let at = folder.join(file);
+        let page = match fs::read_to_string(&at) {
+            Ok(page) => page,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return Err(anyhow!("{file} could not be read, so Loudio leaves the memory as it is.")),
+        };
+        let changed = fs::metadata(&at).and_then(|about| about.modified()).ok();
+        let changed = changed.and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |since| since.as_millis() as u64);
+        let mut kept = Vec::new();
+        for line in lines_of(&page) {
+            match checked(&line) {
+                Ok(text) => kept.push(text),
+                Err(_) => memory.left.push((kind, line)),
+            }
+        }
+        pages.push((kind, kept, changed));
+    }
+    let is_same = |(kind, lines, _): &(Kind, Vec<String>, u64)| {
+        memory.notes.iter().filter(|note| note.kind == *kind).map(|note| &note.text).eq(lines.iter())
+    };
+    if !pages.iter().all(is_same) {
+        take_in(memory, &pages);
+    }
+    Ok(())
+}
+
+/// Makes the notes of these topics what their pages say. A line that was moved
+/// or reworded keeps its number.
+fn take_in(memory: &mut Memory, pages: &[(Kind, Vec<String>, u64)]) {
+    let highest = memory.notes.iter().map(|note| note.number).max().unwrap_or(0);
+    memory.next = memory.next.max(highest + 1);
+    let said: HashSet<String> = pages.iter().flat_map(|(_, lines, _)| lines).map(|line| plain(line)).collect();
+    let (mut old, mut notes): (Vec<Note>, Vec<Note>) =
+        std::mem::take(&mut memory.notes).into_iter().partition(|note| pages.iter().any(|(kind, ..)| *kind == note.kind));
+    for (kind, lines, changed) in pages {
+        for text in lines {
+            if notes.iter().any(|note| plain(&note.text) == plain(text)) {
+                continue;
+            }
+            let reworded = |note: &Note| {
+                note.kind == *kind && !said.contains(&plain(&note.text)) && !keywords(&note.text).is_disjoint(&keywords(text))
+            };
+            let at = old.iter().position(|note| plain(&note.text) == plain(text)).or_else(|| old.iter().position(reworded));
+            if let Some(at) = at {
+                let mut note = old.remove(at);
+                if note.text != *text || note.kind != *kind {
+                    (note.text, note.kind) = (text.clone(), *kind);
+                    note.changed_ms = note.changed_ms.max(*changed);
+                }
+                notes.push(note);
+            } else if notes.len() >= MOST_NOTES {
+                memory.left.push((*kind, text.clone()));
+            } else {
+                let number = memory.number();
+                notes.push(Note { number, text: text.clone(), kind: *kind, by: By::You, made_ms: *changed, changed_ms: *changed, used_ms: 0 });
+            }
+        }
+    }
+    memory.notes = notes;
+}
+
+/// A file with these facts in place of its own: only the lines that differ
+/// change, so the person's titles and order stay.
+fn laid_out(page: &str, lines: &[String]) -> String {
+    let there = lines_of(page);
+    let mut new = lines.iter().filter(|line| !there.contains(line));
+    let mut out = String::new();
+    for raw in page.lines() {
+        match lines_of(raw).first() {
+            Some(fact) if !lines.contains(fact) => {
+                if let Some(line) = new.next() {
+                    out.push_str(&format!("- {line}\n"));
+                }
+            }
+            _ => out.push_str(&format!("{raw}\n")),
+        }
+    }
+    out.extend(new.map(|line| format!("- {line}\n")));
+    out
+}
+
+/// Writes the files that do not say what they should.
+fn write_pages(folder: &Path, memory: &Memory) -> Result<()> {
+    fs::create_dir_all(folder)?;
+    for (kind, file, title) in PAGES {
+        let at = folder.join(file);
+        let lines = memory.lines(kind);
+        let page = fs::read_to_string(&at).ok();
+        if page.as_ref().is_some_and(|page| lines_of(page) == lines) {
+            continue;
+        }
+        let partial = at.with_extension("md.part");
+        fs::write(&partial, laid_out(&page.unwrap_or_else(|| format!("# {title}\n\n")), &lines))?;
+        fs::rename(partial, at)?;
+    }
+    Ok(())
 }
 
 fn save_to(path: &Path, memory: &Memory) -> Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
+    let before = path.with_file_name(BEFORE_FILES);
+    if memory.version < VERSION && path.exists() && !before.exists() {
+        fs::copy(path, before)?;
+    }
+    // The files first: after a stop halfway, they are what counts.
+    write_pages(&path.with_file_name(FOLDER), memory)?;
     let partial = path.with_extension("json.part");
-    fs::write(&partial, serde_json::to_vec_pretty(&Memory { version: 1, next: memory.next, notes: memory.notes.clone() })?)?;
+    let index = Memory { version: VERSION, next: memory.next, notes: memory.notes.clone(), left: Vec::new() };
+    fs::write(&partial, serde_json::to_vec_pretty(&index)?)?;
     Ok(fs::rename(partial, path)?)
 }
 
@@ -476,12 +661,67 @@ pub fn list(app: &AppHandle) -> Result<Vec<Note>> {
 /// The file as it is, to be saved elsewhere.
 pub fn export(app: &AppHandle) -> Result<String> {
     let memory = load_from(&path(app)?)?;
-    Ok(serde_json::to_string_pretty(&Memory { version: 1, ..memory })?)
+    Ok(serde_json::to_string_pretty(&Memory { version: VERSION, ..memory })?)
+}
+
+/// A topic's file, as Settings shows it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Page {
+    pub kind: Kind,
+    pub title: &'static str,
+    /// One fact to a line.
+    pub text: String,
+    /// Lines in the file that may not be kept, which no chat is given.
+    pub left: Vec<String>,
+}
+
+fn pages_of(memory: &Memory) -> Vec<Page> {
+    let left = |kind: Kind| memory.left.iter().filter(|(of, _)| *of == kind).map(|(_, line)| line.clone()).collect();
+    PAGES.iter().map(|(kind, _, title)| Page { kind: *kind, title, text: memory.lines(*kind).join("\n"), left: left(*kind) }).collect()
+}
+
+/// The files, made when they are missing.
+pub fn pages(app: &AppHandle) -> Result<Vec<Page>> {
+    change_at(&path(app)?, |memory| Ok(pages_of(memory)))
+}
+
+pub fn folder(app: &AppHandle) -> Result<PathBuf> {
+    Ok(path(app)?.with_file_name(FOLDER))
+}
+
+/// Saves a page the person changed in Settings. `was` is what it said when it was opened.
+pub fn save_page(app: &AppHandle, kind: Kind, was: &str, text: &str) -> Result<Vec<Page>> {
+    save_page_at(&path(app)?, kind, was, text)
+}
+
+fn save_page_at(path: &Path, kind: Kind, was: &str, text: &str) -> Result<Vec<Page>> {
+    change_at(path, |memory| {
+        if lines_of(was) != memory.lines(kind) {
+            return Err(anyhow!("This page changed while it was open. Copy what you wrote, close it and open it again."));
+        }
+        let mut lines = Vec::new();
+        for line in lines_of(text) {
+            let short: String = line.chars().take(40).collect();
+            let line = checked(&line).map_err(|error| anyhow!("“{short}”: {error}"))?;
+            if let Some(there) = memory.notes.iter().find(|note| note.kind != kind && plain(&note.text) == plain(&line)) {
+                let title = PAGES.iter().find(|(of, ..)| *of == there.kind).map_or("another page", |(_, _, title)| title);
+                return Err(anyhow!("“{short}” is already in {title}."));
+            }
+            lines.push(line);
+        }
+        if memory.notes.iter().filter(|note| note.kind != kind).count() + lines.len() > MOST_NOTES {
+            return Err(anyhow!("The memory holds {MOST_NOTES} lines. Take some out first."));
+        }
+        memory.left.retain(|(of, _)| *of != kind);
+        take_in(memory, &[(kind, lines, now_ms())]);
+        Ok(pages_of(memory))
+    })
 }
 
 // --- What a note may say -----------------------------------------------------------
 
-/// One line of up to 160 characters, never a secret.
+/// One line of up to `MOST_CHARS` characters, never a secret.
 pub fn checked(text: &str) -> Result<String> {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let text = text.trim_matches(|c: char| c == '"' || c == '“' || c == '”').trim().to_string();
@@ -624,7 +864,10 @@ fn propose_in(memory: &Memory, tool: &str, arguments: &Value) -> Result<Proposal
                     "The memory is full ({MOST_NOTES} notes). The person can make room in Settings, under Memory."
                 ));
             }
-            Ok(Proposal::Add { text, kind: kind.unwrap_or_default() })
+            {
+                let kind = kind.unwrap_or_else(|| Kind::of(&text));
+                Ok(Proposal::Add { text, kind })
+            }
         }
     }
 }
@@ -718,11 +961,8 @@ fn put_back_at(path: &Path, made: &Made) -> Result<()> {
     })
 }
 
-/// A note the person writes or changes in Settings.
-pub fn save(app: &AppHandle, number: Option<u32>, text: &str, kind: Kind) -> Result<Vec<Note>> {
-    save_at(&path(app)?, number, text, kind)
-}
-
+/// Adds a note, or changes note `number`.
+#[cfg(test)]
 fn save_at(path: &Path, number: Option<u32>, text: &str, kind: Kind) -> Result<Vec<Note>> {
     let text = checked(text)?;
     change_at(path, |memory| {
@@ -746,14 +986,6 @@ fn save_at(path: &Path, number: Option<u32>, text: &str, kind: Kind) -> Result<V
                 memory.notes.push(Note { number, text, kind, by: By::You, made_ms: now, changed_ms: now, used_ms: 0 });
             }
         }
-        Ok(memory.notes.clone())
-    })
-}
-
-pub fn delete(app: &AppHandle, number: u32) -> Result<Vec<Note>> {
-    change_at(&path(app)?, |memory| {
-        let at = memory.find(number)?;
-        memory.notes.remove(at);
         Ok(memory.notes.clone())
     })
 }
@@ -834,8 +1066,8 @@ pub fn asks_how_it_works(text: &str) -> bool {
 /// What the model is told for such a message, which it would otherwise guess.
 pub const HOW_IT_WORKS: &str = "(They ask how your memory works. Answer with this, in your own words: “When you tell me \
     something lasting about yourself in Chat, I keep it as a short note and show it under my answer, with Undo. I use my \
-    notes in later chats too, and I ask before I change or forget one. You can see, change and delete them all in Settings, \
-    under Memory. They stay on this computer. I never keep passwords, and I do not keep past conversations.”)";
+    notes in later chats too, and I ask before I change or forget one. They are text files by topic, which you can read and \
+    change in Settings, under Memory. They stay on this computer. I never keep passwords, and I do not keep past conversations.”)";
 
 /// What to add for such a message: a small model names one note and stops.
 pub fn how_to_tell(has_notes: bool) -> &'static str {
@@ -898,7 +1130,8 @@ pub fn import(app: &AppHandle, text: &str) -> Result<Import> {
 fn merge(mine: &Memory, text: &str) -> Result<(Import, Vec<Value>, Memory)> {
     let file: Value = serde_json::from_str(text).map_err(|_| anyhow!("This is not a Loudio memory file."))?;
     let theirs = file["notes"].as_array().ok_or_else(|| anyhow!("This is not a Loudio memory file."))?;
-    let mut merged = Memory { version: 1, next: mine.next, notes: mine.notes.clone() };
+    let is_old = file["version"].as_u64().unwrap_or(1) < u64::from(VERSION);
+    let mut merged = Memory { version: mine.version, next: mine.next, notes: mine.notes.clone(), left: mine.left.clone() };
     let mut import = Import::default();
     let mut rejected = Vec::new();
     for raw in theirs {
@@ -912,6 +1145,9 @@ fn merge(mine: &Memory, text: &str) -> Result<(Import, Vec<Value>, Memory)> {
                 rejected.push(json!({ "note": raw, "why": error.to_string() }));
                 continue;
             }
+        }
+        if is_old && note.by == By::Chat && note.kind == Kind::Person {
+            note.kind = Kind::of(&note.text);
         }
         // The same note, copied to another computer and changed there.
         let twin = merged.notes.iter().position(|mine| mine.number == note.number && mine.made_ms == note.made_ms);
@@ -1113,7 +1349,7 @@ mod tests {
     }
 
     fn memory(notes: Vec<Note>) -> Memory {
-        Memory { version: 1, next: 0, notes }
+        Memory { version: VERSION, notes, ..Default::default() }
     }
 
     fn folder(name: &str) -> PathBuf {
@@ -1121,6 +1357,127 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir.join(FILE)
+    }
+
+    fn page(path: &Path, file: &str) -> PathBuf {
+        path.with_file_name(FOLDER).join(file)
+    }
+
+    #[test]
+    fn each_topic_has_a_file_that_the_person_can_change() {
+        let path = folder("pages");
+        save_at(&path, None, "Lives in Kolkata", Kind::Person).unwrap();
+        save_at(&path, None, "Has a dog called Bruno", Kind::Person).unwrap();
+        save_at(&path, None, "Works as a nurse", Kind::Work).unwrap();
+        let about = page(&path, "about-me.md");
+        assert_eq!(fs::read_to_string(&about).unwrap(), "# About me\n\n- Lives in Kolkata\n- Has a dog called Bruno\n");
+        assert_eq!(fs::read_to_string(page(&path, "likes.md")).unwrap(), "# Likes\n\n");
+
+        // Changed in an editor: a title of their own, one line reworded, one new and one moved here.
+        fs::write(&about, "# About me\r\n\r\n## Home\r\nLives in Pune, near Kolkata Bakery\r\n* Has a dog called Bruno\r\n\r\n## More\r\n- Plays the sitar\r\n- Works as a nurse\r\n").unwrap();
+        fs::write(page(&path, "work.md"), "").unwrap();
+        let notes = load_from(&path).unwrap().notes;
+        let said: Vec<(u32, &str, Kind)> = notes.iter().map(|note| (note.number, note.text.as_str(), note.kind)).collect();
+        assert_eq!(said, [
+            (1, "Lives in Pune, near Kolkata Bakery", Kind::Person),
+            (2, "Has a dog called Bruno", Kind::Person),
+            (4, "Plays the sitar", Kind::Person),
+            (3, "Works as a nurse", Kind::Person),
+        ]);
+
+        // What a chat changes leaves the rest of the file as it was laid out.
+        save_at(&path, Some(2), "Has a dog called Max", Kind::Person).unwrap();
+        save_at(&path, None, "Speaks Bengali", Kind::Person).unwrap();
+        assert_eq!(
+            fs::read_to_string(&about).unwrap(),
+            "# About me\n\n## Home\nLives in Pune, near Kolkata Bakery\n- Has a dog called Max\n\n## More\n- Plays the sitar\n- Works as a nurse\n- Speaks Bengali\n"
+        );
+        let before = load_from(&path).unwrap().notes;
+        change_at(&path, |_| Ok(())).unwrap();
+        assert_eq!(load_from(&path).unwrap().notes, before);
+    }
+
+    #[test]
+    fn no_line_of_a_file_is_lost() {
+        let path = folder("kept");
+        save_at(&path, None, "Lives in Kolkata", Kind::Person).unwrap();
+        // One that is deleted is made again; one that is emptied is empty.
+        let about = page(&path, "about-me.md");
+        fs::remove_file(&about).unwrap();
+        change_at(&path, |_| Ok(())).unwrap();
+        assert_eq!(lines_of(&fs::read_to_string(&about).unwrap()), ["Lives in Kolkata"]);
+
+        // A secret stays in the file, and is never told.
+        fs::write(&about, "- My password is hunter2\n- Lives in Kolkata\n").unwrap();
+        save_at(&path, None, "Speaks Bengali", Kind::Person).unwrap();
+        let kept = lines_of(&fs::read_to_string(&about).unwrap());
+        assert!(kept.contains(&"My password is hunter2".to_string()) && kept.len() == 3, "{kept:?}");
+        let memory = load_from(&path).unwrap();
+        assert!(memory.notes.len() == 2 && memory.notes.iter().all(|note| !note.text.contains("hunter2")));
+        assert!(!fs::read_to_string(&path).unwrap().contains("hunter2"));
+        assert_eq!(pages_of(&memory)[0].left, ["My password is hunter2"]);
+
+        // Stopped after the files were written and before the index: the files count.
+        let index = fs::read(&path).unwrap();
+        save_at(&path, None, "Has a cat called Milo", Kind::Person).unwrap();
+        fs::write(&path, index).unwrap();
+        assert!(load_from(&path).unwrap().notes.iter().any(|note| note.text == "Has a cat called Milo"));
+
+        fs::write(&about, "").unwrap();
+        change_at(&path, |_| Ok(())).unwrap();
+        assert!(load_from(&path).unwrap().notes.is_empty());
+        // One that is not text is left as it is.
+        fs::write(&about, [0xff, 0xfe, 0x00]).unwrap();
+        assert!(change_at(&path, |_| Ok(())).is_err());
+        assert_eq!(fs::read(&about).unwrap(), [0xff, 0xfe, 0x00]);
+    }
+
+    #[test]
+    fn a_page_is_saved_only_over_what_was_shown() {
+        let path = folder("save-page");
+        save_at(&path, None, "Lives in Kolkata", Kind::Person).unwrap();
+        save_at(&path, None, "Works as a nurse", Kind::Work).unwrap();
+        let shown = "Lives in Kolkata";
+        let pages = save_page_at(&path, Kind::Person, shown, "Lives in Pune, not Kolkata\n\nPlays the sitar\n").unwrap();
+        assert_eq!(pages[0].text, "Lives in Pune, not Kolkata\nPlays the sitar");
+        assert_eq!(load_from(&path).unwrap().notes.iter().find(|note| note.number == 1).unwrap().text, "Lives in Pune, not Kolkata");
+        // Chat saved something meanwhile; a secret; a line that is on another page.
+        assert!(save_page_at(&path, Kind::Person, shown, "Plays the sitar").unwrap_err().to_string().contains("changed while it was open"));
+        let shown = pages[0].text.clone();
+        assert!(save_page_at(&path, Kind::Person, &shown, "PIN is 4821").is_err());
+        assert!(save_page_at(&path, Kind::Person, &shown, "Works as a nurse").unwrap_err().to_string().contains("already in Work"));
+        assert_eq!(pages_of(&load_from(&path).unwrap())[0].text, shown);
+    }
+
+    #[test]
+    fn notes_from_before_the_files_are_sorted_once_and_kept() {
+        let path = folder("before");
+        let mut notes = vec![note(1, "Name is Ravi", 1), note(2, "Profession is teacher", 1), note(3, "Prefers short answers", 1), note(4, "Likes jazz", 1)];
+        notes.iter_mut().take(3).for_each(|note| (note.kind, note.by) = (Kind::Person, By::Chat));
+        (notes[3].kind, notes[3].by) = (Kind::Other, By::You);
+        let old = serde_json::to_vec(&json!({ "version": 1, "next": 5, "notes": notes })).unwrap();
+        fs::write(&path, &old).unwrap();
+        change_at(&path, |_| Ok(())).unwrap();
+        let kinds: Vec<Kind> = load_from(&path).unwrap().notes.iter().map(|note| note.kind).collect();
+        assert_eq!(kinds, [Kind::Person, Kind::Work, Kind::Likes, Kind::Other]);
+        assert_eq!(fs::read(path.with_file_name(BEFORE_FILES)).unwrap(), old);
+        // Moved by hand, it stays there.
+        save_at(&path, Some(2), "Profession is teacher", Kind::Person).unwrap();
+        assert_eq!(load_from(&path).unwrap().notes.iter().find(|note| note.number == 2).unwrap().kind, Kind::Person);
+    }
+
+    #[test]
+    fn a_fact_finds_its_topic() {
+        for (fact, kind) in [
+            ("Name is Ravi", Kind::Person),
+            ("Home address is 5 Lake Road, Kolkata", Kind::Person),
+            ("Works as a nurse", Kind::Work),
+            ("Prefers short answers", Kind::Likes),
+            ("Is building an app called Loudio", Kind::Projects),
+            ("Wi-Fi was fixed by restarting the router", Kind::Problems),
+        ] {
+            assert_eq!(Kind::of(fact), kind, "{fact}");
+        }
     }
 
     #[test]
@@ -1281,7 +1638,7 @@ mod tests {
         save_at(&path, None, "Lives in Kolkata", Kind::Person).unwrap();
         save_at(&path, None, "Likes jazz", Kind::Likes).unwrap();
         let memory = load_from(&path).unwrap();
-        let file = serde_json::to_string(&Memory { version: 1, ..memory }).unwrap();
+        let file = serde_json::to_string(&Memory { version: VERSION, ..memory }).unwrap();
         let (import, rejected, _) = merge(&load_from(&path).unwrap(), &file).unwrap();
         assert_eq!((import.added.len(), import.changed.len(), import.same, rejected.len()), (0, 0, 2, 0));
     }
