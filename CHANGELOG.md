@@ -77,6 +77,7 @@ publish a tag with no matching section.
   model had answered without looking.
 - With "Learn from chats" off, "remember that…" is answered by Loudio itself: it was not kept, and why.
   A small model had said that it remembers. A question about yourself no longer offers to change a note.
+- "Remember that I like jazz" is kept. Beside a note about tea it had offered to reword that one instead.
 - On the Mac, a program's memory is what Activity Monitor gives. A full Mac moves memory out of sight, and
   Chat had said 197 MB for a Chrome that held 5.5 GB.
 - After a crash on the Mac, the model Loudio had loaded no longer stays in memory once it is used again.

@@ -449,7 +449,8 @@ fn change_said(answer: &str, notes: &[&Note], said: &str) -> Option<Value> {
     let is_number = |word: &str| word.chars().any(|c| c.is_ascii_digit());
     let is_swapped = |word: &String| is_number(word) && new.iter().any(|other| is_number(other) && other.len() == word.len() && !was.contains(other));
     let drops = keywords(&old.text).difference(&keywords(&text)).any(|word| !is_swapped(word));
-    let adds = new.iter().any(|word| !was.contains(word));
+    // "I like tea" for "Likes tea" says nothing new, and what was said got lost.
+    let adds = !keywords(&text).is_subset(&keywords(&old.text)) || new.iter().any(|word| is_number(word) && !was.contains(word));
     let corrects = own.iter().any(|word| CORRECTS.contains(&word.as_str()));
     if !new.iter().all(is_known) || !(adds || drops) || (drops && !corrects) || keywords(&old.text).is_disjoint(&keywords(&text)) {
         return None;
@@ -1258,6 +1259,11 @@ mod tests {
         let change = |said: &str, answer: &str| change_said(answer, &may_change(&notes, said), said);
         assert!(change("My dog Bruno is a beagle.", r#"{"note":4,"text":"Has a dog called Bruno, who is a beagle"}"#).is_some());
         assert!(change("I also have a cat called Milo.", r#"{"note":4,"text":"Has a dog called Bruno, has a cat called Milo"}"#).is_none());
+
+        let notes = [note(8, "Likes tea without milk", 1)];
+        let change = |said: &str, answer: &str| change_said(answer, &may_change(&notes, said), said);
+        assert!(change("I like jazz music", r#"{"note":8,"text":"I like tea without milk"}"#).is_none());
+        assert!(change("I like green tea", r#"{"note":8,"text":"I like green tea without milk"}"#).is_some());
 
         let notes = [note(2, new, 1)];
         let again = "Home address is 5 Lake Road, Kolkata, PIN code 700029";
