@@ -54,6 +54,12 @@ publish a tag with no matching section.
   offered; the card says everything is deleted for good, and that the Bin can't be got back.
 
 ### 🐛 Fixed Bugs & Issues
+- Chat's memory works in ordinary talk. Say something lasting about yourself, such as "I'm vegetarian,
+  what can I cook?", and after the answer Loudio offers to remember it. "Don't forget…", "Keep in
+  mind…" and "Save this to your memory…" show the card too, and so does "Forget my dog's name".
+  Before, only a message that began with "Remember" was ever kept.
+- Chat keeps to what it remembers, such as what you eat and how short you like answers, and "What do
+  you know about me?" tells all of it.
 - After a Clean, Close or Remember card, Loudio writes the answer itself, so Chat can no longer
   say the opposite of what happened.
 - Chrome's caches are no longer left alone while an Electron app such as Slack or VS Code is open.

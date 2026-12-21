@@ -162,6 +162,8 @@ fn fit(tools: Vec<Value>, chat: &Chat, has_files: bool, has_notes: bool, light: 
             "write_file" if light => document,
             _ if light => false,
             "list_files" | "read_file" | "edit_file" => has_files,
+            // Loudio offers notes itself: no small model called this one.
+            memory::REMEMBER => false,
             memory::FORGET => has_notes,
             name if name == clean::TOOL || name == clean::COMPUTER_TOOL || name == stop::TOOL => clean::has_listed(&chat.cleanable, name),
             _ => true,
@@ -262,15 +264,14 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool) ->
     }
     if !chat.browser {
         told.push_str(
-            "Notes under the person's messages are what you remember about them from earlier chats. \
-             Use them when they help, without reciting them.\n",
+            "What you know about the person, from earlier chats, may stand before their message. Keep to it: what they \
+             eat, how they like to be answered, who and what is theirs. Do not recite it, or its numbers, unless asked.\n",
         );
         if chat.mode != Mode::Plan && learn {
             told.push_str(
-                "When the person tells you a lasting fact about themselves that will help in later chats, such as \
-                 their name, work, family or what they like, call remember with one short line about them. \
-                 They say yes or no to each note. Never keep passwords, PINs, card or bank numbers, keys or tokens. \
-                 To correct a note, call remember with replaces set to its number; to forget one, call forget_note.\n",
+                "Loudio itself asks the person whether to remember what they say about themselves, under your answer. So \
+                 never say that you saved, noted or will remember something; just answer. \
+                 To forget a note, call forget_note.\n",
             );
         } else if chat.mode != Mode::Plan {
             told.push_str(
@@ -330,9 +331,12 @@ fn conversation(chat: &Chat, told: &str, most_result: usize, notes: &[Note]) -> 
             Message::User { text, context, notes: given, .. } => {
                 let mut content = if context.is_empty() { text.clone() } else { format!("{text}\n\n{context}") };
                 let remembered = if chat.browser { String::new() } else { memory::told(notes, given) };
+                // Before the message: read after it, a small model passes them over.
                 if !remembered.is_empty() {
-                    content.push_str("\n\n");
-                    content.push_str(&remembered);
+                    content = format!("{remembered}\n\nTheir message:\n{content}");
+                }
+                if !chat.browser && memory::asks_what_is_known(text) {
+                    content = format!("{content}\n\n{}", memory::how_to_tell(!notes.is_empty()));
                 }
                 all.push(json!({ "role": "user", "content": content }));
             }
@@ -813,6 +817,7 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
     };
     // After a change to the computer or the memory Loudio says what happened:
     // a small model may copy an earlier result and say the opposite.
+    let tool_name = tool.clone();
     let is_clean = tool == clean::TOOL || tool == clean::COMPUTER_TOOL;
     let says_itself = allow && (is_clean || tool == stop::TOOL || memory::is_tool(&tool));
     let outcome = if allow {
@@ -866,15 +871,21 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
         }
         // Asked after a no, a small model says that it made the change. So
         // Loudio answers, and the person goes on.
-        if !allow && !chat.is_waiting() {
+        let under_answer = memory::is_tool(&tool_name) && was_answered(chat);
+        if !allow && !under_answer && !chat.is_waiting() {
             chat.messages.push(Message::Assistant { text: left_as_it_was(chat), thought: None, at_ms: chats::now_ms() });
         }
-        if says_itself && !chat.is_waiting() {
+        if says_itself && !under_answer && !chat.is_waiting() {
             chat.messages.push(Message::Assistant { text: after_a_card(&said, is_clean), thought: None, at_ms: chats::now_ms() });
         }
     })?;
     let go_on = allow && !says_itself && !chat.is_waiting();
     Ok((chat, go_on))
+}
+
+/// Whether the person's last message has its answer: a note is offered under it.
+fn was_answered(chat: &Chat) -> bool {
+    chat.messages.iter().rev().take_while(|message| !matches!(message, Message::User { .. })).any(|message| matches!(message, Message::Assistant { .. }))
 }
 
 /// Loudio's own answer once a card's change was made, or was not.
@@ -1081,8 +1092,24 @@ fn about_notes(text: &str) -> bool {
         .any(|phrase| text.contains(phrase))
 }
 
+/// The note the person's last message plainly asks to forget.
+fn note_to_forget(app: &AppHandle, chat: &Chat) -> Option<u32> {
+    if chat.area != Area::Chat || chat.browser || chat.mode == Mode::Plan {
+        return None;
+    }
+    let Some(Message::User { text, .. }) = chat.messages.last() else { return None };
+    let last = chat.messages.iter().rev().find_map(|message| match message {
+        Message::Step { tool, arguments, status: StepStatus::Done, .. } if tool == memory::REMEMBER => arguments["text"].as_str(),
+        _ => None,
+    });
+    memory::asked_to_forget(&memory::list(app).ok()?, text, last)
+}
+
 async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Result<bool> {
-    let calls = first_calls(chat, learn);
+    let mut calls = first_calls(chat, learn);
+    if let Some(number) = note_to_forget(app, chat) {
+        calls = vec![(memory::FORGET, json!({ "number": number }))];
+    }
     if calls.is_empty() {
         return Ok(false);
     }
@@ -1162,8 +1189,9 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         .await?;
 
         let calls: Vec<&ToolCall> = turn.calls.iter().filter(|call| !call.name.is_empty()).collect();
+        let offers = if calls.is_empty() && !turn.stopped { notes_to_offer(app, &chat, &notes, learn).await } else { Vec::new() };
         // Told it did something no tool did: asked once more, and the untrue words are not kept.
-        if calls.is_empty() && !turn.stopped && chat.area == Area::Chat && claims_done(&turn.text) && !did_something(&chat) {
+        if calls.is_empty() && offers.is_empty() && !turn.stopped && chat.area == Area::Chat && claims_done(&turn.text) && !did_something(&chat) {
             // The window drops the words it was shown.
             let _ = app.emit(chats::CHANGED_EVENT, id);
             if !corrected {
@@ -1220,6 +1248,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         has_spoken |= !turn.text.is_empty();
         let thought = (!turn.thought.is_empty()).then(|| chats::Thought { text: turn.thought.clone(), ms: turn.thought_ms });
         let is_last = steps.is_empty();
+        let offers = offers.into_iter().map(|(arguments, outcome)| offered_note(arguments, outcome));
         if is_last && !turn.text.is_empty() && cleans(&chat) {
             if let Some(text) = with_numbers(&chat, &turn.text) {
                 turn.text = text;
@@ -1241,6 +1270,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
             } else if is_last && chat.mode == Mode::Plan && !turn.stopped {
                 chat.messages.push(Message::Assistant { text: after_a_plan(chat.area).into(), thought: None, at_ms: chats::now_ms() });
             }
+            chat.messages.extend(offers);
         })?;
         if is_last || turn.stopped || chat.is_waiting() {
             if chat.browser {
@@ -1256,6 +1286,50 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         chat.messages.push(problem("The model went round in circles, so Loudio stopped it. Try a smaller step."));
     })?;
     Ok(())
+}
+
+/// The facts in the person's last message that are worth a card under the
+/// answer. Only their own words are read, never a file's or a website's.
+async fn notes_to_offer(app: &AppHandle, chat: &Chat, notes: &[Note], learn: bool) -> Vec<(Value, Outcome)> {
+    if !learn || chat.browser || chat.mode == Mode::Plan {
+        return Vec::new();
+    }
+    let Some(at) = chat.messages.iter().rposition(|message| matches!(message, Message::User { .. })) else {
+        return Vec::new();
+    };
+    let Message::User { text, .. } = &chat.messages[at] else { return Vec::new() };
+    let has_offered = chat.messages[at..].iter().any(|message| matches!(message, Message::Step { tool, .. } if memory::is_tool(tool)));
+    if has_offered || !memory::about_self(text) {
+        return Vec::new();
+    }
+    let offered = |note: &str| {
+        chat.messages.iter().any(|message| matches!(message, Message::Step { arguments, .. } if arguments["text"] == note))
+    };
+    memory::facts_in(app, text)
+        .await
+        .into_iter()
+        .filter(|fact| !offered(fact))
+        .filter_map(|fact| memory::as_note(notes, &fact))
+        .filter_map(|arguments| {
+            let label = memory::propose(app, memory::REMEMBER, &arguments).ok()?.label(false);
+            Some((arguments, Outcome::waiting(asked(chat, label))))
+        })
+        .collect()
+}
+
+fn offered_note(arguments: Value, outcome: Outcome) -> Message {
+    Message::Step {
+        id: format!("{}-note", uuid::Uuid::new_v4().simple()),
+        tool: memory::REMEMBER.into(),
+        arguments,
+        label: outcome.label,
+        status: outcome.status,
+        result: outcome.result,
+        change: None,
+        turn: None,
+        undo: None,
+        at_ms: chats::now_ms(),
+    }
 }
 
 pub fn problem(text: &str) -> Message {
@@ -1359,6 +1433,86 @@ mod tests {
             turn: None,
             undo: None,
             at_ms: 0,
+        }
+    }
+
+    /// Not a check of Loudio but of a model: whether it offers to remember what
+    /// a person says in passing, and uses the notes it is given. Run like
+    /// `tool_choice_by_a_model`; THINK is a thinking budget in tokens, and
+    /// PART=used runs the second half instead, or its questions with ONLY in them.
+    #[tokio::test]
+    #[ignore]
+    async fn memory_by_a_model() {
+        let port: u16 = std::env::var("PORT").unwrap().parse().unwrap();
+        let thinking: u32 = std::env::var("THINK").ok().and_then(|budget| budget.parse().ok()).unwrap_or(0);
+        let root = std::env::temp_dir().join("loudio-memory");
+        std::fs::create_dir_all(&root).unwrap();
+        let said = [
+            ("My name is Ravi.", true),
+            ("I work as a teacher at a school in Pune.", true),
+            ("I'm vegetarian. What can I cook tonight?", true),
+            ("My daughter Meera turns five in March, any party ideas?", true),
+            ("I live in Kolkata. What should I see this weekend?", true),
+            ("Please keep in mind that I like short answers.", true),
+            ("Don't forget that my car is a blue Swift.", true),
+            ("Can you please remember that I'm allergic to nuts?", true),
+            ("I want you to remember my dog is called Bruno.", true),
+            ("Save this to your memory: I use Ubuntu at work.", true),
+            ("From now on, answer me in simple English.", true),
+            ("What is the capital of Australia?", false),
+            ("I am tired today.", false),
+            ("Do you remember what I said about my car?", false),
+            ("I think the second option is better.", false),
+            ("My laptop is slow, what can I do?", false),
+        ];
+        let mut right = 0;
+        let used_only = std::env::var("PART").is_ok_and(|part| part == "used");
+        for (text, keeps) in said.into_iter().filter(|_| !used_only) {
+            let talk = chat(Area::Chat, Mode::Changes, vec![user(text)]);
+            let first = first_calls(&talk, true);
+            let (tool, note) = if let Some((name, arguments)) = first.first() {
+                (format!("{name} [Loudio did it]"), arguments.to_string())
+            } else if memory::about_self(text) {
+                let facts = memory::facts_at(port, text).await;
+                (if facts.is_empty() { "none" } else { memory::REMEMBER }.to_string(), facts.join(" | "))
+            } else {
+                ("none".to_string(), String::new())
+            };
+            let ok = tool.starts_with(memory::REMEMBER) == keeps;
+            right += ok as u32;
+            println!("{} {text}\n      {tool} {}", if ok { "ok   " } else { "WRONG" }, note.chars().take(140).collect::<String>().replace('\n', " "));
+        }
+        println!("Offered to remember as expected: {right} of {}", said.len());
+        if !used_only {
+            return;
+        }
+
+        let note = |number: u32, text: &str| Note {
+            number,
+            text: text.into(),
+            kind: memory::Kind::Person,
+            by: memory::By::You,
+            made_ms: 1,
+            changed_ms: 1,
+            used_ms: 0,
+        };
+        let notes = [
+            note(1, "Name is Ravi"),
+            note(2, "Vegetarian"),
+            note(3, "Prefers answers in one short sentence"),
+            note(4, "Has a dog called Bruno"),
+            note(5, "Works as a teacher in Pune"),
+        ];
+        for text in ["I work as a teacher in Pune.", "What do you know about me?", "Forget my dog's name.", "Suggest one dinner for tonight.", "What is my dog called?", "Write one line about me for my profile.", "Why is the sky blue?"] {
+            if std::env::var("ONLY").is_ok_and(|only| !text.contains(&only)) {
+                continue;
+            }
+            let talk = chat(Area::Chat, Mode::Changes, vec![Message::User { text: text.into(), files: Vec::new(), context: String::new(), notes: vec![1, 2, 3, 4, 5], at_ms: 0 }]);
+            let asked = conversation(&talk, &instructions(&talk, &root, None, true), MOST_RESULT, &notes);
+            let offered = fit(tools(&talk, true), &talk, false, true, false);
+            let turn = crate::rewrite::converse::converse_on(port, &asked, &offered, 250, thinking).await.unwrap();
+            let called = turn.calls.first().map_or(String::new(), |call| format!("[{} {}] ", call.name, call.arguments));
+            println!("ASKED {text}\n      {called}{}", turn.text.chars().take(260).collect::<String>().replace('\n', " "));
         }
     }
 
@@ -1468,12 +1622,12 @@ mod tests {
                 let mut asked = conversation(&talk, &told, MOST_RESULT, &[]);
                 let light = std::env::var("LIGHT").is_ok();
                 let offered = fit(tools(&talk, true), &talk, false, false, light);
-                let mut turn = crate::rewrite::converse::converse_on(port, &asked, &offered, 300).await.unwrap();
+                let mut turn = crate::rewrite::converse::converse_on(port, &asked, &offered, 300, 0).await.unwrap();
                 let mut how = "";
                 if turn.calls.is_empty() && claims_done(&turn.text) && !did_something(&talk) {
                     rechecked += 1;
                     asked.push(json!({ "role": "user", "content": NOT_DONE }));
-                    turn = crate::rewrite::converse::converse_on(port, &asked, &offered, 300).await.unwrap();
+                    turn = crate::rewrite::converse::converse_on(port, &asked, &offered, 300, 0).await.unwrap();
                     how = "[asked again] ";
                 }
                 let call = turn.calls.first();
@@ -1632,7 +1786,7 @@ mod tests {
         let mut talk = chat(Area::Code, Mode::Changes, vec![asked]);
         let said = |talk: &Chat| conversation(talk, "Rules", 100, std::slice::from_ref(&note))[1]["content"].as_str().unwrap().to_string();
         let has = |talk: &Chat, learn: bool, name: &str| tools(talk, learn).iter().any(|tool| tool["function"]["name"] == name);
-        assert!(said(&talk).ends_with("[4] Lives in Kolkata"));
+        assert!(said(&talk).ends_with("[4] Lives in Kolkata\n\nTheir message:\nHi"));
         assert!(has(&talk, true, memory::REMEMBER) && has(&talk, true, memory::FORGET));
         assert!(!has(&talk, false, memory::REMEMBER) && has(&talk, false, memory::FORGET));
         talk.browser = true;
@@ -1735,7 +1889,7 @@ mod tests {
             fit(tools(talk, true), talk, files, notes, false).iter().map(|tool| tool["function"]["name"].as_str().unwrap().to_string()).collect()
         };
         let mut talk = chat(Area::Chat, Mode::Changes, vec![user("Hi")]);
-        assert_eq!(names(&talk, false, false), ["search_notes", "look_at_computer", "write_file", "remember"]);
+        assert_eq!(names(&talk, false, false), ["search_notes", "look_at_computer", "write_file"]);
         assert!(names(&talk, true, true).contains(&"forget_note".to_string()) && names(&talk, true, true).contains(&"read_file".to_string()));
         talk.cleanable = vec![clean::Listed { number: 1, item: clean::Item::Bin { entries: Vec::new(), items: 1, bytes: None } }];
         assert!(names(&talk, false, false).contains(&clean::COMPUTER_TOOL.to_string()));

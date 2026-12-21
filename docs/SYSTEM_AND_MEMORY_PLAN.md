@@ -72,6 +72,14 @@ read live. Not built yet: offering to merge near-duplicates when full, and askin
 site words that a note holds (a chat with the browser is never given notes). Tested by `cargo test`
 and in the test copy's Settings; not tried in a chat yet (chat-model tests are paused).
 
+**Step 1b, mended on 21 December 2026.** Small models did not call `remember`: Gemma 4 E2B kept 0 of 11
+facts and said it had. So Loudio finds them itself. After an answer, a message of up to 600 characters
+that speaks of "I" or "my" is read once more for lasting facts, in a fixed form (about a second); a fact
+must be in the person's own words, and each is a card under the answer, two at most. A new name, home or
+way of answering replaces the old note. Plain requests to remember or forget show the card at once.
+The notes now stand before the message, which is where the model keeps to them. `remember` is no longer
+offered to the model in Chat. Measured with `memory_by_a_model`: 16 of 16.
+
 **Step 1c, as built.** `work/clean.rs`. In a Chat (not Plan mode, not with the browser on), looking at
 Loudio's own files also lists what can be cleaned, numbered: speech and rewriting models not in use,
 older builds of the rewrite engine and leftovers of an engine install (`runtime/llama`, and `.old`,

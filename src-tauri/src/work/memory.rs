@@ -106,24 +106,179 @@ pub fn is_tool(name: &str) -> bool {
     name == REMEMBER || name == FORGET
 }
 
-/// The person lets the model offer notes: Settings, Memory, "Learn from chats".
 /// The note a message plainly asks to keep: "Remember that I like tea",
-/// "Please remember: my desk is 4B". Loudio shows that card itself. "Do you
-/// remember…?" is a question, not a request.
+/// "Can you please keep in mind that my desk is 4B?". Loudio shows that card
+/// itself. "Do you remember…?" is a question, and a message that also says
+/// something else is left to `facts_in`, so that the rest is answered.
 pub fn asked_to_remember(text: &str) -> Option<String> {
-    let lower = text.trim().to_lowercase();
-    let starts = ["please remember", "remember", "can you remember", "could you remember", "will you remember"];
-    let start = starts.iter().find(|start| lower.starts_with(*start))?;
-    let rest = text.trim()[start.len()..].trim_start_matches([' ', ':', ',']);
-    let rest = rest.strip_prefix("that ").or_else(|| rest.strip_prefix("That ")).unwrap_or(rest);
+    const BEFORE: [&str; 14] = [
+        "please", "kindly", "also", "ok", "okay", "hey", "loudio", "can you", "could you", "will you", "would you",
+        "i want you to", "i'd like you to", "i would like you to",
+    ];
+    const ASKS: [&str; 15] = [
+        "remember", "don't forget", "do not forget", "keep in mind", "make a note", "take a note", "note down",
+        "save this to your memory", "save this in your memory", "save to your memory", "save to memory",
+        "add this to your memory", "add to your memory", "add to memory", "put this in your memory",
+    ];
+    const ASKING: [&str; 9] = ["what", "when", "where", "who", "which", "how", "why", "if", "whether"];
+    fn after<'a>(text: &'a str, start: &str) -> Option<&'a str> {
+        let rest = text.get(start.len()..).filter(|_| text[..start.len()].eq_ignore_ascii_case(start))?;
+        (!rest.starts_with(char::is_alphanumeric)).then(|| rest.trim_start_matches([' ', ':', ',', '-']))
+    }
+    let text = text.trim().replace('’', "'");
+    let mut rest = text.as_str();
+    while let Some(next) = BEFORE.iter().find_map(|word| after(rest, word)) {
+        rest = next;
+    }
+    let rest = ASKS.iter().find_map(|word| after(rest, word))?;
+    let rest = after(rest, "that").unwrap_or(rest);
     let rest = rest.trim().trim_end_matches(['.', '!', '?']).trim();
-    if rest.is_empty() || lower.ends_with('?') && !start.contains("you") {
+    let says_more = [". ", "? ", "! ", "\n"].iter().any(|end| rest.contains(end));
+    if rest.is_empty() || says_more || ASKING.iter().any(|word| after(rest, word).is_some()) {
         return None;
     }
     let mut chars = rest.chars();
     chars.next().map(|first| first.to_uppercase().chain(chars).collect())
 }
 
+/// The note a message plainly asks to forget: "Forget my dog's name", or
+/// "Forget that" for `last`, the note this chat kept last. Loudio shows that
+/// card itself. Nothing when no note, or more than one, fits.
+pub fn asked_to_forget(notes: &[Note], text: &str, last: Option<&str>) -> Option<u32> {
+    let words = words_of(&text.replace(['’', '\''], " "));
+    let polite = ["please", "can", "could", "you", "ok", "okay", "now"];
+    let at = words.iter().position(|word| !polite.contains(&word.as_str()))?;
+    if words[at] != "forget" {
+        return None;
+    }
+    let mut about = keywords(&words[at + 1..].join(" "));
+    about.retain(|word| word != "note" && word != "please");
+    // "My dog's name" is about the dog.
+    if about.len() > 1 {
+        about.remove("name");
+    }
+    if about.is_empty() {
+        return notes.iter().find(|note| last.is_some_and(|last| plain(last) == plain(&note.text))).map(|note| note.number);
+    }
+    let fit = |note: &Note| keywords(&note.text).intersection(&about).count();
+    let most = notes.iter().map(fit).max().filter(|most| *most > 0)?;
+    let mut best = notes.iter().filter(|note| fit(note) == most);
+    best.next().filter(|_| best.next().is_none()).map(|note| note.number)
+}
+
+// --- Facts said in passing ----------------------------------------------------------
+
+/// Longer messages are pasted text, which may be about someone else.
+const MOST_SAID: usize = 600;
+
+/// Whether a message may say something about the person: it speaks of "I" or "my".
+pub fn about_self(text: &str) -> bool {
+    const SELF: [&str; 22] = [
+        "i", "i'm", "im", "i've", "i'd", "my", "me", "mine", "we", "our", "main", "mera", "meri", "mujhe", "मैं", "मेरा",
+        "मेरी", "मेरे", "मुझे", "আমি", "আমার", "আমাকে",
+    ];
+    let lower = text.to_lowercase().replace('’', "'");
+    text.chars().count() <= MOST_SAID
+        && lower
+            .split(|c: char| c.is_whitespace() || (c.is_ascii_punctuation() && c != '\'') || c == '।')
+            .any(|word| SELF.contains(&word))
+}
+
+const FACTS: &str = "You read one message a person sent to their assistant. List the lasting facts it states about the \
+    person: name, family, pets, home, work, health, food, likes, belongings, and how they want to be answered. Write each \
+    as one short line without \"I\", in the message's language. Leave out moods, plans for today, questions, opinions \
+    about something else, and facts about their computer. Most messages have none: then the list is empty.";
+
+const FACT_EXAMPLES: [(&str, &str); 6] = [
+    ("Hi, I'm Asha and I run a bakery. Can you write a poem?", r#"{"facts":["Name is Asha","Runs a bakery"]}"#),
+    ("I am bored, tell me a joke.", r#"{"facts":[]}"#),
+    ("My brother Tom is visiting. What should I cook? I can't eat gluten.", r#"{"facts":["Has a brother called Tom","Cannot eat gluten"]}"#),
+    ("I think my disk is full, can you check?", r#"{"facts":[]}"#),
+    ("I prefer long, detailed answers.", r#"{"facts":["Prefers long, detailed answers"]}"#),
+    ("I have to call the bank by noon.", r#"{"facts":[]}"#),
+];
+
+/// The lasting facts a message states about the person, each to be offered as
+/// a card. Asked of the model in a fixed form, since a small one does not call
+/// a tool for it; then held to the person's own words.
+pub async fn facts_in(app: &AppHandle, message: &str) -> Vec<String> {
+    let wait = std::time::Duration::from_secs(30);
+    match crate::rewrite::chat(app, FACTS, &FACT_EXAMPLES, message, 90, wait, Some(facts_schema())).await {
+        Ok(said) => facts_said(&said, message),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn facts_schema() -> Value {
+    serde_json::json!({
+        "type": "object",
+        "properties": { "facts": { "type": "array", "items": { "type": "string" }, "maxItems": 2 } },
+        "required": ["facts"],
+    })
+}
+
+/// For measuring a model: `facts_in` on a server already running.
+#[cfg(test)]
+pub async fn facts_at(port: u16, message: &str) -> Vec<String> {
+    facts_said(&crate::rewrite::chat_at(port, FACTS, &FACT_EXAMPLES, message, facts_schema()).await.unwrap(), message)
+}
+
+/// The facts in the model's answer that the message itself says.
+fn facts_said(said: &str, message: &str) -> Vec<String> {
+    const PASSING: [&str; 10] =
+        ["wants to ", "needs to ", "has to ", "would like to ", "is asking", "asks ", "is looking for", "is trying", "is going to ", "thinks "];
+    let facts = serde_json::from_str::<Value>(said).ok().and_then(|said| said["facts"].as_array().cloned()).unwrap_or_default();
+    let words = words_of(message);
+    // A note about a Hindi message may be in English, so only Latin letters are compared.
+    let comparable = message.chars().filter(|c| c.is_alphabetic()).all(|c| c.is_ascii());
+    let is_said = |fact: &str| {
+        const LINKING: [&str; 12] = ["name", "called", "named", "likes", "lives", "works", "prefers", "wants", "person", "cannot", "does", "answers"];
+        let own: Vec<String> = keywords(fact).into_iter().filter(|word| !LINKING.contains(&word.as_str())).collect();
+        let found = own.iter().filter(|word| {
+            let stem: String = word.chars().take(4).collect();
+            words.iter().any(|said| said.starts_with(&stem))
+        });
+        !own.is_empty() && found.count() * 2 > own.len()
+    };
+    let mut kept: Vec<String> = Vec::new();
+    for fact in facts.iter().filter_map(Value::as_str) {
+        let Ok(fact) = checked(fact.trim().trim_end_matches('.')) else { continue };
+        let lower = fact.to_lowercase();
+        if PASSING.iter().any(|start| lower.starts_with(start)) || (comparable && !is_said(&fact)) || kept.contains(&fact) {
+            continue;
+        }
+        kept.push(fact);
+    }
+    kept
+}
+
+/// What to call `remember` with for a fact, or nothing when a note says it
+/// already. A new name, home or way of answering takes the old one's place.
+pub fn as_note(notes: &[Note], fact: &str) -> Option<Value> {
+    let own = keywords(fact);
+    if notes.iter().any(|note| plain(&note.text) == plain(fact) || (!own.is_empty() && own.is_subset(&keywords(&note.text)))) {
+        return None;
+    }
+    let topic = |text: &str| {
+        let text = plain(text);
+        if text.starts_with("name is") || text.starts_with("my name is") {
+            Some("name")
+        } else if text.starts_with("lives in") || text.starts_with("i live in") {
+            Some("home")
+        } else if words_of(&text).iter().any(|word| word == "answers" || word == "replies") {
+            Some("answers")
+        } else {
+            None
+        }
+    };
+    let replaces = topic(fact).and_then(|about| notes.iter().find(|note| topic(&note.text) == Some(about))).map(|note| note.number);
+    Some(match replaces {
+        Some(number) => serde_json::json!({ "text": fact, "replaces": number }),
+        None => serde_json::json!({ "text": fact }),
+    })
+}
+
+/// The person lets Loudio offer notes: Settings, Memory, "Learn from chats".
 pub fn learning(app: &AppHandle) -> bool {
     crate::paths::settings_path(app)
         .and_then(|path| crate::models::AppSettings::load_or_default(&path))
@@ -493,7 +648,23 @@ pub fn for_message(app: &AppHandle, message: &str, most: usize, given: &HashSet<
     picked
 }
 
-/// How the notes are told under a message. Notes forgotten since are left out.
+/// Whether a message asks what Loudio knows about the person.
+pub fn asks_what_is_known(text: &str) -> bool {
+    let text = format!(" {} ", words_of(text).join(" "));
+    ["know", "remember", "remembered", "learned", "learnt"].iter().any(|word| text.contains(&format!(" {word} ")))
+        && [" about me ", " about myself ", " my memory ", " your memory "].iter().any(|about| text.contains(about))
+}
+
+/// What to add for such a message: a small model names one note and stops.
+pub fn how_to_tell(has_notes: bool) -> &'static str {
+    if has_notes {
+        "(They ask what you know about them: tell them every one of these notes, in plain words and without the numbers.)"
+    } else {
+        "(You have no notes about them yet. Say so, and that they can tell you something, say “Remember that…”, or add it in Settings, under Memory.)"
+    }
+}
+
+/// How the notes are told before a message. Notes forgotten since are left out.
 pub fn told(notes: &[Note], numbers: &[u32]) -> String {
     let lines: Vec<String> = numbers
         .iter()
@@ -503,7 +674,7 @@ pub fn told(notes: &[Note], numbers: &[u32]) -> String {
     if lines.is_empty() {
         return String::new();
     }
-    format!("What you remember about the person (note numbers in brackets):\n{}", lines.join("\n"))
+    format!("What you know about this person, from your memory. Let it shape your answer, without saying it back unless they ask, and call them “you”:\n{}", lines.join("\n"))
 }
 
 // --- Import ---------------------------------------------------------------------------------
@@ -599,6 +770,72 @@ fn merge(mine: &Memory, text: &str) -> Result<(Import, Vec<Value>, Memory)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asking_to_remember_is_heard_in_many_words() {
+        for (said, note) in [
+            ("Remember that I like tea.", "I like tea"),
+            ("Can you please remember that I'm allergic to nuts?", "I'm allergic to nuts"),
+            ("Don’t forget that my car is a blue Swift.", "My car is a blue Swift"),
+            ("Please keep in mind that I like short answers.", "I like short answers"),
+            ("I want you to remember my dog is called Bruno", "My dog is called Bruno"),
+            ("Save this to your memory: I use Ubuntu at work.", "I use Ubuntu at work"),
+        ] {
+            assert_eq!(asked_to_remember(said).as_deref(), Some(note), "{said}");
+        }
+        for said in [
+            "Do you remember what I said?",
+            "Can you remember what my car is?",
+            "Remembering names is hard",
+            "Remember that I like tea. What should I drink now?",
+            "remember",
+        ] {
+            assert_eq!(asked_to_remember(said), None, "{said}");
+        }
+    }
+
+    #[test]
+    fn asking_to_forget_finds_the_one_note() {
+        let note = |number, text: &str| Note { number, text: text.into(), kind: Kind::Person, by: By::Chat, made_ms: 1, changed_ms: 1, used_ms: 0 };
+        let notes = [note(1, "Name is Ravi"), note(2, "Has a dog called Bruno"), note(3, "Has a cat called Mina")];
+        assert_eq!(asked_to_forget(&notes, "Forget my dog's name.", None), Some(2));
+        assert_eq!(asked_to_forget(&notes, "Forget my name", None), Some(1));
+        assert_eq!(asked_to_forget(&notes, "Please forget about my dog", None), Some(2));
+        assert_eq!(asked_to_forget(&notes, "Forget that.", Some("Has a cat called Mina")), Some(3));
+        assert_eq!(asked_to_forget(&notes, "Forget that.", None), None);
+        assert_eq!(asked_to_forget(&notes, "Forget what is called", None), None);
+        assert_eq!(asked_to_forget(&notes, "Don't forget my dog", None), None);
+    }
+
+    #[test]
+    fn asking_what_is_known_is_heard() {
+        assert!(asks_what_is_known("What do you know about me? Can you tell me?"));
+        assert!(asks_what_is_known("What have you remembered about me?") && asks_what_is_known("What is in your memory? Do you remember me?"));
+        assert!(!asks_what_is_known("What do you know about Rome?") && !asks_what_is_known("Tell me about yourself"));
+    }
+
+    #[test]
+    fn a_fact_must_be_in_the_persons_own_words() {
+        let kept = |facts: &str, message: &str| facts_said(&format!("{{\"facts\":[{facts}]}}"), message);
+        assert_eq!(kept(r#""Name is not mentioned","Works as a teacher at a school in Pune""#, "I work as a teacher at a school in Pune."), ["Works as a teacher at a school in Pune"]);
+        assert_eq!(kept(r#""Is vegetarian.""#, "I'm vegetarian. What can I cook?"), ["Is vegetarian"]);
+        assert!(kept(r#""Wants to clean pip's cache""#, "I want to clean pip's cache first.").is_empty());
+        assert!(kept(r#""Password is tulip42""#, "My password is tulip42").is_empty());
+        assert_eq!(kept(r#""Name is Ravi""#, "मेरा नाम रवि है"), ["Name is Ravi"]);
+        assert!(facts_said("not json", "I am Ravi").is_empty());
+        assert!(about_self("I'm vegetarian") && about_self("मेरा नाम रवि है।") && !about_self("What is the capital of Italy?"));
+        assert!(!about_self(&format!("I {}", "word ".repeat(200))));
+    }
+
+    #[test]
+    fn a_new_home_takes_the_old_ones_place() {
+        let note = |number, text: &str| Note { number, text: text.into(), kind: Kind::Person, by: By::Chat, made_ms: 1, changed_ms: 1, used_ms: 0 };
+        let notes = [note(1, "Lives in Kolkata"), note(2, "Has a dog called Bruno"), note(3, "I like short answers")];
+        assert_eq!(as_note(&notes, "Lives in Pune").unwrap()["replaces"], 1);
+        assert_eq!(as_note(&notes, "Prefers detailed answers").unwrap()["replaces"], 3);
+        assert!(as_note(&notes, "Has a cat called Mina").unwrap().get("replaces").is_none());
+        assert!(as_note(&notes, "Has a dog called Bruno").is_none() && as_note(&notes, "Dog called Bruno").is_none());
+    }
 
     #[test]
     fn a_plain_request_to_remember_is_spotted() {
@@ -747,7 +984,7 @@ mod tests {
     #[test]
     fn the_numbers_told_are_the_numbers_listed() {
         let notes = vec![note(4, "Lives in Kolkata", 0), note(9, "Likes jazz", 0)];
-        assert_eq!(told(&notes, &[9, 12]), "What you remember about the person (note numbers in brackets):\n[9] Likes jazz");
+        assert_eq!(told(&notes, &[9, 12]), "What you know about this person, from your memory. Let it shape your answer, without saying it back unless they ask, and call them “you”:\n[9] Likes jazz");
         assert_eq!(told(&notes, &[12]), "");
     }
 

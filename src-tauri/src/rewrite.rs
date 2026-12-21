@@ -1418,7 +1418,7 @@ pub async fn complete(
 
 /// As `complete`, with worked examples (instruction, answer) shown first: a
 /// small model follows examples far better than a description.
-async fn chat(
+pub async fn chat(
     app: &AppHandle,
     system: &str,
     examples: &[(&str, &str)],
@@ -1441,6 +1441,12 @@ async fn chat_on(
     timeout: Duration,
 ) -> Result<String> {
     chat_request(port, system, examples, user, max_tokens, timeout, None).await
+}
+
+/// For measuring a model: `chat` on a server already running.
+#[cfg(test)]
+pub async fn chat_at(port: u16, system: &str, examples: &[(&str, &str)], user: &str, schema: serde_json::Value) -> Result<String> {
+    chat_request(port, system, examples, user, 90, Duration::from_secs(30), Some(schema)).await
 }
 
 async fn chat_request(

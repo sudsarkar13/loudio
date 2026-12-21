@@ -119,9 +119,9 @@ fn request(messages: &[Value], tools: &[Value], max_tokens: u32, thinking: u32) 
 /// For measuring a model: the same request and reading as a chat, on a
 /// server already running.
 #[cfg(test)]
-pub async fn converse_on(port: u16, messages: &[Value], tools: &[Value], max_tokens: u32) -> Result<Turn> {
+pub async fn converse_on(port: u16, messages: &[Value], tools: &[Value], max_tokens: u32, thinking: u32) -> Result<Turn> {
     let (_keep, mut stopping) = watch::channel(false);
-    ask(port, &request(messages, tools, max_tokens, 0).to_string(), &mut stopping, &mut |_, _| {}).await
+    ask(port, &request(messages, tools, max_tokens, thinking).to_string(), &mut stopping, &mut |_, _| {}).await
 }
 
 static LAST_ANSWER: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
