@@ -271,6 +271,7 @@ fn running() -> Vec<Running> {
         .unwrap_or_default()
         .lines()
         .filter_map(|line| parse_ps_line(line, user, cores))
+        .map(|program| Running { memory: super::computer::mac_memory(program.pid).unwrap_or(program.memory), ..program })
         .collect()
 }
 

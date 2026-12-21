@@ -73,6 +73,9 @@ publish a tag with no matching section.
 - Chat no longer says it closed a program that had already ended, and a question such as "What system
   is this?" after closing one no longer brings the card back.
 - "What system is this?" is answered from the computer, not made up.
+- On the Mac, a program's memory is what Activity Monitor gives. A full Mac moves memory out of sight, and
+  Chat had said 197 MB for a Chrome that held 5.5 GB.
+- After a crash on the Mac, the model Loudio had loaded no longer stays in memory once it is used again.
 - One very large cache no longer uses up the counting time of the others.
 - Loudio's browser tells the model which days a train runs where a site shows them by colour only, and
   keeps each train's name, times and fares on one line.

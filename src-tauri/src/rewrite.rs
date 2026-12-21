@@ -889,6 +889,10 @@ async fn ensure_started_with(app: &AppHandle, context: u32) -> Result<u16> {
     if let Ok(runtime) = runtime_dir(app) {
         stop_leftovers(&runtime, &engine);
     }
+    #[cfg(target_os = "macos")]
+    if let Ok(runtime) = runtime_dir(app) {
+        stop_leftovers(&runtime).await;
+    }
     let port = free_port()?;
     let child = quiet_command(engine)
         .args([
@@ -957,6 +961,29 @@ fn stop_leftovers(runtime: &Path, engine: &Path) {
             unsafe { libc::kill(pid, libc::SIGTERM) };
         }
     }
+}
+
+/// The same on a Mac, where the engine may be Homebrew's: a server is Loudio's
+/// by the model it runs, and left behind when nothing started it any more.
+#[cfg(target_os = "macos")]
+async fn stop_leftovers(runtime: &Path) {
+    let Ok(listed) = quiet_command("/bin/ps").args(["-axo", "pid=,ppid=,command="]).output().await else { return };
+    for pid in left_behind(&String::from_utf8_lossy(&listed.stdout), &runtime.to_string_lossy()) {
+        // SAFETY: a plain signal to a process of the same user.
+        unsafe { libc::kill(pid, libc::SIGTERM) };
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn left_behind(ps: &str, runtime: &str) -> Vec<i32> {
+    let ours = format!("llama-server -m {runtime}/");
+    ps.lines()
+        .filter_map(|line| {
+            let (pid, rest) = line.trim_start().split_once(' ')?;
+            let (parent, command) = rest.trim_start().split_once(' ')?;
+            (parent == "1" && command.contains(&ours)).then(|| pid.parse().ok())?
+        })
+        .collect()
 }
 
 pub async fn stop() {
@@ -1667,6 +1694,18 @@ pub fn accept(input: &str, output: &str, style: Style) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_loudios_own_servers_left_behind_are_ended() {
+        let home = "/Users/a/Library/Application Support/io.github.sudsarkar13.loudio/runtime";
+        let ps = format!(
+            "  101     1 /opt/homebrew/bin/llama-server -m {home}/models/a.gguf --port 1\n\
+             102  900 /opt/homebrew/bin/llama-server -m {home}/models/a.gguf --port 2\n\
+             103     1 /opt/homebrew/bin/llama-server -m /Users/a/other/b.gguf\n\
+             104     1 /usr/bin/tail -f {home}/log\n"
+        );
+        assert_eq!(left_behind(&ps, home), [101]);
+    }
 
     #[test]
     fn dashes_nobody_said_become_commas() {

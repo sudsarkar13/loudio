@@ -754,7 +754,7 @@ async fn programs() -> Result<String> {
     #[cfg(target_os = "macos")]
     {
         let listed = output("ps", &["-axo", "pid=,pcpu=,rss=,comm="]).ok_or_else(|| anyhow!("The running programs could not be listed."))?;
-        let processes = parse_ps(&listed, cores());
+        let processes = parse_ps(&listed, cores(), mac_memory);
         let count = processes.len();
         return Ok(describe_programs(by_program(processes), count));
     }
@@ -789,18 +789,31 @@ pub(super) fn program_of(path: &str) -> Option<String> {
     app.or_else(|| path.rsplit('/').next()).map(str::to_string)
 }
 
+/// The memory of a process as Activity Monitor gives it. What `ps` calls `rss`
+/// leaves out what the Mac has compressed or moved to the disk: of 5.5 GB for
+/// Chrome on a full Mac, 0.2. None for another user's process.
+#[cfg(target_os = "macos")]
+pub(super) fn mac_memory(pid: u32) -> Option<u64> {
+    // SAFETY: the system fills the struct of the version asked for.
+    unsafe {
+        let mut usage: libc::rusage_info_v0 = std::mem::zeroed();
+        let read = libc::proc_pid_rusage(pid as i32, libc::RUSAGE_INFO_V0, (&mut usage as *mut libc::rusage_info_v0).cast());
+        (read == 0).then_some(usage.ri_phys_footprint)
+    }
+}
+
 /// From the Mac's `ps -axo pid=,pcpu=,rss=,comm=`: its processor share is of
-/// one core, and its memory in kilobytes.
+/// one core, and its memory in kilobytes, used where `memory_of` has none.
 #[cfg(any(target_os = "macos", test))]
-fn parse_ps(text: &str, cores: f64) -> Vec<Process> {
+fn parse_ps(text: &str, cores: f64, memory_of: impl Fn(u32) -> Option<u64>) -> Vec<Process> {
     text.lines()
         .filter_map(|line| {
             let mut fields = line.split_whitespace();
-            let _pid: u32 = fields.next()?.parse().ok()?;
+            let pid: u32 = fields.next()?.parse().ok()?;
             let cpu: f64 = fields.next()?.parse().ok()?;
             let kilobytes: u64 = fields.next()?.parse().ok()?;
             let name = program_of(&fields.collect::<Vec<_>>().join(" ")).filter(|name| !name.is_empty())?;
-            Some(Process { name, memory: kilobytes * 1024, cpu: cpu / cores })
+            Some(Process { name, memory: memory_of(pid).unwrap_or(kilobytes * 1024), cpu: cpu / cores })
         })
         .collect()
 }
@@ -1225,9 +1238,19 @@ mod tests {
     fn a_process_line_is_read_whatever_its_name() {
         let line = "1234 (Web Content (2)) S 1 1234 1234 0 -1 4194560 100 0 0 0 250 50 0 0 20 0 30 0 5000 900000000 20000 18446744073709551615";
         assert_eq!(parse_stat(line), Some(Stat { ticks: 300, pages: 20_000, parent: 1, start: 5000 }));
-        let processes = parse_ps("  412  12.0  204800 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n   88   0.0    1024 /usr/sbin/cfprefsd\n", 8.0);
+        let processes = parse_ps("  412  12.0  204800 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n   88   0.0    1024 /usr/sbin/cfprefsd\n", 8.0, |_| None);
         assert_eq!(processes[0].name, "Google Chrome");
         assert_eq!((processes[0].memory, processes[0].cpu), (204_800 * 1024, 1.5));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_macs_memory_is_what_activity_monitor_gives() {
+        let before = mac_memory(std::process::id()).unwrap();
+        let held = std::hint::black_box(vec![1u8; 80_000_000]);
+        let now = mac_memory(std::process::id()).unwrap();
+        assert!(held.len() == 80_000_000 && now > before + 60_000_000, "{before} {now}");
+        assert_eq!(mac_memory(1), None);
     }
 
     #[test]
