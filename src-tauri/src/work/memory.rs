@@ -675,6 +675,18 @@ pub fn asks_what_is_known(text: &str) -> bool {
         && [" about me ", " about myself ", " my memory ", " your memory "].iter().any(|about| text.contains(about))
 }
 
+/// Whether a message asks how the memory works.
+pub fn asks_how_it_works(text: &str) -> bool {
+    let text = format!(" {} ", words_of(text).join(" "));
+    text.contains(" your memory ") && ["how", "work", "works", "explain", "store", "stored"].iter().any(|word| text.contains(&format!(" {word} ")))
+}
+
+/// What the model is told for such a message, which it would otherwise guess.
+pub const HOW_IT_WORKS: &str = "(They ask how your memory works. Answer with this, in your own words: “When you tell me \
+    something lasting about yourself in Chat, I keep it as a short note and show it under my answer, with Undo. I use my \
+    notes in later chats too, and I ask before I change or forget one. You can see, change and delete them all in Settings, \
+    under Memory. They stay on this computer. I never keep passwords, and I do not keep past conversations.”)";
+
 /// What to add for such a message: a small model names one note and stops.
 pub fn how_to_tell(has_notes: bool) -> &'static str {
     if has_notes {
@@ -825,6 +837,12 @@ mod tests {
         assert_eq!(asked_to_forget(&notes, "Forget that.", None), None);
         assert_eq!(asked_to_forget(&notes, "Forget what is called", None), None);
         assert_eq!(asked_to_forget(&notes, "Don't forget my dog", None), None);
+    }
+
+    #[test]
+    fn asking_how_the_memory_works_is_heard() {
+        assert!(asks_how_it_works("How does your memory work?") && asks_how_it_works("Explain your memory to me"));
+        assert!(!asks_how_it_works("How much memory is in use?") && !asks_how_it_works("What is in your memory?"));
     }
 
     #[test]

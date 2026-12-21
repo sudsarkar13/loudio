@@ -22,7 +22,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 
 | Name used here | System | Notes |
 | :-- | :-- | :-- |
-| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is `ff5f7f2`, installed 21 Dec |
+| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is `bdd148e`, installed 21 Dec |
 | macOS | MacBook with Apple Silicon | Write the macOS version at the first test |
 | Windows | Windows 11 | Write the build number at the first test |
 
@@ -161,4 +161,6 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F27 | 21 Dec | Ubuntu | 8924968 | "Please remember that I live in Delhi." offered a second home beside the first; only a home said in passing replaced it | 76c3503 (plain requests replace too) | Not yet |
 | F28 | 21 Dec | Ubuntu | 8924968 | "I moved last month, I live in Kolkata now." also offered to keep "Moved last month", which is soon untrue | 76c3503 (facts with a passing time are left out) | Pass · 21 Dec · ff5f7f2 |
 | F29 | 21 Dec | Ubuntu | 8924968 | In a long chat a new card stopped half under the message box, its buttons out of sight | 76c3503 (the chat follows its end when Loudio starts or stops working, and while it thinks) | Pass · 21 Dec · ff5f7f2 |
-| F30 | 21 Dec | Ubuntu | ff5f7f2 | The answer after a fact was kept began "I know that you previously mentioned living in Pune…": the new notes were told again in the chat they came from | 1f20e67 (notes made in a chat are not told there again; the card for a change says Change) | Not yet |
+| F30 | 21 Dec | Ubuntu | ff5f7f2 | The answer after a fact was kept began "I know that you previously mentioned living in Pune…": the new notes were told again in the chat they came from | 1f20e67 (notes made in a chat are not told there again; the card for a change says Change) | Pass · 21 Dec · bdd148e: the next answer did not repeat the facts, and the card says Change |
+| F31 | 21 Dec | Ubuntu | bdd148e | "How does your memory work?" got a guess: that it keeps track of the context of the chat | Not committed yet (Loudio tells the model how it works) | Model only: right. Not in the app yet |
+| F32 | 21 Dec | Ubuntu | bdd148e | "Is it hot in Kolkata in May?" was refused as live weather | Not committed yet (only the news, today's weather and today's prices need the internet) | Model only: climate answered, today's weather still not known. Not in the app yet |

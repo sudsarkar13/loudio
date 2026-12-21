@@ -58,6 +58,8 @@ publish a tag with no matching section.
   what can I cook?", and Loudio remembers it by itself and shows it under the answer, with Undo. It asks
   only before it changes a note you have, such as a new home, or forgets one. Before, only a message
   that began with "Remember" was ever kept.
+- Chat explains how its memory works when asked, and answers what a place is like in a month instead of
+  refusing it as live weather.
 - Chat keeps to what it remembers, such as what you eat and how short you like answers, and "What do
   you know about me?" tells all of it.
 - After a Clean, Close or Remember card, Loudio writes the answer itself, so Chat can no longer

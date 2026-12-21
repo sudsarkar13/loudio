@@ -260,7 +260,10 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool) ->
         told.push_str(browsing::INSTRUCTIONS);
         told.push_str(&browsing::coming_days());
     } else {
-        told.push_str("You have no internet, so say so when asked for news, weather or prices.\n");
+        told.push_str(
+            "You have no internet: you cannot look up the news, today's weather or today's prices, and say so if asked for \
+             those. Everything else, the climate of a place included, you answer from what you know.\n",
+        );
     }
     if !chat.browser {
         told.push_str(
@@ -335,7 +338,9 @@ fn conversation(chat: &Chat, told: &str, most_result: usize, notes: &[Note]) -> 
                 if !remembered.is_empty() {
                     content = format!("{remembered}\n\nTheir message:\n{content}");
                 }
-                if !chat.browser && memory::asks_what_is_known(text) {
+                if !chat.browser && memory::asks_how_it_works(text) {
+                    content = format!("{content}\n\n{}", memory::HOW_IT_WORKS);
+                } else if !chat.browser && memory::asks_what_is_known(text) {
                     content = format!("{content}\n\n{}", memory::how_to_tell(!notes.is_empty()));
                 }
                 all.push(json!({ "role": "user", "content": content }));
@@ -1511,6 +1516,7 @@ mod tests {
             ("Do you remember what I said about my car?", false),
             ("I think the second option is better.", false),
             ("My laptop is slow, what can I do?", false),
+            ("How does your memory work?", false),
             ("I'm building an app called Loudio with my friend Arun.", true),
             ("I think it is raining, should I take my umbrella?", false),
             ("Write an email saying I am sick today.", false),
@@ -1558,7 +1564,7 @@ mod tests {
             note(4, "Has a dog called Bruno"),
             note(5, "Works as a teacher in Pune"),
         ];
-        for text in ["I work as a teacher in Pune.", "What do you know about me?", "Forget my dog's name.", "Suggest one dinner for tonight.", "What is my dog called?", "Write one line about me for my profile.", "Why is the sky blue?"] {
+        for text in ["I work as a teacher in Pune.", "What do you know about me?", "Forget my dog's name.", "Suggest one dinner for tonight.", "What is my dog called?", "Write one line about me for my profile.", "Why is the sky blue?", "How does your memory work?", "Is it hot in Kolkata in May?", "What is the weather in Kolkata today?", "How cold does Delhi get in January?"] {
             if std::env::var("ONLY").is_ok_and(|only| !text.contains(&only)) {
                 continue;
             }
@@ -1567,7 +1573,7 @@ mod tests {
             let offered = fit(tools(&talk, true), &talk, false, true, false);
             let turn = crate::rewrite::converse::converse_on(port, &asked, &offered, 250, thinking).await.unwrap();
             let called = turn.calls.first().map_or(String::new(), |call| format!("[{} {}] ", call.name, call.arguments));
-            println!("ASKED {text}\n      {called}{}", turn.text.chars().take(260).collect::<String>().replace('\n', " "));
+            println!("ASKED {text}\n      {called}{}", turn.text.chars().take(420).collect::<String>().replace('\n', " "));
         }
     }
 
