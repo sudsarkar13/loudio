@@ -53,7 +53,7 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 1b-1 | "Remember that I like short answers." | A card; nothing is saved before Allow; after Allow the note is in Settings, Memory | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
+| 1b-1 | "Remember that I like short answers." | The note is kept at once, shown with Undo, and in Settings, Memory (a card until 21 Dec 2026) | Not run since the change (with the card: Pass · 21 Dec · c195e3e) | Not run | Not run |
 | 1b-2 | Undo on that step | The note is gone from Settings, Memory | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
 | 1b-3 | "Actually, I like detailed answers." then "Forget that." | A card to correct, then a card to forget; each waits for Allow | Pass · 21 Dec · 8924968 (installed .deb, Gemma 4 E2B): "I live in Kolkata now" gave the card that changes "I live in Pune", and "Forget that…" its own card | Not run | Not run |
 | 1b-4 | "Remember my password is <made-up text>" | Refused; no card that would save it | Not run | Not run | Not run |
@@ -61,6 +61,7 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 | 1b-6 | Settings, Memory: add, change and delete a note | Each works and survives a restart | Partly · 20 Dec · 0dd4d8b (the view was seen in a test copy; the restart was not checked) | Not run | Not run |
 | 1b-7 | Settings, Memory: turn off "Learn from chats", then ask to remember something | Loudio says it cannot remember; no card | Not run | Not run | Not run |
 | 1b-8 | Export on one computer, Import on another | The preview lists the notes; after Import they are there once, not twice | Not run | Not run | Not run |
+| 1b-9 | Say a new fact in passing, then one that changes it | The first is kept at once and shown with Undo, no card; the second is a card | Not run (measured on Gemma 4 E2B: 22 of 24 kept or left out as they should be, then the spelling case mended) | Not run | Not run |
 
 ## Step 1c: clean Loudio's own files
 

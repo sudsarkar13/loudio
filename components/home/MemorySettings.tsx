@@ -132,7 +132,7 @@ export function MemorySettings({ learn, onLearn }: MemorySettingsProps) {
 				info="Short notes Chat keeps about you, in memory.json on this computer. Loudio gives each chat the notes most related to it, not all of them every time. Notes never go to a website, are never sent anywhere and are never used for training.">
 				<SettingRow
 					title="Learn from chats"
-					hint="Chat may offer to remember a lasting fact about you. Each note waits for your OK. Turning this off keeps the notes you have.">
+					hint="Chat remembers lasting facts you tell it about yourself, shows each one, and can undo it. It asks before it changes or forgets a note. Turning this off keeps the notes you have.">
 					<Switch label="Learn from chats" checked={learn} onChange={onLearn} />
 				</SettingRow>
 				<SettingRow
@@ -231,7 +231,7 @@ export function MemorySettings({ learn, onLearn }: MemorySettingsProps) {
 					null
 				: notes.length === 0 ?
 					<EmptyState title="Nothing remembered yet">
-						Notes you add here, or that you allow in a chat, show up in this list.
+						Notes you add here, and what Chat remembers from what you tell it, show up in this list.
 					</EmptyState>
 				:	<ul className="list memory-list">
 						{[...notes].reverse().map((note) => (

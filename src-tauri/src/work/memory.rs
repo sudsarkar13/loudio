@@ -169,41 +169,47 @@ pub fn asked_to_forget(notes: &[Note], text: &str, last: Option<&str>) -> Option
 // --- Facts said in passing ----------------------------------------------------------
 
 /// Longer messages are pasted text, which may be about someone else.
-const MOST_SAID: usize = 600;
+const MOST_SAID: usize = 1_200;
 
-/// Whether a message may say something about the person: it speaks of "I" or "my".
+/// Whether a message may say something about the person: it speaks of "I" or
+/// "my", and does not hand over a text to work on, whose "I" may be anyone.
 pub fn about_self(text: &str) -> bool {
     const SELF: [&str; 22] = [
         "i", "i'm", "im", "i've", "i'd", "my", "me", "mine", "we", "our", "main", "mera", "meri", "mujhe", "मैं", "मेरा",
         "मेरी", "मेरे", "मुझे", "আমি", "আমার", "আমাকে",
     ];
+    const ON_A_TEXT: [&str; 16] = [
+        "write", "draft", "translate", "translation", "spelling", "grammar", "proofread", "rewrite", "rephrase", "paraphrase",
+        "reword", "summarize", "summarise", "pretend", "roleplay", "imagine",
+    ];
     let lower = text.to_lowercase().replace('’', "'");
     text.chars().count() <= MOST_SAID
+        && !words_of(&lower).iter().any(|word| ON_A_TEXT.contains(&word.as_str()))
         && lower
             .split(|c: char| c.is_whitespace() || (c.is_ascii_punctuation() && c != '\'') || c == '।')
             .any(|word| SELF.contains(&word))
 }
 
 const FACTS: &str = "You read one message a person sent to their assistant. List the lasting facts it states about the \
-    person: name, family, pets, home, work, health, food, likes, belongings, and how they want to be answered. Write each \
+    person: name, family, friends, pets, home, work, studies, what they are building, health, food, likes, belongings, and how they want to be answered. Write each \
     as one short line without \"I\", in the message's language. Leave out moods, plans for today, questions, opinions \
     about something else, and facts about their computer. Most messages have none: then the list is empty.";
 
-const FACT_EXAMPLES: [(&str, &str); 6] = [
+const FACT_EXAMPLES: [(&str, &str); 7] = [
     ("Hi, I'm Asha and I run a bakery. Can you write a poem?", r#"{"facts":["Name is Asha","Runs a bakery"]}"#),
     ("I am bored, tell me a joke.", r#"{"facts":[]}"#),
     ("My brother Tom is visiting. What should I cook? I can't eat gluten.", r#"{"facts":["Has a brother called Tom","Cannot eat gluten"]}"#),
     ("I think my disk is full, can you check?", r#"{"facts":[]}"#),
     ("I prefer long, detailed answers.", r#"{"facts":["Prefers long, detailed answers"]}"#),
     ("I have to call the bank by noon.", r#"{"facts":[]}"#),
+    ("Can you fix this line I wrote?", r#"{"facts":[]}"#),
 ];
 
-/// The lasting facts a message states about the person, each to be offered as
-/// a card. Asked of the model in a fixed form, since a small one does not call
+/// The lasting facts a message states about the person, each to be kept. Asked of the model in a fixed form, since a small one does not call
 /// a tool for it; then held to the person's own words.
 pub async fn facts_in(app: &AppHandle, message: &str) -> Vec<String> {
     let wait = std::time::Duration::from_secs(30);
-    match crate::rewrite::chat(app, FACTS, &FACT_EXAMPLES, message, 90, wait, Some(facts_schema())).await {
+    match crate::rewrite::chat(app, FACTS, &FACT_EXAMPLES, message, 160, wait, Some(facts_schema())).await {
         Ok(said) => facts_said(&said, message),
         Err(_) => Vec::new(),
     }
@@ -212,7 +218,7 @@ pub async fn facts_in(app: &AppHandle, message: &str) -> Vec<String> {
 fn facts_schema() -> Value {
     serde_json::json!({
         "type": "object",
-        "properties": { "facts": { "type": "array", "items": { "type": "string" }, "maxItems": 2 } },
+        "properties": { "facts": { "type": "array", "items": { "type": "string" }, "maxItems": 4 } },
         "required": ["facts"],
     })
 }
@@ -225,8 +231,8 @@ pub async fn facts_at(port: u16, message: &str) -> Vec<String> {
 
 /// The facts in the model's answer that the message itself says.
 fn facts_said(said: &str, message: &str) -> Vec<String> {
-    const PASSING: [&str; 10] =
-        ["wants to ", "needs to ", "has to ", "would like to ", "is asking", "asks ", "is looking for", "is trying", "is going to ", "thinks "];
+    const PASSING: [&str; 11] =
+        ["wants to ", "needs to ", "has to ", "would like to ", "is asking", "asks ", "is looking for", "is trying", "is going to ", "thinks ", "is moving "];
     let facts = serde_json::from_str::<Value>(said).ok().and_then(|said| said["facts"].as_array().cloned()).unwrap_or_default();
     let words = words_of(message);
     // A note about a Hindi message may be in English, so only Latin letters are compared.
@@ -257,7 +263,8 @@ fn facts_said(said: &str, message: &str) -> Vec<String> {
 }
 
 /// What to call `remember` with for a fact, or nothing when a note says it
-/// already. A new name, home or way of answering takes the old one's place.
+/// already. A new name, home, job, diet or way of answering is a change to the
+/// old one.
 pub fn as_note(notes: &[Note], fact: &str) -> Option<Value> {
     let own = keywords(fact);
     if notes.iter().any(|note| plain(&note.text) == plain(fact) || (!own.is_empty() && own.is_subset(&keywords(&note.text)))) {
@@ -269,6 +276,10 @@ pub fn as_note(notes: &[Note], fact: &str) -> Option<Value> {
             Some("name")
         } else if text.starts_with("lives in") || text.starts_with("i live in") {
             Some("home")
+        } else if text.starts_with("works as") || text.starts_with("i work as") {
+            Some("job")
+        } else if words_of(&text).iter().any(|word| ["vegetarian", "vegan", "meat", "chicken"].contains(&word.as_str())) {
+            Some("diet")
         } else if words_of(&text).iter().any(|word| word == "answers" || word == "replies") {
             Some("answers")
         } else {
@@ -410,6 +421,11 @@ pub enum Proposal {
 }
 
 impl Proposal {
+    /// It adds a note, and changes none.
+    pub fn is_new(&self) -> bool {
+        matches!(self, Self::Add { .. })
+    }
+
     pub fn label(&self, done: bool) -> String {
         match (self, done) {
             (Self::Add { text, .. }, false) => format!("Remember “{text}”"),
@@ -829,7 +845,9 @@ mod tests {
         assert_eq!(kept(r#""Name is Ravi""#, "मेरा नाम रवि है"), ["Name is Ravi"]);
         assert!(facts_said("not json", "I am Ravi").is_empty());
         assert!(about_self("I'm vegetarian") && about_self("मेरा नाम रवि है।") && !about_self("What is the capital of Italy?"));
-        assert!(!about_self(&format!("I {}", "word ".repeat(200))));
+        assert!(about_self("From now on, answer me in one sentence."));
+        assert!(!about_self("Can you check my spelling: I lives in London.") && !about_self("Write an email saying I am sick"));
+        assert!(!about_self(&format!("I {}", "word ".repeat(300))));
     }
 
     #[test]
@@ -837,6 +855,9 @@ mod tests {
         let note = |number, text: &str| Note { number, text: text.into(), kind: Kind::Person, by: By::Chat, made_ms: 1, changed_ms: 1, used_ms: 0 };
         let notes = [note(1, "Lives in Kolkata"), note(2, "Has a dog called Bruno"), note(3, "I like short answers")];
         assert_eq!(as_note(&notes, "Lives in Pune").unwrap()["replaces"], 1);
+        let eats = [note(4, "Is vegetarian"), note(5, "Works as a teacher")];
+        assert_eq!(as_note(&eats, "Eats chicken").unwrap()["replaces"], 4);
+        assert_eq!(as_note(&eats, "Works as a nurse").unwrap()["replaces"], 5);
         assert_eq!(as_note(&notes, "I live in Delhi").unwrap()["replaces"], 1);
         assert_eq!(as_note(&notes, "Prefers detailed answers").unwrap()["replaces"], 3);
         assert!(as_note(&notes, "Has a cat called Mina").unwrap().get("replaces").is_none());

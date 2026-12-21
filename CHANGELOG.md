@@ -25,8 +25,8 @@ publish a tag with no matching section.
 - Chat can look at the computer, and explain what it finds: disk space, memory, battery,
   the programs using the most memory and processor, the system, and Loudio's own files.
   It only looks; it changes nothing.
-- Chat remembers short notes about you, in one file on this computer. Each note it offers
-  waits for your OK, and can be undone. See, change, delete, import and export the notes in
+- Chat remembers short notes about you, in one file on this computer. It keeps new ones by
+  itself and asks before it changes one; each can be undone. See, change, delete, import and export the notes in
   Settings, under Memory, and turn off "Learn from chats" there. Notes never reach a website.
 - Chat can free space in Loudio's own files: models not in use, older engine builds,
   half-finished downloads and the recordings of notes older than 90 days. The card says what is
@@ -55,9 +55,9 @@ publish a tag with no matching section.
 
 ### 🐛 Fixed Bugs & Issues
 - Chat's memory works in ordinary talk. Say something lasting about yourself, such as "I'm vegetarian,
-  what can I cook?", and after the answer Loudio offers to remember it. "Don't forget…", "Keep in
-  mind…" and "Save this to your memory…" show the card too, and so does "Forget my dog's name".
-  Before, only a message that began with "Remember" was ever kept.
+  what can I cook?", and Loudio remembers it by itself and shows it under the answer, with Undo. It asks
+  only before it changes a note you have, such as a new home, or forgets one. Before, only a message
+  that began with "Remember" was ever kept.
 - Chat keeps to what it remembers, such as what you eat and how short you like answers, and "What do
   you know about me?" tells all of it.
 - After a Clean, Close or Remember card, Loudio writes the answer itself, so Chat can no longer

@@ -162,7 +162,7 @@ fn fit(tools: Vec<Value>, chat: &Chat, has_files: bool, has_notes: bool, light: 
             "write_file" if light => document,
             _ if light => false,
             "list_files" | "read_file" | "edit_file" => has_files,
-            // Loudio offers notes itself: no small model called this one.
+            // Loudio keeps notes itself: no small model called this one.
             memory::REMEMBER => false,
             memory::FORGET => has_notes,
             name if name == clean::TOOL || name == clean::COMPUTER_TOOL || name == stop::TOOL => clean::has_listed(&chat.cleanable, name),
@@ -269,7 +269,7 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool) ->
         );
         if chat.mode != Mode::Plan && learn {
             told.push_str(
-                "Loudio itself asks the person whether to remember what they say about themselves, under your answer. So \
+                "Loudio itself remembers what the person says about themselves, and shows it under your answer. So \
                  never say that you saved, noted or will remember something; just answer. \
                  To forget a note, call forget_note.\n",
             );
@@ -773,7 +773,8 @@ async fn use_stop(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Val
     Outcome { still_open, ..Outcome::done(clean::stop_label(&closed, force, true), result) }
 }
 
-/// A memory change always waits for the person's OK, in every mode.
+/// A memory change the model asks for always waits for the person's OK, in
+/// every mode: it may come from a file or a website it read.
 fn use_memory(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>) -> Outcome {
     let tried = if call.name == memory::FORGET { "Tried to forget a note" } else { "Tried to remember something" };
     let proposal = match memory::propose(app, &call.name, arguments) {
@@ -1110,12 +1111,10 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
     if let Some(number) = note_to_forget(app, chat) {
         calls = vec![(memory::FORGET, json!({ "number": number }))];
     }
-    // A new name or home asked for plainly takes the old note's place too.
-    let notes = memory::list(app).unwrap_or_default();
-    for (_, arguments) in calls.iter_mut().filter(|(tool, _)| *tool == memory::REMEMBER) {
-        if let Some(note) = arguments["text"].as_str().and_then(|text| memory::as_note(&notes, text)) {
-            *arguments = note;
-        }
+    if let Some((memory::REMEMBER, arguments)) = calls.first() {
+        let said = remember_asked(app, chat, arguments["text"].as_str().unwrap_or_default());
+        chats::update(app, &chat.id, |chat| chat.messages.extend(said))?;
+        return Ok(true);
     }
     if calls.is_empty() {
         return Ok(false);
@@ -1156,7 +1155,8 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         let learn = memory::learning(app);
         if round == 0 && act_first(app, &chat, &root, learn).await? {
             chat = chats::load(app, id)?;
-            if chat.is_waiting() {
+            // A note that was plainly asked for has Loudio's own answer.
+            if chat.is_waiting() || matches!(chat.messages.last(), Some(Message::Assistant { .. })) {
                 return Ok(());
             }
         }
@@ -1196,9 +1196,9 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         .await?;
 
         let calls: Vec<&ToolCall> = turn.calls.iter().filter(|call| !call.name.is_empty()).collect();
-        let offers = if calls.is_empty() && !turn.stopped { notes_to_offer(app, &chat, &notes, learn).await } else { Vec::new() };
+        let learned = if calls.is_empty() && !turn.stopped { learn_from(app, &chat, &notes, learn).await } else { Vec::new() };
         // Told it did something no tool did: asked once more, and the untrue words are not kept.
-        if calls.is_empty() && offers.is_empty() && !turn.stopped && chat.area == Area::Chat && claims_done(&turn.text) && !did_something(&chat) {
+        if calls.is_empty() && learned.is_empty() && !turn.stopped && chat.area == Area::Chat && claims_done(&turn.text) && !did_something(&chat) {
             // The window drops the words it was shown.
             let _ = app.emit(chats::CHANGED_EVENT, id);
             if !corrected {
@@ -1255,7 +1255,6 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         has_spoken |= !turn.text.is_empty();
         let thought = (!turn.thought.is_empty()).then(|| chats::Thought { text: turn.thought.clone(), ms: turn.thought_ms });
         let is_last = steps.is_empty();
-        let offers = offers.into_iter().map(|(arguments, outcome)| offered_note(arguments, outcome));
         if is_last && !turn.text.is_empty() && cleans(&chat) {
             if let Some(text) = with_numbers(&chat, &turn.text) {
                 turn.text = text;
@@ -1277,7 +1276,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
             } else if is_last && chat.mode == Mode::Plan && !turn.stopped {
                 chat.messages.push(Message::Assistant { text: after_a_plan(chat.area).into(), thought: None, at_ms: chats::now_ms() });
             }
-            chat.messages.extend(offers);
+            chat.messages.extend(learned);
         })?;
         if is_last || turn.stopped || chat.is_waiting() {
             if chat.browser {
@@ -1295,9 +1294,9 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
     Ok(())
 }
 
-/// The facts in the person's last message that are worth a card under the
-/// answer. Only their own words are read, never a file's or a website's.
-async fn notes_to_offer(app: &AppHandle, chat: &Chat, notes: &[Note], learn: bool) -> Vec<(Value, Outcome)> {
+/// Keeps the lasting facts in the person's last message, and shows each under
+/// the answer. Only their own words are read, never a file's or a website's.
+async fn learn_from(app: &AppHandle, chat: &Chat, notes: &[Note], learn: bool) -> Vec<Message> {
     if !learn || chat.browser || chat.mode == Mode::Plan {
         return Vec::new();
     }
@@ -1305,28 +1304,37 @@ async fn notes_to_offer(app: &AppHandle, chat: &Chat, notes: &[Note], learn: boo
         return Vec::new();
     };
     let Message::User { text, .. } = &chat.messages[at] else { return Vec::new() };
-    let has_offered = chat.messages[at..].iter().any(|message| matches!(message, Message::Step { tool, .. } if memory::is_tool(tool)));
-    if has_offered || !memory::about_self(text) {
+    let has_step = chat.messages[at..].iter().any(|message| matches!(message, Message::Step { tool, .. } if memory::is_tool(tool)));
+    if has_step || !memory::about_self(text) {
         return Vec::new();
     }
-    let offered = |note: &str| {
+    // One that was undone or refused in this chat is not kept again.
+    let was_shown = |note: &str| {
         chat.messages.iter().any(|message| matches!(message, Message::Step { arguments, .. } if arguments["text"] == note))
     };
-    memory::facts_in(app, text)
-        .await
-        .into_iter()
-        .filter(|fact| !offered(fact))
-        .filter_map(|fact| memory::as_note(notes, &fact))
-        .filter_map(|arguments| {
-            let label = memory::propose(app, memory::REMEMBER, &arguments).ok()?.label(false);
-            Some((arguments, Outcome::waiting(asked(chat, label))))
-        })
-        .collect()
+    let facts = memory::facts_in(app, text).await;
+    let arguments = facts.iter().filter(|fact| !was_shown(fact)).filter_map(|fact| memory::as_note(notes, fact));
+    arguments.filter_map(|arguments| keep_note(app, chat, arguments).ok()).collect()
 }
 
-fn offered_note(arguments: Value, outcome: Outcome) -> Message {
-    Message::Step {
-        id: format!("{}-note", uuid::Uuid::new_v4().simple()),
+/// A new fact in the person's own words is kept at once, with Undo. One that
+/// would change a note they have waits for their OK.
+fn keep_note(app: &AppHandle, chat: &Chat, arguments: Value) -> Result<Message> {
+    let id = format!("{}-note", uuid::Uuid::new_v4().simple());
+    let proposal = memory::propose(app, memory::REMEMBER, &arguments)?;
+    let outcome = if proposal.is_new() {
+        let made = memory::carry_out(app, &proposal)?;
+        if let Err(error) = chats::keep_before(app, &chat.id, &id, &made) {
+            // Without its Undo it is not kept.
+            memory::put_back(app, &made)?;
+            return Err(error);
+        }
+        Outcome::done(proposal.label(true), "Remembered.".into())
+    } else {
+        Outcome::waiting(asked(chat, proposal.label(false)))
+    };
+    Ok(Message::Step {
+        id,
         tool: memory::REMEMBER.into(),
         arguments,
         label: outcome.label,
@@ -1336,6 +1344,26 @@ fn offered_note(arguments: Value, outcome: Outcome) -> Message {
         turn: None,
         undo: None,
         at_ms: chats::now_ms(),
+    })
+}
+
+/// What Loudio does and says when the person plainly asks it to remember
+/// something, with no need of the model.
+fn remember_asked(app: &AppHandle, chat: &Chat, text: &str) -> Vec<Message> {
+    let say = |text: String| Message::Assistant { text, thought: None, at_ms: chats::now_ms() };
+    let notes = memory::list(app).unwrap_or_default();
+    let Some(arguments) = memory::as_note(&notes, text) else {
+        return vec![say(format!("I remember that already: “{text}”."))];
+    };
+    match keep_note(app, chat, arguments) {
+        Ok(step) => {
+            let said = match &step {
+                Message::Step { status: StepStatus::Done, label, .. } => Some(say(format!("{label}."))),
+                _ => None,
+            };
+            std::iter::once(step).chain(said).collect()
+        }
+        Err(error) => vec![say(format!("I did not keep that. {error}"))],
     }
 }
 
@@ -1471,6 +1499,14 @@ mod tests {
             ("Do you remember what I said about my car?", false),
             ("I think the second option is better.", false),
             ("My laptop is slow, what can I do?", false),
+            ("I'm building an app called Loudio with my friend Arun.", true),
+            ("I think it is raining, should I take my umbrella?", false),
+            ("Write an email saying I am sick today.", false),
+            ("Can you check my spelling: I lives in London.", false),
+            ("Pretend I am a pirate and talk to me.", false),
+            ("My brother says he is moving to Canada, what do I tell him?", false),
+            ("I want to clean my computer.", false),
+            ("How do I change my password?", false),
         ];
         let mut right = 0;
         let used_only = std::env::var("PART").is_ok_and(|part| part == "used");

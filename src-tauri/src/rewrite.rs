@@ -1446,7 +1446,7 @@ async fn chat_on(
 /// For measuring a model: `chat` on a server already running.
 #[cfg(test)]
 pub async fn chat_at(port: u16, system: &str, examples: &[(&str, &str)], user: &str, schema: serde_json::Value) -> Result<String> {
-    chat_request(port, system, examples, user, 90, Duration::from_secs(30), Some(schema)).await
+    chat_request(port, system, examples, user, 160, Duration::from_secs(30), Some(schema)).await
 }
 
 async fn chat_request(

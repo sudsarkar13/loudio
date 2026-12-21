@@ -80,6 +80,13 @@ way of answering replaces the old note. Plain requests to remember or forget sho
 The notes now stand before the message, which is where the model keeps to them. `remember` is no longer
 offered to the model in Chat. Measured with `memory_by_a_model`: 16 of 16.
 
+**Notes are kept without asking, from 21 December 2026.** The owner changed the answer to M1: a new fact
+is kept at once and shown under the answer with Undo, and only a change to a note, or forgetting one,
+waits for an OK. That is safe because only the person's own typed or spoken words are read, never a
+file's or a website's; what the model itself asks to keep still waits. Left out: secrets, facts true only
+for now ("moved last month"), messages over 1,200 characters, and those that hand over a text to write,
+check or translate. A note undone is not kept again in that chat.
+
 **Step 1c, as built.** `work/clean.rs`. In a Chat (not Plan mode, not with the browser on), looking at
 Loudio's own files also lists what can be cleaned, numbered: speech and rewriting models not in use,
 older builds of the rewrite engine and leftovers of an engine install (`runtime/llama`, and `.old`,
@@ -342,7 +349,8 @@ claims a refused change, and how a hidden order in a page plays out end to end.
 - L3. The readers are written by hand, with no new package. *Recommended: yes.*
 
 **Step 1b (memory):** answered on 20 Dec 2026: a card every time; inside Settings; the switch, yes; Chat and Code.
-- M1. Notes the model offers: a card every time, or saved at once with Undo? *Recommended: a card.*
+- M1. Notes the model offers: a card every time, or saved at once with Undo? *Recommended: a card.* Changed by the
+  owner on 21 Dec 2026: saved at once with Undo; a card only when a note would change.
 - M2. The memory view: its own page like the Dictionary, or inside Settings? Same Import and Export
   buttons. *Your design.*
 - M3. A "Learn from chats" switch to stop the model offering notes. *Recommended: yes, in the view.*
