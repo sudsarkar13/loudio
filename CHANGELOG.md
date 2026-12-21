@@ -7,6 +7,7 @@ publish a tag with no matching section.
 ## [Unreleased]
 
 ### 🚀 Highlights & Features
+- Every chat and task in the sidebar has three dots, to rename or delete it without opening it.
 - Chat can let a model think before it answers: Off, Low (the start), Medium or High, in the model menu,
   for models that can think (Gemma 4 E2B). A "Thinking…" line shows while it thinks, then "Thought for
   12 s", which opens to read its thoughts. Dictation never thinks, so it stays instant.

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 import { useCover } from "@/components/home/useCover";
+import type { WorkArea } from "@/lib/tauri/types";
 
 /** A small panel over the window. Escape, × and a click outside close it.
  *  `action` is a button beside the ×. */
@@ -63,6 +64,42 @@ export function Dialog({
 			</div>
 		</div>,
 		document.body,
+	);
+}
+
+/** Asks before a chat or task is deleted. */
+export function DeleteChatDialog({
+	title,
+	area,
+	onDelete,
+	onClose,
+}: {
+	title: string;
+	area: WorkArea;
+	onDelete: () => void;
+	onClose: () => void;
+}) {
+	return (
+		<Dialog title="Delete this?" onClose={onClose}>
+			<p>
+				“{title}” goes for good.{" "}
+				{area === "chat" ? "Documents it made go to the Bin." : "Files in the project stay as they are."}
+			</p>
+			<div className="work-dialog-actions">
+				<button type="button" className="btn btn-ghost" onClick={onClose}>
+					Keep it
+				</button>
+				<button
+					type="button"
+					className="btn btn-danger"
+					onClick={() => {
+						onClose();
+						onDelete();
+					}}>
+					Delete
+				</button>
+			</div>
+		</Dialog>
 	);
 }
 

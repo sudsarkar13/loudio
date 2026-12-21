@@ -562,6 +562,43 @@
 	padding-left: 1.05rem;
 }
 
+/* A chat with its three dots, faint until it is pointed at or open. */
+.side-one {
+	display: flex;
+	align-items: center;
+	padding-right: 2px;
+	border-radius: 8px;
+}
+
+.side-one:hover {
+	background: rgba(255, 255, 255, 0.05);
+}
+
+.side-one.side-row-on:hover {
+	background: rgba(47, 129, 247, 0.16);
+}
+
+.side-one > .side-row,
+.side-one > .side-row:hover {
+	flex: 1;
+	min-width: 0;
+	background: transparent;
+}
+
+.side-one > .work-icon {
+	width: 25px;
+	height: 25px;
+	opacity: 0.45;
+	transition: opacity 140ms var(--ease-out);
+}
+
+.side-one:hover > .work-icon,
+.side-one.side-row-on > .work-icon,
+.side-one > .work-icon:focus-visible,
+.side-one > .work-icon[aria-expanded="true"] {
+	opacity: 1;
+}
+
 .state-dot {
 	flex: none;
 	width: 8px;

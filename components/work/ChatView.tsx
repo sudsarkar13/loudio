@@ -7,7 +7,7 @@ import { useCommand } from "@/components/home/windowCommands";
 import { BrowserPane } from "@/components/work/BrowserPane";
 import { Composer } from "@/components/work/Composer";
 import { ContextDialog, roomUsed } from "@/components/work/ContextDialog";
-import { Dialog, NameDialog } from "@/components/work/Dialog";
+import { DeleteChatDialog, Dialog, NameDialog } from "@/components/work/Dialog";
 import { DiffCount, DiffView } from "@/components/work/DiffView";
 import { FileEditor } from "@/components/work/FileEditor";
 import { FileTree } from "@/components/work/FileTree";
@@ -482,28 +482,16 @@ export function ChatView(props: ChatViewProps) {
 					onClose={() => setDialog(null)}
 				/>
 			: dialog === "delete" ?
-				<Dialog title="Delete this?" onClose={() => setDialog(null)}>
-					<p>
-						“{chat?.title}” goes for good.{" "}
-						{area === "chat" ? "Documents it made go to the Bin." : "Files in the project stay as they are."}
-					</p>
-					<div className="work-dialog-actions">
-						<button type="button" className="btn btn-ghost" onClick={() => setDialog(null)}>
-							Keep it
-						</button>
-						<button
-							type="button"
-							className="btn btn-danger"
-							onClick={() => {
-								setDialog(null);
-								void deleteChat(id)
-									.then(props.onNew)
-									.catch((failure) => setError(String(failure)));
-							}}>
-							Delete
-						</button>
-					</div>
-				</Dialog>
+				<DeleteChatDialog
+					title={chat?.title ?? ""}
+					area={area}
+					onDelete={() =>
+						void deleteChat(id)
+							.then(props.onNew)
+							.catch((failure) => setError(String(failure)))
+					}
+					onClose={() => setDialog(null)}
+				/>
 			:	null}
 		</div>
 	);

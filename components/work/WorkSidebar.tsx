@@ -13,31 +13,65 @@ import {
 	Pencil,
 	Plus,
 	SquarePen,
+	Trash2,
 	Upload,
 } from "lucide-react";
 
-import { NameDialog } from "@/components/work/Dialog";
+import { DeleteChatDialog, NameDialog } from "@/components/work/Dialog";
 import { MenuButton } from "@/components/work/Menu";
 import type { WorkPlace } from "@/components/work/places";
 import { tellFilesChanged } from "@/components/work/useFiles";
 import type { UseWorkResult } from "@/components/work/useWork";
-import { addFiles, addProject, chooseFolder, createFile, createProject, removeProject, renameProject } from "@/lib/tauri";
+import {
+	addFiles,
+	addProject,
+	chooseFolder,
+	createFile,
+	createProject,
+	deleteChat,
+	removeProject,
+	renameChat,
+	renameProject,
+} from "@/lib/tauri";
 import type { ChatListing, Project, WorkArea } from "@/lib/tauri/types";
 
 const STATE = { working: "Working", waiting: "Needs you", idle: "" } as const;
 const DAY = 24 * 60 * 60 * 1000;
 
-function ChatRow({ chat, isOpen, onOpen }: { chat: ChatListing; isOpen: boolean; onOpen: () => void }) {
+function ChatRow({
+	chat,
+	isOpen,
+	onOpen,
+	onRename,
+	onDelete,
+}: {
+	chat: ChatListing;
+	isOpen: boolean;
+	onOpen: () => void;
+	onRename: () => void;
+	onDelete: () => void;
+}) {
+	const title = chat.title || "New";
 	return (
-		<button
-			type="button"
-			className={isOpen ? "side-row side-row-on" : "side-row"}
-			aria-current={isOpen ? "page" : undefined}
-			title={STATE[chat.state] || undefined}
-			onClick={onOpen}>
-			<span className={`state-dot state-${chat.state}`} aria-hidden="true" />
-			<span>{chat.title || "New"}</span>
-		</button>
+		<div className={isOpen ? "side-one side-row-on" : "side-one"}>
+			<button
+				type="button"
+				className="side-row"
+				aria-current={isOpen ? "page" : undefined}
+				title={STATE[chat.state] || undefined}
+				onClick={onOpen}>
+				<span className={`state-dot state-${chat.state}`} aria-hidden="true" />
+				<span>{title}</span>
+			</button>
+			<MenuButton
+				label={`More for ${title}`}
+				items={[
+					{ label: "Rename", icon: Pencil, onPick: onRename },
+					{ label: "Delete", icon: Trash2, onPick: onDelete },
+				]}>
+				<Ellipsis size={15} aria-hidden="true" />
+			</MenuButton>
+		</div>
 	);
 }
 
@@ -71,6 +105,7 @@ export function WorkSidebar({
 }) {
 	const [search, setSearch] = useState<string>("");
 	const [renaming, setRenaming] = useState<Project | null>(null);
+	const [chatAsked, setChatAsked] = useState<{ chat: ChatListing; to: "rename" | "delete" } | null>(null);
 	const [parent, setParent] = useState<string | null>(null);
 	const [making, setMaking] = useState<{ project: Project; isFolder: boolean } | null>(null);
 
@@ -105,8 +140,17 @@ export function WorkSidebar({
 			chat={chat}
 			isOpen={place.view === "chat" && place.id === chat.id}
 			onOpen={() => onGo({ area, view: "chat", id: chat.id })}
+			onRename={() => setChatAsked({ chat, to: "rename" })}
+			onDelete={() => setChatAsked({ chat, to: "delete" })}
 		/>
 	);
+	const deleteOne = (chat: ChatListing) =>
+		void run(async () => {
+			await deleteChat(chat.id);
+			// Another chat that is open stays open.
+			if (place.view !== "chat" || place.id !== chat.id) return;
+			onGo(area === "chat" ? { area, view: "new" } : { area, view: "new", project: chat.project });
+		});
 	// A task whose project was taken off the list is still the person's.
 	const other = chats.filter((chat) => !work.projects.some((project) => project.id === chat.project));
 	const currentProject =
@@ -258,7 +302,22 @@ export function WorkSidebar({
 					<p className="work-empty">Nothing found.</p>
 				:	null}
 			</div>
-			{renaming ?
+			{chatAsked?.to === "rename" ?
+				<NameDialog
+					title="Rename"
+					action="Rename"
+					initial={chatAsked.chat.title}
+					onName={(title) => void run(() => renameChat(chatAsked.chat.id, title))}
+					onClose={() => setChatAsked(null)}
+				/>
+			: chatAsked ?
+				<DeleteChatDialog
+					title={chatAsked.chat.title || "New"}
+					area={area}
+					onDelete={() => deleteOne(chatAsked.chat)}
+					onClose={() => setChatAsked(null)}
+				/>
+			: renaming ?
 				<NameDialog
 					title="Rename project"
 					action="Rename"
