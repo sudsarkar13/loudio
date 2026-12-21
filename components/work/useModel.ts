@@ -27,10 +27,10 @@ export const THINKING = [
 export function useLocalModel() {
 	const [models, setModels] = useState<ModelInfo[]>([]);
 	const [engine, setEngine] = useState<RewriteStatus | null>(null);
-	const [thinking, setThinking] = useState<string>("medium");
+	const [thinking, setThinking] = useState<string>("low");
 	const refresh = useCallback((): void => {
 		void getPersistedSettings()
-			.then((settings) => setThinking(settings?.chatThinking ?? "medium"))
+			.then((settings) => setThinking(settings?.chatThinking ?? "low"))
 			.catch(() => undefined);
 		void getModelsInfo()
 			.then((all) => setModels(all.filter((model) => model.kind === "rewrite")))

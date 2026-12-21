@@ -131,7 +131,7 @@ pub struct AppSettings {
 }
 
 fn default_chat_thinking() -> String {
-    "medium".into()
+    "low".into()
 }
 
 fn default_read_aloud_voice() -> String {

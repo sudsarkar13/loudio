@@ -60,7 +60,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	notesMicrophone: "builtin",
 	readAloudVoice: "am_michael",
 	learnFromChats: true,
-	chatThinking: "medium",
+	chatThinking: "low",
 	editByVoice: true,
 	keepRunning: true,
 	showInDock: true,
