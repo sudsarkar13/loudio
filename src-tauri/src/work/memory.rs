@@ -700,8 +700,13 @@ fn save_page_at(path: &Path, kind: Kind, was: &str, text: &str) -> Result<Vec<Pa
         if lines_of(was) != memory.lines(kind) {
             return Err(anyhow!("This page changed while it was open. Copy what you wrote, close it and open it again."));
         }
-        let mut lines = Vec::new();
+        let (mut lines, mut left) = (Vec::new(), Vec::new());
         for line in lines_of(text) {
+            // One that was there already may stay: it is still not told.
+            if memory.left.contains(&(kind, line.clone())) {
+                left.push((kind, line));
+                continue;
+            }
             let short: String = line.chars().take(40).collect();
             let line = checked(&line).map_err(|error| anyhow!("“{short}”: {error}"))?;
             if let Some(there) = memory.notes.iter().find(|note| note.kind != kind && plain(&note.text) == plain(&line)) {
@@ -714,6 +719,7 @@ fn save_page_at(path: &Path, kind: Kind, was: &str, text: &str) -> Result<Vec<Pa
             return Err(anyhow!("The memory holds {MOST_NOTES} lines. Take some out first."));
         }
         memory.left.retain(|(of, _)| *of != kind);
+        memory.left.extend(left);
         take_in(memory, &[(kind, lines, now_ms())]);
         Ok(pages_of(memory))
     })
@@ -1416,6 +1422,13 @@ mod tests {
         assert!(memory.notes.len() == 2 && memory.notes.iter().all(|note| !note.text.contains("hunter2")));
         assert!(!fs::read_to_string(&path).unwrap().contains("hunter2"));
         assert_eq!(pages_of(&memory)[0].left, ["My password is hunter2"]);
+        // The rest of that page can still be changed in Settings, and the line taken out.
+        let shown = pages_of(&memory)[0].text.clone();
+        let pages = save_page_at(&path, Kind::Person, &shown, &format!("{shown}\nPlays the sitar")).unwrap();
+        assert!(pages[0].left.len() == 1 && load_from(&path).unwrap().notes.len() == 3);
+        let shown = pages[0].text.clone();
+        let pages = save_page_at(&path, Kind::Person, &shown, "Lives in Kolkata").unwrap();
+        assert!(pages[0].left.is_empty() && !fs::read_to_string(&about).unwrap().contains("hunter2"));
 
         // Stopped after the files were written and before the index: the files count.
         let index = fs::read(&path).unwrap();

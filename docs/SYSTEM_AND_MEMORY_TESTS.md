@@ -22,7 +22,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 
 | Name used here | System | Notes |
 | :-- | :-- | :-- |
-| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory. Test models only on the charger: on battery it cut out while one answered (21 Dec) | The installed `.deb` is `e62b827`, installed 21 Dec |
+| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory. Test models only on the charger: on battery it cut out while one answered (21 Dec) | The installed `.deb` is `23b0fe1`, installed 21 Dec |
 | macOS | MacBook with Apple Silicon | Write the macOS version at the first test |
 | Windows | Windows 11 | Write the build number at the first test |
 
@@ -67,12 +67,12 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 1d-1 | Open Settings, Memory after updating | Six files; every note from before is in one, and `memory.before-files.json` holds the old file | Not run | Not run | Not run |
-| 1d-2 | Open a file, change a line, add one, Save | Both are kept, and Chat uses them in the next message | Not run | Not run | Not run |
-| 1d-3 | Change a file in a text editor, then ask Chat about it | Chat knows the change; the person's own titles stay after Chat adds a line | Not run | Not run | Not run |
-| 1d-4 | Leave a file open in Settings, tell Chat a fact for it, then Save | Refused, saying that the page changed; nothing is lost | Not run | Not run | Not run |
-| 1d-5 | Write a password in a file with a text editor | It stays in the file; Settings says that Chat is not given it | Not run | Not run | Not run |
-| 1d-6 | Open folder | The folder with the six files opens | Not run | Not run | Not run |
+| 1d-1 | Open Settings, Memory after updating | Six files; every note from before is in one, and `memory.before-files.json` holds the old file | Pass · 21 Dec · 23b0fe1 (installed .deb): five notes in two files, and the old file kept exactly | Not run | Not run |
+| 1d-2 | Open a file, change a line, add one, Save | Both are kept, and Chat uses them in the next message | Partly · 21 Dec · 23b0fe1 (installed .deb): saved and in the file; asking Chat waits for the charger | Not run | Not run |
+| 1d-3 | Change a file in a text editor, then ask Chat about it | Chat knows the change; the person's own titles stay after Chat adds a line | Partly · 21 Dec · 23b0fe1 (installed .deb): the change is read, the topic is right and the titles stay; asking Chat waits for the charger | Not run | Not run |
+| 1d-4 | Leave a file open in Settings, tell Chat a fact for it, then Save | Refused, saying that the page changed; nothing is lost | Pass · 21 Dec · 23b0fe1 (installed .deb), with the file changed in an editor meanwhile | Not run | Not run |
+| 1d-5 | Write a password in a file with a text editor | It stays in the file; Settings says that Chat is not given it | Pass · 21 Dec · 23b0fe1 (installed .deb). See F38 | Not run | Not run |
+| 1d-6 | Open folder | The folder with the six files opens | Pass · 21 Dec · 23b0fe1 (installed .deb) | Not run | Not run |
 
 ## Step 1c: clean Loudio's own files
 
@@ -192,3 +192,4 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F35 | 21 Dec | Ubuntu | 5ae8472 | A second, different PIN code said without "not" or "wrong" became a note of its own beside the address with the first | 15442f3 (another number in the place of one is a change, on a card) | Pass · 21 Dec · e62b827 (installed .deb, Gemma 4 E2B): the second number is a card, with no second note |
 | F36 | 21 Dec | Ubuntu | 5ae8472 | "Update the same thing in the memory" took over a minute, with a search of the meeting notes first; and an answer said "I have updated your address" while the card still waited | 15442f3 (Loudio shows the card itself; that sentence is left out until the yes) | Pass · 21 Dec · e62b827 (installed .deb): the card in 6 s, no search. A bare "Remembered." was still said above a waiting card; left out since, not yet tried in the app |
 | F37 | 21 Dec | Ubuntu | 5ae8472 | Told one new fact in a new chat ("My dog is called Bruno."), Gemma answered by reciting the name, home and work in the notes | Open | Not yet |
+| F38 | 21 Dec | Ubuntu | 23b0fe1 | With a password line in a file, Settings refused every other change to that page, and the closed row showed the password | Not committed yet (the line may stay, and shows only on the open page) | Not yet |

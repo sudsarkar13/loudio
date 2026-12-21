@@ -19,7 +19,8 @@ export function MemoryPageRow({ page, onOpen, onSave }: MemoryPageRowProps) {
 	const [text, setText] = useState<string>("");
 	const [problem, setProblem] = useState<string>("");
 
-	const lines = page.text ? page.text.split("\n") : [];
+	// A line Chat is not given may be a password, so it shows only on the open page.
+	const lines = page.text.split("\n").filter((line) => line && !page.left.includes(line));
 
 	async function open() {
 		const now = (await onOpen())?.text;
