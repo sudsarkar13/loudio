@@ -213,6 +213,45 @@ const NOT_DONE: &str = "No tool ran, so nothing was done. Call the tool now, or 
 const STILL_NOT_DONE: &str =
     "Nothing was changed yet. Ask again, naming what to change or its number in the list, and Loudio will show it for your OK.";
 
+/// What the person lets Chat do on this computer: Settings, Safety.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct May {
+    look: bool,
+    clean: bool,
+    close: bool,
+    /// With `clean`: what needs the system's password window.
+    admin: bool,
+}
+
+impl May {
+    /// Settings that cannot be read allow nothing.
+    fn now(app: &AppHandle) -> Self {
+        let settings = crate::paths::settings_path(app).and_then(|path| crate::models::AppSettings::load_or_default(&path));
+        settings.map_or(Self { look: false, clean: false, close: false, admin: false }, |settings| Self {
+            look: settings.may_look,
+            clean: settings.may_clean,
+            close: settings.may_close,
+            admin: settings.may_clean && settings.may_admin,
+        })
+    }
+
+    /// Why a tool may not run now, for the person and the model alike.
+    fn refuses(self, tool: &str) -> Option<&'static str> {
+        match tool {
+            computer::TOOL if !self.look => Some("Looking at this computer is turned off in Settings, under Safety."),
+            clean::TOOL | clean::COMPUTER_TOOL if !self.clean => Some("Cleaning is turned off in Settings, under Safety."),
+            stop::TOOL if !self.close => Some("Closing programs is turned off in Settings, under Safety."),
+            _ => None,
+        }
+    }
+
+    /// What is turned off, for the model.
+    fn told(self) -> String {
+        let off: Vec<&str> = [computer::TOOL, clean::COMPUTER_TOOL, stop::TOOL].iter().filter_map(|tool| self.refuses(tool)).collect();
+        if off.is_empty() { String::new() } else { format!("\n{} Say so if the person asks for it.", off.join(" ")) }
+    }
+}
+
 fn cleans(chat: &Chat) -> bool {
     chat.area == Area::Chat && chat.mode != Mode::Plan && !chat.browser
 }
@@ -449,6 +488,8 @@ pub(super) struct Outcome {
     pub undo: Option<String>,
     /// Listed programs asked to close that stayed open: Loudio offers to force them.
     pub still_open: Vec<u32>,
+    /// What the person can run in a terminal instead of saying yes.
+    pub command: Option<String>,
 }
 
 impl Outcome {
@@ -456,7 +497,7 @@ impl Outcome {
         Self { status: StepStatus::Failed, result: format!("Error: {}", error.to_string()), ..Self::waiting(label) }
     }
     pub fn waiting(label: String) -> Self {
-        Self { label, status: StepStatus::Waiting, result: String::new(), change: None, turn: None, next: None, undo: None, still_open: Vec::new() }
+        Self { label, status: StepStatus::Waiting, result: String::new(), change: None, turn: None, next: None, undo: None, still_open: Vec::new(), command: None }
     }
     pub fn done(label: String, result: String) -> Self {
         Self { status: StepStatus::Done, result, ..Self::waiting(label) }
@@ -524,6 +565,10 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
     if !tools(chat, memory::learning(app)).iter().any(|tool| tool["function"]["name"] == call.name.as_str()) {
         return Outcome::failed(format!("Tried {}", call.name), "There is no such tool now.");
     }
+    let may = May::now(app);
+    if let Some(why) = may.refuses(&call.name) {
+        return Outcome::failed(shown.map_or_else(|| "Turned off in Settings".to_string(), str::to_string), why);
+    }
     if browsing::is_tool(&call.name) {
         return browsing::use_tool(app, chat, &call.name, &arguments, shown).await;
     }
@@ -531,7 +576,7 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
         return use_memory(app, chat, call, &arguments, shown);
     }
     if call.name == clean::TOOL || call.name == clean::COMPUTER_TOOL {
-        return use_clean(app, chat, call, &arguments, shown).await;
+        return use_clean(app, chat, call, &arguments, shown, may.admin).await;
     }
     if call.name == stop::TOOL {
         return use_stop(app, chat, call, &arguments, shown).await;
@@ -560,16 +605,16 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
                 if found.is_empty() { "Nothing found.".into() } else { found.join("\n") }
             }),
             computer::TOOL => match argument(&arguments, "topic") {
-                Ok("loudio") if cleans(chat) => match computer::look(app, "loudio").await {
+                Ok("loudio") if cleans(chat) && may.clean => match computer::look(app, "loudio").await {
                     Ok(files) => clean::list_for(app, &chat.id).await.map(|cleanable| format!("{files}\n\n{cleanable}")),
                     Err(error) => Err(error),
                 },
-                Ok("programs") if cleans(chat) => match computer::look(app, "programs").await {
+                Ok("programs") if cleans(chat) && may.close => match computer::look(app, "programs").await {
                     Ok(running) => clean::list_programs_for(app, &chat.id).await.map(|closable| format!("{running}\n\n{closable}")),
                     Err(error) => Err(error),
                 },
-                Ok("disk") if cleans(chat) => match computer::look(app, "disk").await {
-                    Ok(disk) => clean::list_computer_for(app, &chat.id).await.map(|cleanable| format!("{disk}\n\n{cleanable}")),
+                Ok("disk") if cleans(chat) && may.clean => match computer::look(app, "disk").await {
+                    Ok(disk) => clean::list_computer_for(app, &chat.id, may.admin).await.map(|cleanable| format!("{disk}\n\n{cleanable}")),
                     Err(error) => Err(error),
                 },
                 Ok(topic) => computer::look(app, topic).await,
@@ -653,7 +698,7 @@ fn asked(chat: &Chat, label: String) -> String {
 
 /// A clean always waits for the person's OK, in every mode. Allow carries out
 /// the items kept with the card, never the model's numbers again.
-async fn use_clean(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>) -> Outcome {
+async fn use_clean(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>, may_admin: bool) -> Outcome {
     const TRIED: &str = "Tried to clean";
     let items = match shown {
         None => clean::propose(app, &chat.id, arguments),
@@ -663,10 +708,14 @@ async fn use_clean(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Va
         Ok(items) => items,
         Err(error) => return Outcome::failed(TRIED.into(), error),
     };
+    let command = clean::by_hand(&items);
+    if command.is_some() && !may_admin {
+        return Outcome::failed(TRIED.into(), "Admin cleanups are turned off in Settings, under Safety.");
+    }
     let label = asked(chat, clean::label(&items, false));
     let Some(shown) = shown else {
         return match chats::keep_before(app, &chat.id, &call.id, &clean::Job { items }) {
-            Ok(()) => Outcome::waiting(label),
+            Ok(()) => Outcome { command, ..Outcome::waiting(label) },
             Err(error) => Outcome::failed(TRIED.into(), error),
         };
     };
@@ -705,6 +754,7 @@ async fn offer_force(app: &AppHandle, chat: &Chat, root: &Path, numbers: &[u32])
         change: None,
         turn: None,
         undo: None,
+        command: None,
         at_ms: chats::now_ms(),
     };
     chats::update(app, &chat.id, |chat| chat.messages.push(step))?;
@@ -864,6 +914,7 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
             next: None,
             undo: None,
             still_open: Vec::new(),
+            command: None,
         }
     };
     let said = (outcome.status, outcome.label.clone(), outcome.result.clone());
@@ -911,6 +962,8 @@ fn after_a_card((status, label, result): &(StepStatus, String, String), is_clean
     match status {
         StepStatus::Done if is_clean => result.replace("the person presses", "you press"),
         StepStatus::Done => format!("{label}."),
+        // The reason: "the password window was closed".
+        _ if is_clean => result.trim_start_matches("Error: ").to_string(),
         _ => format!("That did not go through: {label}. Nothing else was changed."),
     }
 }
@@ -957,6 +1010,7 @@ fn your_turn(what: String) -> Message {
         change: None,
         turn: Some(what),
         undo: None,
+        command: None,
         at_ms: chats::now_ms(),
     }
 }
@@ -1133,6 +1187,12 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
         chats::update(app, &chat.id, |chat| chat.messages.extend(said))?;
         return Ok(true);
     }
+    let may = May::now(app);
+    if let Some(why) = calls.iter().find_map(|(tool, _)| may.refuses(tool)) {
+        let said = Message::Assistant { text: format!("{why} Nothing was done."), thought: None, at_ms: chats::now_ms() };
+        chats::update(app, &chat.id, |chat| chat.messages.push(said))?;
+        return Ok(true);
+    }
     if calls.is_empty() {
         return Ok(false);
     }
@@ -1151,6 +1211,7 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
             change: outcome.change,
             turn: outcome.turn,
             undo: outcome.undo,
+            command: outcome.command,
             at_ms: chats::now_ms(),
         });
     }
@@ -1179,7 +1240,10 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         }
         let project = chat.project.as_deref().and_then(|id| projects::get(app, id).ok()).map(|project| project.name);
         let notes = memory::list(app).unwrap_or_default();
-        let told = instructions(&chat, &root, project.as_deref(), learn);
+        let may = May::now(app);
+        let told = instructions(&chat, &root, project.as_deref(), learn) + &may.told();
+        let allowed: Vec<Value> =
+            tools(&chat, learn).into_iter().filter(|tool| may.refuses(tool["function"]["name"].as_str().unwrap_or_default()).is_none()).collect();
         let mut messages = conversation(&chat, &told, MOST_RESULT, &notes);
         if estimate(&messages) + ANSWER > room() * 8 / 10 {
             shorten(app, id, stopping).await?;
@@ -1199,7 +1263,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         let thinking = thinking_budget(app).min(room().saturating_sub(taken + most));
         // One that asks for the same again has what it needs: without tools, it answers.
         let has_files = files::list(&root).is_ok_and(|all| all.iter().any(|entry| !entry.is_folder));
-        let offered = if is_stuck { Vec::new() } else { fit(tools(&chat, learn), &chat, has_files, !notes.is_empty(), picks_tools_poorly(app)) };
+        let offered = if is_stuck { Vec::new() } else { fit(allowed, &chat, has_files, !notes.is_empty(), picks_tools_poorly(app)) };
         if is_stuck {
             messages.push(json!({ "role": "user", "content": "Answer me now in words, from what you have. Say what is still missing." }));
         }
@@ -1253,6 +1317,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
                 change: outcome.change,
                 turn: outcome.turn,
                 undo: outcome.undo,
+                command: outcome.command,
                 at_ms: chats::now_ms(),
             });
             if let Some(what) = outcome.next {
@@ -1360,6 +1425,7 @@ fn keep_note(app: &AppHandle, chat: &Chat, arguments: Value) -> Result<Message> 
         change: None,
         turn: None,
         undo: None,
+        command: None,
         at_ms: chats::now_ms(),
     })
 }
@@ -1484,6 +1550,7 @@ mod tests {
             change: None,
             turn: None,
             undo: None,
+            command: None,
             at_ms: 0,
         }
     }
@@ -1604,6 +1671,7 @@ mod tests {
                     change: None,
                     turn: None,
                     undo: None,
+                    command: None,
                     at_ms: 0,
                 },
                 Message::Assistant { text: said.into(), thought: None, at_ms: 0 },
@@ -1765,6 +1833,7 @@ mod tests {
                 change: path.map(|path| Change { path: path.into(), is_new: false, diff: diff("a", "b") }),
                 turn: None,
                 undo: None,
+                command: None,
                 at_ms,
             },
             other => other,
@@ -1820,7 +1889,7 @@ mod tests {
     fn only_the_last_page_is_told_whole() {
         let page = |id: &str, result: &str| match step(id, result) {
             Message::Step { id, arguments, label, status, result, change, turn, undo, at_ms, .. } => {
-                Message::Step { id, tool: "read_page".into(), arguments, label, status, result, change, turn, undo, at_ms }
+                Message::Step { id, tool: "read_page".into(), arguments, label, status, result, change, turn, undo, command: None, at_ms }
             }
             other => other,
         };
@@ -1883,6 +1952,8 @@ mod tests {
         assert_eq!(after_a_card(&cleaned, true), "Deleted for good pip's download cache (354 MB). That freed 354 MB.");
         let closed = (StepStatus::Done, "Asked chrome (33 processes, 1006 MB) to close".to_string(), "chrome is still open".to_string());
         assert_eq!(after_a_card(&closed, false), "Asked chrome (33 processes, 1006 MB) to close.");
+        let closed_window = (StepStatus::Failed, "Delete".to_string(), "Error: Nothing was cleaned. Left as it was: old logs (the password window was closed).".to_string());
+        assert_eq!(after_a_card(&closed_window, true), "Nothing was cleaned. Left as it was: old logs (the password window was closed).");
         let failed = (StepStatus::Failed, "Tried to close a program".to_string(), String::new());
         assert!(after_a_card(&failed, false).starts_with("That did not go through"));
     }
@@ -1899,6 +1970,7 @@ mod tests {
             change: None,
             turn: None,
             undo: None,
+            command: None,
             at_ms: 0,
         };
         let note = |number: u32, text: &str| Note {
@@ -1919,6 +1991,21 @@ mod tests {
     }
 
     #[test]
+    fn what_is_turned_off_is_refused() {
+        let all = May { look: true, clean: true, close: true, admin: true };
+        for tool in [computer::TOOL, clean::TOOL, clean::COMPUTER_TOOL, stop::TOOL, "write_file"] {
+            assert_eq!(all.refuses(tool), None);
+        }
+        assert!(all.told().is_empty());
+        let none = May { look: false, clean: false, close: false, admin: false };
+        for tool in [computer::TOOL, clean::TOOL, clean::COMPUTER_TOOL, stop::TOOL] {
+            assert!(none.refuses(tool).is_some_and(|why| why.contains("Settings, under Safety")), "{tool}");
+        }
+        assert_eq!(none.refuses("write_file"), None);
+        assert!(May { close: false, ..all }.told().contains("Closing programs is turned off"));
+    }
+
+    #[test]
     fn numbers_left_out_are_added_by_loudio() {
         let look = Message::Step {
             id: "1".into(),
@@ -1930,6 +2017,7 @@ mod tests {
             change: None,
             turn: None,
             undo: None,
+            command: None,
             at_ms: 0,
         };
         let mut talk = chat(Area::Chat, Mode::Changes, vec![user("What can be cleaned?"), look]);

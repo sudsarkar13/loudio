@@ -7,6 +7,11 @@ publish a tag with no matching section.
 ## [Unreleased]
 
 ### 🚀 Highlights & Features
+- Chat can clean what needs an administrator, on Ubuntu for now: downloaded install files, logs older
+  than 14 days and crash reports, old Snap versions, and packages nothing needs. A card shows it, then the
+  system asks for the password in its own window; Loudio never sees it. "Run it yourself" shows the commands.
+- Settings has a Safety section: a switch for each thing Chat may do on the computer, and the rules that
+  always hold. A card says so once, before the first chat.
 - Every chat and task in the sidebar has three dots, to rename or delete it without opening it.
 - Chat can let a model think before it answers: Off, Low (the start), Medium or High, in the model menu,
   for models that can think (Gemma 4 E2B). A "Thinking…" line shows while it thinks, then "Thought for

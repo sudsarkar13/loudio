@@ -475,6 +475,7 @@ export function TranscriptionStudio() {
 						onGo={goToWork}
 						onReplace={trail.replace}
 						onOpenModels={() => openSettings("models")}
+						onOpenSafety={() => openSettings("safety")}
 					/>
 				:	<div className="page-enter" key={page}>
 					{page === "home" ?

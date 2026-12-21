@@ -54,6 +54,7 @@ function turnsOf({ messages, summarized }: Chat): Turn[] {
 }
 
 function WaitingStep({ step, area, onAnswer }: { step: ChatStep; area: Chat["area"]; onAnswer: MessagesProps["onAnswer"] }) {
+	const [showsCommand, setShowsCommand] = useState<boolean>(false);
 	if (step.turn) {
 		return (
 			<section className="ask-card turn-card" aria-label="Your turn">
@@ -107,8 +108,32 @@ function WaitingStep({ step, area, onAnswer }: { step: ChatStep; area: Chat["are
 				<button type="button" className="btn btn-ghost" onClick={() => onAnswer(step.id, false)}>
 					Don&rsquo;t
 				</button>
+				{step.command ?
+					<button type="button" className="btn btn-ghost" aria-expanded={showsCommand} onClick={() => setShowsCommand(!showsCommand)}>
+						Run it yourself
+					</button>
+				:	null}
 			</div>
+			{step.command && showsCommand ?
+				<ByHand command={step.command} />
+			:	null}
 		</section>
+	);
+}
+
+/** The commands of a card, for a person who would rather run them. */
+function ByHand({ command }: { command: string }) {
+	const [isCopied, setIsCopied] = useState<boolean>(false);
+	return (
+		<div className="by-hand">
+			<pre>{command}</pre>
+			<div className="by-hand-foot">
+				<span>Paste this into a terminal. Loudio won&rsquo;t run it.</span>
+				<button type="button" className="btn" onClick={() => void copyToClipboard(command).then(() => setIsCopied(true))}>
+					{isCopied ? "Copied" : "Copy"}
+				</button>
+			</div>
+		</div>
 	);
 }
 

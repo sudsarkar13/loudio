@@ -7,6 +7,7 @@ import { useCommand } from "@/components/home/windowCommands";
 import { BrowserPane } from "@/components/work/BrowserPane";
 import { Composer } from "@/components/work/Composer";
 import { ContextDialog, roomUsed } from "@/components/work/ContextDialog";
+import { SafetyCard } from "@/components/work/SafetyCard";
 import { DeleteChatDialog, Dialog, NameDialog } from "@/components/work/Dialog";
 import { DiffCount, DiffView } from "@/components/work/DiffView";
 import { FileEditor } from "@/components/work/FileEditor";
@@ -50,6 +51,7 @@ interface ChatViewProps {
 	onStarted: (id: string) => void;
 	onNew: () => void;
 	onOpenModels: () => void;
+	onOpenSafety: () => void;
 	onOpenProject: (id: string) => void;
 	/** A side chat, in full. */
 	onOpenChat: (id: string) => void;
@@ -286,6 +288,9 @@ export function ChatView(props: ChatViewProps) {
 						: "What shall we do?"}
 					</h1>
 					{problems}
+					{area === "chat" ?
+						<SafetyCard onOpenSafety={props.onOpenSafety} />
+					:	null}
 					{composer}
 					<div className="work-ideas">
 						{IDEAS[area].map((idea) => (

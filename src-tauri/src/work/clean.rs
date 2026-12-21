@@ -1,6 +1,7 @@
 //! Chat cleans Loudio's own files: models not in use, older builds of the
 //! rewrite engine, half-finished downloads and the recordings of old notes;
-//! and the computer's caches and Bin, from `sweep`. Loudio finds them and
+//! the computer's caches and Bin, from `sweep`; and, with the system's own
+//! password window, what an administrator can, from `admin`. Loudio finds them and
 //! numbers them, the model picks numbers, and the card shows what goes. At
 //! Allow each one is checked again. Recordings are kept in a put-back folder
 //! for 30 days; everything else is deleted for good.
@@ -17,6 +18,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::{
+    admin,
     computer::{bytes_in, memory_size, size},
     stop, sweep,
 };
@@ -47,6 +49,8 @@ pub enum Item {
     Cache { id: String, name: String, paths: Vec<PathBuf>, bytes: u64, newest_ms: u64, cutoff_ms: Option<u64> },
     /// The Bin. With no entries it is emptied whole: Windows, or a Mac that keeps it from Loudio.
     Bin { entries: Vec<String>, items: u64, bytes: Option<u64> },
+    /// Something only an administrator can clean.
+    Admin { job: admin::Job, bytes: u64 },
     /// A running program, for `stop_program`: `bytes` is the memory it uses.
     Program { name: String, procs: Vec<stop::Proc>, leaders: Vec<stop::Proc>, bytes: u64 },
 }
@@ -77,13 +81,14 @@ impl Item {
             Item::Recordings { .. } => "recordings".into(),
             Item::Cache { id, .. } => format!("cache:{id}"),
             Item::Bin { .. } => "bin".into(),
+            Item::Admin { job, .. } => format!("admin:{}", job.id()),
             Item::Program { name, .. } => format!("program:{name}"),
         }
     }
 
     fn topic(&self) -> &'static str {
         match self {
-            Item::Cache { .. } | Item::Bin { .. } => COMPUTER,
+            Item::Cache { .. } | Item::Bin { .. } | Item::Admin { .. } => COMPUTER,
             Item::Program { .. } => PROGRAMS,
             _ => LOUDIO,
         }
@@ -95,10 +100,20 @@ impl Item {
             | Item::Download { bytes, .. }
             | Item::Engine { bytes, .. }
             | Item::Cache { bytes, .. }
+            | Item::Admin { bytes, .. }
             | Item::Program { bytes, .. } => *bytes,
             Item::Recordings { notes } => notes.iter().map(|note| note.bytes).sum(),
             Item::Bin { bytes, .. } => bytes.unwrap_or(0),
         }
+    }
+
+    fn needs_password(&self) -> bool {
+        matches!(self, Item::Admin { .. })
+    }
+
+    /// It takes software off the computer: never part of "clean everything".
+    fn is_packages(&self) -> bool {
+        matches!(self, Item::Admin { job: admin::Job::Packages { .. }, .. })
     }
 
     fn is_kept(&self) -> bool {
@@ -120,6 +135,7 @@ impl Item {
             Item::Recordings { notes } if notes.len() == 1 => format!("the recording of “{}”", notes[0].title),
             Item::Recordings { notes } => format!("the recordings of {} notes older than 90 days", notes.len()),
             Item::Cache { name, .. } => name.clone(),
+            Item::Admin { job, .. } => job.words(),
             Item::Program { name, procs, bytes, .. } => {
                 return match procs.len() {
                     1 => format!("{name} ({})", memory_size(*bytes)),
@@ -326,7 +342,11 @@ fn computer_listing(listed: &[Listed], left: &[String]) -> String {
              it is deleted for good; caches fill again as programs need them:"
         );
         for Listed { number, item } in listed {
-            let warning = if matches!(item, Item::Bin { .. }) { ": what is in it can't be got back" } else { "" };
+            let warning = match item {
+                Item::Bin { .. } => ": what is in it can't be got back",
+                Item::Admin { .. } => ": the system asks for the person's password",
+                _ => "",
+            };
             text.push_str(&format!("\n[{number}] {}{warning}", item.words()));
         }
         text
@@ -338,8 +358,10 @@ fn computer_listing(listed: &[Listed], left: &[String]) -> String {
 }
 
 /// Finds the computer's caches and Bin, keeps the list in the chat and says it for the model.
-pub async fn list_computer_for(app: &AppHandle, chat: &str) -> Result<String> {
+/// With `with_admin`, also what an administrator could clean.
+pub async fn list_computer_for(app: &AppHandle, chat: &str, with_admin: bool) -> Result<String> {
     let home = app.path().home_dir()?;
+    let for_admin = tokio::task::spawn_blocking(move || if with_admin { admin::find(now_ms()) } else { Vec::new() });
     let (found, left, bin) = tokio::task::spawn_blocking(move || {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
         let (found, left) = sweep::find(&home, sweep::now_ms(), &super::computer::running_names(), deadline);
@@ -360,6 +382,7 @@ pub async fn list_computer_for(app: &AppHandle, chat: &str) -> Result<String> {
     if let Some(bin) = bin {
         items.push(Item::Bin { entries: bin.entries, items: bin.items, bytes: bin.bytes });
     }
+    items.extend(for_admin.await?.into_iter().map(|found| Item::Admin { job: found.job, bytes: found.bytes }));
     let chat = super::chats::update(app, chat, |chat| number(&mut chat.cleanable, &mut chat.clean_next, items, COMPUTER))?;
     Ok(computer_listing(&chat.cleanable, &left))
 }
@@ -416,7 +439,7 @@ fn picked_from<'a>(words: &[&str], listed: &'a [Listed]) -> Vec<&'a Listed> {
         return numbers;
     }
     if words.iter().any(|word| ["all", "everything"].contains(word)) {
-        return listed.iter().collect();
+        return listed.iter().filter(|listed| !listed.item.is_packages()).collect();
     }
     const COMMON: [&str; 12] = ["the", "model", "models", "speech", "rewriting", "cache", "caches", "download", "files", "items", "picture", "older"];
     listed
@@ -427,6 +450,7 @@ fn picked_from<'a>(words: &[&str], listed: &'a [Listed]) -> Vec<&'a Listed> {
                 Item::Recordings { .. } => vec!["recording".into(), "recordings".into(), "audio".into()],
                 Item::Engine { .. } => vec!["engine".into(), "leftover".into()],
                 Item::Cache { id, .. } => vec![id.clone()],
+                Item::Admin { job, .. } => job.names().iter().map(|name| name.to_string()).collect(),
                 _ => Vec::new(),
             };
             let named = item.item.words().to_lowercase();
@@ -479,6 +503,7 @@ pub fn for_person(listed: &[&Listed]) -> String {
     for Listed { number, item } in listed {
         let note = match item {
             Item::Bin { .. } => ": what is in it can't be got back",
+            Item::Admin { .. } => ": your system asks for your password",
             _ if item.is_kept() => ": kept 30 days, then deleted",
             _ => "",
         };
@@ -546,6 +571,12 @@ pub fn label(items: &[Item], done: bool) -> String {
     if !done && gone.iter().any(|item| matches!(item, Item::Bin { .. })) {
         text.push_str(". What is in the Bin can't be got back");
     }
+    if !done && gone.iter().any(|item| item.is_packages()) {
+        text.push_str(". This takes software off the computer, so read the names first");
+    }
+    if !done && gone.iter().any(|item| item.needs_password()) {
+        text.push_str(". Your system will ask for your password; Loudio never sees it");
+    }
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }
@@ -570,6 +601,16 @@ pub fn propose(app: &AppHandle, chat: &str, arguments: &Value) -> Result<Vec<Ite
         }
     }
     Ok(items)
+}
+
+/// What a person can run in a terminal instead of the card's admin cleanups.
+pub fn by_hand(items: &[Item]) -> Option<String> {
+    let jobs = admin_jobs(items);
+    (!jobs.is_empty()).then(|| admin::by_hand(&jobs))
+}
+
+fn admin_jobs(items: &[Item]) -> Vec<&admin::Job> {
+    items.iter().filter_map(|item| if let Item::Admin { job, .. } = item { Some(job) } else { None }).collect()
 }
 
 /// The card's items, kept until the person answers.
@@ -708,10 +749,42 @@ pub async fn carry_out(app: &AppHandle, items: &[Item]) -> Result<Cleaned> {
                     Err(error) => cleaned.skipped.push(skip(&error.to_string())),
                 }
             }
+            // All of them together below, with one password window.
+            Item::Admin { .. } => {}
             Item::Program { .. } => cleaned.skipped.push(skip("a program is closed, not cleaned")),
         }
     }
+    clean_as_admin(items, &mut cleaned).await?;
     Ok(cleaned)
+}
+
+async fn clean_as_admin(items: &[Item], cleaned: &mut Cleaned) -> Result<()> {
+    if admin_jobs(items).is_empty() {
+        return Ok(());
+    }
+    let now = tokio::task::spawn_blocking(|| admin::find(now_ms())).await?;
+    let (same, changed): (Vec<&Item>, Vec<&Item>) = items
+        .iter()
+        .filter(|item| item.needs_password())
+        .partition(|item| matches!(item, Item::Admin { job, .. } if admin::is_same(job, &now)));
+    cleaned.skipped.extend(changed.iter().map(|item| format!("{} (changed since)", item.words())));
+    let jobs: Vec<&admin::Job> = same.iter().filter_map(|item| if let Item::Admin { job, .. } = item { Some(job) } else { None }).collect();
+    if jobs.is_empty() {
+        return Ok(());
+    }
+    match admin::run(&jobs).await {
+        Ok(went) => {
+            for (item, job) in same.iter().zip(&jobs) {
+                if went.iter().any(|id| id == job.id()) {
+                    cleaned.done.push((*item).clone());
+                } else {
+                    cleaned.skipped.push(format!("{} (the system could not do it; another install may be running)", item.words()));
+                }
+            }
+        }
+        Err(error) => cleaned.skipped.extend(same.iter().map(|item| format!("{} ({error})", item.words()))),
+    }
+    Ok(())
 }
 
 fn remove_engine(app: &AppHandle, path: &Path, bytes: u64) -> Result<()> {
@@ -865,6 +938,26 @@ mod tests {
         );
         let firefox = Listed { number: 7, item: program("firefox") };
         assert!(for_person(&[&firefox]).starts_with("Loudio's list. Say which to close, like “close 7”:"));
+    }
+
+    #[test]
+    fn admin_cleanups_say_what_they_need() {
+        let packages = Item::Admin { job: admin::Job::Packages { names: vec!["a".into(), "b".into()] }, bytes: 2_000_000 };
+        let downloads = Item::Admin { job: admin::Job::Downloads, bytes: 3_000_000 };
+        assert_eq!(
+            label(&[downloads.clone()], false),
+            "Delete for good the install files apt has downloaded (3 MB). Your system will ask for your password; Loudio never sees it"
+        );
+        assert!(label(&[packages.clone()], false).contains("a, b (2 MB). This takes software off the computer, so read the names first."));
+        assert_eq!(label(&[downloads.clone()], true), "Deleted for good the install files apt has downloaded (3 MB)");
+        let listed = [Listed { number: 1, item: downloads }, Listed { number: 2, item: packages }, Listed { number: 3, item: cache("pip", 2) }];
+        let picked = |text: &str| chosen_in(text, &listed).iter().map(|listed| listed.number).collect::<Vec<_>>();
+        // "Everything" never takes software off the computer.
+        assert_eq!(picked("Clean everything"), [1, 3]);
+        assert_eq!(picked("Remove the packages nothing needs"), [2]);
+        assert_eq!(picked("Clean the apt files"), [1]);
+        assert_eq!(by_hand(&[listed[0].item.clone(), listed[2].item.clone()]).as_deref(), Some("sudo apt-get clean"));
+        assert_eq!(by_hand(&[listed[2].item.clone()]), None);
     }
 
     #[test]

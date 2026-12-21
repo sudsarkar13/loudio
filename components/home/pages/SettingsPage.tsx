@@ -10,6 +10,7 @@ import { Check, X } from "lucide-react";
 import { AboutLoudio } from "@/components/home/AboutLoudio";
 import { KeyChip, SettingGroup as Group, Select, SettingRow, Switch } from "@/components/home/parts";
 import { MemorySettings } from "@/components/home/MemorySettings";
+import { SafetySettings } from "@/components/home/SafetySettings";
 import { ModelsHelp } from "@/components/home/ModelsHelp";
 import { ShortcutControl } from "@/components/home/ShortcutControl";
 import { useBarExtension } from "@/components/home/useBarExtension";
@@ -32,6 +33,7 @@ export type SettingsSection =
 	| "speech"
 	| "models"
 	| "memory"
+	| "safety"
 	| "dictation"
 	| "system"
 	| "privacy"
@@ -49,6 +51,7 @@ const SECTION_GROUPS: Array<{ title: string; items: Array<{ id: Section; label: 
 			{ id: "speech", label: "Speech" },
 			{ id: "models", label: "Models" },
 			{ id: "memory", label: "Memory" },
+			{ id: "safety", label: "Safety" },
 		],
 	},
 	{
@@ -619,6 +622,8 @@ export function SettingsPage(props: SettingsPageProps) {
 							learn={settings.learnFromChats ?? true}
 							onLearn={(learnFromChats) => patch({ learnFromChats })}
 						/>
+					: section === "safety" ?
+						<SafetySettings settings={settings} onChange={patch} />
 					: section === "speech" ?
 						<>
 							<Group title="Engine">

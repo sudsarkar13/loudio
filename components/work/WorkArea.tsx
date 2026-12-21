@@ -20,10 +20,11 @@ interface WorkAreaProps {
 	/** Takes the place of the one shown: a new chat once it has an id. */
 	onReplace: (place: WorkPlace) => void;
 	onOpenModels: () => void;
+	onOpenSafety: () => void;
 }
 
 /** The Chat and Code side of the window. */
-export function WorkArea({ place, work, canDictate, problem, onGo, onReplace, onOpenModels }: WorkAreaProps) {
+export function WorkArea({ place, work, canDictate, problem, onGo, onReplace, onOpenModels, onOpenSafety }: WorkAreaProps) {
 	const model = useLocalModel();
 	const [autoFiles, setAutoFiles] = useState<boolean>(
 		() => typeof window === "undefined" || window.localStorage.getItem(AUTO_FILES_KEY) !== "false",
@@ -96,6 +97,7 @@ export function WorkArea({ place, work, canDictate, problem, onGo, onReplace, on
 					)
 				}
 				onOpenModels={onOpenModels}
+				onOpenSafety={onOpenSafety}
 				onOpenChat={(one) => onGo({ area: "chat", view: "chat", id: one })}
 				onOpenProject={(one) => onGo({ area: "code", view: "project", project: one })}
 			/>

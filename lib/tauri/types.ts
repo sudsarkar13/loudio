@@ -450,6 +450,8 @@ export interface ChatStep {
 	turn: string | null;
 	/** What Undo puts back where it is not a file or a note: "2 recordings". */
 	undo?: string;
+	/** What the person can run in a terminal instead of saying yes. */
+	command?: string;
 	atMs: number;
 }
 

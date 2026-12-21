@@ -112,6 +112,9 @@ pub enum Message {
         /// "2 recordings".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         undo: Option<String>,
+        /// What the person can run in a terminal instead.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        command: Option<String>,
         at_ms: u64,
     },
     /// Something went wrong, in words for the person.
@@ -371,6 +374,7 @@ mod tests {
             change: Some(Change { path: "a.txt".into(), is_new: true, diff: super::super::diff::diff("", "x") }),
             turn: None,
             undo: None,
+            command: None,
             at_ms: 1,
         };
         let chat = Chat {

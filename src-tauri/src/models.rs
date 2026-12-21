@@ -124,6 +124,16 @@ pub struct AppSettings {
     /// Chat may offer notes to remember. Each waits for the person's OK.
     #[serde(default = "default_true")]
     pub learn_from_chats: bool,
+    /// What Chat may do on the computer: Settings, Safety. Each change still
+    /// waits for the person's OK.
+    #[serde(default = "default_true")]
+    pub may_look: bool,
+    #[serde(default = "default_true")]
+    pub may_clean: bool,
+    #[serde(default = "default_true")]
+    pub may_close: bool,
+    #[serde(default = "default_true")]
+    pub may_admin: bool,
     /// How long a model that can think does so before it answers in Chat:
     /// "off", "low", "medium" or "high".
     #[serde(default = "default_chat_thinking")]

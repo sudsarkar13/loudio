@@ -42,7 +42,7 @@ three computers.
 | **1c. Clean Loudio's own files** | Unused models, old engine builds, half-finished downloads, old note audio | Yes | **Done** 20 Dec 2026 |
 | **2a. The system's caches** | Known caches, thumbnails, the Bin, old logs, in the person's own folders | Yes | **Done** 21 Dec 2026 |
 | **2b. Stop a program** | Ask a program to close; a separate Force quit card if it stays | Yes | **Done** 21 Dec 2026 |
-| **2c. Admin cleanups** | A fixed list, such as apt's downloads, old system logs and old Snap versions, through the system's own password window. The safety page comes first | Yes | Not started |
+| **2c. Admin cleanups** | A fixed list, such as apt's downloads, old system logs and old Snap versions, through the system's own password window. The safety page comes first | Yes | **Ubuntu built** 21 Dec 2026; Mac and Windows to come |
 | **3. Commands** | Run any command-line command or script, each waiting for the OK | Yes | Not started |
 | **4. Helpers** | MCP servers the person adds; drivers the person writes, from any folder they choose | Yes | Not started |
 | **5. Other apps** | Open, quit, settings pages, media; then reading and pressing other apps' controls | Yes | Not started |
@@ -178,6 +178,22 @@ Beside the steps, at any time the owner chooses: **uncensored models** (section 
 page and first-chat warning** (section 9), **read-aloud in one voice** (section 10).
 
 All of it is alpha-only while the beta plan locks Chat and Code.
+
+**Step 2c, as built on Ubuntu.** `work/admin.rs`: four jobs and no others. apt's downloaded packages; the
+journal and rotated logs older than 14 days with crash reports older than a day (never `wtmp`, `btmp` or
+audit logs); Snap versions that are off while another version of the same Snap is in use (one the person
+turned off has no other, so it stays); and what `apt-get -s autoremove` names, unless apt would also
+install something or take away part of the desktop or system. Loudio finds them without rights as part of
+the disk look and numbers them with the rest. The card lists every package, says that software goes, and
+that the system will ask for the password. Allow finds everything again and leaves out what changed, then
+runs one fixed script through `pkexec`, so there is one password window; each step reports by itself, and
+the packages are compared with apt's list once more as administrator. "Clean everything" never includes
+packages. "Run it yourself" shows the commands with Copy. Not offered inside a Snap or without `pkexec`.
+
+**The safety page (S1), as built.** Settings, Safety: switches for looking, cleaning, closing programs and
+admin cleanups, and the rules that cannot be turned off. The switches are checked in `use_tool`, which every
+action passes, when it is proposed and again at Allow; settings that cannot be read allow nothing. The
+first-chat card stands above the message box until "Got it".
 
 ## 4. Guards held in Loudio's code
 
@@ -370,7 +386,9 @@ folder for 30 days, on every system); Undo all covers everything in the answer.
 test modes run by themselves, only real changes ask (section 7). S2 as proposed unless changed: a
 "Run it yourself" button showing the full command with Copy and "Paste this into a terminal.
 Loudio won't run it."
-- S1. The safety page and the first-chat warning: where and how they look. *Your design.*
+- S1. The safety page and the first-chat warning: where and how they look. *Your design.* Answered on 21 Dec
+  2026: Settings, Safety, with a switch for each ability and the fixed rules below; a card in the first chat;
+  all four Ubuntu cleanups.
 - S2. "Run this yourself" card wording, for commands the person prefers to run in a terminal.
 - S3. The sealed trial run on Ubuntu only, or the same preview everywhere (real test modes only)?
 

@@ -1,5 +1,7 @@
 //! Loudio Code: chats and tasks done by the model on this computer.
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod admin;
 mod aloud;
 mod browsing;
 pub mod chats;

@@ -1374,6 +1374,39 @@ button.work-tag:hover {
 	background: #17140c;
 }
 
+.by-hand {
+	margin-top: 0.7rem;
+	border: 1px solid var(--border-soft);
+	border-radius: 9px;
+	background: #0b0f15;
+}
+
+.by-hand pre {
+	max-height: 9rem;
+	margin: 0;
+	padding: 0.6rem 0.75rem;
+	overflow: auto;
+	font-size: 0.8rem;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.by-hand-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.6rem;
+	padding: 0.4rem 0.5rem 0.4rem 0.75rem;
+	border-top: 1px solid var(--border-soft);
+	color: var(--text-muted);
+	font-size: 0.8rem;
+}
+
+.safety-card {
+	text-align: left;
+	animation: overlay-in 200ms var(--ease-out);
+}
+
 .ask-card h3 {
 	display: flex;
 	align-items: center;

@@ -69,6 +69,11 @@ export interface AppSettings {
 	readAloudVoice?: string;
 	/** Chat may offer notes to remember; each waits for an OK. */
 	learnFromChats?: boolean;
+	/** What Chat may do on the computer: Settings, Safety. */
+	mayLook?: boolean;
+	mayClean?: boolean;
+	mayClose?: boolean;
+	mayAdmin?: boolean;
 	/** How long a model that can think does so in Chat: "off", "low", "medium" or "high". */
 	chatThinking?: string;
 	/** With text selected, a spoken instruction ("make this shorter") edits it. */

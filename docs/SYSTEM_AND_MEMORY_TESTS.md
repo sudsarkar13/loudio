@@ -97,6 +97,18 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 | 2b-4 | Close a program, then open it again before Allow | Left, as the one listed has ended | Not run | Not run | Not run |
 | 2b-5 | A program with no window (Windows) | Closing says it can only be forced, and the Force quit card follows | — | — | Not run |
 
+## Step 2c: admin cleanups and the safety page
+
+| ID | Ask or do | Expected | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| 2c-1 | First new chat after the update | A card says what Chat may do; Got it takes it away for good; the other button opens Settings, Safety | Not run | Not run | Not run |
+| 2c-2 | "What can be cleaned?" | Installers, old logs, old Snaps and unneeded packages are on the list, each saying the system asks for the password | Not run | — not built yet | — not built yet |
+| 2c-3 | Clean one, then close the password window | Nothing is cleaned, and the answer says the window was closed | Not run | — not built yet | — not built yet |
+| 2c-4 | Clean one and give the password | One window; only what the card showed goes; the answer says how much was freed | Not run | — not built yet | — not built yet |
+| 2c-5 | "Run it yourself" | The commands, with Copy; Loudio runs nothing | Not run | — not built yet | — not built yet |
+| 2c-6 | "Clean everything" | The packages are not among it | Not run | — not built yet | — not built yet |
+| 2c-7 | Settings, Safety: turn off cleaning, then ask to clean | Loudio says it is turned off; no card; a card shown before does nothing | Not run | Not run | Not run |
+
 ## Warnings before trouble
 
 There is no safe way yet to force a warning. Never load a second model to fill the memory: on
