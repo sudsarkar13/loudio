@@ -332,7 +332,7 @@ fn computer_listing(listed: &[Listed], left: &[String]) -> String {
         text
     };
     if !left.is_empty() {
-        text.push_str(&format!("\nLeft alone now: {}.", left.join("; ")));
+        text.push_str(&format!("\nNot on the list and can't be cleaned now: {}.", left.join("; ")));
     }
     text
 }

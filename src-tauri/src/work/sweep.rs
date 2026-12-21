@@ -296,7 +296,7 @@ pub fn find(home: &Path, now: u64, running: &[String], deadline: Instant) -> (Ve
             continue;
         }
         if is_running(known, running) {
-            left.push(format!("{} ({}), while that program is open", known.name, super::computer::size(measure.bytes)));
+            left.push(format!("{} ({}), because its program is open: close it first", known.name, super::computer::size(measure.bytes)));
         } else if now.saturating_sub(measure.newest_ms) < RECENT_MS {
             left.push(format!("{} (in use just now)", known.name));
         } else {

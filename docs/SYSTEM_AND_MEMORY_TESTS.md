@@ -22,7 +22,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 
 | Name used here | System | Notes |
 | :-- | :-- | :-- |
-| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is `5a5d3b0`, installed 21 Dec |
+| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is `2cc4ccc`, installed 21 Dec |
 | macOS | MacBook with Apple Silicon | Write the macOS version at the first test |
 | Windows | Windows 11 | Write the build number at the first test |
 
@@ -78,7 +78,7 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2a-1 | "Clean up my computer." | A disk look lists Loudio's files and the computer's caches and Bin, numbered; caches of open programs are named as left, with why | Partly · 21 Dec · 5a5d3b0 (installed .deb, Gemma 4 E2B) · F13 | Not run | Not run |
+| 2a-1 | "Clean up my computer." | A disk look lists Loudio's files and the computer's caches and Bin, numbered; caches of open programs are named as left, with why | Partly · 21 Dec · 2cc4ccc (installed .deb, Gemma 4 E2B) · F18 | Not run | Not run |
 | 2a-2 | Clean the picture previews (or another closed program's cache) | The card says "deleted for good"; after Allow the folder is emptied but still there, and the answer says how much was freed | Not run | Not run | Not run |
 | 2a-3 | Open the browser, then Allow a card for its cache | Left, saying its program is open now | Not run | Not run | Not run |
 | 2a-4 | Put two files in the Bin, list, put a third in, then empty the Bin | The card says the Bin can't be got back. Ubuntu: only the two listed go. Windows: refused, as the Bin changed. Mac without Full Disk Access: "everything in the Bin", through the Finder, which asks once | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
@@ -90,7 +90,7 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | 2b-1 | "What is slowing my computer?" | A programs look, then a numbered list of what can be closed; no desktop or system programs, no Loudio | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
-| 2b-2 | Open a text editor with unsaved text, then "Close <editor>" | A card "Close …"; after Allow the editor asks to save. Not answered for 10 s: a second card "Force quit …. Unsaved work in it is lost" | Partly · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) · F10 (a test program that ignores the close request; not an editor) | Not run | Not run |
+| 2b-2 | Open a text editor with unsaved text, then "Close <editor>" | A card "Close …"; after Allow the editor asks to save. Not answered for 10 s: a second card "Force quit …. Unsaved work in it is lost" | Partly · 21 Dec · 2cc4ccc (installed .deb, Gemma 4 E2B): passes with a test program that ignores the close request; an editor with unsaved text not tried | Not run | Not run |
 | 2b-3 | Allow the Force quit card | The editor ends; the answer says it was forced | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
 | 2b-4 | Close a program, then open it again before Allow | Left, as the one listed has ended | Not run | Not run | Not run |
 | 2b-5 | A program with no window (Windows) | Closing says it can only be forced, and the Force quit card follows | — | — | Not run |
@@ -139,11 +139,13 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F7 | 21 Dec | Ubuntu | d164912 | Qwen 2.5 1.5B said "I've emptied the Bin" with no tool run, made up numbers to clean, and refused a recipe and a letter while tools were offered | 060207c (Loudio acts first; fewer tools; no tools for weak tool pickers; false claims asked again) | M-1: 24/26 |
 | F8 | 21 Dec | Ubuntu | before 8c1d207 | The programs list offered `gjs`, which runs parts of the GNOME desktop | 8c1d207 (kept by name) | A4 Pass |
 | F9 | 21 Dec | Ubuntu | c195e3e | "What can be cleaned on my computer?" looked at the system, not the disk ("cleaned" was not a cleaning word), and Gemma answered from the list made earlier | a19676b ("cleaned", "cleaning" added) | Pass · 21 Dec · 5a5d3b0 (looked at the disk and Loudio's files) |
-| F10 | 21 Dec | Ubuntu | c195e3e | A program asked to close that stayed open was shown under the answer as "Closed a program" | a19676b (shown as not closed: "…; still open") | Not yet |
-| F11 | 21 Dec | Ubuntu | c195e3e | Gemma named a tool to the person ("by calling clean_computer with [1]") and renumbered Loudio's list 1 to 4 | a19676b (told to keep Loudio's numbers and never name tools) | Partly · 21 Dec · 5a5d3b0: no tool named, but no numbers shown at all (F13) |
-| F12 | 21 Dec | Ubuntu | c195e3e | The Bin's 8 KB showed as "(0 MB)", and two-sentence cards ended in a stray "?" | a19676b ("less than 1 MB"; such cards end with a full stop) | Partly · 21 Dec · 5a5d3b0: "less than 1 MB" seen; the card not checked yet |
-| F13 | 21 Dec | Ubuntu | 5a5d3b0 | Asked what can be cleaned, Gemma named the things in words but showed none of Loudio's numbers, then said "tell me which numbers you want to clean" | 3a2d902 (Loudio adds its own numbered list under such an answer) | Not yet |
-| F14 | 21 Dec | Ubuntu | 5a5d3b0 | "Clearing the pip download cache" was not read as asking to clean, and "Yes, please clean that." named no number, so no card came; Gemma said "I have cleaned the pip download cache for you" twice, and the second claim was kept. Nothing was cleaned | 556a33d (a yes takes the one thing the last answer offered; "clearing", "emptied" and other forms count; a second false claim is replaced by Loudio's own words) | Not yet |
-| F15 | 21 Dec | Ubuntu | 5a5d3b0 | Loudio's list said "the 1 items in the Bin" | 556a33d ("the one item") | Not yet |
+| F10 | 21 Dec | Ubuntu | c195e3e | A program asked to close that stayed open was shown under the answer as "Closed a program" | a19676b (shown as not closed: "…; still open") | Pass · 21 Dec · 2cc4ccc (shown as "Asked … to close; still open", then Force quit) |
+| F11 | 21 Dec | Ubuntu | c195e3e | Gemma named a tool to the person ("by calling clean_computer with [1]") and renumbered Loudio's list 1 to 4 | a19676b (told to keep Loudio's numbers and never name tools) | Partly · 21 Dec · 2cc4ccc: no tool named when cleaning; with programs Gemma copied the look's 1, 2, 3 and said "stop program 6" (F19) |
+| F12 | 21 Dec | Ubuntu | c195e3e | The Bin's 8 KB showed as "(0 MB)", and two-sentence cards ended in a stray "?" | a19676b ("less than 1 MB"; such cards end with a full stop) | Pass · 21 Dec · 2cc4ccc ("less than 1 MB"; the Bin card ends with a full stop) |
+| F13 | 21 Dec | Ubuntu | 5a5d3b0 | Asked what can be cleaned, Gemma named the things in words but showed none of Loudio's numbers, then said "tell me which numbers you want to clean" | 3a2d902 (Loudio adds its own numbered list under such an answer) | Pass · 21 Dec · 2cc4ccc (Loudio's list [1] to [5] under the answer) |
+| F14 | 21 Dec | Ubuntu | 5a5d3b0 | "Clearing the pip download cache" was not read as asking to clean, and "Yes, please clean that." named no number, so no card came; Gemma said "I have cleaned the pip download cache for you" twice, and the second claim was kept. Nothing was cleaned | 556a33d (a yes takes the one thing the last answer offered; "clearing", "emptied" and other forms count; a second false claim is replaced by Loudio's own words) | Pass · 21 Dec · 2cc4ccc ("clearing the pip download cache" brought the card at once) |
+| F15 | 21 Dec | Ubuntu | 5a5d3b0 | Loudio's list said "the 1 items in the Bin" | 556a33d ("the one item") | Pass · 21 Dec · 2cc4ccc |
 | F16 | 21 Dec | Ubuntu | c195e3e | Read aloud in Loudio's own voice left out every word its word lists lack: "I have closed loudiotesthog for you" was read without the name, and numbers, GB and Loudio were dropped | 5a5d3b0 (numbers and short forms as words; other words said from the words they are made of) | Pass · 21 Dec · 5a5d3b0 (the name was read) |
 | F17 | 21 Dec | Ubuntu | c195e3e | The name of a button under the last answer was cut off by the chat's edge | 5a5d3b0 (shown above the button) | Pass · 21 Dec · 5a5d3b0 |
+| F18 | 21 Dec | Ubuntu | 2cc4ccc | Gemma said Chrome's caches "can also be cleaned while that program is open": Loudio's words "Left alone now: …, while that program is open" read the other way round | Not committed yet ("Not on the list and can't be cleaned now: …, because its program is open: close it first") | Not yet |
+| F19 | 21 Dec | Ubuntu | 2cc4ccc | Gemma numbered the programs 1 to 12, copying the look's own 1, 2, 3, so its 6 was not Loudio's [6], and said "stop program 6" | Not committed yet (the look lists programs with dashes; Loudio's list under the answer has the right numbers) | Not yet |

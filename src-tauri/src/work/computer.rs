@@ -642,8 +642,9 @@ fn describe_programs(mut programs: Vec<Program>, count: usize) -> String {
     };
     let mut text = format!("{count} processes are running.\nUsing the most memory:\n");
     programs.sort_by(|a, b| b.memory.cmp(&a.memory));
-    for (at, program) in programs.iter().take(MOST_PROGRAMS).enumerate() {
-        text.push_str(&format!("{}. {}: {}\n", at + 1, name(program), size(program.memory)));
+    // Dashes, not numbers: the only numbers to pick by are Loudio's own, like [4].
+    for program in programs.iter().take(MOST_PROGRAMS) {
+        text.push_str(&format!("- {}: {}\n", name(program), size(program.memory)));
     }
     programs.retain(|program| program.cpu >= 1.0);
     programs.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
@@ -651,8 +652,8 @@ fn describe_programs(mut programs: Vec<Program>, count: usize) -> String {
         text.push_str("Nothing is using the processor much right now.");
     } else {
         text.push_str("Using the most of the processor, all cores together, just now:\n");
-        for (at, program) in programs.iter().take(MOST_PROGRAMS).enumerate() {
-            text.push_str(&format!("{}. {}: {:.0}%\n", at + 1, name(program), program.cpu));
+        for program in programs.iter().take(MOST_PROGRAMS) {
+            text.push_str(&format!("- {}: {:.0}%\n", name(program), program.cpu));
         }
     }
     text.trim_end().to_string()
@@ -1122,8 +1123,8 @@ mod tests {
         let text = describe_programs(programs, 4);
         assert_eq!(
             text,
-            "4 processes are running.\nUsing the most memory:\n1. chrome (2 processes): 2.5 GB\n2. rustc: 1.3 GB\n3. bash: 5 MB\n\
-             Using the most of the processor, all cores together, just now:\n1. rustc: 60%\n2. chrome (2 processes): 4%"
+            "4 processes are running.\nUsing the most memory:\n- chrome (2 processes): 2.5 GB\n- rustc: 1.3 GB\n- bash: 5 MB\n\
+             Using the most of the processor, all cores together, just now:\n- rustc: 60%\n- chrome (2 processes): 4%"
         );
     }
 
