@@ -427,7 +427,10 @@ pub fn agrees(text: &str) -> bool {
     let refuses = words.iter().any(|word| ["no", "not", "don't", "dont", "never", "wait"].contains(word));
     let yes = ["yes", "yeah", "yep", "sure", "ok", "okay", "please", "go", "do"];
     let back = ["that", "it", "them", "those", "this"];
+    // "What system is this?" says "this" too.
+    let asking = ["what", "what's", "which", "who", "where", "when", "why", "how", "is", "are", "was", "did", "does", "thanks", "thank"];
     !refuses
+        && words.first().is_some_and(|first| !asking.contains(first))
         && (1..=8).contains(&words.len())
         && (yes.contains(&words[0]) || words.iter().any(|word| back.contains(word)))
 }
@@ -994,7 +997,9 @@ mod tests {
         assert!(agrees("ok"));
         assert!(agrees("Clean it"));
         assert!(!agrees("No, don't."));
-        assert!(!agrees("What is in the bin?"));
+        for text in ["What is in the bin?", "What system is this?", "Is it safe?", "Thanks, that worked"] {
+            assert!(!agrees(text), "{text}");
+        }
         assert!(!agrees("Yes, and tell me more about how the caches are made and kept on this computer"));
     }
 

@@ -6,7 +6,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -235,14 +235,13 @@ fn bytes_until(path: &Path, disk: u64, deadline: Instant) -> (u64, bool) {
     (total, true)
 }
 
-/// Each folder in `folder` counted, the biggest first.
-fn count_in(folder: &Path, disk: u64, deadline: Instant) -> Vec<Counted> {
+/// Each folder in `folder` counted but those left out, the biggest first.
+fn count_in(folder: &Path, disk: u64, deadline: Instant, left_out: &[LeftOut]) -> Vec<Counted> {
     let mut counted: Vec<Counted> = std::fs::read_dir(folder)
         .into_iter()
         .flatten()
         .flatten()
-        // Apple's film library: one more question from a Mac, about "Media".
-        .filter(|entry| !(cfg!(target_os = "macos") && entry.path().ends_with("Movies/TV")))
+        .filter(|entry| !left_out.iter().any(|out| out.path == entry.path()))
         .map(|entry| {
             let (bytes, finished) = bytes_until(&entry.path(), disk, deadline);
             Counted { name: entry.file_name().to_string_lossy().into_owned(), bytes, finished }
@@ -265,44 +264,57 @@ fn what_takes_space(home: &Path) -> String {
         return "What takes the space could not be counted.".into();
     };
     let deadline = Instant::now() + COUNTING;
-    let left_out = folders_the_mac_asks_about(home);
+    let left_out = Arc::new(left_out_on_a_mac(home));
     let tops: Vec<PathBuf> = std::fs::read_dir(home)
         .into_iter()
         .flatten()
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| !left_out.contains(path))
+        .filter(|path| !left_out.iter().any(|out| out.path == *path))
         .collect();
-    let apps = app_folders(home);
-    let (mut folders, apps) = std::thread::scope(|scope| {
-        let folders: Vec<_> = tops
-            .iter()
-            .map(|path| {
-                scope.spawn(move || {
-                    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-                    let is_folder = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
-                    let inner = if is_folder { count_in(path, disk, deadline) } else { Vec::new() };
-                    let (bytes, finished) = if is_folder {
-                        (inner.iter().map(|counted| counted.bytes).sum(), inner.iter().all(|counted| counted.finished))
-                    } else {
-                        bytes_until(path, disk, deadline)
-                    };
-                    (Counted { name, bytes, finished }, inner)
-                })
-            })
-            .collect();
-        let apps: Vec<_> = apps
-            .into_iter()
-            .map(|(kind, folder)| scope.spawn(move || (kind, count_apps(&folder, deadline))))
-            .collect();
-        let folders: Vec<(Counted, Vec<Counted>)> = folders.into_iter().filter_map(|thread| thread.join().ok()).collect();
-        let apps: Vec<(String, Vec<Counted>)> = apps.into_iter().filter_map(|thread| thread.join().ok()).collect();
-        (folders, apps)
-    });
+    let mut waiting: Vec<String> = tops.iter().map(|path| last_name(path)).collect();
+    // On threads of their own, never joined: a folder of a network drive that
+    // is gone, or one the system asks the person about, may never answer.
+    let (send, counted) = std::sync::mpsc::channel();
+    for path in tops {
+        let (send, left_out) = (send.clone(), left_out.clone());
+        std::thread::spawn(move || {
+            let is_folder = std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir());
+            let inner = if is_folder { count_in(&path, disk, deadline, &left_out) } else { Vec::new() };
+            let (bytes, finished) = if is_folder {
+                (inner.iter().map(|counted| counted.bytes).sum(), inner.iter().all(|counted| counted.finished))
+            } else {
+                bytes_until(&path, disk, deadline)
+            };
+            let _ = send.send(Part::Folder(Counted { name: last_name(&path), bytes, finished }, inner));
+        });
+    }
+    for (kind, folder) in app_folders(home) {
+        let send = send.clone();
+        std::thread::spawn(move || {
+            let _ = send.send(Part::Apps(kind, count_apps(&folder, deadline)));
+        });
+    }
+    drop(send);
+    let (mut folders, mut apps) = (Vec::new(), Vec::new());
+    while let Ok(part) = counted.recv_timeout((deadline + Duration::from_secs(1)).saturating_duration_since(Instant::now())) {
+        match part {
+            Part::Folder(folder, inner) => {
+                waiting.retain(|name| *name != folder.name);
+                folders.push((folder, inner));
+            }
+            Part::Apps(kind, counted) => apps.push((kind, counted)),
+        }
+    }
+    apps.sort_by(|(one, _), (other, _)| one.cmp(other));
     folders.sort_by_key(|(folder, _)| std::cmp::Reverse(folder.bytes));
     let mut text = space_words(&folders, &apps);
     text.push_str(&left_out_words(&left_out));
-    let finished = folders.iter().all(|(folder, _)| folder.finished)
+    if !waiting.is_empty() {
+        text.push_str(&format!("\nNot counted, because the system gave no answer in time: {}.", waiting.join(", ")));
+    }
+    let finished = waiting.is_empty()
+        && folders.iter().all(|(folder, _)| folder.finished)
         && apps.iter().all(|(_, apps)| apps.iter().all(|app| app.finished));
     if let (true, Ok(mut counted)) = (finished, COUNTED.lock()) {
         *counted = Some((Instant::now(), text.clone()));
@@ -310,26 +322,61 @@ fn what_takes_space(home: &Path) -> String {
     text
 }
 
-/// Folders a Mac asks the person about before a program may look in them: one
-/// question each, for something as small as "how much space is free". None
-/// where Loudio has Full Disk Access, which covers them.
-fn folders_the_mac_asks_about(home: &Path) -> Vec<PathBuf> {
-    // Readable only with that access, and reading it never asks.
-    let has_full_access = || std::fs::File::open(home.join("Library/Application Support/com.apple.TCC/TCC.db")).is_ok();
-    if !cfg!(target_os = "macos") || has_full_access() {
-        return Vec::new();
-    }
-    ["Documents", "Desktop", "Downloads", "Music"].iter().map(|name| home.join(name)).filter(|folder| folder.is_dir()).collect()
+/// What a thread of `what_takes_space` counted.
+enum Part {
+    Folder(Counted, Vec<Counted>),
+    Apps(String, Vec<Counted>),
 }
 
-fn left_out_words(folders: &[PathBuf]) -> String {
-    if folders.is_empty() {
+fn last_name(path: &Path) -> String {
+    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// A folder in the home folder, or in one of its folders, that is not counted.
+struct LeftOut {
+    path: PathBuf,
+    called: &'static str,
+}
+
+/// Folders a Mac asks the person about before a program may look in them: one
+/// question each, for something as small as "how much space is free". None of
+/// those where Loudio has Full Disk Access, which covers them. A cloud drive's
+/// folders are always left out: to list them, macOS may fetch them.
+fn left_out_on_a_mac(home: &Path) -> Vec<LeftOut> {
+    if !cfg!(target_os = "macos") {
+        return Vec::new();
+    }
+    // Readable only with that access, and reading it never asks.
+    let has_full_access = std::fs::File::open(home.join("Library/Application Support/com.apple.TCC/TCC.db")).is_ok();
+    const CLOUD: [(&str, &str); 2] = [("Library/CloudStorage", "cloud drives"), ("Library/Mobile Documents", "iCloud Drive")];
+    const ASKED: [(&str, &str); 8] = [
+        ("Documents", "Documents"),
+        ("Desktop", "Desktop"),
+        ("Downloads", "Downloads"),
+        ("Music", "Music"),
+        ("Movies/TV", "films in the TV app"),
+        ("Library/Containers", "what App Store apps keep"),
+        ("Library/Group Containers", "what App Store apps keep"),
+        ("Library/Daemon Containers", "what App Store apps keep"),
+    ];
+    let asked = if has_full_access { &[] } else { &ASKED[..] };
+    asked
+        .iter()
+        .chain(&CLOUD)
+        .map(|(folder, called)| LeftOut { path: home.join(folder), called })
+        .filter(|out| std::fs::symlink_metadata(&out.path).is_ok_and(|meta| meta.is_dir()))
+        .collect()
+}
+
+fn left_out_words(left_out: &[LeftOut]) -> String {
+    let mut names: Vec<&str> = left_out.iter().map(|out| out.called).collect();
+    names.dedup();
+    if names.is_empty() {
         return String::new();
     }
-    let names: Vec<_> = folders.iter().filter_map(|folder| folder.file_name()).map(|name| name.to_string_lossy()).collect();
     format!(
         "\nNot counted, because macOS would ask about each: {}. They can be large. With Full Disk Access for Loudio, in \
-         System Settings, Privacy & Security, they are counted too.",
+         System Settings, Privacy & Security, all but the cloud drives are counted too.",
         names.join(", ")
     )
 }
@@ -358,7 +405,7 @@ fn app_folders(home: &Path) -> Vec<(String, PathBuf)> {
 fn count_apps(folder: &Path, deadline: Instant) -> Vec<Counted> {
     let disk = std::fs::metadata(folder).map(|meta| device(&meta)).unwrap_or_default();
     let mut apps: Vec<Counted> = Vec::new();
-    for counted in count_in(folder, disk, deadline) {
+    for counted in count_in(folder, disk, deadline, &[]) {
         let name = match counted.name.strip_suffix(".snap") {
             Some(snap) => snap.rsplit_once('_').map_or(snap, |(name, _)| name).to_string(),
             None => counted.name.trim_end_matches(".app").to_string(),
@@ -1090,9 +1137,24 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_left_out_is_not_counted() {
+        let home = std::env::temp_dir().join(format!("loudio-left-out-{}", std::process::id()));
+        std::fs::create_dir_all(home.join("cloud")).unwrap();
+        std::fs::create_dir_all(home.join("own")).unwrap();
+        std::fs::write(home.join("cloud/a"), [1; 10_000]).unwrap();
+        std::fs::write(home.join("own/b"), [1; 10_000]).unwrap();
+        let disk = device(&std::fs::metadata(&home).unwrap());
+        let out = [LeftOut { path: home.join("cloud"), called: "cloud drives" }];
+        let counted = count_in(&home, disk, Instant::now() + Duration::from_secs(5), &out);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(counted.iter().map(|counted| counted.name.as_str()).collect::<Vec<_>>(), ["own"]);
+    }
+
+    #[test]
     fn folders_the_mac_would_ask_about_are_named_and_not_counted() {
         assert_eq!(left_out_words(&[]), "");
-        let said = left_out_words(&["/Users/a/Documents".into(), "/Users/a/Desktop".into()]);
+        let out = |path: &str, called| LeftOut { path: path.into(), called };
+        let said = left_out_words(&[out("/Users/a/Documents", "Documents"), out("/Users/a/Desktop", "Desktop")]);
         assert!(said.contains("Documents, Desktop"), "{said}");
     }
 
@@ -1231,7 +1293,7 @@ mod tests {
         let deadline = Instant::now() + COUNTING;
         let (bytes, finished) = bytes_until(&home, disk, deadline);
         assert!(finished && (6 * 4096..1_000_000).contains(&bytes), "{bytes}");
-        let counted = count_in(&home, disk, deadline);
+        let counted = count_in(&home, disk, deadline, &[]);
         assert_eq!(counted[0].name, "Videos");
         #[cfg(unix)]
         assert!(counted.iter().any(|counted| counted.name == "disk.img" && counted.bytes < 1_000_000));

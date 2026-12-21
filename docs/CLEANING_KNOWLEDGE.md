@@ -52,7 +52,10 @@ valid `CACHEDIR.TAG` beside a `Cargo.toml`, through `cargo clean`, each project 
 4. **The Bin is on the same disk.** Moving things there frees nothing until it is emptied.
 5. **An open program is a reason to wait, not to force.** Quitting a browser can lose its open tabs.
 6. **A Mac asks for each folder.** Counting Documents, Desktop, Downloads or Music brings up a question for each, for
-   something as small as "how much space is free". Loudio leaves them out and says so, unless it has Full Disk Access.
+   something as small as "how much space is free". Other apps' containers ask too, and a cloud drive's folder both
+   asks and can make macOS fetch files. Loudio leaves them out and says so. With Full Disk Access it counts all but
+   the cloud drives. **While such a question is open, the program that looks is stopped**: count on a thread that
+   nobody waits for longer than the time given.
 7. **Count side by side.** A cache with hundreds of thousands of files left no time for the others.
 8. **Say what a thing is before asking.** A folder once called "scratch files" held someone's work with an assistant.
 

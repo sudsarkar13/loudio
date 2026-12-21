@@ -67,7 +67,11 @@ publish a tag with no matching section.
 - On the Mac, a program and its helpers are one: Chrome and Claude no longer show up several times, and
   Apple's own apps, such as TextEdit, can be closed too.
 - On the Mac, asking about disk space no longer makes the system ask for your Documents, Desktop,
-  Downloads and music. Chat leaves those folders out, and says so.
+  Downloads, music, cloud drives and other apps' data. Chat leaves those folders out, and says so.
+- A look at the disk always ends in time. A folder that never answered, such as one of a network drive
+  that is gone, kept Chat waiting for good.
+- Chat no longer says it closed a program that had already ended, and a question such as "What system
+  is this?" after closing one no longer brings the card back.
 - "What system is this?" is answered from the computer, not made up.
 - One very large cache no longer uses up the counting time of the others.
 - Loudio's browser tells the model which days a train runs where a site shows them by colour only, and

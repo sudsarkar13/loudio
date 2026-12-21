@@ -1152,9 +1152,17 @@ fn with_numbers(chat: &Chat, answer: &str) -> Option<String> {
     Some(format!("{kept}\n\n{}", clean::for_person(&listed)).trim_start().to_string())
 }
 
-/// The answer just before the person's last message.
+/// The answer just before the person's last message. None where it reports
+/// what was cleaned or closed: that offers nothing to say yes to.
 fn last_answer(chat: &Chat) -> Option<&str> {
-    chat.messages.iter().rev().skip(1).take_while(|message| !matches!(message, Message::User { .. })).find_map(|message| match message {
+    let turn = || chat.messages.iter().rev().skip(1).take_while(|message| !matches!(message, Message::User { .. }));
+    let acted = |message: &Message| {
+        matches!(message, Message::Step { tool, status: StepStatus::Done, .. } if [clean::TOOL, clean::COMPUTER_TOOL, stop::TOOL].contains(&tool.as_str()))
+    };
+    if turn().any(acted) {
+        return None;
+    }
+    turn().find_map(|message| match message {
         Message::Assistant { text, .. } => Some(text.as_str()),
         _ => None,
     })
@@ -2144,6 +2152,22 @@ mod tests {
         assert!(first_calls(&agreed, true).is_empty());
         agreed.messages = vec![said("Shall I clean [3]?"), user("No, not yet")];
         assert!(first_calls(&agreed, true).is_empty());
+        // A report of what was done is no offer.
+        let did = Message::Step {
+            id: "1".into(),
+            tool: stop::TOOL.into(),
+            arguments: json!({}),
+            label: String::new(),
+            status: StepStatus::Done,
+            result: String::new(),
+            change: None,
+            turn: None,
+            undo: None,
+            command: None,
+            at_ms: 0,
+        };
+        closing.messages = vec![did, said("Forced firefox (1 MB) to quit."), user("Okay")];
+        assert!(first_calls(&closing, true).is_empty());
         // Not learning: the model says where to add the note.
         assert!(first_calls(&chat(Area::Chat, Mode::Changes, vec![user("Remember that I like tea")]), false).is_empty());
         // Code tasks are the model's own.
