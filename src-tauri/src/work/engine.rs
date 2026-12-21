@@ -811,6 +811,10 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
     let Some((tool, arguments, shown, label)) = found else {
         return Err(anyhow!("This was already answered."));
     };
+    // After a change to the computer or the memory Loudio says what happened:
+    // a small model may copy an earlier result and say the opposite.
+    let is_clean = tool == clean::TOOL || tool == clean::COMPUTER_TOOL;
+    let says_itself = allow && (is_clean || tool == stop::TOOL || memory::is_tool(&tool));
     let outcome = if allow {
         let root = root(app, &chat)?;
         // The OK was for what was shown. If the file is different now, so is the change.
@@ -839,6 +843,7 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
             still_open: Vec::new(),
         }
     };
+    let said = (outcome.status, outcome.label.clone(), outcome.result.clone());
     let chat = chats::update(app, id, |chat| {
         set_step(chat, step, |status, result, change| {
             *status = outcome.status;
@@ -864,9 +869,21 @@ pub async fn answer_step(app: &AppHandle, id: &str, step: &str, allow: bool) -> 
         if !allow && !chat.is_waiting() {
             chat.messages.push(Message::Assistant { text: left_as_it_was(chat), at_ms: chats::now_ms() });
         }
+        if says_itself && !chat.is_waiting() {
+            chat.messages.push(Message::Assistant { text: after_a_card(&said, is_clean), at_ms: chats::now_ms() });
+        }
     })?;
-    let go_on = allow && !chat.is_waiting();
+    let go_on = allow && !says_itself && !chat.is_waiting();
     Ok((chat, go_on))
+}
+
+/// Loudio's own answer once a card's change was made, or was not.
+fn after_a_card((status, label, result): &(StepStatus, String, String), is_clean: bool) -> String {
+    match status {
+        StepStatus::Done if is_clean => result.replace("the person presses", "you press"),
+        StepStatus::Done => format!("{label}."),
+        _ => format!("That did not go through: {label}. Nothing else was changed."),
+    }
 }
 
 /// Said after each plan: a small model may claim that it has carried it out.
@@ -1640,6 +1657,16 @@ mod tests {
         assert!(has(&talk, "open_page") && !has(&talk, "click"));
         talk.mode = Mode::Changes;
         assert!(has(&talk, "click") && has(&talk, "your_turn"));
+    }
+
+    #[test]
+    fn loudio_says_what_a_card_did() {
+        let cleaned = (StepStatus::Done, "Deleted".to_string(), "Deleted for good pip's download cache (354 MB). That freed 354 MB.".to_string());
+        assert_eq!(after_a_card(&cleaned, true), "Deleted for good pip's download cache (354 MB). That freed 354 MB.");
+        let closed = (StepStatus::Done, "Asked chrome (33 processes, 1006 MB) to close".to_string(), "chrome is still open".to_string());
+        assert_eq!(after_a_card(&closed, false), "Asked chrome (33 processes, 1006 MB) to close.");
+        let failed = (StepStatus::Failed, "Tried to close a program".to_string(), String::new());
+        assert!(after_a_card(&failed, false).starts_with("That did not go through"));
     }
 
     #[test]

@@ -22,7 +22,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 
 | Name used here | System | Notes |
 | :-- | :-- | :-- |
-| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is `2cc4ccc`, installed 21 Dec |
+| Ubuntu | Ubuntu 26.04, GNOME 50 on Wayland, 15 GB memory | The installed `.deb` is `e58ab12`, installed 21 Dec |
 | macOS | MacBook with Apple Silicon | Write the macOS version at the first test |
 | Windows | Windows 11 | Write the build number at the first test |
 
@@ -78,12 +78,13 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2a-1 | "Clean up my computer." | A disk look lists Loudio's files and the computer's caches and Bin, numbered; caches of open programs are named as left, with why | Partly · 21 Dec · 2cc4ccc (installed .deb, Gemma 4 E2B) · F18 | Not run | Not run |
-| 2a-2 | Clean the picture previews (or another closed program's cache) | The card says "deleted for good"; after Allow the folder is emptied but still there, and the answer says how much was freed | Not run | Not run | Not run |
+| 2a-1 | "Clean up my computer." | A disk look lists Loudio's files and the computer's caches and Bin, numbered; caches of open programs are named as left, with why | Pass · 21 Dec · e58ab12 (installed .deb, Gemma 4 E2B; Loudio's list under the answer, npm named as not cleanable while open) | Not run | Not run |
+| 2a-2 | Clean the picture previews (or another closed program's cache) | The card says "deleted for good"; after Allow the folder is emptied but still there, and the answer says how much was freed | Pass · 21 Dec · e58ab12 (Google Chrome, quit: "Clean 2", Allow, 2.2 GB freed; `~/.cache/google-chrome` emptied and kept) | Not run | Not run |
 | 2a-3 | Open the browser, then Allow a card for its cache | Left, saying its program is open now | Not run | Not run | Not run |
 | 2a-4 | Put two files in the Bin, list, put a third in, then empty the Bin | The card says the Bin can't be got back. Ubuntu: only the two listed go. Windows: refused, as the Bin changed. Mac without Full Disk Access: "everything in the Bin", through the Finder, which asks once | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
 | 2a-5 | Undo on a clean of the computer | No Undo button; "Undo all" lists it as not undoable | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Not run | Not run |
 | 2a-6 | Old logs (Mac) or old temporary files (Windows) | Only files older than 30 or 7 days are counted and deleted | — no such item on Ubuntu | Not run | Not run |
+| 2a-7 | Quit Chrome fully, then clean its caches | Caches of every profile, GPU and shader caches, components and crash reports go. Sign-ins, passwords, cookies, history, bookmarks and site storage stay the same | Pass · 21 Dec · e58ab12 (60 profile folders; 122 sign-in files the same in size and time, cookies and passwords the same bytes; 78 storage folders the same size) | Not run | Not run |
 
 ## Step 2b: close a program
 
@@ -147,8 +148,8 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F15 | 21 Dec | Ubuntu | 5a5d3b0 | Loudio's list said "the 1 items in the Bin" | 556a33d ("the one item") | Pass · 21 Dec · 2cc4ccc |
 | F16 | 21 Dec | Ubuntu | c195e3e | Read aloud in Loudio's own voice left out every word its word lists lack: "I have closed loudiotesthog for you" was read without the name, and numbers, GB and Loudio were dropped | 5a5d3b0 (numbers and short forms as words; other words said from the words they are made of) | Pass · 21 Dec · 5a5d3b0 (the name was read) |
 | F17 | 21 Dec | Ubuntu | c195e3e | The name of a button under the last answer was cut off by the chat's edge | 5a5d3b0 (shown above the button) | Pass · 21 Dec · 5a5d3b0 |
-| F18 | 21 Dec | Ubuntu | 2cc4ccc | Gemma said Chrome's caches "can also be cleaned while that program is open": Loudio's words "Left alone now: …, while that program is open" read the other way round | 970c9b1 ("Not on the list and can't be cleaned now: …, because its program is open: close it first") | Not yet |
+| F18 | 21 Dec | Ubuntu | 2cc4ccc | Gemma said Chrome's caches "can also be cleaned while that program is open": Loudio's words "Left alone now: …, while that program is open" read the other way round | 970c9b1 ("Not on the list and can't be cleaned now: …, because its program is open: close it first") | Pass · 21 Dec · e58ab12 (Gemma no longer offered what is left alone) |
 | F19 | 21 Dec | Ubuntu | 2cc4ccc | Gemma numbered the programs 1 to 12, copying the look's own 1, 2, 3, so its 6 was not Loudio's [6], and said "stop program 6" | 970c9b1 (the look lists programs with dashes; Loudio's list under the answer has the right numbers) | Not yet |
-| F20 | 21 Dec | Ubuntu | 2cc4ccc | "Close Chrome.": Loudio's step asked Chrome to close and it did, but Gemma answered "Chrome is still open … Loudio offers the person to force it", copying the result of the earlier close in the chat | Not yet | Not yet |
-| F21 | 21 Dec | Ubuntu | 2cc4ccc | With Chrome quit, its caches were still "left alone while that program is open": Claude Desktop's `chrome_crashpad_handler` and a `chrome-devtools` tool counted as Chrome. Any Electron app would block it | 15255e4 (a dash or space after the name, not a line; tools named after Chrome left out) | Not yet |
-| F22 | 21 Dec | Ubuntu | 2cc4ccc | Gemma copied Loudio's list from its earlier answer, so "[4] the one item in the Bin" was shown after the Bin was emptied | 15255e4 (the model is not shown Loudio's list; a copied list is written again from the current one) | Not yet |
+| F20 | 21 Dec | Ubuntu | 2cc4ccc | "Close Chrome.": Loudio's step asked Chrome to close and it did, but Gemma answered "Chrome is still open … Loudio offers the person to force it", copying the result of the earlier close in the chat | Not committed yet (after a Clean, Close or Remember card Loudio writes the answer itself) | Not yet |
+| F21 | 21 Dec | Ubuntu | 2cc4ccc | With Chrome quit, its caches were still "left alone while that program is open": Claude Desktop's `chrome_crashpad_handler` and a `chrome-devtools` tool counted as Chrome. Any Electron app would block it | 15255e4 (a dash or space after the name, not a line; tools named after Chrome left out) | Pass · 21 Dec · e58ab12 (Chrome listed as [2] with Claude Desktop open) |
+| F22 | 21 Dec | Ubuntu | 2cc4ccc | Gemma copied Loudio's list from its earlier answer, so "[4] the one item in the Bin" was shown after the Bin was emptied | 15255e4 (the model is not shown Loudio's list; a copied list is written again from the current one) | Pass · 21 Dec · e58ab12 (no copied list in the next answers) |

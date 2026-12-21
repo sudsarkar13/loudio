@@ -51,6 +51,9 @@ publish a tag with no matching section.
   offered; the card says everything is deleted for good, and that the Bin can't be got back.
 
 ### 🐛 Fixed Bugs & Issues
+- After a Clean, Close or Remember card, Loudio writes the answer itself, so Chat can no longer
+  say the opposite of what happened.
+- Chrome's caches are no longer left alone while an Electron app such as Slack or VS Code is open.
 - When Chat names what can be cleaned but leaves out Loudio's numbers, Loudio adds its own numbered
   list under the answer, so you can say "clean 3".
 - "Yes, please clean that" now shows the card for the one thing Chat offered, and Chat can no
