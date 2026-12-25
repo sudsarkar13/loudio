@@ -31,6 +31,12 @@ Record while the key is held, cut at pauses when Auto Detect is on, `whisper-cli
 
 Details: `docs/SYSTEM_AND_MEMORY_PLAN.md` and `docs/CLEANING_KNOWLEDGE.md`.
 
+## Memory
+
+- The text files in the `memory` folder of Loudio's data folder are the memory, one per topic; an edit in any editor counts from the next message.
+- `memory.json` is the index beside them (numbers, dates, who made each line), needed for Undo. The files are written before it.
+- Chat changes one line at a time, and Loudio's own code picks the topic.
+
 ## Build and release patterns
 
 - The web side is a static export (`output: "export"`, `trailingSlash: true`).
