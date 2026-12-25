@@ -4,5 +4,14 @@
 		"commit": "",
 		"pr": "",
 		"sessionUrl": false
+	},
+	"permissions": {
+		"allow": [
+			"WebSearch",
+			"WebFetch(domain:docs.cline.bot)",
+			"Bash(git add *)",
+			"Bash(git commit *)",
+			"Bash(git check-ignore *)"
+		]
 	}
 }
