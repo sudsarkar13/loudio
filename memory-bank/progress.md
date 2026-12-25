@@ -2,50 +2,33 @@
 
 ## What works
 
-- Core desktop app boots and runtime bootstrap messaging is wired.
-- File and microphone transcription flows are implemented.
-- Microphone recording can auto-trigger transcription when stopped.
-- Transcript area is editable for manual correction.
-- New finalized transcript chunks append below existing text with one empty-line separator (`\n\n`).
-- Live partial transcription preview appears during processing and clears on completion.
-- Auto-copy now copies the full merged transcript draft when enabled.
-- Menu infrastructure is implemented with actionable items and keyboard shortcuts.
-- Window menu includes compact mode check toggle.
-- Compact/general mode switching and anchor movement are implemented.
-- TypeScript/web/desktop production builds were passing after latest feature pass.
+| Area | macOS | Ubuntu (GNOME) | Windows 11 |
+| :-- | :-- | :-- | :-- |
+| App window, History, file transcription | Works | Works | Works |
+| Dictation and the Bar | Works | Works | Works |
+| Learning from fixes, editing by voice | Works | Works, not in terminals | Built, untested |
+| Notes for calls | Works | Built, untested | Works; real call untested |
+| Call offer | Works | Works | Built, untested |
+| One-click setup, updates | Works | Works | Works |
 
-## Recent milestones
+Chat and Code are built, and are alpha-only while the beta plan locks them. From `docs/FEATURES.md` as of alpha.10; the feature guide has the full table.
 
-1. Transcript-editability and persistence pass
-2. Incremental append behavior pass
-3. Live preview pass
-4. Auto-copy semantics pass
-5. Compact mode menu integration pass
-6. Compact minimize hardening pass
-7. Capabilities security pass
-8. Repository and pattern verification pass
-9. **Premium first-run experience pass (current):**
-   - added Rust `system_readiness` module + commands
-   - added frontend `useSystemReadinessWizard` + readiness/drift components
-   - readiness later moved into its own window (`components/readiness/`, `src-tauri/src/readiness_window.rs`)
-   - removed in-app EULA gate; installer license dialog remains the single legal-acceptance surface
-   - added `AboutPanel` for license visibility inside the app
-   - both `yarn build` and `yarn tauri:build` pass clean with 0 warnings (resolved platform-specific `use tauri::Manager` warning via `#[cfg(target_os = "linux")]`)
+## What's left
 
-## Open items
+- System and memory plan: finish memory files, admin cleanups on Mac and Windows, then commands, helpers and other apps.
+- Rows marked "Not run" in `docs/SYSTEM_AND_MEMORY_TESTS.md`, mostly on Windows.
+- Read-aloud voice: not yet tried on Mac or Windows.
+- Android: see `docs/ANDROID_PLAN.md`.
+- Own speech model: wanted, see `docs/LOUDIO_MODEL_PLAN.md`.
+- Older plan files (`NOTETAKER_PLAN.md`, `STORE_DISTRIBUTION_PLAN.md`) still say nothing is built, although notes and the snap exist.
 
-- Run interactive runtime verification for compact-mode minimizing:
-  - Cmd+M in compact mode
-  - Window → Minimize in compact mode
-  - restore-from-Dock behavior
-  - compact/general state continuity after restore
-- If compact minimize still fails at runtime, add Rust-side minimize fallback command and wire menu/UI to fallback path.
-- Resolve lint tooling mismatch (`yarn lint`/`next lint` currently failing with invalid project-directory resolution to `.../loudio/lint`).
+## Known issues
 
-## Known issues (latest)
-
-- **Primary unresolved runtime check:** compact-mode minimize behavior remains unconfirmed in live interactive QA despite successful permission and API updates.
-- **Confirmed tooling issue:** lint command currently unusable in this environment due to incorrect project-directory resolution (`.../loudio/lint`).
+- **F37:** told one new fact in a new chat, Gemma recited the notes it already had.
+- **F52, macOS:** the low memory or disk notice appears as Script Editor's.
+- **F53, macOS:** a question's answer was once kept as a note; not seen again.
+- **F54, macOS:** Qwen gave the Bin a size Loudio had said it cannot see.
+- **F55:** fixed in `2a2a35c`, checked by automatic test only.
 - **Open, Linux: `pw-dump` keeps running after Loudio closes.** Seen on 25 Dec 2026 on Ubuntu with 1.1.0-alpha.10: Loudio was gone, and its `pw-dump --monitor` was still there after 33 hours (about 6 MB). Each run of Loudio can leave another.
   - Cause: `start()` in `src-tauri/src/notes/linux_calls.rs` starts it to notice calls and keeps no handle to it, and the `RunEvent::Exit` handler in `src-tauri/src/lib.rs` does not stop it.
   - Fix: keep the child where a `stop()` can kill it, and call that from the exit handler beside `rewrite::stop_now()`. The loop in `start()` starts `pw-dump` again after `RETRY`, so `stop()` must also end the loop. The exit handler does not run after a crash; `PR_SET_PDEATHSIG` on the child would cover that.

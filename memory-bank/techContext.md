@@ -1,46 +1,51 @@
 # Tech Context — Loudio
 
-## Core stack
-- Next.js (App Router) + React + TypeScript
-- Tauri v2 (Rust backend + JS API)
-- Whisper runtime options (whisper.cpp / Python Whisper)
-- ffmpeg for audio conversion to WAV
+## Stack
 
-## Repo conventions
-- No `src/` folder for app code; app code under `app/`.
-- Tauri config and Rust sources under `src-tauri/`.
+- Next.js 16, React 19, TypeScript 5.9, Yarn 4. Plain CSS (`app/globals.css`, `app/work.css`); icons from `lucide-react`.
+- Tauri v2 with Rust.
+- whisper.cpp (speech), llama.cpp (rewriting, summaries, Chat), sherpa-onnx (speaker labels, read-aloud with Kokoro), ffmpeg.
+- Optional: OpenAI Whisper and NLLB-200 translation in a local Python.
 
-## Important files
-- `app/components/TranscriptionStudio.tsx` — studio composition and orchestration.
-- `app/components/transcription-studio/useTranscriptionController.ts` — transcript draft/live preview state + file/mic transcription control flow.
-- `app/components/transcription-studio/utils/transcript.ts` and `app/components/transcription-studio/utils.ts` — transcript normalization/append helpers.
-- `app/lib/tauri.ts` — frontend runtime/menu/command/window integration.
-- `app/styles/globals.css` — live preview and shell UI styling.
-- `src-tauri/src/main.rs` — runtime bootstrap, conversion, and transcription commands.
-- `src-tauri/capabilities/default.json` — Tauri v2 permission gating for window/dialog/clipboard/fs APIs.
-- `src-tauri/tauri.conf.json` — app identity and bundle icon mapping.
-- `src-tauri/Info.plist` — macOS permissions metadata.
+Next.js here differs from older versions: read `node_modules/next/dist/docs/` before writing Next code (see `AGENTS.md`).
 
-## Packaging/branding notes
-- Bundle icons configured in `tauri.conf.json`.
-- Public logo available at `public/loudio-logo.png`.
+## Commands
 
-## Validation workflow
-- Web build: `yarn build`
-- Desktop bundle build: `yarn tauri:build`
-- Rust check (fast, zero warnings): `cargo check --manifest-path /Users/lexprotech/Documents/GitHub/loudio/src-tauri/Cargo.toml`
-- TS check (optional explicit): `npx tsc --noEmit`
-- Repo status check: `git status --short --branch`
+```bash
+yarn install
+yarn tauri:dev                 # desktop app in development
+yarn tauri:build               # packages for this system
+yarn tauri:build:deb           # .deb only
+yarn typecheck                 # `yarn lint` runs the same tsc check
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo check --release --manifest-path src-tauri/Cargo.toml
+yarn version:check             # all manifests declare one version
+yarn version:set <version>
+```
 
-## Recent technical updates
-- Added explicit minimize helper in Tauri bridge: `minimizeDesktopAppWindow()`.
-- Added compact/general window minimizable state enforcement via `setMinimizable(true)`.
-- Added required capability permissions:
-  - `core:window:allow-minimize`
-  - `core:window:allow-set-minimizable`
-- Verified code presence for compact-mode and transcript updates through targeted symbol search.
-- Cleaned Rust warnings: conditioned `use tauri::Manager` on `#[cfg(target_os = "linux")]` in `src-tauri/src/main.rs` to maintain 0-warning compilation across macOS/Windows/Linux release builds.
+Package with the bundled tools:
 
-## Current caveats
-- Lint script currently misbehaves in this environment (`yarn lint` / `next lint` resolving `.../loudio/lint` as project dir). Build/TS/Rust checks can still be used as interim quality gates.
-- Compact-mode minimize requires interactive runtime verification despite successful compile/build results.
+```bash
+bash scripts/build-tools.sh
+yarn tauri build --config src-tauri/tauri.tools.conf.json
+```
+
+## CI and releases
+
+- `.github/workflows/ci.yml`: typecheck and build, packaging metadata (Ubuntu 22.04), Windows installer and tests, macOS tests, Ubuntu tools, snap.
+- `.github/workflows/release.yml`: runs on a `v*` tag. The tag needs a matching `CHANGELOG.md` section.
+- Channels: alpha, beta, rc, stable. The procedure is in `.claude/skills/release-manager/SKILL.md`.
+
+## Testing notes
+
+- Results for Chat's system jobs and memory go in `docs/SYSTEM_AND_MEMORY_TESTS.md`, per computer, when tested.
+- Test one model at a time, through Loudio's own path, with the laptop charging.
+- The Ubuntu laptop runs the released `.deb`; reopen it after testing.
+- `scripts/model-tests/` holds the rewriting and skills tests.
+
+## Constraints
+
+- Dictation on Linux uses desktop portals and is tested on GNOME 50; it needs `pw-record` or `parec`.
+- macOS builds are signed with Loudio's own certificate, not notarized.
+- The Windows installer has no Microsoft signature.
+- Android links the speech engine in; it cannot start helper programs.

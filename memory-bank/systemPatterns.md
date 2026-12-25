@@ -1,63 +1,39 @@
 # System Patterns — Loudio
 
-## Architecture
+## Layout
 
-- **Frontend:** Next.js App Router UI in `app/`.
-- **Desktop shell/backend:** Tauri v2 + Rust in `src-tauri/`.
-- **Transcription flow:** frontend invokes Rust commands; Rust handles runtime checks, conversion, and transcription.
+- `app/` — Next.js routes only: the main window (`page.tsx`) and the Bar (`/bar`).
+- `components/` — `home/` (shell, pages, settings), `work/` (Chat and Code), `bar/`, `readiness/` (setup), `transcription-studio/` (shared hooks).
+- `components/TranscriptionStudio.tsx` — the composition root of the main window.
+- `lib/` — helpers; `lib/tauri/` holds the typed bindings to the Rust commands.
+- `src-tauri/src/` — the backend. `lib.rs` registers plugins and commands.
+  - `dictation/` — held key, capture, typing, learning; one file per system where they differ.
+  - `notes/` — call capture, speakers, summaries, import.
+  - `work/` — Chat and Code: engine, files, memory, `computer.rs` (look), `clean.rs`, `sweep.rs`, `stop.rs`, `admin.rs`, `warn.rs`.
+  - `browser/` — the browser beside a task.
+  - `download/`, `rewrite/` — model downloads and the rewriting engine.
+- `gnome-extension/` — draws the Bar on GNOME and reads the text field in use.
 
-## Key implementation patterns
+`components/` and `lib/` sit at the root, not under `app/`. There is no `src/` folder for the web code.
 
-1. **Runtime command bridge**
-   - Frontend uses `invoke` wrappers in `app/lib/tauri.ts`.
-   - Typed request/response contracts through shared TS types.
+## Speech pipeline
 
-2. **Event-driven progress updates with split transcript states**
-   - Rust emits runtime/transcription progress events.
-   - Frontend separates temporary partial output (`livePreviewTranscript`) from persisted editable output (`transcriptDraft`).
-   - On completion, normalized final text is appended into draft and preview is cleared.
+Record while the key is held, cut at pauses when Auto Detect is on, `whisper-cli` with the Dictionary as a hint, apply learned fixes and drop silence and repeats, run the tone with `llama-server` and check it against the words, expand snippets, type at the cursor.
 
-3. **Editable-append transcript model**
-   - `transcriptDraft` is user-editable and retained across additional transcriptions.
-   - `appendTranscriptText(existing, next)` normalizes and appends with `\n\n` spacing.
-   - This preserves prior manual edits and merges new finalized text predictably.
+## Chat actions
 
-4. **Unified transcription entry path for file + mic history**
-   - Fresh mic recordings may auto-transcribe immediately through microphone command path.
-   - Persisted mic recordings in History can be promoted into `audioPath` via `Use`.
-   - Once promoted, retranscription runs through the same file transcription path.
+- The model picks numbers from a list Loudio made; it never supplies a path, process id or admin command.
+- Every change is a card. Allow does only what the card showed and checks each item again.
+- "Always in this task" never covers system steps. Plan mode only looks.
+- The switches in Settings, Safety are checked in `use_tool`, when a step is proposed and again at Allow.
+- Plain requests ("how much space is free?", "remember that…", "empty the bin") are done by Loudio before the model reads them, so small models work.
+- Memory is left out of any chat with the browser on.
 
-5. **Auto-copy semantics bound to merged output**
-   - Auto-copy executes after finalized result merge.
-   - Clipboard content equals full merged draft, not only latest segment.
+Details: `docs/SYSTEM_AND_MEMORY_PLAN.md` and `docs/CLEANING_KNOWLEDGE.md`.
 
-6. **Desktop menu composition + compact-mode controls**
-   - Menu built via Tauri API with File/Edit/View/Window/Help.
-   - Window submenu includes compact-mode check item bound to current state (`window_toggle_compact_mode`).
-   - Minimize action routes through explicit helper (`minimizeDesktopAppWindow`) for consistency.
+## Build and release patterns
 
-7. **Capability-gated window operations**
-   - Window behaviors require explicit Tauri capability permissions.
-   - Compact-mode minimize hardening depends on:
-     - `core:window:allow-minimize`
-     - `core:window:allow-set-minimizable`
-
-8. **First-run readiness wizard (premium onboarding)**
-   - Legal acceptance is a single install-time surface (`bundle.licenseFile` in `tauri.conf.json`); in-app `EulaGate` is intentionally absent.
-   - On first launch the wizard runs `check_system_readiness` which emits one `ReadinessCheck` per prerequisite (ffmpeg, whisper-cpp, python, openai-whisper, models-dir) with state, action kind, severity, and a manual command.
-   - Each prerequisite is its own card with `Install / Reinstall / Update / Skip` and a copyable manual command; nothing is auto-installed without an explicit click.
-   - Per-step install progress is streamed via the `readiness-progress` event; failures surface in the same UI and the user can fall back to the manual command shown in the card.
-   - On every subsequent launch a fast health check re-uses the cached snapshot and surfaces a `ReadinessDriftBanner` whenever any prerequisite state has changed (e.g. an update appeared, or the user installed something externally).
-   - Snapshot and per-item skip decisions are persisted at `$APPDATA/io.github.sudsarkar13.loudio/readiness/{snapshot,skipped}.json` (with the source of truth on the Rust side; mirrored to localStorage only for first-paint).
-
-9. **About panel as in-app license surface**
-   - `AboutPanel` is opened from the top strip and renders the bundled `LICENSE` via the `read_full_license` Rust command (`include_str!("../../LICENSE")`). This satisfies the "license must be visible from inside the app" expectation without re-prompting the user.
-     - `core:window:allow-set-minimizable`
-
-10. **Validation pattern split: compile/build vs runtime UX checks**
-    - Static confidence is established through build/type/Rust checks and symbol-level verification.
-    - Desktop window-behavior confidence still requires interactive runtime QA, especially for macOS compact-mode minimize/restore behavior.
-
-## Current design tension
-
-Cross-platform declarative window styling and compact-shell UX are stable at build-time, but macOS runtime behavior around minimize/titlebar affordances can diverge. The prevailing mitigation is explicit capability + explicit window API sequencing, with a Rust-side fallback if JS-side control remains insufficient.
+- The web side is a static export (`output: "export"`, `trailingSlash: true`).
+- A version with `-` in it reads the beta update feed; stable reads `releases/latest`.
+- The agent bridge (`agent_bridge.rs`) is compiled out of release builds, so check release builds too.
+- macOS and Ubuntu packages carry `ffmpeg` and `whisper-cli` (`scripts/build-tools.sh`, `tauri.tools.conf.json`); tools the person installed are used first.
