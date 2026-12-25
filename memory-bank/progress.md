@@ -46,3 +46,7 @@
 
 - **Primary unresolved runtime check:** compact-mode minimize behavior remains unconfirmed in live interactive QA despite successful permission and API updates.
 - **Confirmed tooling issue:** lint command currently unusable in this environment due to incorrect project-directory resolution (`.../loudio/lint`).
+- **Open, Linux: `pw-dump` keeps running after Loudio closes.** Seen on 25 Dec 2026 on Ubuntu with 1.1.0-alpha.10: Loudio was gone, and its `pw-dump --monitor` was still there after 33 hours (about 6 MB). Each run of Loudio can leave another.
+  - Cause: `start()` in `src-tauri/src/notes/linux_calls.rs` starts it to notice calls and keeps no handle to it, and the `RunEvent::Exit` handler in `src-tauri/src/lib.rs` does not stop it.
+  - Fix: keep the child where a `stop()` can kill it, and call that from the exit handler beside `rewrite::stop_now()`. The loop in `start()` starts `pw-dump` again after `RETRY`, so `stop()` must also end the loop. The exit handler does not run after a crash; `PR_SET_PDEATHSIG` on the child would cover that.
+  - Check: quit Loudio, then `pgrep -a pw-dump` prints nothing. Do the same after `kill -9` on Loudio.
