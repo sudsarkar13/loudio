@@ -533,7 +533,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 	<p class="hot-note">The cursors cycle through listening, thinking, flying, acting, asking and done so you can compare how each one moves.</p>
 
 	<h2>2. What you can ask</h2>
-	<p>Eighteen things people can say. Each shows how Loudio does it, what it asks you first, and how quick it is on this computer. Seven of them play in the demo below: press <b>Watch it</b>.</p>
+	<p>Thirty things people can say. Each shows how Loudio does it, what it asks you first, and how quick it is on this computer. Seven of them play in the demo below: press <b>Watch it</b>.</p>
 	<div class="chipsrow" id="casesF" role="group" aria-label="Filter the examples"></div>
 	<div class="cases" id="cases"></div>
 	<div class="sbox nots"><h3>What it will not do, whatever you say</h3><ul>
@@ -1443,6 +1443,18 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 		["video", "Cut the first ten seconds off this clip and export it.", "Splits and removes the first piece in your video app, then exports.", "app", "Door 2 and 3", "Asks before it deletes the piece.", "s", "Slow here, quick with your key"],
 		["guide", "Show me how to print this page.", "Points at each button in turn. You press them.", "show", "Door 2", "Nothing: it never acts.", "q", "Quick here"],
 		[null, "What does this error mean?", "Reads what is on your screen and explains it.", "look", "Door 2 or 3", "Nothing: it only looks.", "q", "Quick for text, slower for a picture"],
+		[null, "Summarise this page for me.", "Reads the page's text and gives the main points.", "look", "Door 2", "Nothing: it only looks.", "q", "Quick here, slower for a long page"],
+		[null, "How much is this bill, and when is it due?", "Finds the amount and the date on the open bill.", "look", "Door 2 or 3", "Nothing: it only looks.", "q", "Quick for text, slower for a picture"],
+		[null, "Is this email asking me to do anything?", "Lists what the sender wants from you, and by when.", "look", "Door 2", "Nothing: it only looks.", "q", "Quick here"],
+		[null, "Check my message for mistakes before I send it.", "Reads your draft and lists the mistakes. You fix and send it.", "look", "Door 2", "Nothing: it only looks.", "q", "Quick here"],
+		[null, "Which of these files is the biggest?", "Reads the sizes shown in the folder window.", "look", "Door 2", "Nothing: it only looks.", "q", "Quick here"],
+		[null, "What does this chart tell me?", "Looks at the picture and says what stands out.", "look", "Door 3", "Nothing: it only looks.", "s", "Slow here, quick with your key"],
+		[null, "Where is the night light setting?", "Points the way through Settings, one step at a time.", "show", "Door 2", "Nothing: it only points.", "q", "Quick here"],
+		[null, "Show me how to add page numbers.", "Points at each menu in your document app. You press them.", "show", "Door 2", "Nothing: it only points.", "q", "Quick here"],
+		[null, "Show me how to keep the top row in view.", "Points at the freeze option in your spreadsheet.", "show", "Door 2", "Nothing: it only points.", "q", "Quick here"],
+		[null, "Where do I change my password?", "Takes you to the right page by pointing. You type the password.", "show", "Door 2", "Nothing: it only points.", "q", "Quick here"],
+		[null, "Help me connect to the office Wi-Fi.", "Points at the network menu and your network. You type the password.", "show", "Door 2", "Nothing: it only points.", "q", "Quick here"],
+		[null, "Show me how to add a fade to my video.", "Marks the clip and the effect to drag onto it.", "show", "Door 2 or 3", "Nothing: it only points.", "s", "Slow here, quick with your key"],
 		[null, "Scroll down. Next tab. Open Files.", "Runs straight from your words, with no model at all.", "instant", "No door", "Nothing for plain moves.", "i", "Instant"],
 		[null, "Find the cheapest flight to Pune on Friday.", "Searches and compares in your browser.", "app", "Door 2", "Never pays. Payment pages are yours.", "s", "Slow here, quick with your key"],
 		[null, "Copy the total from the spreadsheet into my report.", "Reads the number in one app and types it in another.", "charge", "Door 2", "Asks before typing into the report.", "q", "Quick here"],
@@ -1456,7 +1468,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, "Ubuntu Mono", m
 	];
 	var MODES = { app: "Do it in this app", show: "Show me", look: "Look", charge: "In charge", helper: "The app's own helper", instant: "Instant command" };
 	var cf = $("#casesF"), cg = $("#cases");
-	cf.innerHTML = '<button type="button" class="chipb" aria-pressed="true" data-m="">All 18</button>' + Object.keys(MODES).map(function (k) { return '<button type="button" class="chipb" aria-pressed="false" data-m="' + k + '">' + MODES[k] + "</button>"; }).join("");
+	cf.innerHTML = '<button type="button" class="chipb" aria-pressed="true" data-m="">All ' + CASES.length + "</button>" + Object.keys(MODES).map(function (k) { return '<button type="button" class="chipb" aria-pressed="false" data-m="' + k + '">' + MODES[k] + "</button>"; }).join("");
 	CASES.forEach(function (c) {
 		var d = document.createElement("div"); d.className = "case"; d.dataset.mode = c[3];
 		d.innerHTML = "<q>" + c[1] + '</q><p class="what">' + c[2] + '</p><div class="tags"><span class="tag mode">' + MODES[c[3]] + '</span><span class="tag">' + c[4] + '</span><span class="tag spd ' + c[6] + '">' + c[7] + '</span></div><p class="asks"><b>Asks first:</b> ' + c[5] + "</p>" + (c[0] ? '<button type="button" class="btn btn-primary" data-s="' + c[0] + '">Watch it</button>' : "");

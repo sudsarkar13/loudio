@@ -448,7 +448,7 @@ The computer is not powerful, so Loudio goes in by the easiest door first.
 
 ### Use cases: what people can ask
 
-Eighteen examples, written for the people who will use it, shown in the sketch ("What you can ask", with
+Thirty examples, written for the people who will use it, shown in the sketch ("What you can ask", with
 seven that play: Change settings, Fill in details, Rename files, Write an email, Shrink photos, Show me how,
 Trim a video). Each says how Loudio gets there (the door), what it asks first, and how quick it is on this
 computer. **Quick here** means a text model on this computer is enough. **Slow here** means a picture has to
@@ -464,6 +464,18 @@ be read or many steps are needed, and a model of the person's own key (section 1
 | "Cut the first ten seconds off this clip and export it." | Do it in this app | 2 and 3 | Before it deletes the piece | Slow; quick with a key |
 | "Show me how to print this page." | Show me | 2 | Nothing: it only points | Quick |
 | "What does this error mean?" | Look | 2 or 3 | Nothing: it only looks | Quick for text, slower for a picture |
+| "Summarise this page for me." | Look | 2 | Nothing: it only looks | Quick, slower for a long page |
+| "How much is this bill, and when is it due?" | Look | 2 or 3 | Nothing: it only looks | Quick for text, slower for a picture |
+| "Is this email asking me to do anything?" | Look | 2 | Nothing: it only looks | Quick |
+| "Check my message for mistakes before I send it." | Look | 2 | Nothing: it only looks | Quick |
+| "Which of these files is the biggest?" | Look | 2 | Nothing: it only looks | Quick |
+| "What does this chart tell me?" | Look | 3 | Nothing: it only looks | Slow; quick with a key |
+| "Where is the night light setting?" | Show me | 2 | Nothing: it only points | Quick |
+| "Show me how to add page numbers." | Show me | 2 | Nothing: it only points | Quick |
+| "Show me how to keep the top row in view." | Show me | 2 | Nothing: it only points | Quick |
+| "Where do I change my password?" | Show me | 2 | Nothing: it only points | Quick |
+| "Help me connect to the office Wi-Fi." | Show me | 2 | Nothing: it only points | Quick |
+| "Show me how to add a fade to my video." | Show me | 2 or 3 | Nothing: it only points | Slow; quick with a key |
 | "Scroll down. Next tab. Open Files." | Instant command | none | Nothing for plain moves | Instant |
 | "Find the cheapest flight to Pune on Friday." | Do it in this app (browser) | 2 | Never pays; payment pages are the person's | Slow; quick with a key |
 | "Copy the total from the spreadsheet into my report." | In charge (two apps) | 2 | Before typing into the report | Quick |
@@ -489,6 +501,12 @@ because it never acts. Showing these side by side is how the person learns what 
 **Honest limits.** Several rows rest on an app exposing its buttons to the system (door 2). Where an app does
 not, the task falls to door 3 (a picture), which is slow on this computer. The speed column is an estimate to be
 measured in the chat-model tests, not a promise.
+
+**Look and Show me are the safe two, with limits.** Neither presses or types anything, so neither asks for an
+OK. Look still reads what is on the screen: with the person's own key that text or picture goes to the
+provider, so the consent in section 10 applies to it too. Show me is only as good as the place it points at.
+Where an app exposes its buttons (door 2) the box lands on them; from a picture (door 3) a model can point at
+the wrong spot, so that has to be tested before it is offered as reliable.
 
 ## 10. Models, your own keys, subscriptions
 
