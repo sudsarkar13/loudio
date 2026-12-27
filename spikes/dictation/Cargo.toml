@@ -1,0 +1,22 @@
+# Throwaway experiment, not part of the app. See README.md.
+[package]
+name = "loudio-dictation-spike"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Keeps this crate out of any parent workspace.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+arboard = "3"
+cpal = "0.15"
+hound = "3.5"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-graphics = "0.25"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+enigo = "0.3"
