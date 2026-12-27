@@ -14,7 +14,7 @@ export function SafetyCard({ onOpenSafety }: { onOpenSafety: () => void }) {
 		<section className="app-status get-model safety-card" aria-label="What Chat may do">
 			<p>
 				Chat can help look after this computer. It looks at it by itself, and asks you before it cleans, closes or
-				changes anything on it.
+				changes anything on it. In Settings, under Safety, you can let it do that without asking each time.
 			</p>
 			<div className="btn-row">
 				<button

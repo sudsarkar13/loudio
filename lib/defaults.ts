@@ -64,6 +64,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	mayClean: true,
 	mayClose: true,
 	mayAdmin: true,
+	lookAfter: false,
 	chatThinking: "low",
 	editByVoice: true,
 	keepRunning: true,

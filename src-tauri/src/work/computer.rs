@@ -1,5 +1,5 @@
 //! Chat looks at this computer: its disk and what takes its space, memory,
-//! battery, the programs using it most, its system and Loudio's own files. It only looks. What the model
+//! battery, the programs using it most, its system, its drivers and Loudio's own files. It only looks. What the model
 //! reads is written here from what was measured, in rounded figures, and a
 //! program goes by its short name, never its command line.
 
@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 pub const TOOL: &str = "look_at_computer";
-const TOPICS: [&str; 6] = ["disk", "memory", "battery", "programs", "system", "loudio"];
+const TOPICS: [&str; 7] = ["disk", "memory", "battery", "programs", "system", "drivers", "loudio"];
 /// Programs listed, the biggest first.
 const MOST_PROGRAMS: usize = 8;
 /// Between the two counts of each program's processor time.
@@ -26,7 +26,7 @@ pub fn tool() -> Value {
     super::engine::tool(
         TOOL,
         "Look at this computer: its disk space and what takes it, memory, battery, the programs using the most memory and processor, \
-         its system and version, or Loudio's own files.",
+         its system and version, its drivers, or Loudio's own files.",
         json!({ "topic": { "type": "string", "enum": TOPICS, "description": "What to look at" } }),
         &["topic"],
     )
@@ -39,6 +39,7 @@ pub fn label(topic: &str) -> String {
         "battery" => "Look at the battery",
         "programs" => "Look at what is running",
         "system" => "Look at the system",
+        "drivers" => "Look at the drivers",
         "loudio" => "Look at Loudio's own files",
         _ => "Look at the computer",
     }
@@ -104,6 +105,17 @@ pub fn topics_in(text: &str) -> Vec<&'static str> {
             ]),
         ),
         (
+            "drivers",
+            has(&[
+                "my drivers", "the drivers", "which drivers", "what drivers", "system drivers", "device driver", "device drivers", "graphics driver",
+                "graphics drivers", "video driver", "gpu driver", "gpu drivers", "nvidia driver", "nvidia drivers", "audio driver", "audio drivers",
+                "sound driver", "network driver", "network drivers", "wifi driver", "bluetooth driver", "printer driver", "driver version",
+                "driver versions", "driver information", "driver info", "driver details", "drivers information", "drivers info", "installed drivers",
+                "drivers installed", "driver update", "driver updates", "update drivers", "outdated drivers", "missing drivers",
+                "kernel extensions", "kernel modules", "system extensions",
+            ]),
+        ),
+        (
             "loudio",
             (about_loudio && has(&["files", "file", "space", "storage", "size", "clean", "models", "folder", "take", "takes", "use", "uses"]))
                 || has(&["clean", "cleaned", "cleaning", "clean up", "cleanup", "free up"]),
@@ -115,10 +127,33 @@ pub fn topics_in(text: &str) -> Vec<&'static str> {
         }
     }
     let about_computer = has(&["this system", "my system", "this computer", "my computer", "this laptop", "my laptop", "this machine", "my machine"]);
+    let speaks_of_it = about_computer || has(&["the system", "the computer", "the laptop", "this mac", "my mac", "the mac", "this pc", "my pc", "the pc"]);
+    // "Scan my system": a look at all of it.
+    if speaks_of_it && topics.is_empty() && has(&["scan", "check", "inspect", "examine", "go through", "health", "overview"]) {
+        return vec!["system", "disk", "memory", "drivers"];
+    }
     if topics.is_empty() && about_computer {
         topics.push("system");
     }
     topics
+}
+
+/// Whether a message in Code is about the computer and not about the project:
+/// "clean up this function" and "the list is slow" are the project's.
+pub fn is_about_it(text: &str) -> bool {
+    let text = format!(" {} ", text.to_lowercase().replace('’', "'").replace(|c: char| !c.is_alphanumeric() && c != '\'', " "));
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = format!(" {text} ");
+    [
+        "my computer", "this computer", "the computer", "my laptop", "this laptop", "the laptop", "my mac", "this mac", "my pc", "this pc",
+        "my machine", "this machine", "my system", "this system", "computer's", "laptop's", "mac's", "my disk", "disk space", "disk full",
+        "free space", "space left", "free up space", "hard drive", "my battery", "the battery", "my drivers", "drivers installed",
+        "installed drivers", "graphics driver", "graphics drivers", "system drivers", "driver information", "system information",
+        "system info", "disk information", "memory usage", "free memory", "system caches", "app caches", "my caches", "build folders",
+        "loudio's own files", "task manager",
+    ]
+    .iter()
+    .any(|phrase| text.contains(&format!(" {phrase} ")))
 }
 
 pub async fn look(app: &AppHandle, topic: &str) -> Result<String> {
@@ -131,6 +166,7 @@ pub async fn look(app: &AppHandle, topic: &str) -> Result<String> {
         "battery" => Ok(read_battery().map_or_else(|| "This computer has no battery: it runs on mains power.".into(), |battery| battery.describe())),
         "programs" => programs().await,
         "system" => Ok(system()),
+        "drivers" => tokio::task::spawn_blocking(drivers).await?,
         "loudio" => {
             let app = app.clone();
             tokio::task::spawn_blocking(move || loudio(&app)).await?
@@ -185,6 +221,13 @@ const COUNTING: Duration = Duration::from_secs(8);
 /// A finished count is kept this long, so asking again is quick.
 const COUNT_KEPT: Duration = Duration::from_secs(600);
 static COUNTED: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+
+/// Counts anew at the next look: something was cleaned.
+pub(super) fn forget_count() {
+    if let Ok(mut counted) = COUNTED.lock() {
+        *counted = None;
+    }
+}
 
 /// A folder's size, as far as it was counted.
 #[derive(Debug, Clone, PartialEq)]
@@ -353,6 +396,13 @@ impl LeftOut {
     }
 }
 
+/// Whether a Mac lets Loudio read every folder: Full Disk Access. This file
+/// is readable only with it, and reading it never asks. Trying it also puts
+/// Loudio on the list in System Settings, for the person to switch on.
+pub(super) fn has_full_access(home: &Path) -> bool {
+    std::fs::File::open(home.join("Library/Application Support/com.apple.TCC/TCC.db")).is_ok()
+}
+
 /// Folders a Mac asks the person about before a program may look in them: one
 /// question each, for something as small as "how much space is free". None of
 /// those where Loudio has Full Disk Access, which covers them. A cloud drive's
@@ -361,8 +411,7 @@ pub(super) fn left_out_on_a_mac(home: &Path) -> Vec<LeftOut> {
     if !cfg!(target_os = "macos") {
         return Vec::new();
     }
-    // Readable only with that access, and reading it never asks.
-    let has_full_access = std::fs::File::open(home.join("Library/Application Support/com.apple.TCC/TCC.db")).is_ok();
+    let has_full_access = has_full_access(home);
     const CLOUD: [(&str, &str); 2] = [("Library/CloudStorage", "cloud drives"), ("Library/Mobile Documents", "iCloud Drive")];
     const ASKED: [(&str, &str); 8] = [
         ("Documents", "Documents"),
@@ -548,7 +597,7 @@ fn parse_swap_usage(text: &str) -> Option<(u64, u64)> {
     Some((value("total")?, value("used")?))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(super) fn output(program: &str, args: &[&str]) -> Option<String> {
     let done = std::process::Command::new(program).args(args).output().ok()?;
     done.status.success().then(|| String::from_utf8_lossy(&done.stdout).into_owned())
@@ -1086,6 +1135,186 @@ fn system() -> String {
     std::env::consts::OS.to_string()
 }
 
+// --- Drivers -------------------------------------------------------------------------
+
+/// A Mac's added drivers and system extensions, from `systemextensionsctl list`.
+#[cfg(any(target_os = "macos", test))]
+fn parse_system_extensions(text: &str) -> Vec<String> {
+    let mut kind = "extension";
+    let mut found = Vec::new();
+    for line in text.lines() {
+        if let Some(name) = line.strip_prefix("--- ") {
+            kind = match name.split_whitespace().next().unwrap_or_default() {
+                "com.apple.system_extension.driver_extension" => "driver",
+                "com.apple.system_extension.cmio" => "camera",
+                "com.apple.system_extension.network_extension" => "network",
+                "com.apple.system_extension.endpoint_security" => "security",
+                _ => "extension",
+            };
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').map(str::trim).collect();
+        let [.., id, name, state] = fields[..] else { continue };
+        // The line that names the columns.
+        if state == "[state]" {
+            continue;
+        }
+        let Some(state) = state.strip_prefix('[').and_then(|state| state.strip_suffix(']')) else { continue };
+        // "32.0.4/20197751539": the version people know, then the build.
+        let version = id.split_once('(').map(|(_, version)| version.trim_end_matches(')').split('/').next().unwrap_or_default()).unwrap_or_default();
+        let state = match state {
+            "activated enabled" => "on",
+            "activated waiting for user" => "waiting for the person to allow it in System Settings",
+            "activated disabled" => "switched off",
+            state if state.starts_with("terminated") => "removed at the next restart",
+            state => state,
+        };
+        found.push(format!("{name} {version} ({kind}, {state})"));
+    }
+    found
+}
+
+/// Kernel extensions that are not Apple's, from `kmutil showloaded --list-only`.
+#[cfg(any(target_os = "macos", test))]
+fn parse_kernel_extensions(text: &str) -> Vec<String> {
+    let named = text.lines().filter_map(|line| {
+        let (before, after) = line.split_once(" (")?;
+        let id = before.split_whitespace().last()?;
+        (id.contains('.') && !id.starts_with("com.apple.")).then(|| format!("{id} {}", after.split(')').next().unwrap_or_default()))
+    });
+    named.collect()
+}
+
+#[cfg(target_os = "macos")]
+fn drivers() -> Result<String> {
+    let version = output("sw_vers", &["-productVersion"]).unwrap_or_default();
+    let mut text = format!(
+        "Drivers for this Mac's own parts come with macOS and are updated with it (macOS {} now); there are none to update one by one.",
+        version.trim()
+    );
+    let graphics = output("system_profiler", &["SPDisplaysDataType", "-detailLevel", "mini"]).unwrap_or_default();
+    let value = |name: &str| graphics.lines().find_map(|line| line.trim().strip_prefix(name)).map(str::trim);
+    if let Some(chip) = value("Chipset Model:") {
+        text.push_str(&format!("\nGraphics: {chip}{}.", value("Metal Support:").map(|metal| format!(", {metal}")).unwrap_or_default()));
+    }
+    // Either can be missing on some Mac, which is not the same as none added.
+    let extensions = output("systemextensionsctl", &["list"]).map(|text| parse_system_extensions(&text));
+    let kernel = output("kmutil", &["showloaded", "--list-only"]).map(|text| parse_kernel_extensions(&text));
+    let mut unread = Vec::new();
+    let mut added = Vec::new();
+    for (list, called) in [(extensions, "system extensions"), (kernel, "kernel extensions")] {
+        match list {
+            Some(list) => added.extend(list),
+            None => unread.push(called),
+        }
+    }
+    let names_in = |folder: &str, end: &str| -> Vec<String> {
+        let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        entries.filter_map(|entry| entry.file_name().to_string_lossy().strip_suffix(end).map(str::to_string)).collect()
+    };
+    added.extend(names_in("/Library/Audio/Plug-Ins/HAL", ".driver").into_iter().map(|name| format!("{name} (sound)")));
+    text.push_str(&if added.is_empty() { "\nAdded by other makers: none.".to_string() } else { format!("\nAdded by other makers: {}.", added.join("; ")) });
+    if !unread.is_empty() {
+        text.push_str(&format!("\nCould not be read: {}.", unread.join(", ")));
+    }
+    Ok(text)
+}
+
+/// The parts people ask about, each with its driver, from `lspci -k`.
+#[cfg(any(target_os = "linux", test))]
+fn parse_lspci(text: &str) -> Vec<String> {
+    let kinds = [
+        ("VGA compatible controller", "Graphics"),
+        ("3D controller", "Graphics"),
+        ("Display controller", "Graphics"),
+        ("Audio device", "Sound"),
+        ("Multimedia audio controller", "Sound"),
+        ("Ethernet controller", "Network cable"),
+        ("Network controller", "Wi-Fi"),
+        ("Non-Volatile memory controller", "SSD"),
+        ("SD Host controller", "Card reader"),
+    ];
+    let mut found: Vec<(String, Option<String>)> = Vec::new();
+    let mut is_shown = false;
+    for line in text.lines() {
+        if line.starts_with(char::is_whitespace) {
+            if let (true, Some(driver), Some(last)) = (is_shown, line.trim().strip_prefix("Kernel driver in use:"), found.last_mut()) {
+                last.1 = Some(driver.trim().to_string());
+            }
+            continue;
+        }
+        // "00:02.0 VGA compatible controller: Intel Corporation UHD Graphics (rev 02)"
+        let part = line.split_once(' ').and_then(|(_, rest)| rest.split_once(": "));
+        let kind = part.and_then(|(class, _)| kinds.iter().find(|(name, _)| class.starts_with(name)));
+        is_shown = kind.is_some();
+        if let (Some((_, kind)), Some((_, name))) = (kind, part) {
+            found.push((format!("{kind}: {}", name.split(" (rev").next().unwrap_or(name)), None));
+        }
+    }
+    let said = found.into_iter().map(|(name, driver)| match driver {
+        Some(driver) => format!("{name}, driver {driver}"),
+        None => format!("{name}, NO driver in use"),
+    });
+    said.collect()
+}
+
+#[cfg(target_os = "linux")]
+fn drivers() -> Result<String> {
+    let read = |path: &str| std::fs::read_to_string(path).map(|text| text.trim().to_string()).ok();
+    let kernel = read("/proc/sys/kernel/osrelease").unwrap_or_default();
+    let mut text = format!("Most drivers come with the Linux kernel and are updated with it (kernel {kernel} now).");
+    if let Some(version) = read("/sys/module/nvidia/version") {
+        text.push_str(&format!("\nNVIDIA's own driver: {version}."));
+    }
+    match output("lspci", &["-k"]) {
+        Some(listed) => text.extend(parse_lspci(&listed).iter().map(|part| format!("\n{part}."))),
+        None => text.push_str("\nThe parts and their drivers could not be read: the lspci program is missing."),
+    }
+    Ok(text)
+}
+
+/// Windows keeps each driver's name, maker, version and date in the registry,
+/// under the class of its device.
+#[cfg(windows)]
+fn drivers() -> Result<String> {
+    use windows_registry::LOCAL_MACHINE;
+    const CLASSES: [(&str, &str); 6] = [
+        ("Graphics", "{4d36e968-e325-11ce-bfc1-08002be10318}"),
+        ("Sound", "{4d36e96c-e325-11ce-bfc1-08002be10318}"),
+        ("Network", "{4d36e972-e325-11ce-bfc1-08002be10318}"),
+        ("Bluetooth", "{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}"),
+        ("Camera", "{ca3e7ab9-b4c3-4ae6-8251-579ef933890f}"),
+        ("Printer", "{4d36e979-e325-11ce-bfc1-08002be10318}"),
+    ];
+    let mut lines: Vec<String> = Vec::new();
+    for (kind, class) in CLASSES {
+        let Ok(class) = LOCAL_MACHINE.open(format!(r"SYSTEM\CurrentControlSet\Control\Class\{class}")) else { continue };
+        let Ok(names) = class.keys() else { continue };
+        for name in names.filter(|name| name.chars().all(|c| c.is_ascii_digit())) {
+            let Ok(driver) = class.open(&name) else { continue };
+            let value = |name: &str| driver.get_string(name).unwrap_or_default();
+            let (what, maker) = (value("DriverDesc"), value("ProviderName"));
+            // Windows' own network parts are not devices: "WAN Miniport (IP)".
+            if what.is_empty() || (maker == "Microsoft" && ["Network", "Bluetooth"].contains(&kind)) {
+                continue;
+            }
+            let line = format!("{kind}: {what}, driver {} of {} ({maker})", value("DriverVersion"), value("DriverDate"));
+            if !lines.contains(&line) {
+                lines.push(line);
+            }
+        }
+    }
+    if lines.is_empty() {
+        return Err(anyhow!("The drivers could not be read."));
+    }
+    Ok(format!("The drivers Windows has installed, dates as month-day-year. Some may be for devices no longer connected.\n{}", lines.join("\n")))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn drivers() -> Result<String> {
+    Err(anyhow!("The drivers can't be read on this system."))
+}
+
 // --- Loudio's own files --------------------------------------------------------------
 
 /// What a folder of Loudio's holds, in words.
@@ -1395,4 +1624,39 @@ mod tests {
             assert!(asked(text).is_empty(), "{text}");
         }
     }
+
+    #[test]
+    fn asked_about_drivers_or_to_scan_all_of_it() {
+        assert_eq!(topics_in("Which graphics driver do I have?"), ["drivers"]);
+        assert_eq!(topics_in("Show me the driver information"), ["drivers"]);
+        assert_eq!(topics_in("Scan my system"), ["system", "disk", "memory", "drivers"]);
+        assert_eq!(topics_in("Please check the computer"), ["system", "disk", "memory", "drivers"]);
+        for text in ["The taxi driver was late", "Who was the best racing driver?", "Check my spelling", "How do I get a driver's licence?"] {
+            assert!(topics_in(text).is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn reads_what_a_mac_says_of_extensions() {
+        let text = "2 extension(s)\n--- com.apple.system_extension.cmio (Go to 'System Settings')\nenabled\tactive\tteamID\tbundleID (version)\tname\t[state]\n\
+            *\t*\tAAAA\tcom.example.camera (32.0.4/2019)\tExample Camera\t[activated enabled]\n\
+            --- com.apple.system_extension.driver_extension\n\t*\tBBBB\tcom.example.disk (2.6/460)\tExample Disk\t[activated waiting for user]\n";
+        assert_eq!(
+            parse_system_extensions(text),
+            ["Example Camera 32.0.4 (camera, on)", "Example Disk 2.6 (driver, waiting for the person to allow it in System Settings)"]
+        );
+        let kernel = "Index Refs Address Size Wired Name (Version) UUID <Linked Against>\n\
+            1 9 0 0x1 0x1 com.apple.kpi.bsd (27.2.0) A <>\n  2 0 0 0x1 0x1 com.example.driver (1.2) B <1>\n";
+        assert_eq!(parse_kernel_extensions(kernel), ["com.example.driver 1.2"]);
+    }
+
+    #[test]
+    fn reads_each_part_and_its_driver_on_linux() {
+        let text = "00:00.0 Host bridge: Intel Corporation Device 9a14\n\
+            00:02.0 VGA compatible controller: Intel Corporation Iris Xe (rev 01)\n\tSubsystem: Lenovo\n\tKernel driver in use: i915\n\tKernel modules: i915, xe\n\
+            00:14.3 Network controller: Intel Corporation Wi-Fi 6 (rev 20)\n\tKernel modules: iwlwifi\n\
+            00:1f.0 ISA bridge: Intel Corporation Device a082\n\tKernel driver in use: lpc\n";
+        assert_eq!(parse_lspci(text), ["Graphics: Intel Corporation Iris Xe, driver i915", "Wi-Fi: Intel Corporation Wi-Fi 6, NO driver in use"]);
+    }
+
 }

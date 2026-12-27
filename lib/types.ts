@@ -74,6 +74,8 @@ export interface AppSettings {
 	mayClean?: boolean;
 	mayClose?: boolean;
 	mayAdmin?: boolean;
+	/** Looks after this computer without asking, in Chat and Code; what could be lost for good still asks. */
+	lookAfter?: boolean;
 	/** How long a model that can think does so in Chat: "off", "low", "medium" or "high". */
 	chatThinking?: string;
 	/** With text selected, a spoken instruction ("make this shorter") edits it. */

@@ -2655,8 +2655,8 @@ shows when one is pointed at.
 
 **Example.** "What was decided on payments?" It looks in your meeting notes, shown as a step, and answers from them.
 
-**The computer.** Asked about disk space, memory, the battery, what runs or what can be cleaned, Chat looks first and
-answers from what it found. What it offers is numbered: "clean 2", "close Chrome". Each change is a card, and nothing
+**The computer.** Asked about disk space, memory, the battery, drivers, what runs or what can be cleaned, Chat looks
+first and answers from what it found. What it offers is numbered: "clean 2", "close Chrome". Each change is a card, and nothing
 happens before its button; Settings → Safety turns each kind off.
 
 | What | It offers | It leaves |
@@ -2668,6 +2668,22 @@ happens before its button; Settings → Safety turns each kind off.
 
 On a Mac, Documents, Desktop and Downloads are searched for build folders only when you ask about build folders: macOS
 asks you once. Emptied, a build folder stays as a folder, and the next build takes longer.
+
+**One switch for all of it.** Settings → Safety → **Look after this computer** (off at first) lets Loudio do this in Chat
+and in Code, in every mode, without a card each time:
+
+| You say | With the switch on |
+| :-- | :-- |
+| "Scan my system" | Looks at the system, disk, memory and drivers |
+| "Clean up my computer" | Looks, then clears everything on the list that comes back by itself, and says how much was freed |
+| "Clear the npm cache", "clean the shop build folder" | Clears that one only. If it is not on the list, nothing is cleared in its place |
+| "Close Chrome" | Asks it to close, on a Mac and Windows, where it can offer to save |
+
+A card still comes first for the Bin, recordings, models, packages, Force quit, and any program on Ubuntu, which closes
+programs without letting them offer to save. It also comes when your message did not plainly ask, or when the model read
+a file or your notes in between. In Code, only a message about the computer counts: "clean up this function" is about the project.
+A Mac shows a **Full Disk Access** row, so macOS does not ask folder by folder. Ubuntu still asks for the password for
+what needs an administrator, once for each cleanup.
 
 ### Code
 

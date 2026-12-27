@@ -115,6 +115,16 @@ export async function listenComputerWarnings(callback: (warnings: ComputerWarnin
 	return listen<ComputerWarning[]>("computer://warnings", (event) => callback(event.payload));
 }
 
+/** Whether a Mac lets Loudio read every folder. Null on other systems, which have no such permission. */
+export async function hasFullAccess(): Promise<boolean | null> {
+	return isTauriRuntime() ? invokeCommand("computer_full_access") : null;
+}
+
+/** Opens Full Disk Access in the Mac's System Settings. */
+export async function showFullAccess(): Promise<void> {
+	await invokeCommand("computer_show_full_access");
+}
+
 /** Frees Loudio's model from memory. False while it is answering. */
 export async function freeModel(): Promise<boolean> {
 	return invokeCommand("free_model");

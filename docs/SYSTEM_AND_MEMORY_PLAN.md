@@ -59,6 +59,8 @@ three computers.
 | :-- | :-- | :-- |
 | Warnings before trouble | Yes, 20 Dec 2026 | 0 of 5 / 2 of 5 / 0 of 5 |
 | The safety page and the first-chat card (section 9) | Yes, 21 Dec 2026 | in 2c |
+| One switch, "Look after this computer", in Chat and Code, with drivers and "scan my system" (section 4, guard 1) | Yes, 28 Dec 2026 | in the test file |
+| Admin mode: one password, once ([ADMIN_MODE_PLAN.md](ADMIN_MODE_PLAN.md)) | Not started; waits for the owner | |
 | Read-aloud in one voice (section 10) | Yes, 20 Dec 2026 | 2 of 2 / 0 of 2 / 0 of 2 |
 | Uncensored models (section 8) | Not started: none is in the models list | |
 
@@ -71,7 +73,8 @@ The notes below say how each step was built, on the day. What has changed since 
 **Step 1a, as built.** Chat has one tool, `look_at_computer`, with six topics: disk, memory,
 battery, programs, system and Loudio's own files (`work/computer.rs`). It runs by itself, except in
 "Ask every time", and in Plan mode too, since it only looks. Its result shows under the step. Code's
-tasks do not have it. Programs go by their short name (`/proc/<pid>/comm` on Linux), grouped, with
+tasks do not have it (**Since,** 28 Dec: they do while "Look after this computer" is on, and drivers are a seventh
+topic). Programs go by their short name (`/proc/<pid>/comm` on Linux), grouped, with
 memory and a processor share measured over 0.8 s; the Mac reads `ps`, Windows ToolHelp. Memory is
 counted as the Models page counts it (8 GB is 8 × 1024³ bytes). Tested by `cargo test` with sample
 output for each system, and read on this Ubuntu laptop. Commit `eef8e9a`: GitHub built and tested it on the Mac and Windows with no warnings; its
@@ -234,6 +237,11 @@ first-chat card stands above the message box until "Got it".
 
 1. **A gate of its own for system steps.** Looking runs by itself (except in the "ask every time"
    mode). Every change, command, helper call and memory change waits for an OK, in every mode.
+   **Changed on 28 December 2026 by the owner:** with "Look after this computer" on (off at first), what comes back
+   by itself is cleaned, and a program that can offer to save is closed, without a card, in Chat and Code and in every
+   mode. This is so only when the person's own last message plainly asks for it, and the model read no file or note in
+   between. What could be lost for good keeps its card: the Bin, recordings, models, packages, Force quit, and on
+   Ubuntu closing any program.
    **"Always in this task" never covers system steps**: today it switches the chat to doing
    everything alone (`work/mod.rs:198-200`), so the code must skip it for them.
 2. **Only what was shown is touched.** Allow carries out the job stored on the card, never the
@@ -329,6 +337,7 @@ work out an unknown problem as a large one does, so the checks and the known fix
 - **Loudio never sees the password.** An admin command, once allowed, runs through the system's own
   password window: polkit on Ubuntu (`pkexec`), the macOS administrator window, the UAC prompt on
   Windows. Nothing to store, nothing to forget.
+- **One password, once,** as the owner asked on 28 December 2026: [ADMIN_MODE_PLAN.md](ADMIN_MODE_PLAN.md). Not started.
 - **"Remember it for this session"** is the system's own: each keeps the permission for a few minutes
   and then forgets it.
 - **A password typed into Chat** is not used for anything. Loudio answers that the system will ask

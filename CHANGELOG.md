@@ -7,6 +7,11 @@ publish a tag with no matching section.
 ## [Unreleased]
 
 ### 🚀 Highlights & Features
+- One switch, "Look after this computer" in Settings, under Safety: Loudio then looks, clears caches, old logs and
+  build folders, and closes programs when you ask, without a card each time, in Chat and in Code. The Bin, recordings,
+  models, packages and Force quit still ask first. Off until you turn it on.
+- Ask about drivers: which are in use, their versions, and what other makers added. "Scan my system" looks at the
+  system, disk, memory and drivers together.
 - Chat can clean what needs an administrator, on Ubuntu for now: downloaded install files, logs older
   than 14 days and crash reports, old Snap versions, and packages nothing needs. A card shows it, then the
   system asks for the password in its own window; Loudio never sees it. "Run it yourself" shows the commands.

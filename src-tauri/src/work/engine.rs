@@ -61,20 +61,26 @@ pub(super) fn tool(name: &str, description: &str, properties: Value, required: &
     }})
 }
 
-/// `learn`: the model may offer notes to remember.
-fn tools(chat: &Chat, learn: bool) -> Vec<Value> {
+/// `learn`: the model may offer notes to remember. `cares`: Loudio looks after
+/// this computer, which gives Code the computer's tools too.
+fn tools(chat: &Chat, learn: bool, cares: bool) -> Vec<Value> {
     let text = |description: &str| json!({ "type": "string", "description": description });
     let mut tools = vec![
         tool("list_files", "List the files.", json!({}), &[]),
         tool("read_file", "Read a text file.", json!({ "path": text("The file") }), &["path"]),
     ];
     match chat.area {
-        Area::Code => tools.push(tool(
-            "search_files",
-            "Find text in all files. Gives path:line: text.",
-            json!({ "text": text("The exact text to look for") }),
-            &["text"],
-        )),
+        Area::Code => {
+            tools.push(tool(
+                "search_files",
+                "Find text in all files. Gives path:line: text.",
+                json!({ "text": text("The exact text to look for") }),
+                &["text"],
+            ));
+            if cares && !chat.browser {
+                tools.push(computer::tool());
+            }
+        }
         Area::Chat => {
             tools.push(tool(
                 "search_notes",
@@ -123,7 +129,7 @@ fn tools(chat: &Chat, learn: bool) -> Vec<Value> {
             &["number"],
         ));
     }
-    if cleans(chat) {
+    if cleans(chat, cares) {
         tools.push(clean::tool());
         tools.push(clean::computer_tool());
         tools.push(tool(
@@ -152,8 +158,13 @@ fn tools(chat: &Chat, learn: bool) -> Vec<Value> {
 /// notes search, cleaning and "remember that" itself, so such a model is
 /// offered only `write_file`, and only when a document is asked for.
 fn fit(tools: Vec<Value>, chat: &Chat, has_files: bool, has_notes: bool, light: bool) -> Vec<Value> {
+    let is_change = |name: &str| name == clean::TOOL || name == clean::COMPUTER_TOOL || name == stop::TOOL;
     if chat.area != Area::Chat {
-        return tools;
+        let is_of_use = |tool: &Value| {
+            let name = tool["function"]["name"].as_str().unwrap_or_default();
+            !is_change(name) || clean::has_listed(&chat.cleanable, name)
+        };
+        return tools.into_iter().filter(is_of_use).collect();
     }
     let document = light && asks_for_document(chat);
     tools
@@ -165,7 +176,7 @@ fn fit(tools: Vec<Value>, chat: &Chat, has_files: bool, has_notes: bool, light: 
             // Loudio keeps notes itself: no small model called this one.
             memory::REMEMBER => false,
             memory::FORGET => has_notes,
-            name if name == clean::TOOL || name == clean::COMPUTER_TOOL || name == stop::TOOL => clean::has_listed(&chat.cleanable, name),
+            name if is_change(name) => clean::has_listed(&chat.cleanable, name),
             _ => true,
         })
         .collect()
@@ -225,17 +236,24 @@ struct May {
     close: bool,
     /// With `clean`: what needs the system's password window.
     admin: bool,
+    /// Loudio looks after this computer: all of the above, in Code too, and
+    /// without a card for what comes back by itself.
+    cares: bool,
 }
 
 impl May {
     /// Settings that cannot be read allow nothing.
     fn now(app: &AppHandle) -> Self {
         let settings = crate::paths::settings_path(app).and_then(|path| crate::models::AppSettings::load_or_default(&path));
-        settings.map_or(Self { look: false, clean: false, close: false, admin: false }, |settings| Self {
-            look: settings.may_look,
-            clean: settings.may_clean,
-            close: settings.may_close,
-            admin: settings.may_clean && settings.may_admin,
+        settings.map_or(Self { look: false, clean: false, close: false, admin: false, cares: false }, |settings| {
+            let cares = settings.look_after;
+            Self {
+                look: cares || settings.may_look,
+                clean: cares || settings.may_clean,
+                close: cares || settings.may_close,
+                admin: cares || (settings.may_clean && settings.may_admin),
+                cares,
+            }
         })
     }
 
@@ -256,11 +274,96 @@ impl May {
     }
 }
 
-fn cleans(chat: &Chat) -> bool {
-    chat.area == Area::Chat && chat.mode != Mode::Plan && !chat.browser
+/// Whether this chat may clean and close: never in a plan or with a website
+/// open, and in Code only where Loudio looks after the computer.
+fn cleans(chat: &Chat, cares: bool) -> bool {
+    (chat.area == Area::Chat || cares) && chat.mode != Mode::Plan && !chat.browser
 }
 
-fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool) -> String {
+/// The person's last message.
+fn last_said(chat: &Chat) -> &str {
+    let said = chat.messages.iter().rev().find_map(|message| if let Message::User { text, .. } = message { Some(text.as_str()) } else { None });
+    said.unwrap_or_default()
+}
+
+/// Whether Loudio's list is before the person's eyes: it looked, cleaned or
+/// closed since their last message, or for the one before. An older list is
+/// not what "clean 2" means.
+fn looked_lately(chat: &Chat) -> bool {
+    let mut asked = 0;
+    for message in chat.messages.iter().rev() {
+        match message {
+            Message::User { .. } if asked == 1 => return false,
+            Message::User { .. } => asked += 1,
+            Message::Step { tool, status: StepStatus::Done, .. }
+                if [computer::TOOL, clean::TOOL, clean::COMPUTER_TOOL, stop::TOOL].contains(&tool.as_str()) =>
+            {
+                return true
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Whether the person's own last message asks for this change, so it needs no
+/// card where Loudio looks after the computer. Never on the word of a file, a
+/// website or a note the model read since.
+fn asked_for(chat: &Chat, items: &[clean::Item], closes: bool) -> bool {
+    let read_outside = chat.messages.iter().rev().take_while(|message| !matches!(message, Message::User { .. })).any(|message| {
+        matches!(message, Message::Step { tool, .. } if ["read_file", "search_files", "search_notes"].contains(&tool.as_str()) || browsing::is_tool(tool))
+    });
+    if read_outside {
+        return false;
+    }
+    let said = last_said(chat);
+    let is_lately = looked_lately(chat);
+    if !is_order(chat, said) {
+        return false;
+    }
+    // The items the words mean, as Loudio reads them: the model may pick others.
+    let meant = |listed: Vec<&clean::Listed>| items.iter().all(|item| listed.iter().any(|listed| listed.item == *item));
+    if is_lately && clean::says_yes(said) {
+        let answer = chat.messages.iter().rev().skip_while(|message| !matches!(message, Message::User { .. })).find_map(|message| match message {
+            Message::Assistant { text, .. } => Some(text.as_str()),
+            _ => None,
+        });
+        let offered = |answer| if closes { clean::chosen_to_close(answer, &chat.cleanable) } else { clean::chosen_in(answer, &chat.cleanable) };
+        return answer.is_some_and(|answer| meant(offered(answer)));
+    }
+    if closes {
+        // By its name alone in Chat; in Code "close Chrome" may be about a test.
+        return (is_lately || chat.area == Area::Chat)
+            && clean::tells_to_close(said, items)
+            && meant(clean::chosen_to_close(said, &chat.cleanable));
+    }
+    let (numbers, _) = clean::to_clean_now(said, &chat.cleanable, &["disk", "loudio"]);
+    is_lately && meant(chat.cleanable.iter().filter(|listed| numbers.contains(&listed.number)).collect())
+}
+
+/// Whether a message can be an order about the computer: any in Chat. In Code
+/// it must speak of the computer, or only of the list: "remove line 2" does not.
+fn is_order(chat: &Chat, text: &str) -> bool {
+    chat.area == Area::Chat || computer::is_about_it(text) || clean::says_yes(text) || clean::is_only_an_order(text, &chat.cleanable)
+}
+
+/// The steps that clean these numbers: what comes back by itself apart from
+/// what needs the person's OK, so one does not wait for the other.
+fn cleaning_calls(listed: &[clean::Listed], numbers: &[u32], cares: bool) -> Vec<(&'static str, Value)> {
+    let mut calls = Vec::new();
+    for comes_back in [true, false] {
+        for tool in [clean::TOOL, clean::COMPUTER_TOOL] {
+            let of_tool = listed.iter().filter(|listed| numbers.contains(&listed.number) && clean::tool_for(&listed.item) == tool);
+            let numbers: Vec<u32> = of_tool.filter(|listed| !cares || listed.item.comes_back() == comes_back).map(|listed| listed.number).collect();
+            if !numbers.is_empty() && (cares || comes_back) {
+                calls.push((tool, json!({ "numbers": numbers })));
+            }
+        }
+    }
+    calls
+}
+
+fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool, cares: bool) -> String {
     let mut told = String::from(
         "You are Loudio, a knowledgeable assistant that runs on the person's own computer. \
          Answer in the person's language and in plain words, as long as they ask for. \
@@ -284,10 +387,16 @@ fn instructions(chat: &Chat, root: &Path, project: Option<&str>, learn: bool) ->
              Do not write the document in your answer; after the tool has made it, tell the person in one sentence. \
              Call search_notes for questions about meetings. \
              Call look_at_computer when the person asks about this computer: its disk, memory, battery, \
-             what is running or slowing it, its system, or Loudio's own files.\n",
+             what is running or slowing it, its system, its drivers, or Loudio's own files.\n",
         ),
     }
-    if cleans(chat) {
+    if chat.area == Area::Code && cares && !chat.browser {
+        told.push_str(
+            "The person also lets you look after this computer. Call look_at_computer when they ask about the computer itself: \
+             its disk, memory, battery, what is running, its system or its drivers. For the project, use the files.\n",
+        );
+    }
+    if cleans(chat, cares) {
         told.push_str(
             "To free space in Loudio's own files, look at Loudio's own files, then call clean_loudio_files with the \
              numbers the person wants. To free space on the computer, look at the disk, then call clean_computer with \
@@ -566,7 +675,7 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
         Err(_) => return Outcome::failed(format!("Tried {}", call.name), "The arguments are not valid JSON. Try again."),
     };
     // Only what it was offered: a plan changes nothing, whatever is asked.
-    if !tools(chat, memory::learning(app)).iter().any(|tool| tool["function"]["name"] == call.name.as_str()) {
+    if !tools(chat, memory::learning(app), May::now(app).cares).iter().any(|tool| tool["function"]["name"] == call.name.as_str()) {
         return Outcome::failed(format!("Tried {}", call.name), "There is no such tool now.");
     }
     let may = May::now(app);
@@ -580,10 +689,10 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
         return use_memory(app, chat, call, &arguments, shown);
     }
     if call.name == clean::TOOL || call.name == clean::COMPUTER_TOOL {
-        return use_clean(app, chat, call, &arguments, shown, may.admin).await;
+        return use_clean(app, chat, call, &arguments, shown, may).await;
     }
     if call.name == stop::TOOL {
-        return use_stop(app, chat, call, &arguments, shown).await;
+        return use_stop(app, chat, call, &arguments, shown, may).await;
     }
     let path = arguments["path"].as_str().unwrap_or_default().to_string();
     let reading = match call.name.as_str() {
@@ -595,7 +704,8 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
         _ => String::new(),
     };
     if !reading.is_empty() {
-        if chat.mode == Mode::Every && !allowed {
+        let cares = may.cares && call.name == computer::TOOL;
+        if chat.mode == Mode::Every && !allowed && !cares {
             return Outcome::waiting(reading);
         }
         let found = match call.name.as_str() {
@@ -609,15 +719,15 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
                 if found.is_empty() { "Nothing found.".into() } else { found.join("\n") }
             }),
             computer::TOOL => match argument(&arguments, "topic") {
-                Ok("loudio") if cleans(chat) && may.clean => match computer::look(app, "loudio").await {
+                Ok("loudio") if cleans(chat, may.cares) && may.clean => match computer::look(app, "loudio").await {
                     Ok(files) => clean::list_for(app, &chat.id).await.map(|cleanable| format!("{files}\n\n{cleanable}")),
                     Err(error) => Err(error),
                 },
-                Ok("programs") if cleans(chat) && may.close => match computer::look(app, "programs").await {
+                Ok("programs") if cleans(chat, may.cares) && may.close => match computer::look(app, "programs").await {
                     Ok(running) => clean::list_programs_for(app, &chat.id).await.map(|closable| format!("{running}\n\n{closable}")),
                     Err(error) => Err(error),
                 },
-                Ok("disk") if cleans(chat) && may.clean => match computer::look(app, "disk").await {
+                Ok("disk") if cleans(chat, may.cares) && may.clean => match computer::look(app, "disk").await {
                     Ok(disk) => {
                         let everywhere = chat.messages.iter().rev().find_map(|message| match message {
                             Message::User { text, .. } => Some(computer::asks_for_builds(text)),
@@ -707,9 +817,10 @@ fn asked(chat: &Chat, label: String) -> String {
     }
 }
 
-/// A clean always waits for the person's OK, in every mode. Allow carries out
-/// the items kept with the card, never the model's numbers again.
-async fn use_clean(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>, may_admin: bool) -> Outcome {
+/// A clean waits for the person's OK, in every mode, but for what comes back
+/// by itself where Loudio looks after the computer and they asked for it. Allow
+/// carries out the items kept with the card, never the model's numbers again.
+async fn use_clean(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>, may: May) -> Outcome {
     const TRIED: &str = "Tried to clean";
     let items = match shown {
         None => clean::propose(app, &chat.id, arguments),
@@ -720,11 +831,12 @@ async fn use_clean(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Va
         Err(error) => return Outcome::failed(TRIED.into(), error),
     };
     let command = clean::by_hand(&items);
-    if command.is_some() && !may_admin {
+    if command.is_some() && !may.admin {
         return Outcome::failed(TRIED.into(), "Admin cleanups are turned off in Settings, under Safety.");
     }
+    let needs_no_card = may.cares && shown.is_none() && items.iter().all(clean::Item::comes_back) && asked_for(chat, &items, false);
     let label = asked(chat, clean::label(&items, false));
-    let Some(shown) = shown else {
+    let Some(shown) = shown.or(needs_no_card.then_some(label.as_str())) else {
         return match chats::keep_before(app, &chat.id, &call.id, &clean::Job { items }) {
             Ok(()) => Outcome { command, ..Outcome::waiting(label) },
             Err(error) => Outcome::failed(TRIED.into(), error),
@@ -772,10 +884,11 @@ async fn offer_force(app: &AppHandle, chat: &Chat, root: &Path, numbers: &[u32])
     Ok(())
 }
 
-/// Closing a program always waits for the person's OK, in every mode. A
-/// program asked to close that stays open is left in `still_open`, and Loudio
+/// Closing a program waits for the person's OK, in every mode, but for one
+/// that can ask to save, where Loudio looks after the computer and they asked
+/// for it. Force quit always waits. A program asked to close that stays open is left in `still_open`, and Loudio
 /// offers the Force quit card.
-async fn use_stop(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>) -> Outcome {
+async fn use_stop(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Value, shown: Option<&str>, may: May) -> Outcome {
     const TRIED: &str = "Tried to close a program";
     let force = arguments["force"].as_bool().unwrap_or(false);
     let items = match shown {
@@ -787,8 +900,10 @@ async fn use_stop(app: &AppHandle, chat: &Chat, call: &ToolCall, arguments: &Val
         Ok(_) => return Outcome::failed(TRIED.into(), "Those numbers are not programs. Look at what is running and use its numbers."),
         Err(error) => return Outcome::failed(TRIED.into(), error),
     };
+    let can_ask = |item: &clean::Item| matches!(item, clean::Item::Program { leaders, .. } if stop::can_ask_to_save(leaders));
+    let needs_no_card = may.cares && shown.is_none() && !force && items.iter().all(can_ask) && asked_for(chat, &items, true);
     let label = asked(chat, clean::stop_label(&items, force, false));
-    let Some(shown) = shown else {
+    let Some(shown) = shown.or(needs_no_card.then_some(label.as_str())) else {
         return match chats::keep_before(app, &chat.id, &call.id, &clean::Job { items }) {
             Ok(()) => Outcome::waiting(label),
             Err(error) => Outcome::failed(TRIED.into(), error),
@@ -1085,19 +1200,24 @@ fn put_back(root: &Path, made: &Before) -> Result<()> {
 /// when the message says it plainly: a card for "clean 1 and 3" or "remember
 /// that…", or the looks a question about the computer needs. A small model
 /// often answers without the tool, or with made-up numbers.
-fn first_calls(chat: &Chat, learn: bool) -> Vec<(&'static str, Value)> {
+fn first_calls(chat: &Chat, learn: bool, cares: bool) -> Vec<(&'static str, Value)> {
     let Some(Message::User { text, .. }) = chat.messages.last() else {
         return Vec::new();
     };
-    if chat.area != Area::Chat {
+    let is_lately = looked_lately(chat);
+    // In Code only what is plainly about the computer, or about the list just shown.
+    if chat.area != Area::Chat && !(cares && (is_lately || computer::is_about_it(text))) {
         return Vec::new();
     }
     let mut calls = Vec::new();
-    if cleans(chat) {
+    // The list is made anew before Loudio cleans by itself.
+    let looks_again = cares && !is_lately && !computer::topics_in(text).is_empty();
+    if cleans(chat, cares) && !looks_again && (chat.area == Area::Chat || is_lately) && is_order(chat, text) {
         let mut chosen = clean::chosen_in(text, &chat.cleanable);
         let mut closing = clean::chosen_to_close(text, &chat.cleanable);
         // "Yes, please": the one thing the last answer offered.
-        if chosen.is_empty() && closing.is_empty() && clean::agrees(text) {
+        let agrees = if cares { clean::says_yes(text) } else { clean::agrees(text) };
+        if chosen.is_empty() && closing.is_empty() && agrees {
             if let Some(answer) = last_answer(chat) {
                 let (offered, to_close) = (clean::chosen_in(answer, &chat.cleanable), clean::chosen_to_close(answer, &chat.cleanable));
                 if offered.len() == 1 {
@@ -1107,30 +1227,26 @@ fn first_calls(chat: &Chat, learn: bool) -> Vec<(&'static str, Value)> {
                 }
             }
         }
-        for tool in [clean::TOOL, clean::COMPUTER_TOOL] {
-            let numbers: Vec<u32> = chosen.iter().filter(|listed| clean::tool_for(&listed.item) == tool).map(|listed| listed.number).collect();
-            if !numbers.is_empty() {
-                calls.push((tool, json!({ "numbers": numbers })));
-            }
-        }
+        let numbers: Vec<u32> = chosen.iter().map(|listed| listed.number).collect();
+        calls.extend(cleaning_calls(&chat.cleanable, &numbers, cares));
         let closing: Vec<u32> = closing.iter().map(|listed| listed.number).collect();
         if calls.is_empty() && !closing.is_empty() {
             let force = text.to_lowercase().contains("force");
             calls.push((stop::TOOL, json!({ "numbers": closing, "force": force })));
         }
     }
-    if calls.is_empty() && learn && !chat.browser && chat.mode != Mode::Plan {
+    if calls.is_empty() && chat.area == Area::Chat && learn && !chat.browser && chat.mode != Mode::Plan {
         if let Some(note) = memory::asked_to_remember(text) {
             calls.push((memory::REMEMBER, json!({ "text": note })));
         }
     }
     // In "Ask every time" each of these is a card first. Left to a small model
     // there, no look was asked for and the answer was made up.
-    if calls.is_empty() {
+    if calls.is_empty() && (chat.area == Area::Chat || computer::is_about_it(text)) {
         calls.extend(computer::topics_in(text).into_iter().map(|topic| (computer::TOOL, json!({ "topic": topic }))));
     }
     // The search leaves out common words itself, so the whole question goes in.
-    if calls.is_empty() && about_notes(text) {
+    if calls.is_empty() && chat.area == Area::Chat && about_notes(text) {
         calls.push(("search_notes", json!({ "words": text })));
     }
     calls
@@ -1219,19 +1335,20 @@ const NOT_LEARNING: &str = "I did not keep that: “Learn from chats” is turne
 /// where that was all of the answer.
 async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Result<bool> {
     // "Close TextEdit" of a program too small to be on the list.
+    let may = May::now(app);
     let named = match chat.messages.last() {
-        Some(Message::User { text, .. }) if cleans(chat) => clean::list_named_program(app, &chat.id, text, &chat.cleanable).await?,
+        Some(Message::User { text, .. }) if chat.area == Area::Chat && cleans(chat, may.cares) => clean::list_named_program(app, &chat.id, text, &chat.cleanable).await?,
         _ => None,
     };
     let chat = named.as_ref().unwrap_or(chat);
     // Left to a small model, it says that it remembers.
     let asked_to_keep = matches!(chat.messages.last(), Some(Message::User { text, .. }) if memory::asked_to_remember(text).is_some());
-    if !learn && cleans(chat) && asked_to_keep {
+    if !learn && chat.area == Area::Chat && cleans(chat, may.cares) && asked_to_keep {
         let said = Message::Assistant { text: NOT_LEARNING.into(), thought: None, at_ms: chats::now_ms() };
         chats::update(app, &chat.id, |chat| chat.messages.push(said))?;
         return Ok(true);
     }
-    let mut calls = first_calls(chat, learn);
+    let mut calls = first_calls(chat, learn, may.cares);
     if let Some(number) = note_to_forget(app, chat) {
         calls = vec![(memory::FORGET, json!({ "number": number }))];
     }
@@ -1252,7 +1369,6 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
             return Ok(true);
         }
     }
-    let may = May::now(app);
     if let Some(why) = calls.iter().find_map(|(tool, _)| may.refuses(tool)) {
         let said = Message::Assistant { text: format!("{why} Nothing was done."), thought: None, at_ms: chats::now_ms() };
         chats::update(app, &chat.id, |chat| chat.messages.push(said))?;
@@ -1264,12 +1380,72 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
     // A question about the Bin, answered from the list the look makes: Qwen had
     // said the Bin can't be cleaned, above the list that offered it.
     let looks_at_disk = calls.iter().all(|(tool, _)| *tool == computer::TOOL) && calls.iter().any(|(_, arguments)| arguments["topic"] == "disk");
-    let about_bin = looks_at_disk && may.clean && cleans(chat) && matches!(chat.messages.last(), Some(Message::User { text, .. }) if clean::asks_about_bin(text));
+    let about_bin = looks_at_disk && may.clean && cleans(chat, may.cares) && matches!(chat.messages.last(), Some(Message::User { text, .. }) if clean::asks_about_bin(text));
+    let looked: Vec<String> = calls
+        .iter()
+        .filter(|(tool, _)| *tool == computer::TOOL)
+        .filter_map(|(_, arguments)| arguments["topic"].as_str().map(str::to_string))
+        .collect();
+    let chat = take_steps(app, chat, root, calls).await?;
+    if about_bin {
+        let said = clean::bin_answer(&chat.cleanable);
+        chats::update(app, &chat.id, |chat| chat.messages.push(Message::Assistant { text: said, thought: None, at_ms: chats::now_ms() }))?;
+        return Ok(true);
+    }
+    // "Clear the caches": looked, and now it does it.
+    if may.cares && cleans(&chat, true) && !looked.is_empty() && !chat.is_waiting() {
+        let said = last_said(&chat).to_string();
+        let topics: Vec<&str> = looked.iter().map(String::as_str).collect();
+        let (numbers, is_all) = clean::to_clean_now(&said, &chat.cleanable, &topics);
+        let calls = cleaning_calls(&chat.cleanable, &numbers, true);
+        let had_none = calls.is_empty();
+        let chat = if had_none { chat } else { take_steps(app, &chat, root, calls).await? };
+        if is_all {
+            say_what_is_left(app, &chat, had_none)?;
+        }
+    }
+    Ok(true)
+}
+
+/// After all that comes back by itself was cleaned: what was in use, and what
+/// else could go when the person names it.
+fn say_what_is_left(app: &AppHandle, chat: &Chat, had_none: bool) -> Result<()> {
+    if chat.is_waiting() {
+        return Ok(());
+    }
+    let mut parts = Vec::new();
+    if had_none {
+        parts.push("Nothing that comes back by itself needs cleaning now.".to_string());
+    }
+    let in_use = chat.messages.iter().rev().find_map(|message| match message {
+        Message::Step { tool, arguments, result, .. } if tool == computer::TOOL && arguments["topic"] == "disk" => clean::not_cleanable_in(result),
+        _ => None,
+    });
+    parts.extend(in_use.map(|in_use| format!("Not cleaned: {in_use}")));
+    let left: Vec<&clean::Listed> = chat.cleanable.iter().filter(|listed| clean::is_left_after_all(&listed.item)).collect();
+    if !left.is_empty() {
+        parts.push(format!("This is left. What could be lost for good asks you first.\n\n{}", clean::for_person(&left)));
+    }
+    if parts.is_empty() {
+        return Ok(());
+    }
+    let text = parts.join("\n\n");
+    chats::update(app, &chat.id, |chat| chat.messages.push(Message::Assistant { text, thought: None, at_ms: chats::now_ms() }))?;
+    Ok(())
+}
+
+/// Takes these steps before the model reads the message, and keeps them in the
+/// chat. What was cleaned or closed without a card, Loudio says itself.
+async fn take_steps(app: &AppHandle, chat: &Chat, root: &Path, calls: Vec<(&'static str, Value)>) -> Result<Chat> {
     let first = uuid::Uuid::new_v4().simple().to_string();
-    let mut steps = Vec::new();
+    let (mut steps, mut waiting) = (Vec::new(), Vec::new());
+    let (mut said, mut still_open) = (Vec::new(), Vec::new());
     for (place, (name, arguments)) in calls.into_iter().enumerate() {
         let call = ToolCall { id: format!("{first}-{place}"), name: name.into(), arguments: arguments.to_string() };
         let outcome = use_tool(app, chat, root, &call, None).await;
+        said.extend(said_of(&call.name, &outcome));
+        still_open.extend(outcome.still_open.iter().copied());
+        let steps = if outcome.status == StepStatus::Waiting { &mut waiting } else { &mut steps };
         steps.push(Message::Step {
             id: call.id,
             tool: call.name,
@@ -1284,14 +1460,28 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
             at_ms: chats::now_ms(),
         });
     }
-    chats::update(app, &chat.id, |chat| {
+    let chat = chats::update(app, &chat.id, |chat| {
         chat.messages.extend(steps);
-        if about_bin {
-            let said = clean::bin_answer(&chat.cleanable);
-            chat.messages.push(Message::Assistant { text: said, thought: None, at_ms: chats::now_ms() });
+        if !said.is_empty() {
+            chat.messages.push(Message::Assistant { text: said.join("\n\n"), thought: None, at_ms: chats::now_ms() });
         }
+        chat.messages.extend(waiting);
     })?;
-    Ok(true)
+    if still_open.is_empty() {
+        return Ok(chat);
+    }
+    offer_force(app, &chat, root, &still_open).await?;
+    chats::load(app, &chat.id)
+}
+
+/// What Loudio says of a clean or a close that ended without a card. None of
+/// one that waits, or of any other step.
+fn said_of(tool: &str, outcome: &Outcome) -> Option<String> {
+    let is_clean = tool == clean::TOOL || tool == clean::COMPUTER_TOOL;
+    if outcome.status == StepStatus::Waiting || !(is_clean || tool == stop::TOOL) {
+        return None;
+    }
+    Some(after_a_card(&(outcome.status, outcome.label.clone(), outcome.result.clone()), is_clean))
 }
 
 /// Asks the model until it has answered, needs the person, or is stopped.
@@ -1316,9 +1506,9 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         let project = chat.project.as_deref().and_then(|id| projects::get(app, id).ok()).map(|project| project.name);
         let notes = memory::list(app).unwrap_or_default();
         let may = May::now(app);
-        let told = instructions(&chat, &root, project.as_deref(), learn) + &may.told();
+        let told = instructions(&chat, &root, project.as_deref(), learn, may.cares) + &may.told();
         let allowed: Vec<Value> =
-            tools(&chat, learn).into_iter().filter(|tool| may.refuses(tool["function"]["name"].as_str().unwrap_or_default()).is_none()).collect();
+            tools(&chat, learn, may.cares).into_iter().filter(|tool| may.refuses(tool["function"]["name"].as_str().unwrap_or_default()).is_none()).collect();
         let mut messages = conversation(&chat, &told, MOST_RESULT, &notes);
         if estimate(&messages) + ANSWER > room() * 8 / 10 {
             shorten(app, id, stopping).await?;
@@ -1375,6 +1565,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
             turn.text = STILL_NOT_DONE.into();
         }
         let mut steps = Vec::new();
+        let (mut said, mut still_open) = (Vec::new(), Vec::new());
         for (index, call) in calls.iter().enumerate() {
             // The model's own ids repeat between answers.
             let call = ToolCall { id: format!("{}-{index}", uuid::Uuid::new_v4().simple()), ..(*call).clone() };
@@ -1393,6 +1584,11 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
                 use_tool(app, &chat, &root, &call, None).await
             };
             let is_waiting = outcome.status == StepStatus::Waiting;
+            // Done without a card: Loudio says what happened, as after one.
+            if outcome.status == StepStatus::Done || !outcome.still_open.is_empty() {
+                said.extend(said_of(&this_tool, &outcome));
+            }
+            still_open.extend(outcome.still_open.iter().copied());
             steps.push(Message::Step {
                 id: call.id,
                 tool: call.name,
@@ -1423,7 +1619,7 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
         has_spoken |= !turn.text.is_empty();
         let thought = (!turn.thought.is_empty()).then(|| chats::Thought { text: turn.thought.clone(), ms: turn.thought_ms });
         let is_last = steps.is_empty();
-        if is_last && !turn.text.is_empty() && cleans(&chat) {
+        if is_last && !turn.text.is_empty() && cleans(&chat, may.cares) {
             if let Some(text) = with_numbers(&chat, &turn.text) {
                 turn.text = text;
             }
@@ -1445,8 +1641,14 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
                 chat.messages.push(Message::Assistant { text: after_a_plan(chat.area).into(), thought: None, at_ms: chats::now_ms() });
             }
             chat.messages.extend(learned);
+            if !said.is_empty() && !chat.is_waiting() {
+                chat.messages.push(Message::Assistant { text: said.join("\n\n"), thought: None, at_ms: chats::now_ms() });
+            }
         })?;
-        if is_last || turn.stopped || chat.is_waiting() {
+        if !still_open.is_empty() {
+            offer_force(app, &chat, &root, &still_open).await?;
+        }
+        if !said.is_empty() || is_last || turn.stopped || chat.is_waiting() {
             if chat.browser {
                 crate::browser::rest(app).await;
             }
@@ -1746,7 +1948,7 @@ mod tests {
         let used_only = std::env::var("PART").is_ok_and(|part| part == "used");
         for (text, keeps) in said.into_iter().filter(|_| !used_only) {
             let talk = chat(Area::Chat, Mode::Changes, vec![user(text)]);
-            let first = first_calls(&talk, true);
+            let first = first_calls(&talk, true, false);
             let (tool, note) = if let Some((name, arguments)) = first.first() {
                 (format!("{name} [Loudio did it]"), arguments.to_string())
             } else if memory::about_self(text) {
@@ -1776,8 +1978,8 @@ mod tests {
                 continue;
             }
             let talk = chat(Area::Chat, Mode::Changes, vec![Message::User { text: text.into(), files: Vec::new(), context: String::new(), notes: vec![1, 2, 3, 4, 5], at_ms: 0 }]);
-            let asked = conversation(&talk, &instructions(&talk, &root, None, true), MOST_RESULT, &notes);
-            let offered = fit(tools(&talk, true), &talk, false, true, false);
+            let asked = conversation(&talk, &instructions(&talk, &root, None, true, false), MOST_RESULT, &notes);
+            let offered = fit(tools(&talk, true, false), &talk, false, true, false);
             let turn = crate::rewrite::converse::converse_on(port, &asked, &offered, 250, thinking).await.unwrap();
             let called = turn.calls.first().map_or(String::new(), |call| format!("[{} {}] ", call.name, call.arguments));
             println!("ASKED {text}\n      {called}{}", turn.text.chars().take(420).collect::<String>().replace('\n', " "));
@@ -1882,15 +2084,15 @@ mod tests {
             }
             let last = match talk.messages.last() { Some(Message::User { text, .. }) => text.clone(), _ => String::new() };
             let started = std::time::Instant::now();
-            let first = first_calls(&talk, true);
+            let first = first_calls(&talk, true, false);
             let (got, arguments, said, how) = if let Some((name, arguments)) = first.first() {
                 by_loudio += 1;
                 (name.to_string(), arguments.to_string(), String::new(), "[Loudio did it] ")
             } else {
-                let told = instructions(&talk, &root, None, true);
+                let told = instructions(&talk, &root, None, true, false);
                 let mut asked = conversation(&talk, &told, MOST_RESULT, &[]);
                 let light = std::env::var("LIGHT").is_ok();
-                let offered = fit(tools(&talk, true), &talk, false, false, light);
+                let offered = fit(tools(&talk, true, false), &talk, false, false, light);
                 let mut turn = crate::rewrite::converse::converse_on(port, &asked, &offered, 300, 0).await.unwrap();
                 let mut how = "";
                 if turn.calls.is_empty() && claims_done(&turn.text) && !did_something(&talk) {
@@ -2019,7 +2221,7 @@ mod tests {
     #[test]
     fn a_plan_is_given_nothing_to_change_files_with() {
         let names = |mode| -> Vec<String> {
-            tools(&chat(Area::Code, mode, Vec::new()), true).iter().map(|t| t["function"]["name"].as_str().unwrap().to_string()).collect()
+            tools(&chat(Area::Code, mode, Vec::new()), true, false).iter().map(|t| t["function"]["name"].as_str().unwrap().to_string()).collect()
         };
         assert_eq!(names(Mode::Plan), ["list_files", "read_file", "search_files"]);
         assert!(names(Mode::Changes).contains(&"write_file".to_string()));
@@ -2055,7 +2257,7 @@ mod tests {
         let asked = Message::User { text: "Hi".into(), files: Vec::new(), context: String::new(), notes: vec![4], at_ms: 0 };
         let mut talk = chat(Area::Code, Mode::Changes, vec![asked]);
         let said = |talk: &Chat| conversation(talk, "Rules", 100, std::slice::from_ref(&note))[1]["content"].as_str().unwrap().to_string();
-        let has = |talk: &Chat, learn: bool, name: &str| tools(talk, learn).iter().any(|tool| tool["function"]["name"] == name);
+        let has = |talk: &Chat, learn: bool, name: &str| tools(talk, learn, false).iter().any(|tool| tool["function"]["name"] == name);
         assert!(said(&talk).ends_with("[4] Lives in Kolkata\n\nTheir message:\nHi"));
         assert!(has(&talk, true, memory::REMEMBER) && has(&talk, true, memory::FORGET));
         assert!(!has(&talk, false, memory::REMEMBER) && has(&talk, false, memory::FORGET));
@@ -2078,7 +2280,7 @@ mod tests {
     #[test]
     fn the_browser_is_offered_only_when_it_is_on() {
         let mut talk = chat(Area::Code, Mode::Plan, Vec::new());
-        let has = |talk: &Chat, name: &str| tools(talk, true).iter().any(|tool| tool["function"]["name"] == name);
+        let has = |talk: &Chat, name: &str| tools(talk, true, false).iter().any(|tool| tool["function"]["name"] == name);
         assert!(!has(&talk, "open_page"));
         talk.browser = true;
         assert!(has(&talk, "open_page") && !has(&talk, "click"));
@@ -2134,12 +2336,12 @@ mod tests {
 
     #[test]
     fn what_is_turned_off_is_refused() {
-        let all = May { look: true, clean: true, close: true, admin: true };
+        let all = May { look: true, clean: true, close: true, admin: true, cares: false };
         for tool in [computer::TOOL, clean::TOOL, clean::COMPUTER_TOOL, stop::TOOL, "write_file"] {
             assert_eq!(all.refuses(tool), None);
         }
         assert!(all.told().is_empty());
-        let none = May { look: false, clean: false, close: false, admin: false };
+        let none = May { look: false, clean: false, close: false, admin: false, cares: false };
         for tool in [computer::TOOL, clean::TOOL, clean::COMPUTER_TOOL, stop::TOOL] {
             assert!(none.refuses(tool).is_some_and(|why| why.contains("Settings, under Safety")), "{tool}");
         }
@@ -2183,32 +2385,32 @@ mod tests {
 
     #[test]
     fn loudio_does_the_plain_requests_itself() {
-        let first = |text: &str| first_calls(&chat(Area::Chat, Mode::Changes, vec![user(text)]), true);
+        let first = |text: &str| first_calls(&chat(Area::Chat, Mode::Changes, vec![user(text)]), true, false);
         assert_eq!(first("What did we decide in yesterday's meeting about the budget?")[0].0, "search_notes");
         assert_eq!(first("Find my notes about the dentist")[0].0, "search_notes");
         assert_eq!(first("Remember that I like tea")[0], (memory::REMEMBER, json!({ "text": "I like tea" })));
         assert_eq!(first("How much disk space is free?")[0].1, json!({ "topic": "disk" }));
         assert!(first("What is the capital of Australia?").is_empty());
         let asks = chat(Area::Chat, Mode::Every, vec![user("How is my battery?")]);
-        assert_eq!(first_calls(&asks, true)[0].1, json!({ "topic": "battery" }));
+        assert_eq!(first_calls(&asks, true, false)[0].1, json!({ "topic": "battery" }));
         let mut closing = chat(Area::Chat, Mode::Changes, vec![user("Force quit Firefox")]);
         let proc = stop::Proc { pid: 7, start: "1".into() };
         closing.cleanable = vec![clean::Listed {
             number: 4,
             item: clean::Item::Program { name: "firefox".into(), procs: vec![proc.clone()], leaders: vec![proc], bytes: 1 },
         }];
-        assert_eq!(first_calls(&closing, true)[0], (stop::TOOL, json!({ "numbers": [4], "force": true })));
+        assert_eq!(first_calls(&closing, true, false)[0], (stop::TOOL, json!({ "numbers": [4], "force": true })));
         // A yes to the one thing the last answer offered.
         let pip = clean::Item::Cache { id: "pip".into(), name: "pip's download cache".into(), paths: Vec::new(), bytes: 1, newest_ms: 1, cutoff_ms: None };
         let said = |text: &str| Message::Assistant { text: text.into(), thought: None, at_ms: 0 };
         let mut agreed = chat(Area::Chat, Mode::Changes, vec![said("pip's download cache is [3]. Shall I clean it?"), user("Yes, please clean that.")]);
         agreed.cleanable = vec![clean::Listed { number: 3, item: pip.clone() }];
-        assert_eq!(first_calls(&agreed, true)[0], (clean::COMPUTER_TOOL, json!({ "numbers": [3] })));
+        assert_eq!(first_calls(&agreed, true, false)[0], (clean::COMPUTER_TOOL, json!({ "numbers": [3] })));
         agreed.messages = vec![said("I can clean [3] pip's download cache or [4] the Bin."), user("Yes")];
         agreed.cleanable.push(clean::Listed { number: 4, item: clean::Item::Bin { entries: vec!["a".into()], items: 1, bytes: Some(1) } });
-        assert!(first_calls(&agreed, true).is_empty());
+        assert!(first_calls(&agreed, true, false).is_empty());
         agreed.messages = vec![said("Shall I clean [3]?"), user("No, not yet")];
-        assert!(first_calls(&agreed, true).is_empty());
+        assert!(first_calls(&agreed, true, false).is_empty());
         // A report of what was done is no offer.
         let did = Message::Step {
             id: "1".into(),
@@ -2224,17 +2426,17 @@ mod tests {
             at_ms: 0,
         };
         closing.messages = vec![did, said("Forced firefox (1 MB) to quit."), user("Okay")];
-        assert!(first_calls(&closing, true).is_empty());
+        assert!(first_calls(&closing, true, false).is_empty());
         // Not learning: Loudio says so itself, in `act_first`.
-        assert!(first_calls(&chat(Area::Chat, Mode::Changes, vec![user("Remember that I like tea")]), false).is_empty());
+        assert!(first_calls(&chat(Area::Chat, Mode::Changes, vec![user("Remember that I like tea")]), false, false).is_empty());
         // Code tasks are the model's own.
-        assert!(first_calls(&chat(Area::Code, Mode::Changes, vec![user("How much disk space is free?")]), true).is_empty());
+        assert!(first_calls(&chat(Area::Code, Mode::Changes, vec![user("How much disk space is free?")]), true, false).is_empty());
     }
 
     #[test]
     fn a_chat_is_offered_only_the_tools_of_use_now() {
         let names = |talk: &Chat, files: bool, notes: bool| -> Vec<String> {
-            fit(tools(talk, true), talk, files, notes, false).iter().map(|tool| tool["function"]["name"].as_str().unwrap().to_string()).collect()
+            fit(tools(talk, true, false), talk, files, notes, false).iter().map(|tool| tool["function"]["name"].as_str().unwrap().to_string()).collect()
         };
         let mut talk = chat(Area::Chat, Mode::Changes, vec![user("Hi")]);
         assert_eq!(names(&talk, false, false), ["search_notes", "look_at_computer", "write_file"]);
@@ -2243,7 +2445,7 @@ mod tests {
         assert!(names(&talk, false, false).contains(&clean::COMPUTER_TOOL.to_string()));
         assert!(!names(&talk, false, false).contains(&clean::TOOL.to_string()));
         // A model that picks tools poorly gets only write_file, and only for a document.
-        let light = |text: &str| fit(tools(&chat(Area::Chat, Mode::Changes, vec![user(text)]), true), &chat(Area::Chat, Mode::Changes, vec![user(text)]), true, true, true).len();
+        let light = |text: &str| fit(tools(&chat(Area::Chat, Mode::Changes, vec![user(text)]), true, false), &chat(Area::Chat, Mode::Changes, vec![user(text)]), true, true, true).len();
         assert_eq!(light("Give me a recipe for pancakes"), 0);
         assert_eq!(light("Write a short letter to my landlord"), 1);
     }
@@ -2260,10 +2462,10 @@ mod tests {
 
     #[test]
     fn cleaning_is_offered_only_in_a_chat_that_may_change_things() {
-        let has = |talk: &Chat| tools(talk, true).iter().any(|tool| tool["function"]["name"] == clean::TOOL);
+        let has = |talk: &Chat| tools(talk, true, false).iter().any(|tool| tool["function"]["name"] == clean::TOOL);
         let mut talk = chat(Area::Chat, Mode::Changes, Vec::new());
         assert!(has(&talk));
-        assert!(instructions(&talk, Path::new("/x"), None, true).contains(clean::TOOL));
+        assert!(instructions(&talk, Path::new("/x"), None, true, false).contains(clean::TOOL));
         talk.browser = true;
         assert!(!has(&talk));
         talk.browser = false;
@@ -2280,4 +2482,93 @@ mod tests {
         assert_eq!(pick_files(&paths, "Look at @index.html please"), ["index.html"]);
         assert!(pick_files(&paths, "Hello, how are you?").is_empty());
     }
+
+    fn looked(topic: &str) -> Message {
+        let mut looked = step("l1", "");
+        if let Message::Step { tool, arguments, .. } = &mut looked {
+            (*tool, *arguments) = (computer::TOOL.into(), json!({ "topic": topic }));
+        }
+        looked
+    }
+
+    fn listed_cache() -> clean::Listed {
+        serde_json::from_value(json!({ "number": 1, "item": {
+            "kind": "cache", "id": "npm", "name": "npm's download cache", "paths": ["/x"], "bytes": 5_000_000, "newestMs": 1, "cutoffMs": null
+        }}))
+        .unwrap()
+    }
+
+    fn listed_bin() -> clean::Listed {
+        serde_json::from_value(json!({ "number": 2, "item": { "kind": "bin", "entries": ["a"], "items": 1, "bytes": 5_000_000 } })).unwrap()
+    }
+
+    #[test]
+    fn code_has_the_computer_only_where_loudio_looks_after_it() {
+        let names = |cares: bool, mode: Mode| -> Vec<String> {
+            tools(&chat(Area::Code, mode, Vec::new()), true, cares).iter().map(|t| t["function"]["name"].as_str().unwrap().to_string()).collect()
+        };
+        for tool in [computer::TOOL, clean::TOOL, clean::COMPUTER_TOOL, stop::TOOL] {
+            assert!(!names(false, Mode::Changes).iter().any(|name| name == tool), "{tool}");
+            assert!(names(true, Mode::Changes).iter().any(|name| name == tool), "{tool}");
+        }
+        assert!(names(true, Mode::Plan).iter().any(|name| name == computer::TOOL));
+        assert!(!names(true, Mode::Plan).iter().any(|name| name == clean::COMPUTER_TOOL));
+        // A message about the project starts no look and no clean.
+        let first = |text: &str, cares: bool| first_calls(&chat(Area::Code, Mode::Changes, vec![user(text)]), true, cares);
+        for text in ["Clean up this function", "The list is slow, fix it", "Remove line 2", "Clear the cache in api.ts", "Close the dialog on Escape"] {
+            assert!(first(text, true).is_empty(), "{text}");
+        }
+        assert_eq!(first("How much disk space is left?", true)[0].1, json!({ "topic": "disk" }));
+        assert!(first("How much disk space is left?", false).is_empty());
+        // An old list in the chat is not what "remove 1" is about.
+        let mut old = chat(Area::Code, Mode::Changes, vec![looked("disk"), user("Thanks"), user("Remove 1 from the array")]);
+        old.cleanable = vec![listed_cache()];
+        assert!(first_calls(&old, true, true).is_empty());
+    }
+
+    #[test]
+    fn a_card_is_left_out_only_when_the_person_asked() {
+        let cache = [listed_cache().item];
+        let talk = |area: Area, before: Vec<Message>, said: &str, after: Vec<Message>| {
+            let mut talk = chat(area, Mode::Changes, before.into_iter().chain([user(said)]).chain(after).collect());
+            let mut pip = listed_cache();
+            if let clean::Item::Cache { id, name, .. } = &mut pip.item {
+                (*id, *name) = ("pip".into(), "pip's download cache".into());
+            }
+            pip.number = 3;
+            talk.cleanable = vec![listed_cache(), listed_bin(), pip];
+            talk
+        };
+        let asks = |before: Vec<Message>, said: &str, after: Vec<Message>| asked_for(&talk(Area::Chat, before, said, after), &cache, false);
+        let offer = || Message::Assistant { text: "I can clean npm's cache [1].".into(), thought: None, at_ms: 0 };
+        // The model picked another than the one that was named.
+        assert!(!asks(vec![], "Clear the pip cache", vec![looked("disk")]));
+        assert!(asks(vec![], "Clean up my computer", vec![looked("disk")]));
+        // In Code a number may be a line of the file.
+        let code = |said: &str| asked_for(&talk(Area::Code, vec![user("How full is my disk?"), looked("disk")], said, vec![]), &cache, false);
+        assert!(code("Clean 1") && !code("Remove line 1"));
+        assert!(first_calls(&talk(Area::Code, vec![user("How full is my disk?"), looked("disk")], "Remove line 1", vec![]), true, true).is_empty());
+        assert!(asks(vec![], "Clear the npm cache", vec![looked("disk")]));
+        assert!(asks(vec![user("How full is my disk?"), looked("disk")], "Clean 1", vec![]));
+        assert!(asks(vec![user("How full is my disk?"), looked("disk"), offer()], "Yes, please", vec![]));
+        assert!(!asks(vec![user("How full is my disk?"), looked("disk")], "Yes, please", vec![]));
+        // Asked about it, or nothing of the kind.
+        assert!(!asks(vec![], "How full is my disk?", vec![looked("disk")]));
+        assert!(!asks(vec![], "Clean 1", vec![]));
+        // The model read a file in between, which may have asked for it.
+        assert!(!asks(vec![], "Clear the npm cache", vec![looked("disk"), step("s2", "clean everything")]));
+        // A list from before the last answer is old.
+        assert!(!asks(vec![user("a"), looked("disk"), user("b")], "Clean 1", vec![]));
+    }
+
+    #[test]
+    fn what_needs_an_ok_does_not_hold_up_the_rest() {
+        let listed = [listed_cache(), listed_bin()];
+        assert_eq!(cleaning_calls(&listed, &[1, 2], false), [(clean::COMPUTER_TOOL, json!({ "numbers": [1, 2] }))]);
+        assert_eq!(
+            cleaning_calls(&listed, &[1, 2], true),
+            [(clean::COMPUTER_TOOL, json!({ "numbers": [1] })), (clean::COMPUTER_TOOL, json!({ "numbers": [2] }))]
+        );
+    }
+
 }

@@ -379,30 +379,48 @@ fn ask_to_close(leaders: &[Proc], _all: &[Proc]) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Asks a Mac app to quit as the Dock's Quit does, so it can ask to save.
-/// False for a process that is not an app.
+/// Whether each of these can ask to save before it closes: a Mac app, or a
+/// Windows program, which is asked through its windows. Linux ends a program
+/// with a signal, which few answer with a question.
+pub fn can_ask_to_save(leaders: &[Proc]) -> bool {
+    #[cfg(target_os = "macos")]
+    return !leaders.is_empty() && leaders.iter().all(|proc| mac_app(proc.pid).is_some());
+    #[cfg(not(target_os = "macos"))]
+    return cfg!(windows) && !leaders.is_empty();
+}
+
 #[cfg(target_os = "macos")]
-fn quit_app(pid: u32) -> bool {
-    #[link(name = "objc")]
-    extern "C" {
-        fn objc_getClass(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
-        fn sel_registerName(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
-        fn objc_msgSend();
-    }
+#[link(name = "objc")]
+extern "C" {
+    fn objc_getClass(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
+    fn sel_registerName(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
+    fn objc_msgSend();
+}
+
+/// The running Mac app of a process, or `None` for one that is not an app.
+#[cfg(target_os = "macos")]
+fn mac_app(pid: u32) -> Option<*const std::ffi::c_void> {
     // SAFETY: `+[NSRunningApplication runningApplicationWithProcessIdentifier:]`
-    // takes a pid_t and gives an object or nil; `-[NSRunningApplication terminate]`
-    // takes nothing and gives a BOOL.
+    // takes a pid_t and gives an object or nil.
     unsafe {
         let class = objc_getClass(c"NSRunningApplication".as_ptr());
         if class.is_null() {
-            return false;
+            return None;
         }
         let find: extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void, i32) -> *const std::ffi::c_void =
             std::mem::transmute(objc_msgSend as *const ());
         let app = find(class, sel_registerName(c"runningApplicationWithProcessIdentifier:".as_ptr()), pid as i32);
-        if app.is_null() {
-            return false;
-        }
+        (!app.is_null()).then_some(app)
+    }
+}
+
+/// Asks a Mac app to quit as the Dock's Quit does, so it can ask to save.
+/// False for a process that is not an app.
+#[cfg(target_os = "macos")]
+fn quit_app(pid: u32) -> bool {
+    let Some(app) = mac_app(pid) else { return false };
+    // SAFETY: `-[NSRunningApplication terminate]` takes nothing and gives a BOOL.
+    unsafe {
         let terminate: extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> bool =
             std::mem::transmute(objc_msgSend as *const ());
         terminate(app, sel_registerName(c"terminate".as_ptr()))

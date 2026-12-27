@@ -134,6 +134,11 @@ pub struct AppSettings {
     pub may_close: bool,
     #[serde(default = "default_true")]
     pub may_admin: bool,
+    /// Loudio looks after this computer, in Chat and in Code: it looks, cleans
+    /// what comes back by itself and closes programs without a card. What
+    /// could be lost for good still has one. Off until the person turns it on.
+    #[serde(default)]
+    pub look_after: bool,
     /// How long a model that can think does so before it answers in Chat:
     /// "off", "low", "medium" or "high".
     #[serde(default = "default_chat_thinking")]

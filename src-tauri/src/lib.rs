@@ -391,6 +391,10 @@ pub fn run() {
             #[cfg(desktop)]
             work::computer_warnings,
             #[cfg(desktop)]
+            work::computer_full_access,
+            #[cfg(desktop)]
+            work::computer_show_full_access,
+            #[cfg(desktop)]
             work::free_model,
             #[cfg(desktop)]
             work::memory_pages,

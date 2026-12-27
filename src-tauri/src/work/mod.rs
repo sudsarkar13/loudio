@@ -24,7 +24,7 @@ use std::{path::PathBuf, sync::Mutex};
 
 use anyhow::{anyhow, Result};
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tokio::sync::watch;
 
 use chats::{Area, Chat, Listing, Message, Mode};
@@ -208,6 +208,21 @@ pub fn watch_computer(app: &AppHandle) {
 #[tauri::command]
 pub fn computer_warnings() -> Vec<warn::Warning> {
     warn::current()
+}
+
+/// Whether a Mac lets Loudio read every folder: Full Disk Access. None on a
+/// system that has no such permission.
+#[tauri::command]
+pub async fn computer_full_access(app: AppHandle) -> Option<bool> {
+    let home = app.path().home_dir().ok()?;
+    cfg!(target_os = "macos").then(|| computer::has_full_access(&home))
+}
+
+/// Opens Full Disk Access in System Settings, where the person switches Loudio on.
+#[tauri::command]
+pub async fn computer_show_full_access() {
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles").spawn();
 }
 
 /// Frees Loudio's model from memory. False while it is answering.

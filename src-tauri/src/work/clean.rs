@@ -107,6 +107,17 @@ impl Item {
         }
     }
 
+    /// Whether it comes back by itself, or nothing uses it any more: cleaned
+    /// without a card where Loudio looks after the computer. Never the Bin,
+    /// recordings, models or packages, which could be lost for good.
+    pub fn comes_back(&self) -> bool {
+        match self {
+            Item::Cache { .. } | Item::Engine { .. } => true,
+            Item::Admin { .. } => !self.is_packages(),
+            Item::Model { .. } | Item::Download { .. } | Item::Recordings { .. } | Item::Bin { .. } | Item::Program { .. } => false,
+        }
+    }
+
     fn needs_password(&self) -> bool {
         matches!(self, Item::Admin { .. })
     }
@@ -337,6 +348,19 @@ pub async fn list_for(app: &AppHandle, chat: &str) -> Result<String> {
     Ok(listing(&chat.cleanable))
 }
 
+const NOT_CLEANABLE: &str = "Not on the list and can't be cleaned now: ";
+
+/// What a look at the disk says it left, and why, for the person.
+pub fn not_cleanable_in(look: &str) -> Option<&str> {
+    look.lines().find_map(|line| line.strip_prefix(NOT_CLEANABLE))
+}
+
+/// Whether an item stays when all that comes back by itself is cleaned: it
+/// needs the person's OK, or, for a build folder, its name.
+pub fn is_left_after_all(item: &Item) -> bool {
+    item.topic() != PROGRAMS && (!item.comes_back() || item.is_build())
+}
+
 fn computer_listing(listed: &[Listed], left: &[String]) -> String {
     let listed: Vec<&Listed> = listed.iter().filter(|listed| listed.item.topic() == COMPUTER).collect();
     let mut text = if listed.is_empty() {
@@ -359,7 +383,7 @@ fn computer_listing(listed: &[Listed], left: &[String]) -> String {
         text
     };
     if !left.is_empty() {
-        text.push_str(&format!("\nNot on the list and can't be cleaned now: {}.", left.join("; ")));
+        text.push_str(&format!("\n{NOT_CLEANABLE}{}.", left.join("; ")));
     }
     text
 }
@@ -436,6 +460,143 @@ pub fn chosen_to_close<'a>(text: &str, listed: &'a [Listed]) -> Vec<&'a Listed> 
     listed.iter().filter(|listed| numbers.contains(&listed.number)).collect()
 }
 
+const CLEAN: [&str; 7] = ["clean", "cleanup", "clear", "delete", "remove", "empty", "free"];
+const CLOSE: [&str; 7] = ["close", "quit", "stop", "kill", "end", "exit", "shut"];
+
+/// Whether the message itself tells Loudio to do one of `verbs`: "clear the
+/// caches", "could you check my disk and clean it up". Stricter than `picked`,
+/// as what follows has no card: not "show me what can be cleaned", "how do I
+/// clear the cache" or "don't clean anything". Unsure, it is no.
+fn tells_to(text: &str, verbs: &[&str]) -> bool {
+    const NOT: [&str; 13] =
+        ["don't", "dont", "not", "never", "without", "unless", "before", "if", "can't", "cannot", "shouldn't", "won't", "instead"];
+    // One that begins with these wants an answer or a text, not a clean.
+    const WANTS_WORDS: [&str; 38] = [
+        "what", "what's", "whats", "which", "who", "how", "why", "where", "when", "is", "are", "was", "did", "does", "do", "should", "tell",
+        "show", "explain", "list", "describe", "teach", "find", "write", "make", "create", "draft", "draw", "translate", "summarize",
+        "summarise", "add", "fix", "change", "say", "think", "suggest", "give",
+    ];
+    const LEAD: [&str; 33] = [
+        "please", "ok", "okay", "yes", "yeah", "yep", "sure", "hey", "hi", "hello", "loudio", "now", "just", "then", "so", "can", "could",
+        "will", "would", "you", "go", "ahead", "kindly", "also", "i", "i'd", "want", "need", "like", "to", "let's", "lets", "help",
+    ];
+    let lower = text.to_lowercase().replace('’', "'");
+    let words = |part: &str| -> Vec<String> {
+        part.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|word| !word.is_empty()).map(str::to_string).collect()
+    };
+    let all = words(&lower);
+    let is_lead = |word: &&String| LEAD.contains(&word.as_str());
+    let asks_whether = all.windows(2).any(|two| ["can", "could", "should", "may", "would", "do"].contains(&two[0].as_str()) && two[1] == "i")
+        && !lower.contains("i would like");
+    if asks_whether
+        || all.iter().any(|word| NOT.contains(&word.as_str()))
+        || all.iter().find(|word| !is_lead(word)).is_none_or(|first| WANTS_WORDS.contains(&first.as_str()))
+    {
+        return false;
+    }
+    lower
+        .split([',', '.', ';', ':', '!', '?', '\n'])
+        .flat_map(|part| part.split(" and "))
+        .flat_map(|part| part.split(" then "))
+        .any(|part| words(part).iter().find(|word| !is_lead(word) && *word != "me").is_some_and(|first| verbs.contains(&first.as_str())))
+}
+
+pub fn tells_to_clean(text: &str) -> bool {
+    tells_to(text, &CLEAN)
+}
+
+/// Whether the message tells Loudio to close these programs, and nothing else:
+/// "close the tabs in Chrome" is not "close Chrome".
+pub fn tells_to_close(text: &str, items: &[Item]) -> bool {
+    const FILLING: [&str; 21] = [
+        "please", "can", "could", "you", "the", "app", "apps", "program", "programs", "my", "now", "and", "for", "me", "number", "numbers", "down",
+        "loudio", "ok", "yes", "then",
+    ];
+    let named: String = items.iter().map(|item| if let Item::Program { name, .. } = item { name.to_lowercase() } else { String::new() } + " ").collect();
+    let named: Vec<&str> = named.split(|c: char| !c.is_alphanumeric()).collect();
+    let lower = text.to_lowercase();
+    tells_to(text, &CLOSE)
+        && lower
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .all(|word| word.parse::<u32>().is_ok() || CLOSE.contains(&word) || FILLING.contains(&word) || named.contains(&word))
+}
+
+/// Whether a message is an order about the list and nothing else: "clean 2 and
+/// the npm cache", but not "remove line 2".
+pub fn is_only_an_order(text: &str, listed: &[Listed]) -> bool {
+    let named = listed.iter().map(|listed| listed.item.words().to_lowercase()).collect::<Vec<_>>().join(" ");
+    let named: Vec<&str> = named.split(|c: char| !c.is_alphanumeric()).collect();
+    let lower = text.to_lowercase();
+    let mut words = lower.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
+    words.all(|word| {
+        word.parse::<u32>().is_ok()
+            || CLEAN.contains(&word)
+            || CLOSE.contains(&word)
+            || ANY.contains(&word)
+            || ["please", "can", "could", "you", "yes", "ok", "now", "number", "numbers", "too", "also", "cache", "caches", "bin", "everything"].contains(&word)
+            || named.contains(&word)
+    })
+}
+
+/// A plain yes to what was just offered: "Yes, please", "go ahead", "do it".
+pub fn says_yes(text: &str) -> bool {
+    let lower = text.to_lowercase().replace('’', "'");
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|word| !word.is_empty()).collect();
+    let starts = |phrase: &[&str]| words.starts_with(phrase);
+    (1..=6).contains(&words.len())
+        && !words.iter().any(|word| ["no", "not", "don't", "dont", "never", "wait", "but", "what", "how", "why"].contains(word))
+        && (["yes", "yeah", "yep", "sure", "ok", "okay"].contains(&words[0])
+            || [&["go", "ahead"][..], &["do", "it"], &["do", "that"], &["do", "them"], &["please", "do"]].iter().any(|phrase| starts(phrase)))
+}
+
+/// What to clean at once for a message that tells Loudio to clean, from the
+/// topics just looked at: what it names, else, when it names nothing of its
+/// own, all that comes back by itself but build folders. True with the second.
+pub fn to_clean_now(text: &str, listed: &[Listed], topics: &[&str]) -> (Vec<u32>, bool) {
+    if !tells_to_clean(text) {
+        return (Vec::new(), false);
+    }
+    let seen: Vec<Listed> = listed
+        .iter()
+        .filter(|listed| match listed.item.topic() {
+            COMPUTER => topics.contains(&"disk"),
+            LOUDIO => topics.contains(&"loudio"),
+            _ => false,
+        })
+        .cloned()
+        .collect();
+    let named = chosen_in(text, &seen);
+    if !named.is_empty() {
+        return (named.iter().map(|listed| listed.number).collect(), false);
+    }
+    if super::computer::asks_for_builds(text) || names_a_cache(text) {
+        return (Vec::new(), false);
+    }
+    (seen.iter().filter(|listed| listed.item.comes_back() && !listed.item.is_build()).map(|listed| listed.number).collect(), true)
+}
+
+/// Words before "caches" or "build folders" that name none in particular.
+const ANY: [&str; 34] = [
+    "the", "my", "all", "app", "apps", "system", "of", "computer", "computer's", "mac's", "laptop's", "old", "any", "and", "clean", "clear",
+    "delete", "remove", "empty", "free", "up", "unused", "its", "this", "some", "every", "these", "those", "out", "user", "application",
+    "mac", "laptop", "your",
+];
+
+/// Whether the message is about one program's cache, listed or not: "the
+/// Spotify cache" must never become all of them.
+fn names_a_cache(text: &str) -> bool {
+    let lower = text.to_lowercase().replace('’', "'");
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|word| !word.is_empty()).collect();
+    words.iter().enumerate().filter(|(_, word)| ["cache", "caches"].contains(word)).any(|(at, _)| {
+        let before = at.checked_sub(1).is_some_and(|before| !ANY.contains(&words[before]));
+        let of = words.get(at + 1).is_some_and(|next| ["of", "for", "from", "in"].contains(next));
+        // Past "the" and "my": "the cache of the Spotify app".
+        let whose = words[at + 1..].iter().skip(1).find(|word| !["the", "my", "this"].contains(word));
+        before || (of && whose.is_some_and(|whose| !ANY.contains(whose)))
+    })
+}
+
 fn picked(text: &str, listed: &[Listed], verbs: &[&str]) -> Vec<u32> {
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
@@ -478,12 +639,24 @@ fn picked_from<'a>(words: &[&str], listed: &'a [Listed]) -> Vec<&'a Listed> {
     if !numbers.is_empty() {
         return numbers;
     }
-    if words.iter().any(|word| ["all", "everything"].contains(word)) {
+    let is_all = words.iter().any(|word| ["all", "everything"].contains(word));
+    // "All the caches" are not the Bin and the models too.
+    if is_all && words.contains(&"caches") && !words.contains(&"everything") {
+        return listed.iter().filter(|listed| matches!(listed.item, Item::Cache { .. }) && !listed.item.is_build()).collect();
+    }
+    if is_all {
         return listed.iter().filter(|listed| !listed.item.is_packages() && !listed.item.is_build()).collect();
     }
-    const COMMON: [&str; 12] = ["the", "model", "models", "speech", "rewriting", "cache", "caches", "download", "files", "items", "picture", "older"];
+    const COMMON: [&str; 21] = [
+        "the", "model", "models", "speech", "rewriting", "cache", "caches", "download", "files", "items", "picture", "older", "that", "and",
+        "apps", "app", "already", "than", "days", "downloaded", "installed",
+    ];
+    if super::computer::asks_for_builds(&words.join(" ")) {
+        return picked_builds(words, listed);
+    }
     listed
         .iter()
+        .filter(|listed| !listed.item.is_build())
         .filter(|item| {
             let names: Vec<String> = match &item.item {
                 Item::Bin { .. } => vec!["bin".into(), "trash".into(), "recycle".into()],
@@ -502,6 +675,30 @@ fn picked_from<'a>(words: &[&str], listed: &'a [Listed]) -> Vec<&'a Listed> {
             })
         })
         .collect()
+}
+
+/// Build folders go by their project's name, by their kind ("the Rust build
+/// folders"), or all together. One of a project that is not listed is none.
+fn picked_builds<'a>(words: &[&str], listed: &'a [Listed]) -> Vec<&'a Listed> {
+    let builds: Vec<&Listed> = listed.iter().filter(|listed| listed.item.is_build()).collect();
+    let of_project = |listed: &&&Listed| {
+        let Item::Cache { id, .. } = &listed.item else { return false };
+        let build = Path::new(id.strip_prefix(builds::ID).unwrap_or(id));
+        let project = build.parent().and_then(Path::file_name).map(|name| name.to_string_lossy().to_lowercase());
+        project.is_some_and(|project| project.split(|c: char| !c.is_alphanumeric()).any(|word| word.len() >= 3 && words.contains(&word)))
+    };
+    let of_kind = |listed: &&&Listed| {
+        ["rust", "next"].iter().any(|kind| words.contains(kind) && listed.item.words().to_lowercase().starts_with(&format!("the {kind}")))
+    };
+    for named in [builds.iter().filter(of_project).copied().collect::<Vec<_>>(), builds.iter().filter(of_kind).copied().collect()] {
+        if !named.is_empty() {
+            return named;
+        }
+    }
+    let at = words.iter().position(|word| ["build", "builds", "target"].contains(word)).unwrap_or(0);
+    let names_none = at.checked_sub(1).is_none_or(|before| ANY.contains(&words[before]));
+    let several = words.get(at).is_some_and(|word| *word == "builds") || words.get(at + 1).is_some_and(|word| ["folders", "files", "caches"].contains(word));
+    if names_none && (several || builds.len() == 1) { builds } else { Vec::new() }
 }
 
 pub fn tool_for(item: &Item) -> &'static str {
@@ -909,6 +1106,7 @@ pub async fn carry_out(app: &AppHandle, items: &[Item]) -> Result<Cleaned> {
         }
     }
     clean_as_admin(items, &mut cleaned).await?;
+    super::computer::forget_count();
     Ok(cleaned)
 }
 
@@ -1282,4 +1480,99 @@ mod tests {
         assert_eq!(cleaned(Made { moved: vec![moved("a")] }).undo().as_deref(), Some("1 recording"));
         assert_eq!(cleaned(Made { moved: vec![moved("a"), moved("b")] }).undo().as_deref(), Some("2 recordings"));
     }
+
+    #[test]
+    fn only_a_plain_order_cleans_without_a_card() {
+        for text in [
+            "Clear the caches", "clean up my computer", "Could you check my disk and clean it up?", "My disk is full, clean the caches please",
+            "I want to clean my Mac", "Loudio, please empty the npm cache", "free up some space", "Yes, clean 1 and 3", "I would like to clear the caches",
+        ] {
+            assert!(tells_to_clean(text), "{text}");
+        }
+        for text in [
+            "Show me what can be cleaned", "What can I clean?", "How do I clear the npm cache?", "Don't clean anything", "Can I clean the caches safely?",
+            "Tell me how to check the disk and clean the caches", "Write a script to find old logs and delete them", "Is it safe to clean 2?",
+            "My room needs to be clean", "Check the disk before you clean it", "The cache was cleaned yesterday", "",
+        ] {
+            assert!(!tells_to_clean(text), "{text}");
+        }
+        for text in ["Yes, please", "ok", "Go ahead", "Do it", "sure, clean that"] {
+            assert!(says_yes(text), "{text}");
+        }
+        for text in ["Do you know Python?", "Go to the next chapter", "Yes, but not the logs", "No", "ok what is the capital of France"] {
+            assert!(!says_yes(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn only_the_program_itself_closes_without_a_card() {
+        let chrome = [Item::Program { name: "Google Chrome".into(), procs: Vec::new(), leaders: Vec::new(), bytes: 1 }];
+        for text in ["Close Chrome", "please quit Google Chrome", "Can you close 4?", "shut down chrome"] {
+            assert!(tells_to_close(text, &chrome), "{text}");
+        }
+        for text in ["Close the tabs in Chrome", "How do I close Chrome?", "Don't close Chrome", "Close Firefox"] {
+            assert!(!tells_to_close(text, &chrome), "{text}");
+        }
+    }
+
+    #[test]
+    fn clears_what_was_meant_and_no_more() {
+        let cache = |number: u32, id: &str, name: &str, path: &str| Listed {
+            number,
+            item: Item::Cache { id: id.into(), name: name.into(), paths: vec![path.into()], bytes: 200_000_000, newest_ms: 0, cutoff_ms: None },
+        };
+        let listed = [
+            cache(1, "npm", "npm's download cache", "/c/npm"),
+            cache(2, "updates", "updates that apps downloaded and already installed", "/c/up"),
+            cache(3, "build:/home/a/shop/target", "the Rust build folder of ~/shop", "/home/a/shop/target"),
+            cache(4, "build:/home/a/site/.next", "the Next.js build folder of ~/site", "/home/a/site/.next"),
+            Listed { number: 5, item: Item::Bin { entries: vec!["a".into()], items: 1, bytes: Some(9) } },
+            Listed { number: 6, item: Item::Model { id: "m".into(), name: "the speech model Small".into(), bytes: 9 } },
+        ];
+        let now = |text: &str| to_clean_now(text, &listed, &["disk", "loudio"]);
+        assert_eq!(now("Clean up my computer"), (vec![1, 2], true));
+        assert_eq!(now("Clear all the caches and free up space"), (vec![1, 2], false));
+        assert_eq!(now("Clear the npm cache"), (vec![1], false));
+        assert_eq!(now("Empty the bin"), (vec![5], false));
+        assert_eq!(now("Clean my build folders"), (vec![3, 4], false));
+        assert_eq!(now("Clean the shop build folder"), (vec![3], false));
+        assert_eq!(now("Clean the Next build folders"), (vec![4], false));
+        // Not on the list: never the others in its place.
+        for text in ["Clear the Spotify cache", "Clear the cache of Spotify", "Clean the blog build folder", "What can be cleaned?"] {
+            assert_eq!(now(text), (Vec::new(), false), "{text}");
+        }
+        // Only what was just looked at.
+        assert_eq!(to_clean_now("Clean up my computer", &listed, &["loudio"]), (Vec::new(), true));
+    }
+
+    #[test]
+    fn in_code_a_number_may_be_a_line() {
+        let listed = [Listed { number: 2, item: Item::Download { id: "n".into(), name: "Small".into(), bytes: 1 } }];
+        for text in ["Clean 2", "please delete number 2", "Delete Small too"] {
+            assert!(is_only_an_order(text, &listed), "{text}");
+        }
+        for text in ["Remove line 2", "Delete the 2 tests", "Close the 2 dialogs", "Clean up this function"] {
+            assert!(!is_only_an_order(text, &listed), "{text}");
+        }
+    }
+
+    #[test]
+    fn says_what_was_left_and_why() {
+        let cache = |id: &str| Item::Cache { id: id.into(), name: "x".into(), paths: Vec::new(), bytes: 5_000_000, newest_ms: 0, cutoff_ms: None };
+        assert!(is_left_after_all(&cache("build:/a/target")) && !is_left_after_all(&cache("npm")));
+        assert!(is_left_after_all(&Item::Bin { entries: Vec::new(), items: 0, bytes: None }));
+        let look = computer_listing(&[], &["npm's download cache, because its program is open".into()]);
+        assert_eq!(not_cleanable_in(&look), Some("npm's download cache, because its program is open."));
+        assert_eq!(not_cleanable_in(&computer_listing(&[], &[])), None);
+    }
+
+    #[test]
+    fn what_could_be_lost_always_has_a_card() {
+        assert!(!Item::Bin { entries: Vec::new(), items: 0, bytes: None }.comes_back());
+        assert!(!Item::Recordings { notes: Vec::new() }.comes_back());
+        assert!(!Item::Model { id: "a".into(), name: "b".into(), bytes: 1 }.comes_back());
+        assert!(!Item::Admin { job: admin::Job::Packages { names: vec!["a".into()] }, bytes: 1 }.comes_back());
+        assert!(Item::Admin { job: admin::Job::Downloads, bytes: 1 }.comes_back());
+    }
+
 }

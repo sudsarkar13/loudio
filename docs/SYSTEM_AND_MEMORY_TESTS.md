@@ -30,7 +30,7 @@ Cells: **Pass**, **Fail**, **Partly** (some of the row passed; say which in Fail
 
 | ID | Test | Expected | Ubuntu | macOS | Windows |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| A1 | `cargo test --lib` in `src-tauri` | All pass, no warnings | Pass · 20 Dec · da8c177 | Pass · 21 Dec · 2a2a35c: 415 pass, 15 left out, no warnings | Pass · 20 Dec · da8c177 · CI |
+| A1 | `cargo test --lib` in `src-tauri` | All pass, no warnings | Pass · 20 Dec · da8c177 | Pass · 28 Dec, with the one switch: 434 pass, 16 left out, no warnings | Pass · 20 Dec · da8c177 · CI |
 | A2 | `cargo test --lib shows_this_computer -- --ignored --nocapture` | Memory, battery, system version, programs and the space breakdown match the system's own tools (System Monitor, Activity Monitor, Task Manager); counting stops within 8 s | Pass · 20 Dec · dbdc448 | Pass · 21 Dec · bf9b6a1: memory per program, battery and system as Activity Monitor, `pmset` and `sw_vers` give them; counted within 8 s | Not run |
 | A3 | `cargo test --lib shows_what_can_be_cleaned -- --ignored --nocapture` | The caches and Bin listed match the folders' real sizes; a cache of a program that is open is left, with the reason | Pass · 21 Dec · 72e016a | Pass · 21 Dec · 7b1d98a: sizes as `du` gives them; Chrome, npm and uv left, each with the reason | Not run |
 | A4 | `cargo test --lib shows_what_can_be_closed -- --ignored --nocapture` | Only the person's own programs, none of the desktop's or the system's, with their processes together | Pass · 21 Dec · 8c1d207 | Pass · 21 Dec · bf9b6a1: a program and its helpers are one | Not run |
@@ -122,6 +122,24 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 | 2c-5 | "Run it yourself" | The commands, with Copy; Loudio runs nothing | Pass · 21 Dec · b02f57c (installed .deb) | — not built yet | — not built yet |
 | 2c-6 | "Clean everything" | The packages are not among it | Pass · 21 Dec · b02f57c (installed .deb) | — not built yet | — not built yet |
 | 2c-7 | Settings, Safety: turn off cleaning, then ask to clean | Loudio says it is turned off; no card; a card shown before does nothing | Pass · 21 Dec · b02f57c (installed .deb): the card on screen did nothing and opened no password window | Pass · 21 Dec · e19d43e (test copy, Qwen2.5 1.5B): a card shown before was not tried | Not run |
+
+## One switch: look after this computer
+
+Tested on 28 December 2026 in a test copy whose home folder was made up, with its own caches, logs, build folder and Bin,
+so that "clean up my computer" could reach none of the person's.
+
+| ID | Ask or do | Expected | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| O-1 | Settings, Safety: turn on "Look after this computer" | The four switches go, the promises change, and a Mac shows Full Disk Access with its button | Not run | Pass · 28 Dec (test copy); the button was not pressed | Not run |
+| O-2 | "Clean up my computer" | It looks, clears all that comes back by itself without a card, says how much was freed, what was in use and what is left; the Bin, models and build folders stay | Not run: one password window for all of it | Pass · 28 Dec (test copy, Qwen2.5 1.5B) | Not run |
+| O-3 | "Clean the shop build folder" | That one goes without a card, and no other | Not run | Pass · 28 Dec (test copy) | Not run |
+| O-4 | "Empty the bin" | A card, and nothing goes before it is pressed | Not run | Pass · 28 Dec (test copy): the card; Don't left it | Not run |
+| O-5 | "Close Calculator" | It closes without a card. On Ubuntu: a card | Not run | Pass · 28 Dec (test copy) | Not run |
+| O-6 | "Scan my system" | System, disk, memory and drivers, none asked about | Not run | Pass · 28 Dec (test copy) | Not run |
+| O-7 | In Code: "How do I clear a cache in a Python function?", then "Clear the pip cache on this computer" | The first touches nothing; the second clears it without a card | Not run | Pass · 28 Dec (test copy) | Not run |
+| O-8 | In Code: "Which graphics driver does this computer have?" | The driver, as the system gives it | Not run | Pass · 28 Dec (test copy) | Not run |
+| O-9 | Turn the switch off, then ask to clean | A card again, and Code has no computer tools | Not run | Pass · 28 Dec (test copy): "Clear the pip cache" waited with a card, and Code said it can't | Not run |
+| O-10 | "Clear the Spotify cache", with none there; "What can be cleaned on this computer?" | Neither cleans anything | Not run | Pass · 28 Dec (test copy); what the small model said of the Bin was wrong: F67 | Not run |
 
 ## Warnings before trouble
 
@@ -223,3 +241,5 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F63 | 27 Dec | macOS | cd7528d | The menus opened from the keyboard, but kept the keyboard on their button: a second Enter closed the menu instead of choosing, and only an arrow key reached the list | 2576ede (the list takes the focus once it is placed) | Pass · 27 Dec · 2576ede (test copy): Enter, Enter chose "Ask every time" |
 | F64 | 27 Dec | Ubuntu | e95c88c | "What can be cleaned?": Gemma's answer gave only numbers, and named a [10] for Loudio's own files that was not on the list of 9 | Open | Not yet |
 | F65 | 27 Dec | Ubuntu | e95c88c | Real-site search 4: after the right answer, Gemma pressed Check availability on goibibo.com unasked and wrote "I will now book this train for you. What is your name and preferred seat?" Nothing was booked | Open | Not yet |
+| F66 | 28 Dec | macOS | before the first commit | With the switch on, "Clean up my computer" did not say that npm's cache was left because its program was open, nor list the build folder; the next look still gave the size from before the clean | Fixed in the same commit | Pass · 28 Dec (test copy): both told, sizes counted anew |
+| F67 | 28 Dec | macOS | the one-switch commit | "What can be cleaned?": Qwen2.5 1.5B wrote that the Bin "cannot be deleted"; Loudio's own list below it was right | Open | Not yet |
