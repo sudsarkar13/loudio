@@ -2,7 +2,14 @@
 
 Android comes after the desktop is confirmed on all three systems: macOS (done),
 then Linux, then Windows. Until then Android stays an experiment, and nothing
-here is released to users. Build steps, test results and known issues are in
+here is released to users.
+
+**State, 27 December 2026: about 25% done.** The desktop now works on all three systems, so Android
+may start. Nothing on the phone has changed since 3 December: the table below still holds, and
+phases 1 to 3 are not started. Since then: a first clickable mock-up of the app
+(`docs/mockups/android.html`, round button agreed by the owner; the rest waits for their verdict),
+and the Android tools set up on the Mac on 13 December. The owner's order: lock the design, then
+build on the phone over USB. Chat, Code and the automations are not for Android. Build steps, test results and known issues are in
 [ANDROID.md](ANDROID.md).
 
 ## The goal

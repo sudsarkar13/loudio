@@ -1,6 +1,11 @@
 # Redesign plan: desktop first, then Android
 
-Date: 2026-12-02. Status: proposal for agreement. No code written for it.
+Date: 2026-12-02.
+
+**State, 27 December 2026: about 60% built.** The desktop phases D0 to D5 are done and released
+(macOS, Ubuntu, Windows; v1.1.0-alpha.1 to alpha.10). On Android only the floating button exists,
+from 2 December, and a first clickable mock-up of the redesigned app (`docs/mockups/android.html`,
+round button agreed). Phases are marked in section 5; the design text above them is kept as agreed.
 
 "The reference app" is Wispr Flow. We copy its structure and flows, not its look:
 visuals, icons, sounds, wording and names are our own. Keep this file out of the
@@ -227,24 +232,24 @@ is blocked or if Play distribution matters.
 
 ### Desktop
 
-| # | Work | Done when |
-| :-- | :-- | :-- |
-| D0 | Split the code into a core and adapters; add the key state machine with tests | Existing app behaves as before; tests pass |
-| D1 | Native recording, hotkey, paste, Bar, tray (macOS) | With Home closed, hold the key and the text appears |
-| D2 | Home shell, history database, Setup | Recent list, retry, copy; first run completes without manual steps |
-| D3 | Cleanup levels Exact and Light, snippets, dictionary | Fillers and "new line" handled; rules tested |
-| D4 | Tone and the local language model (if measured as workable) | Medium level inside a stated time on a stated machine |
-| D5 | Windows, then Linux | Each tested on a real machine |
+| # | Work | Done when | State, 27 Dec 2026 |
+| :-- | :-- | :-- | :-- |
+| D0 | Split the code into a core and adapters; add the key state machine with tests | Existing app behaves as before; tests pass | **Done.** `src-tauri/src/dictation/`: `machine.rs` and `hold.rs` with tests, one adapter per system |
+| D1 | Native recording, hotkey, paste, Bar, tray (macOS) | With Home closed, hold the key and the text appears | **Done** |
+| D2 | Home shell, history database, Setup | Recent list, retry, copy; first run completes without manual steps | **Done.** One-click setup from v1.1.0-alpha.9 |
+| D3 | Cleanup levels Exact and Light, snippets, dictionary | Fillers and "new line" handled; rules tested | **Done.** Also learning from fixes |
+| D4 | Tone and the local language model (if measured as workable) | Medium level inside a stated time on a stated machine | **Done.** Tones Clearer and Shorter with a local rewriting model |
+| D5 | Windows, then Linux | Each tested on a real machine | **Done**, Linux first: Ubuntu 26.04 (GNOME 50, Wayland), then Windows 11 from v1.1.0-alpha.8 |
 
 ### Android
 
-| # | Work | Done when |
-| :-- | :-- | :-- |
-| A0 | Real-phone test of the button and microphone (the owner has a spare phone for debugging) | Decision on keyboard |
-| A1 | Setup checklist, draggable button, cancel and hands-free | Tested on a phone |
-| A2 | App redesign: Home, Dictionary, Snippets, Tone | Shares the desktop's data model |
-| A3 | Keyboard: **dropped** by the owner (2026-12-02: button alone). Revisit only if the real-phone test shows the button cannot record | Typed into three different apps |
-| A4 | Release signing and in-app updates | Installed beta updates itself |
+| # | Work | Done when | State, 27 Dec 2026 |
+| :-- | :-- | :-- | :-- |
+| A0 | Real-phone test of the button and microphone (the owner has a spare phone for debugging) | Decision on keyboard | **Not done.** Transcription ran on the phone with a test clip on 2 December; the real microphone through the button is still untried |
+| A1 | Setup checklist, draggable button, cancel and hands-free | Tested on a phone | Not started |
+| A2 | App redesign: Home, Dictionary, Snippets, Tone | Shares the desktop's data model | **Started:** mock-up 1, round button agreed; the rest waits for the owner's verdict |
+| A3 | Keyboard: **dropped** by the owner (2026-12-02: button alone). Revisit only if the real-phone test shows the button cannot record | Typed into three different apps | Dropped |
+| A4 | Release signing and in-app updates | Installed beta updates itself | Not started |
 
 ## 6. Risks
 
