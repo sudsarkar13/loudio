@@ -209,7 +209,7 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F49 | 21 Dec | macOS | bf9b6a1 | With "Learn from chats" off, Qwen said "I remember that you like green tea"; and an answer named the stop_program tool | e19d43e (Loudio answers itself; such sentences are left out) | 1b-7 Pass |
 | F50 | 21 Dec | macOS | e19d43e | Cleaning old logs also removed empty folders of apps, and links of any age. The same on Windows with old temporary files | 5dc7421 (where a rule has an age, folders stay) | 2a-6 Pass |
 | F51 | 21 Dec | macOS | e19d43e | With "Ask every time", Qwen answered about the battery without asking for a look | 5dc7421 (Loudio shows the card) | 1a-7 Pass |
-| F52 | 21 Dec | macOS | bf9b6a1 | The desktop notice of a warning comes from "Script Editor", with its icon, and a click opens that | Open | Not yet |
+| F52 | 21 Dec | macOS | bf9b6a1 | The desktop notice of a warning comes from "Script Editor", with its icon, and a click opens that | f7e2640 (posted through UserNotifications) | Pass · 27 Dec · f7e2640 (test copy): macOS asked once whether Loudio Test may send notices; after Allow the disk notice came as Loudio Test, none as Script Editor |
 | F53 | 21 Dec | macOS | 0268477 | "What is a good fruit for breakfast?" once kept the answer as a note: "Good fruit for breakfast is a banana" | Open. Not seen again at bf9b6a1 | Not yet |
 | F54 | 21 Dec | macOS | e19d43e | Qwen gave the Bin a size, 577 MB, that Loudio had said it cannot see | Open | Not yet |
 | F55 | 21 Dec | macOS | aed131c | "Remember that I like jazz music" offered to change "Likes tea without milk" to "I like tea without milk", and jazz was not kept | 2a2a35c (a change must bring something new) | Automatic test only |
