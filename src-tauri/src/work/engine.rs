@@ -1155,8 +1155,8 @@ fn without_tool_names(answer: &str) -> String {
 /// number a look since the person's message gave.
 fn with_numbers(chat: &Chat, answer: &str) -> Option<String> {
     // A list the model copied may be out of date: Loudio writes its own.
-    let kept = without_tool_names(clean::without_list(answer));
-    let changed = (kept.len() != answer.len()).then(|| kept.clone());
+    let kept = clean::without_made_up_bin_size(&chat.cleanable, &without_tool_names(clean::without_list(answer)));
+    let changed = (kept != answer).then(|| kept.clone());
     let shown: Vec<u32> = chat
         .messages
         .iter()

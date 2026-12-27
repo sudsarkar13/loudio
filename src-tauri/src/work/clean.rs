@@ -348,6 +348,7 @@ fn computer_listing(listed: &[Listed], left: &[String]) -> String {
         );
         for Listed { number, item } in listed {
             let warning = match item {
+                Item::Bin { bytes: None, .. } => ": its size is not known, so give none; what is in it can't be got back",
                 Item::Bin { .. } => ": what is in it can't be got back",
                 Item::Admin { .. } => ": the system asks for the person's password",
                 _ if item.is_build() => ": made again by the project's next build, which then takes longer",
@@ -549,6 +550,52 @@ pub fn for_person(listed: &[&Listed]) -> String {
         text.push_str(&format!("\n- [{number}] {}{note}", item.words()));
     }
     text
+}
+
+/// An answer without a size the model gave the Bin, where Loudio could not see
+/// how much is in it: a small model made one up ("the Bin: 577 MB").
+pub fn without_made_up_bin_size(listed: &[Listed], answer: &str) -> String {
+    let unknown = listed.iter().any(|listed| matches!(listed.item, Item::Bin { bytes: None, .. }));
+    if !unknown {
+        return answer.to_string();
+    }
+    let is_bin = |line: &str| {
+        let lower = line.to_lowercase();
+        lower.split(|c: char| !c.is_alphanumeric()).any(|word| ["bin", "trash", "recycle"].contains(&word))
+    };
+    let lines: Vec<String> = answer.lines().map(|line| if is_bin(line) { without_sizes(line) } else { line.to_string() }).collect();
+    lines.join("\n")
+}
+
+/// A line with each size in it, such as "577 MB" or "1.2GB", said as unknown.
+fn without_sizes(line: &str) -> String {
+    const UNITS: [&str; 5] = ["bytes", "kb", "mb", "gb", "tb"];
+    let chars: Vec<char> = line.chars().collect();
+    let mut said = String::new();
+    let mut at = 0;
+    while at < chars.len() {
+        let starts = chars[at].is_ascii_digit() && (at == 0 || !chars[at - 1].is_alphanumeric());
+        if starts {
+            let mut end = at;
+            while end < chars.len() && (chars[end].is_ascii_digit() || ((chars[end] == '.' || chars[end] == ',') && chars.get(end + 1).is_some_and(char::is_ascii_digit))) {
+                end += 1;
+            }
+            let unit_at = if chars.get(end) == Some(&' ') { end + 1 } else { end };
+            let mut unit_end = unit_at;
+            while unit_end < chars.len() && chars[unit_end].is_alphabetic() {
+                unit_end += 1;
+            }
+            let unit: String = chars[unit_at..unit_end].iter().collect::<String>().to_lowercase();
+            if UNITS.contains(&unit.as_str()) {
+                said.push_str("an unknown amount");
+                at = unit_end;
+                continue;
+            }
+        }
+        said.push(chars[at]);
+        at += 1;
+    }
+    said
 }
 
 /// An answer without Loudio's list under it: the model is not shown the list,
@@ -1111,6 +1158,16 @@ mod tests {
         let one = Item::Bin { entries: vec!["a".into()], items: 1, bytes: Some(8_000) };
         assert_eq!(one.words(), "the one item in the Bin (less than 1 MB)");
         let whole = Item::Bin { entries: Vec::new(), items: 0, bytes: None };
+        let listed = [Listed { number: 10, item: whole.clone() }];
+        let said = "- everything in the Bin: 577 MB (deleted for good)\n- VS Code's caches: 236 MB\nThe trash holds 1.2GB.";
+        assert_eq!(
+            without_made_up_bin_size(&listed, said),
+            "- everything in the Bin: an unknown amount (deleted for good)\n- VS Code's caches: 236 MB\nThe trash holds an unknown amount."
+        );
+        // A size Loudio counted, and numbers that are no size, stay.
+        let counted = [Listed { number: 10, item: one.clone() }];
+        assert_eq!(without_made_up_bin_size(&counted, "The Bin: 8 KB"), "The Bin: 8 KB");
+        assert_eq!(without_made_up_bin_size(&listed, "Clean 10 to empty the Bin, 3 items"), "Clean 10 to empty the Bin, 3 items");
         assert_eq!(whole.words(), "everything in the Bin (Loudio can't see how much is in it)");
     }
 
