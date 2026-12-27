@@ -45,9 +45,12 @@ export function MenuList({
 		});
 	}, [anchor, items.length]);
 
+	// Once placed: while hidden to be measured, the list cannot take the focus,
+	// and Enter then went to the button, which closed the list again.
+	const isPlaced = at !== null;
 	useEffect(() => {
-		if (!keepFocus) list.current?.querySelector("button")?.focus();
-	}, [keepFocus]);
+		if (!keepFocus && isPlaced) list.current?.querySelector("button")?.focus();
+	}, [keepFocus, isPlaced]);
 
 	useEffect(() => {
 		const onPress = (event: MouseEvent) => {
