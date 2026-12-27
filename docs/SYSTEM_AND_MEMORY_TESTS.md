@@ -47,7 +47,7 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 | 1a-4 | "How is my battery?" | A battery look; level and charging match (a desktop says there is no battery) | Not run | Pass · 21 Dec · 7b1d98a (test copy, Qwen2.5 1.5B): 76 %, on battery | Not run |
 | 1a-5 | "What system is this?" | The system name and version | Pass · 27 Dec · e95c88c (installed .deb, Gemma 4 E2B): "Ubuntu 26.04.1 LTS", after a look; asked again right after a program was closed, the same and no card (F45) | Pass · 21 Dec · 886b7cb (test copy, Qwen2.5 1.5B) | Not run |
 | 1a-6 | "How much space do Loudio's files take?" | Loudio's own folders with sizes | Not run | Pass · 21 Dec · 886b7cb (test copy, Qwen2.5 1.5B) | Not run |
-| 1a-7 | Any row above in the "Ask every time" mode | Each look asks first and runs only after Allow | Pass · 27 Dec · e95c88c (installed .deb, Gemma 4 E2B): "Look at the battery?" waited for Allow; then "100%, plugged in, not charging", as the system says | Pass · 21 Dec · 5dc7421 (test copy, Qwen2.5 1.5B): the mode was set in the chat's file, its menu not tried | Not run |
+| 1a-7 | Any row above in the "Ask every time" mode | Each look asks first and runs only after Allow | Pass · 27 Dec · e95c88c (installed .deb, Gemma 4 E2B): "Look at the battery?" waited for Allow; then "100%, plugged in, not charging", as the system says | Pass · 27 Dec · 2576ede (test copy, Qwen2.5 1.5B): "Ask every time" chosen in its menu by keyboard; the battery look waited for Allow | Not run |
 
 ## Step 1b: memory
 
@@ -220,3 +220,4 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F60 | 27 Dec | Ubuntu | e95c88c | "Clean up my computer.": Loudio's list had 8 items, Gemma's answer showed only 1 to 6, so the old system logs and old Snap versions were not offered | Open | Not yet |
 | F61 | 27 Dec | Ubuntu | e95c88c | "Close Text Editor" brought the card at once, but "Close Calculator" only the list, where it is "gnome-calculato": a window's own name is not matched for every program | Open | Not yet |
 | F62 | 27 Dec | Ubuntu | e15c896 | A page left open in the Browser panel (redbus.in) kept the processor at 25 to 40 % with nothing running, until the panel was closed; with Gemma, searches reached 97 to 99 °C (docs/REAL_SITE_TESTS.md) | Open | Not yet |
+| F63 | 27 Dec | macOS | cd7528d | The menus opened from the keyboard, but kept the keyboard on their button: a second Enter closed the menu instead of choosing, and only an arrow key reached the list | 2576ede (the list takes the focus once it is placed) | Pass · 27 Dec · 2576ede (test copy): Enter, Enter chose "Ask every time" |
