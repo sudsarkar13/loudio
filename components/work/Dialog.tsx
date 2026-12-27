@@ -68,9 +68,9 @@ export function Dialog({
 	);
 }
 
-/** Keep and Delete, for the keyboard too. Keep is chosen first, so Enter alone
+/** Cancel and Delete, for the keyboard too. Cancel is chosen first, so Enter alone
  *  deletes nothing. The arrow keys move between them; Delete (⌫ on a Mac) deletes. */
-function DeleteActions({ keep, remove, onClose, onDelete }: { keep: string; remove: string; onClose: () => void; onDelete: () => void }) {
+function DeleteActions({ remove, onClose, onDelete }: { remove: string; onClose: () => void; onDelete: () => void }) {
 	const actions = useRef<HTMLDivElement>(null);
 	const doDelete = useRef(() => {});
 	doDelete.current = () => {
@@ -82,7 +82,8 @@ function DeleteActions({ keep, remove, onClose, onDelete }: { keep: string; remo
 			if (event.key !== "Delete" && event.key !== "Backspace") return;
 			event.preventDefault();
 			event.stopPropagation();
-			doDelete.current();
+			// Held down since it opened this window, it is not a second press.
+			if (!event.repeat) doDelete.current();
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
@@ -98,7 +99,7 @@ function DeleteActions({ keep, remove, onClose, onDelete }: { keep: string; remo
 	return (
 		<div ref={actions} className="work-dialog-actions delete-actions" onKeyDown={move}>
 			<button type="button" className="btn btn-ghost" data-first onClick={onClose}>
-				{keep}
+				Cancel
 			</button>
 			<button type="button" className="btn btn-danger" onClick={() => doDelete.current()}>
 				{remove}
@@ -125,7 +126,7 @@ export function DeleteChatDialog({
 				“{title}” goes for good.{" "}
 				{area === "chat" ? "Documents it made go to the Bin." : "Files in the project stay as they are."}
 			</p>
-			<DeleteActions keep="Keep it" remove="Delete" onClose={onClose} onDelete={onDelete} />
+			<DeleteActions remove="Delete" onClose={onClose} onDelete={onDelete} />
 		</Dialog>
 	);
 }
@@ -149,7 +150,7 @@ export function DeleteAllDialog({
 				{count === 1 ? `The 1 ${what}` : `All ${count} ${what}`} go for good; one being answered now stays.{" "}
 				{area === "chat" ? "Documents they made go to the Bin." : "Files in projects stay as they are."}
 			</p>
-			<DeleteActions keep="Keep them" remove="Delete all" onClose={onClose} onDelete={onDelete} />
+			<DeleteActions remove="Delete all" onClose={onClose} onDelete={onDelete} />
 		</Dialog>
 	);
 }

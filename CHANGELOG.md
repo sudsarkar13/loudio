@@ -19,8 +19,10 @@ publish a tag with no matching section.
   system, disk, memory and drivers together.
 - Delete all chats, or all Code tasks, at once: from the three dots beside the sidebar's search, or in
   Settings, Privacy. One window asks first; a chat being answered stays. Every delete window works from
-  the keyboard on Mac, Ubuntu and Windows: Keep is chosen first, the arrow keys move between the two,
-  Enter does the one chosen, Delete (⌫ on a Mac) deletes and Esc keeps.
+  the keyboard on Mac, Ubuntu and Windows: Cancel is chosen first, the arrow keys move between the two,
+  Enter does the one chosen, Delete (⌫ on a Mac) deletes and Esc cancels.
+- Point at a chat or task in the sidebar and press Delete (⌫ on a Mac) to open its delete window; press it
+  again to delete.
 - Chat can clean what needs an administrator, on Ubuntu for now: downloaded install files, logs older
   than 14 days and crash reports, old Snap versions, and packages nothing needs. A card shows it, then the
   system asks for the password in its own window; Loudio never sees it. "Run it yourself" shows the commands.

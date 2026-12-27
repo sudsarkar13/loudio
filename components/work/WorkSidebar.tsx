@@ -21,6 +21,7 @@ import { clearChats } from "@/components/work/clearChats";
 import { DeleteAllDialog, DeleteChatDialog, NameDialog } from "@/components/work/Dialog";
 import { MenuButton } from "@/components/work/Menu";
 import type { WorkPlace } from "@/components/work/places";
+import { useDeleteKey } from "@/components/work/useDeleteKey";
 import { tellFilesChanged } from "@/components/work/useFiles";
 import type { UseWorkResult } from "@/components/work/useWork";
 import {
@@ -54,7 +55,7 @@ function ChatRow({
 }) {
 	const title = chat.title || "New";
 	return (
-		<div className={isOpen ? "side-one side-row-on" : "side-one"}>
+		<div className={isOpen ? "side-one side-row-on" : "side-one"} data-chat={chat.id}>
 			<button
 				type="button"
 				className="side-row"
@@ -147,6 +148,10 @@ export function WorkSidebar({
 			onDelete={() => setChatAsked({ chat, to: "delete" })}
 		/>
 	);
+	useDeleteKey((id) => {
+		const chat = all.find((one) => one.id === id);
+		if (chat) setChatAsked({ chat, to: "delete" });
+	});
 	const deleteOne = (chat: ChatListing) =>
 		void run(async () => {
 			await deleteChat(chat.id);
