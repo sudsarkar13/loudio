@@ -1,7 +1,9 @@
 # Your library, Projects in Chat and documents: the plan
 
-**State:** planned, not started. Written on 21 December 2026 from the owner's decisions. Nothing here is
-built until the owner says so; the system and memory work comes first. Each step is marked **Done**
+**State, 27 December 2026: 0%, none of the seven steps is started.** They wait for the owner, who said on that day that
+Loudio Code is to be built differently and gives the next instructions. What Loudio has already, from before this
+plan, is in section 5. Written on 21 December 2026 from the owner's decisions. Nothing here is
+built until the owner says so. Each step is marked **Done**
 below once it is built, and its tests go in a record like
 [SYSTEM_AND_MEMORY_TESTS.md](SYSTEM_AND_MEMORY_TESTS.md).
 
@@ -65,15 +67,15 @@ kind and a look; Loudio builds the file. The model never writes the bytes of a `
 
 ## 5. The steps
 
-| Step | What it adds | Status |
-| :-- | :-- | :-- |
-| **L1. Your library page** | The three tabs, the cards, kinds read from files, all tiles | Planned |
-| **L2. Projects in Chat** | Projects with instructions and files; the sidebar row | Planned |
-| **L3. Design pages and emails** | Looks for HTML pages, interactive pages, formatted emails | Planned |
-| **L4. Word documents** | `.docx` with margins, tables, columns and images | Planned |
-| **L5. Slides** | `.pptx` from an outline | Planned |
-| **L6. Sheets and charts** | `.xlsx`, `.csv`, charts and diagrams | Planned |
-| **L7. Editing what was made** | Changes to any kind, each on a card | Planned |
+| Step | What it adds | Status, 27 Dec 2026 | What Loudio has already |
+| :-- | :-- | :-- | :-- |
+| **L1. Your library page** | The three tabs, the cards, kinds read from files, all tiles | Not started | The sidebar row "Your library" and a plain list of what chats made; each opens in its chat (`DocumentsPage.tsx`). No tabs, cards, previews, filters or tiles |
+| **L2. Projects in Chat** | Projects with instructions and files; the sidebar row | Not started | Projects in Code only, with files and `LOUDIO.md` as instructions |
+| **L3. Design pages and emails** | Looks for HTML pages, interactive pages, formatted emails | Not started | Chat writes an `.html` page and shows it beside the chat, with scripts off. No looks, and no emails |
+| **L4. Word documents** | `.docx` with margins, tables, columns and images | Not started | Chat writes `.md` only |
+| **L5. Slides** | `.pptx` from an outline | Not started | Nothing |
+| **L6. Sheets and charts** | `.xlsx`, `.csv`, charts and diagrams | Not started | Nothing |
+| **L7. Editing what was made** | Changes to any kind, each on a card | Not started | A document is corrected by hand beside the chat, or written again by the model |
 
 ## 6. Questions, asked only when their step starts
 

@@ -1,8 +1,10 @@
 # Controlling the computer by voice: the plan
 
-**State:** a plan only. Nothing is built. It waits until the system and memory work
-([SYSTEM_AND_MEMORY_PLAN.md](SYSTEM_AND_MEMORY_PLAN.md)) is finished, then becomes its step 5, "Other
-apps". First written on 20 December 2026 from a read of Freefall's source and Loudio's own code, and
+**State, 27 December 2026: 0%, none of the ten steps (A to J) is started.** Only this plan and its design sketches
+exist. It was to follow the system and memory work
+([SYSTEM_AND_MEMORY_PLAN.md](SYSTEM_AND_MEMORY_PLAN.md)) as its step 5, "Other apps"; that work is about 60% built. Both
+now wait for the owner, who said on that day that Loudio Code is to be built differently and gives the next
+instructions. What Loudio has already is in section 11. First written on 20 December 2026 from a read of Freefall's source and Loudio's own code, and
 updated the same day with the owner's description of the voice, the cursor and the Bar. Each step below is
 built small and shown to the owner before the next.
 
@@ -532,8 +534,23 @@ the wrong spot, so that has to be tested before it is offered as reliable.
 
 ## 11. The steps
 
-Each step is built, tested, shown and approved before the next starts. None starts before the system and
-memory work is finished.
+Each step is built, tested, shown and approved before the next starts. None starts before the owner says so.
+
+**What Loudio has already** (27 December 2026), all built for something else:
+
+- **For A and B:** reading the text field in use, through the accessibility tree on the Mac and Windows
+  (`dictation/macos_field.rs`, `windows_field.rs`). It reads one field, not a window's buttons.
+- **For C:** a blue cursor with Loudio's name that glides and presses, inside Loudio's own browser only. It is not one of
+  the cursors sketched here.
+- **For E:** a gate in code that sorts what is on a web page into free, ask first, and the person's own
+  (`browser/rules.rs`); closing a program, with its card (`work/stop.rs`); the OK cards and Stop.
+- **For F:** the shared memory, one file for each topic (`work/memory.rs`).
+- **For A6:** the safety page, Settings, Safety, with a switch for each ability.
+
+**Measured, and a warning for E and G.** Loudio using its own browser is the nearest thing tried. With Gemma 4 E2B on
+Ubuntu it booked 9 of 10 times on a small test site, but was right in 3 of 10 searches on real sites
+([REAL_SITE_TESTS.md](REAL_SITE_TESTS.md)), and the laptop reached 97 to 99 °C. Other apps are not easier than real
+sites, so a local model of this size should not be expected to carry E or G until that is much better.
 
 | Step | What it adds | Changes anything? | Status |
 | :-- | :-- | :-- | :-- |
@@ -594,7 +611,7 @@ person has used Look and Show me. F, G and I are the parts most likely to go wro
 - the fake desktop: capture, tree and input have fakes so no test touches the real screen or pointer
   (Freefall does the same in `clients/core/src/fakes.rs`).
 
-**Waiting for the chat-model tests (paused until the owner says so):** whether each model picks the right
+**Waiting for the first steps to be built:** whether each model picks the right
 element, notices a changed screen, refuses text on the screen that tries to give it orders, and how long
 each takes on this computer. Freefall has none of these numbers for local models.
 
