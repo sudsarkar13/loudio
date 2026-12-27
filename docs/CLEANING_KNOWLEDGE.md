@@ -61,7 +61,9 @@ program from it runs. `node_modules` is still never offered: a project does not 
 7. **Count side by side.** A cache with hundreds of thousands of files left no time for the others.
 8. **"Older than 30 days" means only that.** Cleaning old logs had also taken the empty folders of apps, and links
    of any age. Where a rule has an age, folders stay.
-9. **Say what a thing is before asking.** A folder once called "scratch files" held someone's work with an assistant.
+9. **Keep a cache's tag.** Cargo writes `target/CACHEDIR.TAG` only when it makes the folder. Emptied with the tag, the
+   folder was never found again, and backups would have copied it.
+10. **Say what a thing is before asking.** A folder once called "scratch files" held someone's work with an assistant.
 
 ## Adding something
 

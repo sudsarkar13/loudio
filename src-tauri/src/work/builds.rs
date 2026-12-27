@@ -155,6 +155,20 @@ pub fn find(home: &Path, left_out: &[PathBuf], now: u64, deadline: Instant) -> (
     (found, left)
 }
 
+/// Empties a build folder, keeping the folder and its CACHEDIR.TAG: Cargo
+/// writes the tag only when it makes the folder, and without it the folder
+/// would never be offered again, and backups would copy it.
+/// Returns the space freed and how many files stayed.
+pub fn empty(path: &Path) -> (u64, u64) {
+    let tag = path.join("CACHEDIR.TAG");
+    let kept = fs::read(&tag).ok();
+    let emptied = super::sweep::empty(path, None);
+    if let Some(kept) = kept {
+        let _ = fs::write(&tag, kept);
+    }
+    emptied
+}
+
 /// Checks a build folder again at Allow: still a build folder in the home
 /// folder, nothing running from it, and nothing in it changed since it was listed.
 pub fn check_again(path: &Path, newest_ms: u64, home: &Path) -> Result<()> {
@@ -247,6 +261,19 @@ mod tests {
             println!("{} ({}, {} files)", build.name, super::super::computer::size(build.measure.bytes), build.measure.files);
         }
         println!("left: {left:?}\nin {:.1} s", started.elapsed().as_secs_f64());
+    }
+
+    #[test]
+    fn an_emptied_build_folder_keeps_its_tag() {
+        let rust = project("emptied");
+        fs::create_dir_all(rust.join("target/debug/deps")).unwrap();
+        fs::write(rust.join("Cargo.toml"), "").unwrap();
+        fs::write(rust.join("target/CACHEDIR.TAG"), CACHE_TAG).unwrap();
+        fs::write(rust.join("target/debug/deps/a.rlib"), [1; 50_000]).unwrap();
+        let (freed, left) = empty(&rust.join("target"));
+        assert!(freed >= 50_000 && left == 0);
+        assert!(!rust.join("target/debug").exists() && build_in(&rust).is_some());
+        let _ = fs::remove_dir_all(&rust);
     }
 
     #[test]

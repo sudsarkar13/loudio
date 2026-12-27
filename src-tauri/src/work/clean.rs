@@ -778,7 +778,10 @@ pub async fn carry_out(app: &AppHandle, items: &[Item]) -> Result<Cleaned> {
                 let (id, paths, newest_ms, cutoff_ms) = (id.clone(), paths.clone(), *newest_ms, *cutoff_ms);
                 let emptied = tokio::task::spawn_blocking(move || {
                     match id.strip_prefix(builds::ID) {
-                        Some(build) if paths.len() == 1 && paths[0] == Path::new(build) => builds::check_again(&paths[0], newest_ms, &home)?,
+                        Some(build) if paths.len() == 1 && paths[0] == Path::new(build) => {
+                            builds::check_again(&paths[0], newest_ms, &home)?;
+                            return Ok(builds::empty(&paths[0]));
+                        }
                         Some(_) => return Err(anyhow!("not a build folder")),
                         None => sweep::check_again(&id, &paths, newest_ms, cutoff_ms, &home)?,
                     }
