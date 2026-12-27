@@ -439,7 +439,11 @@ fn picked(text: &str, listed: &[Listed], verbs: &[&str]) -> Vec<u32> {
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
     let asks = words.iter().any(|word| verbs.iter().any(|verb| is_verb(word, verb)));
-    if !asks || listed.is_empty() {
+    // "What build folders can be cleaned?" asks what there is: it had put up a card.
+    // "Can you clean 2?" still asks for it.
+    const ASKING: [&str; 12] = ["what", "which", "how", "why", "where", "when", "is", "are", "does", "do", "should", "whats"];
+    let is_question = words.first().is_some_and(|first| ASKING.contains(first));
+    if !asks || is_question || listed.is_empty() {
         return Vec::new();
     }
     picked_from(&words, listed).into_iter().map(|listed| listed.number).collect()
@@ -1068,6 +1072,9 @@ mod tests {
         assert_eq!(numbers("Clean everything"), [1]);
         assert_eq!(numbers("clean 2"), [2]);
         assert_eq!(numbers("Clean the shop build folder"), [2]);
+        assert!(numbers("What build folders can be cleaned outside Documents?").is_empty());
+        assert!(numbers("Which build folder should I clean?").is_empty());
+        assert_eq!(numbers("Can you clean 2?"), [2]);
     }
 
     #[test]
