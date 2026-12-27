@@ -123,11 +123,109 @@ fn notify(_: &AppHandle, warning: &Warning) {
     });
 }
 
+/// As Loudio itself, with its name and icon: through AppleScript a notice was
+/// Script Editor's, and clicking it opened that. Only an app in its bundle may
+/// use the system's notices, so a build run from a terminal still says it so.
 #[cfg(target_os = "macos")]
 fn notify(_: &AppHandle, warning: &Warning) {
-    let text = format!("{} Open Loudio to see what can be done.", warning.text).replace('\\', "").replace('"', "'");
-    let script = format!("display notification \"{text}\" with title \"Loudio\"");
-    let _ = std::process::Command::new("osascript").args(["-e", &script]).spawn();
+    let text = format!("{} Open Loudio to see what can be done.", warning.text);
+    let in_bundle = std::env::current_exe().is_ok_and(|exe| exe.to_string_lossy().contains(".app/Contents/MacOS/"));
+    if in_bundle {
+        mac::post(&format!("loudio-warning-{}", warning.kind), "Loudio", &text);
+    } else {
+        let text = text.replace('\\', "").replace('"', "'");
+        let script = format!("display notification \"{text}\" with title \"Loudio\"");
+        let _ = std::process::Command::new("osascript").args(["-e", &script]).spawn();
+    }
+}
+
+/// The system's notices, through UserNotifications. macOS asks the person once
+/// whether Loudio may show them; refused, none is shown, and Home still shows
+/// the warning.
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::ffi::{c_char, c_void, CStr, CString};
+
+    use objc2::runtime::Bool;
+
+    type Id = *mut c_void;
+
+    #[link(name = "UserNotifications", kind = "framework")]
+    extern "C" {}
+
+    #[link(name = "objc")]
+    extern "C" {
+        fn objc_getClass(name: *const c_char) -> *const c_void;
+        fn sel_registerName(name: *const c_char) -> *const c_void;
+        fn objc_msgSend();
+    }
+
+    unsafe fn class(name: &CStr) -> Id {
+        objc_getClass(name.as_ptr()) as Id
+    }
+
+    /// `UNAuthorizationOptionAlert`.
+    const ALERT: usize = 1 << 2;
+
+    // SAFETY, for the three below: each is called only with a selector that
+    // takes the arguments given and returns an object or nothing.
+    unsafe fn call(target: Id, selector: &CStr) -> Id {
+        let send: extern "C" fn(Id, *const c_void) -> Id = std::mem::transmute(objc_msgSend as *const ());
+        send(target, sel_registerName(selector.as_ptr()))
+    }
+
+    unsafe fn call_with(target: Id, selector: &CStr, argument: Id) -> Id {
+        let send: extern "C" fn(Id, *const c_void, Id) -> Id = std::mem::transmute(objc_msgSend as *const ());
+        send(target, sel_registerName(selector.as_ptr()), argument)
+    }
+
+    unsafe fn string(text: &str) -> Id {
+        let text = CString::new(text.replace('\0', "")).unwrap_or_default();
+        let send: extern "C" fn(Id, *const c_void, *const c_char) -> Id = std::mem::transmute(objc_msgSend as *const ());
+        send(class(c"NSString"), sel_registerName(c"stringWithUTF8String:".as_ptr()), text.as_ptr())
+    }
+
+    /// Shows a notice. One with the same `id` replaces the one before.
+    pub fn post(id: &str, title: &str, body: &str) {
+        let (id, title, body) = (id.to_string(), title.to_string(), body.to_string());
+        // SAFETY: the classes come from UserNotifications and Foundation, linked
+        // above; this runs only in an app bundle, where the centre exists.
+        unsafe {
+            let centers = class(c"UNUserNotificationCenter");
+            if centers.is_null() {
+                return;
+            }
+            let center = call(centers, c"currentNotificationCenter");
+            if center.is_null() {
+                return;
+            }
+            // The centre lives as long as Loudio; the block may run on another thread.
+            let center = center as usize;
+            let answered = block2::RcBlock::new(move |allowed: Bool, _error: Id| {
+                if !allowed.as_bool() {
+                    return;
+                }
+                let center = center as Id;
+                let content = call(call(class(c"UNMutableNotificationContent"), c"alloc"), c"init");
+                call_with(content, c"setTitle:", string(&title));
+                call_with(content, c"setBody:", string(&body));
+                let make: extern "C" fn(Id, *const c_void, Id, Id, Id) -> Id = std::mem::transmute(objc_msgSend as *const ());
+                let request = make(
+                    class(c"UNNotificationRequest"),
+                    sel_registerName(c"requestWithIdentifier:content:trigger:".as_ptr()),
+                    string(&id),
+                    content,
+                    std::ptr::null_mut(),
+                );
+                let add: extern "C" fn(Id, *const c_void, Id, Id) = std::mem::transmute(objc_msgSend as *const ());
+                add(center, sel_registerName(c"addNotificationRequest:withCompletionHandler:".as_ptr()), request, std::ptr::null_mut());
+                call(content, c"release");
+            });
+            let ask: extern "C" fn(Id, *const c_void, usize, *const block2::Block<dyn Fn(Bool, Id)>) =
+                std::mem::transmute(objc_msgSend as *const ());
+            ask(center as Id, sel_registerName(c"requestAuthorizationWithOptions:completionHandler:".as_ptr()), ALERT, &*answered);
+        }
+    }
 }
 
 /// Windows shows a notice from an icon in the notification area, so one is put
