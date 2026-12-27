@@ -5,6 +5,7 @@ import { ArrowUp, Square } from "lucide-react";
 
 import { Messages } from "@/components/work/Messages";
 import { useChat } from "@/components/work/useChat";
+import { useFollowEnd, waitingIds } from "@/components/work/useFollowEnd";
 import { answerStep, pinAnswer, sendMessage, stopChat, undoStep } from "@/lib/tauri";
 
 /** An answer longer than this is cut: the question needs room as well. */
@@ -20,10 +21,12 @@ export function SideChat({ about, onOpenChat }: { about: string; onOpenChat: (id
 	const feed = useRef<HTMLDivElement>(null);
 	const isWorking = opened?.working ?? false;
 
+	const { isAtEnd, onScroll, toEnd } = useFollowEnd(feed, waitingIds(opened?.chat.messages ?? []));
+
 	useEffect(() => field.current?.focus(), []);
 	useEffect(() => {
-		feed.current?.scrollTo({ top: feed.current.scrollHeight });
-	}, [opened, live, liveThought]);
+		if (isAtEnd.current) toEnd();
+	}, [opened, live, liveThought, isAtEnd, toEnd]);
 
 	const send = async () => {
 		const asked = text.trim();
@@ -53,7 +56,7 @@ export function SideChat({ about, onOpenChat }: { about: string; onOpenChat: (id
 
 	return (
 		<div className="side-chat">
-			<div ref={feed} className="pane-scroll">
+			<div ref={feed} className="pane-scroll" onScroll={onScroll}>
 				{opened && id ?
 					<Messages
 						chat={opened.chat}

@@ -63,6 +63,8 @@ publish a tag with no matching section.
   folders that their tool marks as made again are offered, never while a build or a program from them runs,
   and never as part of "clean everything". On the Mac, Documents, Desktop and Downloads are searched only
   when you ask about build folders, as macOS asks once.
+- A card that waits for you is always shown whole, even after a long answer or when you had scrolled up.
+  It could stop half under the message box, its buttons out of reach.
 - A question such as "What can be cleaned?" that names something on the list no longer puts up a card to clean it.
 - More can be cleaned: the download caches of uv, Rust and Gradle on every system, and on the Mac those
   of Go, Deno and CocoaPods, Xcode's build files, and updates that apps downloaded and already installed.

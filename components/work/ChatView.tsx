@@ -18,6 +18,7 @@ import { Messages } from "@/components/work/Messages";
 import { SideChat } from "@/components/work/SideChat";
 import { useChat } from "@/components/work/useChat";
 import { useFiles } from "@/components/work/useFiles";
+import { useFollowEnd, waitingIds } from "@/components/work/useFollowEnd";
 import type { LocalModel } from "@/components/work/useModel";
 import {
 	addFiles,
@@ -134,15 +135,15 @@ export function ChatView(props: ChatViewProps) {
 		setPane(area === "chat" ? "document" : "files");
 	}, [area, made?.id, madePath]);
 
-	// The end stays in view, unless the person went up to read.
+	// The end stays in view, unless the person went up to read; a card waiting for them always shows.
 	const feed = useRef<HTMLDivElement>(null);
-	const isAtEnd = useRef<boolean>(true);
+	const { isAtEnd, onScroll, toEnd } = useFollowEnd(feed, waitingIds(chat?.messages ?? []));
 	useEffect(() => {
-		if (isAtEnd.current) feed.current?.scrollTo({ top: feed.current.scrollHeight });
-	}, [chat, live, liveThought, isWorking, pane]);
+		if (isAtEnd.current) toEnd();
+	}, [chat, live, liveThought, isWorking, pane, isAtEnd, toEnd]);
 	useEffect(() => {
 		isAtEnd.current = true;
-	}, [id]);
+	}, [id, isAtEnd]);
 
 	const send = async (text: string, files: string[]): Promise<boolean> => {
 		setError("");
@@ -367,10 +368,7 @@ export function ChatView(props: ChatViewProps) {
 					<div
 						ref={feed}
 						className="talk-feed"
-						onScroll={(event) => {
-							const at = event.currentTarget;
-							isAtEnd.current = at.scrollHeight - at.scrollTop - at.clientHeight < 60;
-						}}>
+						onScroll={onScroll}>
 						{chat ?
 							<Messages
 								chat={chat}
