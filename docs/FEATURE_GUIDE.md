@@ -2104,7 +2104,7 @@ There is no light theme. The window is always dark.
 | Group titles | 0.68 to 0.74 rem, capitals, letters spaced 0.08 em |
 | Corners | Cards 12 to 14 px, buttons 8 px, sidebar items 9 px, Settings 16 px, pills and chips fully round |
 | Sidebar | 272 px wide, tinted. It slides in 280 ms, `cubic-bezier(0.4, 0, 0.2, 1)`, and the title beside it stays where it is. Hidden, it opens over the page while the pointer is on its button or on it (`useSidebarPeek.ts`) |
-| Window size | Going from Voice to Chat or Code fills the screen (maximised, not full screen). Nothing else changes the size by itself |
+| Window size | Going from Voice to Chat or Code fills the screen (maximised, not full screen). Nothing else changes the size by itself. On a Mac the green button does the same as the expand button elsewhere (`mac_window.rs`); full screen is in the View menu |
 | Page | At most 820 px wide, centred |
 | Settings panel | At most 920 × 660 px, over a dimmed, blurred page |
 | Switch | 42 × 24 px, knob 18 px, moves 18 px |

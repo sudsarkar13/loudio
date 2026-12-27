@@ -1,4 +1,4 @@
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use tauri::Manager;
 
 mod agent_bridge;
@@ -21,6 +21,8 @@ mod dictation_jni;
 mod install_flavor;
 mod legacy_migration;
 mod locations;
+#[cfg(target_os = "macos")]
+mod mac_window;
 mod model_info;
 mod models;
 #[cfg(desktop)]
@@ -205,6 +207,11 @@ pub fn run() {
             tray::init(app.handle(), &saved)?;
             #[cfg(desktop)]
             tray::show_at_start(app.handle());
+
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window("main") {
+                mac_window::expand_with_green_button(&window);
+            }
 
             #[cfg(target_os = "linux")]
             if let Some(webview_window) = app.get_webview_window("main") {
