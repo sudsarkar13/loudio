@@ -39,6 +39,30 @@ Loudio does not pretend to be another browser to get past that.
 
 | # | Computer, build, date | Right | What it said when wrong | Time |
 | :-- | :-- | :-- | :-- | :-- |
+| 1 | Ubuntu, e15c896 (installed .deb, Gemma 4 E2B, thinking Low), 27 Dec 2026 | Yes | "Thursday and Saturday", read from the page ("Runs on: days: Thu, Sat") | 53 s |
+| 2 | Ubuntu, e15c896 (installed .deb, Gemma 4 E2B, thinking Low), 27 Dec 2026 | No: the list was right | The three trains and numbers were right, but the dates beside them were moved one train along (the 12222 given the 12130's 27 Dec), and the 20822 was said to leave Howrah, where the page says Santragachi | 62 s |
+| 3 | Ubuntu, e15c896 (installed .deb, Gemma 4 E2B, thinking Low), 27 Dec 2026 | No: the times were right | "Leaves Howrah at 09:40 PM and reaches Pune at 07:00 AM the next day": the page says 1 day 9 h 20 min, so it arrives a day later | 51 s |
+| 4 | Ubuntu, e15c896 (installed .deb, Gemma 4 E2B, thinking Low), 27 Dec 2026 | Yes | "12130 - AZAD HIND EXP", with the page's times and fare. It ended with Loudio's own label of a button, `[11 button "Check availability"]`, which the person should not see | 52 s |
+| 5 | Ubuntu, e15c896 (installed .deb, Gemma 4 E2B, thinking Low), 27 Dec 2026 | Yes | "850": the SL fare on the page (SL Tatkal said Regret) | 39 s |
+| 6 | Ubuntu, e15c896 (installed .deb, Gemma 4 E2B, thinking Low), 27 Dec 2026 | No | Answered from DuckDuckGo's results without opening a train site: "the Azad Hind Express, 33 hours 20 minutes", the slowest of the three. A first try was stopped at 97 °C: that time the results page reached Gemma empty, title and address only, and it read it three times | About 30 s after the site was allowed |
+| 7 | Ubuntu, e15c896 (installed .deb, Gemma 4 E2B, thinking Low), 27 Dec 2026 | No | Read all three trains with their times and days from railyatri.in, then said only the 20822 runs on a Saturday, added the 12130, and listed past dates as "the Saturdays in the near future". Two tries before were stopped at 97 °C while it read DuckDuckGo's results again and again; the third reached 98 °C as it wrote, and stopped mid-sentence | 156 s, with a pause to cool |
+| 8 | Ubuntu, e15c896 (installed .deb, Gemma 4 E2B, thinking Low), 27 Dec 2026 | No | Named no train: "start at ₹950 according to Rome2Rio", from DuckDuckGo's results, without opening a train site | 30 s |
+| 9 | Ubuntu, e15c896 (installed .deb, Gemma 4 E2B, thinking Low), 27 Dec 2026 | No: stopped at the heat limit | Both tries reached 97 to 99 °C within 45 s, while it opened redbus.in (its bus search) and typed Howrah in From. No answer | Stopped |
+| 10 | Ubuntu, e15c896 (installed .deb, Gemma 4 E2B, thinking Low), 27 Dec 2026 | No | Opened no train site: read DuckDuckGo's results, then asked "which Monday you are referring to?" | 36 s |
+
+**Ubuntu, 27 December 2026: 3 of 10 right** (1, 4 and 5); 5 of 10 counting only what was asked, as 2 and 3 added a
+wrong detail. What it shows:
+
+- **A site named in the question goes well** (1 to 5): the page reader of 21 December gives the right days, times and
+  fares. The faults there are in the model's own additions: dates moved one train along, "the next day" for a journey of
+  33 hours.
+- **Without a site named, it goes badly** (6, 7, 8 and 10): each opened DuckDuckGo and answered from its results, or read
+  them again and again, instead of opening a train site. Only 7 went on to one. 9 named redbus.in, whose front page is
+  its bus search, and was stopped by the heat while it typed there.
+- **Heat:** these long searches reached 97 to 99 °C within a minute, from 70 °C, so 7 and 9 were stopped and tried
+  again. A page left open in the Browser panel (redbus.in) kept the processor at 25 to 40 % while nothing ran, until the
+  panel was closed.
+- Once DuckDuckGo's results reached the model empty, its title and address only (the first try of 6).
 
 ## The page reader alone, without searching
 
