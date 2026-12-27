@@ -17,7 +17,8 @@ import {
 	Upload,
 } from "lucide-react";
 
-import { DeleteChatDialog, NameDialog } from "@/components/work/Dialog";
+import { clearChats } from "@/components/work/clearChats";
+import { DeleteAllDialog, DeleteChatDialog, NameDialog } from "@/components/work/Dialog";
 import { MenuButton } from "@/components/work/Menu";
 import type { WorkPlace } from "@/components/work/places";
 import { tellFilesChanged } from "@/components/work/useFiles";
@@ -108,6 +109,7 @@ export function WorkSidebar({
 	const [chatAsked, setChatAsked] = useState<{ chat: ChatListing; to: "rename" | "delete" } | null>(null);
 	const [parent, setParent] = useState<string | null>(null);
 	const [making, setMaking] = useState<{ project: Project; isFolder: boolean } | null>(null);
+	const [isClearing, setIsClearing] = useState<boolean>(false);
 
 	const run = async (doing: () => Promise<Project | null | void>) => {
 		try {
@@ -133,7 +135,8 @@ export function WorkSidebar({
 		});
 
 	const wanted = search.trim().toLowerCase();
-	const chats = work.chats.filter((chat) => chat.area === area && chat.title.toLowerCase().includes(wanted));
+	const all = work.chats.filter((chat) => chat.area === area);
+	const chats = all.filter((chat) => chat.title.toLowerCase().includes(wanted));
 	const row = (chat: ChatListing) => (
 		<ChatRow
 			key={chat.id}
@@ -182,14 +185,29 @@ export function WorkSidebar({
 					<span>Your library</span>
 				</button>
 			:	null}
-			<input
-				type="search"
-				className="field side-search"
-				aria-label={area === "chat" ? "Search chats" : "Search tasks"}
-				placeholder="Search"
-				value={search}
-				onChange={(event) => setSearch(event.target.value)}
-			/>
+			<div className="side-search-row">
+				<input
+					type="search"
+					className="field side-search"
+					aria-label={area === "chat" ? "Search chats" : "Search tasks"}
+					placeholder="Search"
+					value={search}
+					onChange={(event) => setSearch(event.target.value)}
+				/>
+				{all.length > 0 ?
+					<MenuButton
+						label={area === "chat" ? "More for chats" : "More for tasks"}
+						items={[
+							{
+								label: area === "chat" ? "Delete all chats…" : "Delete all tasks…",
+								icon: Trash2,
+								onPick: () => setIsClearing(true),
+							},
+						]}>
+						<Ellipsis size={15} aria-hidden="true" />
+					</MenuButton>
+				:	null}
+			</div>
 			<div className="side-list">
 				{area === "code" ?
 					<>
@@ -302,7 +320,14 @@ export function WorkSidebar({
 					<p className="work-empty">Nothing found.</p>
 				:	null}
 			</div>
-			{chatAsked?.to === "rename" ?
+			{isClearing ?
+				<DeleteAllDialog
+					area={area}
+					count={all.length}
+					onDelete={() => void run(() => clearChats(area).then(() => undefined))}
+					onClose={() => setIsClearing(false)}
+				/>
+			: chatAsked?.to === "rename" ?
 				<NameDialog
 					title="Rename"
 					action="Rename"

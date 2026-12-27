@@ -100,6 +100,11 @@ export async function deleteChat(id: string): Promise<void> {
 	await invokeCommand("chats_delete", { id });
 }
 
+/** Deletes every chat, or every task: how many went. */
+export async function deleteAllChats(area: WorkArea): Promise<number> {
+	return invokeCommand("chats_delete_all", { area });
+}
+
 export async function listenChatsChanged(callback: (id: string) => void): Promise<() => void> {
 	if (!isTauriRuntime()) return () => {};
 	return listen<string>("chats://changed", (event) => callback(event.payload));

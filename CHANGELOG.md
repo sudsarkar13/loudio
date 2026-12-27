@@ -12,6 +12,10 @@ publish a tag with no matching section.
   models, packages and Force quit still ask first. Off until you turn it on.
 - Ask about drivers: which are in use, their versions, and what other makers added. "Scan my system" looks at the
   system, disk, memory and drivers together.
+- Delete all chats, or all Code tasks, at once: from the three dots beside the sidebar's search, or in
+  Settings, Privacy. One window asks first; a chat being answered stays. Every delete window works from
+  the keyboard on Mac, Ubuntu and Windows: Keep is chosen first, the arrow keys move between the two,
+  Enter does the one chosen, Delete (⌫ on a Mac) deletes and Esc keeps.
 - Chat can clean what needs an administrator, on Ubuntu for now: downloaded install files, logs older
   than 14 days and crash reports, old Snap versions, and packages nothing needs. A card shows it, then the
   system asks for the password in its own window; Loudio never sees it. "Run it yourself" shows the commands.

@@ -411,6 +411,8 @@ pub fn run() {
             #[cfg(desktop)]
             work::chats_delete,
             #[cfg(desktop)]
+            work::chats_delete_all,
+            #[cfg(desktop)]
             work::projects_list,
             #[cfg(desktop)]
             work::projects_add,

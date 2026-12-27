@@ -318,6 +318,27 @@ pub fn delete(app: &AppHandle, id: &str) -> Result<()> {
     Ok(())
 }
 
+/// The chats of one area in `dir`, but `working`: each id, and whether it was
+/// ever used (one opened and never used is not listed).
+fn of_area(dir: &Path, area: Area, working: Option<&str>) -> Vec<(String, bool)> {
+    let chats = fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path());
+    let chats = chats.filter(|path| path.extension().is_some_and(|extension| extension == "json"));
+    let chats = chats.filter_map(|path| serde_json::from_slice::<Chat>(&fs::read(path).ok()?).ok());
+    chats.filter(|chat| chat.area == area && working != Some(chat.id.as_str())).map(|chat| (chat.id, !chat.messages.is_empty())).collect()
+}
+
+/// Every chat of one area, as `delete` does each. The one being answered stays.
+/// Says how many of those listed went.
+pub fn delete_all(app: &AppHandle, area: Area, working: Option<&str>) -> Result<usize> {
+    let mut deleted = 0;
+    for (id, is_listed) in of_area(&dir(app)?, area, working) {
+        if delete(app, &id).is_ok() && is_listed {
+            deleted += 1;
+        }
+    }
+    Ok(deleted)
+}
+
 /// A file as it was before a change and after it.
 #[derive(Serialize, Deserialize)]
 pub struct Before {
@@ -359,6 +380,30 @@ pub fn title_from(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deleting_all_takes_one_area_and_leaves_the_one_being_answered() {
+        let dir = std::env::temp_dir().join(format!("loudio-chats-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let save = |area: Area, used: bool| {
+            let id = uuid::Uuid::new_v4().to_string();
+            let mut chat = serde_json::json!({ "id": id, "area": area, "project": null, "title": "", "createdAtMs": 1, "updatedAtMs": 1, "mode": "plan", "messages": [] });
+            if used {
+                chat["messages"] = serde_json::json!([{ "kind": "user", "text": "Hi", "files": [], "atMs": 1 }]);
+            }
+            fs::write(dir.join(format!("{id}.json")), chat.to_string()).unwrap();
+            id
+        };
+        let (talk, unused, answering, task) = (save(Area::Chat, true), save(Area::Chat, false), save(Area::Chat, true), save(Area::Code, true));
+        fs::write(dir.join("broken.json"), "{").unwrap();
+        let mut found = of_area(&dir, Area::Chat, Some(&answering));
+        found.sort();
+        let mut wanted = vec![(talk, true), (unused, false)];
+        wanted.sort();
+        assert_eq!(found, wanted);
+        assert_eq!(of_area(&dir, Area::Code, None), [(task, true)]);
+        let _ = fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn a_chat_comes_back_as_it_was_saved() {

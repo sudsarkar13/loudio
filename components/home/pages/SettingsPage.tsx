@@ -9,6 +9,7 @@ import { Check, X } from "lucide-react";
 
 import { AboutLoudio } from "@/components/home/AboutLoudio";
 import { KeyChip, SettingGroup as Group, Select, SettingRow, Switch } from "@/components/home/parts";
+import { HistorySettings } from "@/components/home/HistorySettings";
 import { MemorySettings } from "@/components/home/MemorySettings";
 import { SafetySettings } from "@/components/home/SafetySettings";
 import { ModelsHelp } from "@/components/home/ModelsHelp";
@@ -928,6 +929,7 @@ export function SettingsPage(props: SettingsPageProps) {
 									hint="The text of your notes and of files you transcribe is saved on this computer. Delete it in Notes or History at any time."
 								/>
 							}
+							<HistorySettings />
 						</Group>
 					:	<AboutLoudio version={version} hasDictation={hasDictation} />
 					}

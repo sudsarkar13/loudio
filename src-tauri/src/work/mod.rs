@@ -373,6 +373,12 @@ pub async fn chats_delete(app: AppHandle, id: String) -> Result<(), String> {
     chats::delete(&app, &id).map_err(text_error)
 }
 
+/// Every chat, or every task: how many went. The one being answered stays.
+#[tauri::command]
+pub async fn chats_delete_all(app: AppHandle, area: Area) -> Result<usize, String> {
+    chats::delete_all(&app, area, working().as_deref()).map_err(text_error)
+}
+
 #[tauri::command]
 pub async fn projects_list(app: AppHandle) -> Result<Vec<Project>, String> {
     projects::list(&app).map_err(text_error)

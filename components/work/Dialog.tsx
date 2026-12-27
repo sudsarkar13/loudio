@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
@@ -27,15 +27,16 @@ export function Dialog({
 	const panel = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const before = document.activeElement as HTMLElement | null;
-		(panel.current?.querySelector<HTMLElement>("input, textarea") ?? panel.current)?.focus();
+		(panel.current?.querySelector<HTMLElement>("[data-first], input, textarea") ?? panel.current)?.focus();
+		// First, so that Settings behind it stays open.
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key !== "Escape") return;
 			event.stopPropagation();
 			onClose();
 		};
-		window.addEventListener("keydown", onKey);
+		window.addEventListener("keydown", onKey, true);
 		return () => {
-			window.removeEventListener("keydown", onKey);
+			window.removeEventListener("keydown", onKey, true);
 			before?.focus?.();
 		};
 	}, [onClose]);
@@ -67,6 +68,45 @@ export function Dialog({
 	);
 }
 
+/** Keep and Delete, for the keyboard too. Keep is chosen first, so Enter alone
+ *  deletes nothing. The arrow keys move between them; Delete (⌫ on a Mac) deletes. */
+function DeleteActions({ keep, remove, onClose, onDelete }: { keep: string; remove: string; onClose: () => void; onDelete: () => void }) {
+	const actions = useRef<HTMLDivElement>(null);
+	const doDelete = useRef(() => {});
+	doDelete.current = () => {
+		onClose();
+		onDelete();
+	};
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key !== "Delete" && event.key !== "Backspace") return;
+			event.preventDefault();
+			event.stopPropagation();
+			doDelete.current();
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, []);
+	const move = (event: ReactKeyboardEvent) => {
+		const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+		if (!step) return;
+		event.preventDefault();
+		const buttons = [...(actions.current?.querySelectorAll("button") ?? [])];
+		const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+		buttons[(at + step + buttons.length) % buttons.length]?.focus();
+	};
+	return (
+		<div ref={actions} className="work-dialog-actions delete-actions" onKeyDown={move}>
+			<button type="button" className="btn btn-ghost" data-first onClick={onClose}>
+				{keep}
+			</button>
+			<button type="button" className="btn btn-danger" onClick={() => doDelete.current()}>
+				{remove}
+			</button>
+		</div>
+	);
+}
+
 /** Asks before a chat or task is deleted. */
 export function DeleteChatDialog({
 	title,
@@ -85,20 +125,31 @@ export function DeleteChatDialog({
 				“{title}” goes for good.{" "}
 				{area === "chat" ? "Documents it made go to the Bin." : "Files in the project stay as they are."}
 			</p>
-			<div className="work-dialog-actions">
-				<button type="button" className="btn btn-ghost" onClick={onClose}>
-					Keep it
-				</button>
-				<button
-					type="button"
-					className="btn btn-danger"
-					onClick={() => {
-						onClose();
-						onDelete();
-					}}>
-					Delete
-				</button>
-			</div>
+			<DeleteActions keep="Keep it" remove="Delete" onClose={onClose} onDelete={onDelete} />
+		</Dialog>
+	);
+}
+
+/** Asks before every chat, or every task, is deleted. */
+export function DeleteAllDialog({
+	area,
+	count,
+	onDelete,
+	onClose,
+}: {
+	area: WorkArea;
+	count: number;
+	onDelete: () => void;
+	onClose: () => void;
+}) {
+	const what = area === "chat" ? (count === 1 ? "chat" : "chats") : count === 1 ? "task" : "tasks";
+	return (
+		<Dialog title={area === "chat" ? "Delete all chats?" : "Delete all tasks?"} onClose={onClose}>
+			<p>
+				{count === 1 ? `The 1 ${what}` : `All ${count} ${what}`} go for good; one being answered now stays.{" "}
+				{area === "chat" ? "Documents they made go to the Bin." : "Files in projects stay as they are."}
+			</p>
+			<DeleteActions keep="Keep them" remove="Delete all" onClose={onClose} onDelete={onDelete} />
 		</Dialog>
 	);
 }

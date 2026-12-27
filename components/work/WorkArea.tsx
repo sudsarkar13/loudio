@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ChatView } from "@/components/work/ChatView";
 import { DocumentsPage } from "@/components/work/DocumentsPage";
 import { ProjectPage } from "@/components/work/ProjectPage";
+import { CHATS_CLEARED } from "@/components/work/clearChats";
 import type { WorkPlace } from "@/components/work/places";
 import { useLocalModel } from "@/components/work/useModel";
 import type { UseWorkResult } from "@/components/work/useWork";
@@ -30,6 +31,17 @@ export function WorkArea({ place, work, canDictate, problem, onGo, onReplace, on
 		() => typeof window === "undefined" || window.localStorage.getItem(AUTO_FILES_KEY) !== "false",
 	);
 	const projectOf = (id: string | null | undefined) => work.projects.find((project) => project.id === id) ?? null;
+
+	// The chat open here may have gone with the others.
+	useEffect(() => {
+		const onCleared = (event: Event) => {
+			if ((event as CustomEvent<string>).detail !== place.area || place.view !== "chat") return;
+			const project = work.chats.find((chat) => chat.id === place.id)?.project ?? null;
+			onReplace(place.area === "chat" ? { area: "chat", view: "new" } : { area: "code", view: "new", project });
+		};
+		window.addEventListener(CHATS_CLEARED, onCleared);
+		return () => window.removeEventListener(CHATS_CLEARED, onCleared);
+	}, [place, work.chats, onReplace]);
 
 	const notice =
 		problem ?
