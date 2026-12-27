@@ -6,6 +6,14 @@ Stage 1 is built (text only, no audio); the steps are in
 [TRAINING_GUIDE.md](TRAINING_GUIDE.md) and the results in
 [RESEARCH_LOG.md](RESEARCH_LOG.md). Each later stage is agreed before it is built.
 
+**State, 27 December 2026: about 10% done.** Stage 0 partly: the rewriting models are scored (the
+Scores tab in Settings, Models; a 358 MB starting model scored 0 of 16 on rewriting), but there is no
+test set of dictations and no word-error score for speech yet. Stage 1 partly: training examples
+(text) are kept and exported (FEATURE_GUIDE section 21); a note's recording is kept until deleted,
+and a line the person corrects keeps what Loudio heard, so notes give audio with corrected text.
+There is still no switch that keeps dictation audio. Stages 2 to 4 are not started; no model has
+been trained (TRAINING_GUIDE step 3, "not yet tried").
+
 The model is for Loudio's own work, rewriting first. It is not a general
 assistant: one this small cannot be, and Anthropic's terms do not allow Claude to
 be used to build a competing one.
@@ -47,7 +55,7 @@ Findings that shape the plan:
 
 ## Stages
 
-### Stage 0: measure before training (no GPU needed)
+### Stage 0: measure before training (no GPU needed) — partly
 
 1. Build a test set of real dictations: audio, the correct text, and the wanted
    output for each tone. Start with 200 English clips: Indian English accents,
@@ -58,7 +66,7 @@ Findings that shape the plan:
    structure right for the agentic tone.
 3. Every later model must beat these scores before it ships.
 
-### Stage 1: collect training data inside Loudio (opt-in)
+### Stage 1: collect training data inside Loudio (opt-in) — partly: text examples, and notes' audio with corrected lines
 
 Loudio deliberately keeps no audio today. Training needs pairs, so:
 
@@ -69,14 +77,14 @@ Loudio deliberately keeps no audio today. Training needs pairs, so:
 - store tone pairs: the spoken text and the accepted rewrite;
 - nothing leaves the Mac unless the person exports it.
 
-### Stage 2: fine-tune the speech model
+### Stage 2: fine-tune the speech model — not started
 
 - Fine-tune Whisper small (or a distilled English Whisper) on Stage 1 audio for
   accents and vocabulary. Rent a GPU for hours, not buy one.
 - Convert to ggml for whisper.cpp, so the app code does not change.
 - Ship only if it beats Stage 0 scores.
 
-### Stage 3: fine-tune the rewriting model
+### Stage 3: fine-tune the rewriting model — not started
 
 - Pick a base that fits an 8 GB Mac alongside Whisper (1.5B–4B, Q4). Candidates
   to compare at the time: Qwen 2.5/3 small instruct (Apache-2.0), Phi mini (MIT),
@@ -88,7 +96,7 @@ Loudio deliberately keeps no audio today. Training needs pairs, so:
   ramble → points and bullets; "change X to Y" → full rewritten prompt.
 - Convert to GGUF for llama.cpp.
 
-### Stage 4: one model for both (the end goal)
+### Stage 4: one model for both (the end goal) — not started
 
 - Models that take audio and follow instructions exist (Gemma 3n, Phi-4
   multimodal). Re-check at the time: size on an 8 GB Mac, speed of a 5-second

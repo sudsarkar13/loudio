@@ -1,6 +1,14 @@
 # Stage 4 — Local structuring model
 
-> **Status:** planned, not started. Targeted at **v1.0.7** — see the store
+> **State, 27 December 2026: overtaken, and will not be built as written (0%).** Its goal, laying
+> out a dictation, is served another way: the Tones (FEATURE_GUIDE section 13) and layout by voice
+> (sections 14 and 15) use a rewriting model through `llama.cpp`, downloaded when the person asks
+> (Qwen2.5 1.5B by default, Gemma 4 E2B suggested from 12 GB of memory), not a bundled 270M model. Exact,
+> the default, keeps the words as said, as this plan wanted. "Turn this into bullets" works by voice.
+> Making a small model of Loudio's own for this job is now part of
+> [LOUDIO_MODEL_PLAN.md](LOUDIO_MODEL_PLAN.md), stage 3.
+>
+> Was: planned, not started. Targeted at **v1.0.7** — see the store
 > distribution plan, which gates this on both store launches.
 > **Decision taken:** `gemma-3-270m-it`, quantized, **bundled** with the app.
 
