@@ -1,6 +1,15 @@
 # Store distribution plan — Flathub and the Snap Store
 
-> **Status:** planned, not started. No code changes made.
+> **State, 27 December 2026: about 65% done; neither store has a current listing.** Steps 1 to 4
+> are done. The snap builds in CI on every push (`snap/snapcraft.yaml`), and the Snap Store has
+> `loudio` 1.0.4 on the beta channel, from the last stable tag. Every release since is a prerelease
+> (v1.1.0-alpha.1 to alpha.10), and `publish-snap` in `release.yml` runs for stable tags only, so the
+> store still offers 1.0.4. Strict confinement with a transcription is still untried, and the store
+> screenshots are unconfirmed. Flathub: the manifest (`flatpak/`) builds offline since 25 August,
+> but its `cargo-sources.json` and `node-sources.json` date from then and must be made again for
+> today's code; nothing was submitted (there is no `flathub/io.github.sudsarkar13.loudio`).
+>
+> Was: planned, not started. No code changes made.
 > **Decision taken:** publish to **both** Flathub and the Snap Store.
 > **Prerequisite for both:** rename the application ID (see below).
 > **Confinement:** strict — decided, see Decisions.
@@ -178,13 +187,16 @@ only adds the vendoring.
    **done**; binary resolution prefers bundled copies inside a sandbox
 5. Snap: **builds in CI** — an 87 MB snap carrying `loudio`, `whisper-cli` and
    `ffmpeg`. Still to do: run it under strict confinement and transcribe once
-6. Snap: upload screenshots to the store listing
+   *(27 Dec: still builds on every push; the confinement test is still to do)*
+6. Snap: upload screenshots to the store listing *(27 Dec: not confirmed)*
 7. Flathub: **builds, installs and runs locally** — launches straight to Ready
    with `whisper-cli` bundled and ffmpeg from the runtime. Still needs **offline
    vendoring** (538 crates and the Yarn Berry cache) and the `--share=network`
-   build-arg removed before it can be submitted
+   build-arg removed before it can be submitted *(27 Dec: offline vendoring was done on 25 August
+   (`7d526d3`); the source lists must be made again for today's code, and it is not submitted)*
 8. ~~CI: build both on tag~~ — snap builds on every push and publishes to `beta`
-   after the GitHub release; Flathub builds on its own infrastructure
+   after the GitHub release; Flathub builds on its own infrastructure *(27 Dec: publishing runs
+   for stable tags only, so no alpha has reached the store; it last published 1.0.4)*
 
 ### Notes on the two builds
 
