@@ -1,7 +1,11 @@
 # System jobs and memory in Chat: the plan
 
-**State:** being built. Read-aloud in one voice, steps 1a, 1b and 1c, and steps 2a and 2b are done. Each step is marked
-**Done** below once it is built. Written on 20 December 2026 from the owner's decisions, eight
+**State, 27 December 2026: about 60% built, and no step is finished yet.** Of 11 steps, six are built whole (1a, 1b,
+1c, 2a, build folders, 2b), two in part (1d, 2c) and three are not started (3, 4, 5). A step is finished only when its
+rows pass on all three computers, and on Windows none of these steps has been tried. **Steps 3, 4 and 5 wait for the
+owner,** who said on 27 December that Loudio Code is to be built differently and gives the next instructions.
+
+Written on 20 December 2026 from the owner's decisions, eight
 planning agents (two readers, three designers, a planner and two critics) and a check of their
 findings against the code. Built in small steps, each shown to the owner before the next.
 
@@ -35,19 +39,34 @@ What has been tested on which computer, and what failed, is kept in
 [SYSTEM_AND_MEMORY_TESTS.md](SYSTEM_AND_MEMORY_TESTS.md); a step is finished when its rows pass on all
 three computers.
 
-| Step | What it adds | Changes anything? | Status |
-| :-- | :-- | :-- | :-- |
-| **1a. Look and explain** | Disk, memory, battery, what is running and slowing the computer, system version, Loudio's own files | No | **Done** 20 Dec 2026 |
-| **1b. Memory** | Remember, correct, forget; the memory file; export and import; the memory view | Notes only | **Done** 20 Dec 2026 |
-| **1d. Memory files** | One text file for each topic (section 5a); then remembering fixes, then checks for known problems | Notes only | **Started** 21 Dec 2026 |
-| **1c. Clean Loudio's own files** | Unused models, old engine builds, half-finished downloads, old note audio | Yes | **Done** 20 Dec 2026 |
-| **2a. The system's caches** | Known caches, thumbnails, the Bin, old logs, in the person's own folders | Yes | **Done** 21 Dec 2026 |
-| **2a+. Build folders** | Rust's `target` and Next.js's `.next`, each on its own card ([CLEANING_KNOWLEDGE.md](CLEANING_KNOWLEDGE.md)) | Yes | **Built** 27 Dec 2026 |
-| **2b. Stop a program** | Ask a program to close; a separate Force quit card if it stays | Yes | **Done** 21 Dec 2026 |
-| **2c. Admin cleanups** | A fixed list, such as apt's downloads, old system logs and old Snap versions, through the system's own password window. The safety page comes first | Yes | **Ubuntu built** 21 Dec 2026; Mac and Windows to come |
-| **3. Commands** | Run any command-line command or script, each waiting for the OK | Yes | Not started |
-| **4. Helpers** | MCP servers the person adds; drivers the person writes, from any folder they choose | Yes | Not started |
-| **5. Other apps** | Open, quit, settings pages, media; then reading and pressing other apps' controls | Yes | Not started |
+"Tested" counts the rows that pass, out of those that apply, on Ubuntu, the Mac and Windows, on 27 December 2026.
+
+| Step | What it adds | Changes anything? | Built | Tested: Ubuntu / Mac / Windows |
+| :-- | :-- | :-- | :-- | :-- |
+| **1a. Look and explain** | Disk, memory, battery, what is running and slowing the computer, system version, Loudio's own files | No | Yes, 20 Dec 2026 | 3 of 7 / 7 of 7 / 0 of 7 |
+| **1b. Memory** | Remember, correct, forget; the memory file; export and import; the memory view | Notes only | Yes, 20 Dec 2026 | 6 of 9 / 7 of 9 / 0 of 9 |
+| **1d. Memory files** | One text file for each topic (section 5a); then remembering fixes, then checks for known problems | Notes only | **In part:** the files (M-1), 21 Dec 2026. Remembering fixes (M-2) and looking before answering (M-3) are not started | 4 of 6 / 4 of 6 / 0 of 6 |
+| **1c. Clean Loudio's own files** | Unused models, old engine builds, half-finished downloads, old note audio | Yes | Yes, 20 Dec 2026 | 0 of 7 / 5 of 6 / 0 of 7 |
+| **2a. The system's caches** | Known caches, thumbnails, the Bin, old logs, in the person's own folders | Yes | Yes, 21 Dec 2026 | 4 of 6 / 5 of 7 / 0 of 7 |
+| **2a+. Build folders** | Rust's `target` and Next.js's `.next`, each on its own card ([CLEANING_KNOWLEDGE.md](CLEANING_KNOWLEDGE.md)) | Yes | Yes, 27 Dec 2026 | 0 of 3 / 2 of 3 / 0 of 3 |
+| **2b. Stop a program** | Ask a program to close; a separate Force quit card if it stays | Yes | Yes, 21 Dec 2026 | 3 of 4 / 4 of 4 / 0 of 5 |
+| **2c. Admin cleanups** | A fixed list, such as apt's downloads, old system logs and old Snap versions, through the system's own password window. The safety page comes first | Yes | **In part:** Ubuntu, and the safety page everywhere, 21 Dec 2026. The Mac's and Windows' cleanups are not started | 5 of 7 / 2 of 2 / 0 of 2 |
+| **3. Commands** | Run any command-line command or script, each waiting for the OK | Yes | Not started; waits for the owner | |
+| **4. Helpers** | MCP servers the person adds; drivers the person writes, from any folder they choose | Yes | Not started; waits for the owner | |
+| **5. Other apps** | Open, quit, settings pages, media; then reading and pressing other apps' controls | Yes | Not started; waits for the owner | |
+
+| Beside the steps | Built | Tested: Ubuntu / Mac / Windows |
+| :-- | :-- | :-- |
+| Warnings before trouble | Yes, 20 Dec 2026 | 0 of 5 / 2 of 5 / 0 of 5 |
+| The safety page and the first-chat card (section 9) | Yes, 21 Dec 2026 | in 2c |
+| Read-aloud in one voice (section 10) | Yes, 20 Dec 2026 | 2 of 2 / 0 of 2 / 0 of 2 |
+| Uncensored models (section 8) | Not started: none is in the models list | |
+
+**Open problems (27 Dec 2026).** F37: told a new fact, Gemma recites the other notes. F53: an answer was once kept as a
+note. F60: Gemma left items out of the cleaning list. F61: "Close Calculator" is not matched to the program's name.
+F62: a page left open in the Browser panel keeps the processor busy. Details are in the test file.
+
+The notes below say how each step was built, on the day. What has changed since is marked **Since**.
 
 **Step 1a, as built.** Chat has one tool, `look_at_computer`, with six topics: disk, memory,
 battery, programs, system and Loudio's own files (`work/computer.rs`). It runs by itself, except in
@@ -55,9 +74,10 @@ battery, programs, system and Loudio's own files (`work/computer.rs`). It runs b
 tasks do not have it. Programs go by their short name (`/proc/<pid>/comm` on Linux), grouped, with
 memory and a processor share measured over 0.8 s; the Mac reads `ps`, Windows ToolHelp. Memory is
 counted as the Models page counts it (8 GB is 8 × 1024³ bytes). Tested by `cargo test` with sample
-output for each system, and read on this Ubuntu laptop; not tried in Chat yet (chat-model tests are
-paused). Commit `eef8e9a`: GitHub built and tested it on the Mac and Windows with no warnings; its
-readings were not yet seen there.
+output for each system, and read on this Ubuntu laptop. Commit `eef8e9a`: GitHub built and tested it on the Mac and Windows with no warnings; its
+readings were not yet seen there. **Since:** all seven rows pass in Chat on the Mac. There a program's memory is now
+the figure Activity Monitor gives (`ps` had said 197 MB for a Chrome that held 5.5 GB), helpers count with their app,
+and folders macOS would ask about are left out and named. "Ask every time" now shows a card for each look.
 
 **Step 1b, as built.** `work/memory.rs` keeps `memory.json` as section 5 says: read fresh and written
 whole behind one lock, never written over when it cannot be read, 160 characters and 200 notes at
@@ -72,7 +92,7 @@ forgotten since is left out. Settings, Memory: "Learn from chats" (off: the mode
 person, work, likes and other: a "computer" kind was dropped, since facts about the computer are
 read live. Not built yet: offering to merge near-duplicates when full, and asking before typing on a
 site words that a note holds (a chat with the browser is never given notes). Tested by `cargo test`
-and in the test copy's Settings; not tried in a chat yet (chat-model tests are paused).
+and in the test copy's Settings. **Since:** tried in chats on Ubuntu and the Mac.
 
 **Step 1b, mended on 21 December 2026.** Small models did not call `remember`: Gemma 4 E2B kept 0 of 11
 facts and said it had. So Loudio finds them itself. After an answer, a message of up to 600 characters
@@ -103,14 +123,14 @@ and says what was left. Models are deleted through `model_info::delete`, downloa
 days at start; Undo moves them back unless the note has a new one. Nothing is cleaned while a
 download or install runs. "Undo all" under an answer covers files, notes and recordings, and lists
 what cannot be undone. Not offered: translation models (their folder may be shared with other
-programs), the Python engine, and web caches (step 2). Tested by `cargo test`; not tried in a chat
-yet (the owner tests Chat now; the model tests run when the plan is complete).
+programs), the Python engine, and web caches (step 2). Tested by `cargo test`.
+**Since:** tried in Chat on the Mac (5 of 6 rows); not yet on Ubuntu or Windows.
 
 **After 1c, asked by the owner on 20 Dec 2026.** Testing the alpha, the small model (Qwen 2.5 1.5B)
 answered questions about the computer without looking, and the disk look could not say what takes
 the space. So: when a Chat message plainly asks about storage, memory, battery, programs, the system
 or cleaning (`computer::topics_in`, English words for now), Loudio runs those looks itself before the
-model answers, as steps the model reads as its own (not in "Ask every time", where each look asks).
+model answers, as steps the model reads as its own (in "Ask every time" each is a card first).
 The disk look now also tells the biggest folders in the home folder, with what is biggest within the
 first three, and the biggest apps from Snap and Flatpak (`/Applications` on the Mac, Program Files
 on Windows): counted side by side for at most 8 seconds, by the space files really take on that disk
@@ -126,8 +146,9 @@ Built in `work/warn.rs`: looks every 30 s; memory warns when under 10% free twic
 above 15%; the disk warns under 10% or 5 GB and ends above 12% and 6 GB. A new warning goes on the
 desktop once (the portal on Ubuntu, `osascript` on the Mac; on Windows a notice from a warning icon in the notification area for 10 seconds, written but not yet tried on a Windows computer), and
 stays at the top of Home. "Open in Chat" starts a chat whose question makes Loudio look first;
-"Free Loudio's model" stops the rewrite model unless it is answering. Tested by `cargo test`; the
-Home card was not yet seen in the app.
+"Free Loudio's model" stops the rewrite model unless it is answering. Tested by `cargo test`.
+**Since:** seen on the Mac, the card and the notice. The Mac's notice is now Loudio's own, through UserNotifications;
+by `osascript` it was Script Editor's. macOS asks once whether Loudio may show notices.
 
 What belongs on the list, what never does, and why: [CLEANING_KNOWLEDGE.md](CLEANING_KNOWLEDGE.md).
 
@@ -148,7 +169,15 @@ listed; a Mac that keeps its Bin from Loudio offers "everything in the Bin" and 
 which needs the person's OK once (a Mac with Full Disk Access is treated as Ubuntu). Not offered:
 the Hugging Face model cache (models other programs downloaded), and anything outside the home
 folder. Read on this Ubuntu laptop: picture previews, VS Code's caches and pip's cache offered;
-Chrome's cache (1.9 GB) left while Chrome is open. Not tried in a chat yet.
+Chrome's cache (1.9 GB) left while Chrome is open. **Since:** tried in Chat on Ubuntu and the Mac. Added: uv, Rust and
+Gradle caches everywhere; Go, Deno, CocoaPods, Xcode's build files and installed app updates on the Mac; every Chrome
+profile. Where only old files go, folders now stay. A question makes no card, and Loudio itself answers one about the Bin.
+
+**Build folders, as built.** `work/builds.rs`, on the same list and card. Only Rust's `target` beside a `Cargo.toml` with
+Cargo's own tag inside, and Next.js's `.next` beside `package.json` and a `next.config` file, from 100 MB. Never part of
+"clean everything"; left when built in the last 10 minutes, while `cargo` or `rustc` runs, or while a program from it
+runs. The folder and Cargo's tag stay. On the Mac, Documents, Desktop and Downloads are searched only when the person
+asks about build folders.
 
 **Step 2b, as built.** `work/stop.rs`. In a Chat that may change things, looking at what is running also
 lists what can be closed, numbered in the same list as the cleans: the person's own programs using
@@ -164,8 +193,10 @@ waits 10 seconds; one still open gets a separate card, "Force quit …. Unsaved 
 which ends every process (SIGKILL, TerminateProcess). "Close Firefox", "quit 3" and "force quit
 Firefox" are done by Loudio itself from the list. Nothing here can be undone. Tested by `cargo test`,
 including a real program asked to close and a stubborn one forced, on this Ubuntu laptop; the list read
-here offered Chrome, Claude and Python, after `gjs` was added to the kept names. Not tried in a chat
-yet; the Mac's quit and Windows' windows are built but not tried.
+here offered Chrome, Claude and Python, after `gjs` was added to the kept names.
+**Since:** tried in Chat on Ubuntu and the Mac, with unsaved text in TextEdit; Windows is built but not tried. A program
+is also found by its name when it is not on the list, Apple's own apps can be closed, and one that had already ended is
+no longer told as closed.
 
 **Small models and tools (asked by the owner on 21 Dec 2026).** Measured with Qwen 2.5 1.5B on 26
 questions (research log, 21 Dec): 11 right as it was, 24 after these. Loudio does plain requests
@@ -268,7 +299,7 @@ first-chat card stands above the message box until "Got it".
 The owner wants to read and write their memory as files, one for each topic, instead of loose lines, and
 wants Loudio to help with problems on the computer from what it learnt before.
 
-**M-1. The files.** A `memory` folder in Loudio's data folder holds `about-me.md`, `work.md`, `likes.md`,
+**M-1. The files.** *(Built 21 Dec 2026.)* A `memory` folder in Loudio's data folder holds `about-me.md`, `work.md`, `likes.md`,
 `projects.md`, `problems-and-fixes.md` and `other.md`: a title, then one fact to a line.
 
 - **The files are the memory.** A change made in any text editor counts from the next message on.
@@ -285,10 +316,10 @@ wants Loudio to help with problems on the computer from what it learnt before.
   changed meanwhile is not written over.
 - Export and Import stay one file, `memory.json`, as in section 5. To move to another computer, use them.
 
-**M-2. Remember fixes.** When a problem was solved in a chat, offer one line for `problems-and-fixes.md`: what
+**M-2. Remember fixes.** *(Not started. The file is there, and a fix the person tells is sorted into it.)* When a problem was solved in a chat, offer one line for `problems-and-fixes.md`: what
 was wrong, and what solved it. It is given to later chats about the same problem.
 
-**M-3. Look before answering.** For known kinds of problem, Loudio's own code reads the real state (errors,
+**M-3. Look before answering.** *(Not started.)* For known kinds of problem, Loudio's own code reads the real state (errors,
 versions, settings) and gives it to the model, as it does for storage and memory now. A fix is a card with
 an OK, by the rule of section 2. One kind at a time; the owner chooses the first. A small model will not
 work out an unknown problem as a large one does, so the checks and the known fixes carry this, not the model.
@@ -326,12 +357,17 @@ which is which, never the model.
 
 ## 8. Uncensored models
 
+**Not started** (27 Dec 2026).
+
 - Added to the models list as the owner picks them, each downloaded only after the person's OK.
 - **Licences checked first.** Models built on Gemma still carry Google's terms and its list of
   forbidden uses; models built on Apache or MIT bases (such as Qwen or Mistral) do not.
 - The guards in section 4 do not depend on the model, so they hold with any model.
 
 ## 9. The safety page and the first-chat warning
+
+**Built** on 21 December 2026 (the end of section 3). Not built: asking the chat or code agent to change a guardrail,
+as a card.
 
 - **The first chat** explains, once, what Loudio may do on this computer and that every change waits
   for an OK.
@@ -387,7 +423,8 @@ Dec 2026; the first draft never forced a program on Windows).
   export round trip, notes absent when the browser is on;
 - the prompt stays identical across the rounds of one answer, and tools plus notes fit the smaller room.
 
-**Waiting for the chat-model tests (paused until the owner says so):** whether each model picks the
+**The chat-model tests** (run since 21 December 2026 with Qwen2.5 1.5B on the Mac and Gemma 4 E2B on Ubuntu; what they
+found is in the test file)**:** whether each model picks the
 right look, passes numbers to clean, keeps figures right, offers notes only for lasting facts, never
 claims a refused change, and how a hidden order in a page plays out end to end.
 
