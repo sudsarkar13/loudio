@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loudio for Android, mockup 1</title>
+<!-- Icons: Lucide (ISC). -->
+<style>
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel-2:#1c2430;--panel-3:#202938;--text:#e6edf3;--muted:#9da7b3;--faint:#7d8792;
+  --border:#2c3542;--border-soft:#242d38;--focus:#2f81f7;--light:#58a6ff;--success:#2ea043;--warning:#d29922;--danger:#f85149;
+  --out:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.3,1.35,.5,1);
+  --font:Inter,Roboto,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);color:var(--text);background:#080b10;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+svg{display:block;flex:none}
+
+/* ---- the desk around the phone ---- */
+.desk{display:grid;grid-template-columns:290px minmax(0,1fr) 330px;height:100dvh}
+.side{overflow-y:auto;padding:18px;background:#0b0f15;font-size:13px;line-height:1.45}
+.side.left{border-right:1px solid var(--border-soft)}
+.side.right{border-left:1px solid var(--border-soft)}
+.side h1{margin:0 0 2px;font-size:15px}
+.side h2{margin:20px 0 8px;font-size:13px;font-weight:600}
+.side p{margin:0 0 8px;color:var(--muted)}
+.jump{display:flex;flex-wrap:wrap;gap:6px}
+.jump button,.ghost{padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:#121a26;color:var(--text);font-size:12.5px}
+.jump button:hover,.ghost:hover{border-color:#3f4c5f}
+.jump button[aria-pressed=true]{border-color:var(--focus);background:rgba(47,129,247,.18);color:#cfe5ff}
+.ctl{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px}
+.ctl>span{color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{padding:5px 9px;border:0;border-left:1px solid var(--border);background:#121a26;color:var(--muted);font-size:12px}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:#1f3a57;color:#e2efff}
+.side select,.side textarea{width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:#0f1622;font-size:12.5px}
+.side textarea{resize:vertical;min-height:62px;line-height:1.4}
+.side label.block{display:block;margin:0 0 4px;color:var(--muted)}
+.tabs3{display:flex;gap:4px;margin-bottom:14px;border-bottom:1px solid var(--border-soft)}
+.tabs3 button{padding:7px 10px 9px;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);font-size:13px}
+.tabs3 button[aria-selected=true]{border-color:var(--light);color:var(--text)}
+.note h3{margin:16px 0 4px;font-size:13px}
+.note ul{margin:0;padding-left:16px;color:var(--muted)}
+.note li{margin:0 0 6px}
+.note li b,.note dt{color:var(--text);font-weight:600}
+.note dl{margin:0}.note dt{margin-top:10px}.note dd{margin:2px 0 0;color:var(--muted)}
+.mid{display:grid;place-items:center;min-width:0;overflow:hidden;position:relative}
+.mobile-bar{display:none}
+
+/* ---- the phone ---- */
+.fit{width:calc(413px*var(--k,1));height:calc(893px*var(--k,1))}
+.phone{--ts:1;--kb:0px;--nav:44px;position:relative;width:413px;height:893px;transform:scale(var(--k,1));transform-origin:0 0;border:10px solid #1b222c;border-radius:44px;overflow:hidden;background:#000;user-select:none;touch-action:manipulation}
+.status{position:absolute;inset:0 0 auto;z-index:60;display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 20px;font-size:13px;font-weight:600;pointer-events:none;color:#fff}
+.status.dark{color:#1b1d21}
+.status .r{display:flex;align-items:center;gap:6px}
+.mic-dot{display:none;place-items:center;width:20px;height:16px;border-radius:9px;background:#2ea043;color:#fff}
+.phone.rec .mic-dot{display:grid}
+.screen{position:absolute;inset:0 0 calc(var(--nav) + var(--kb)) 0;overflow:hidden}
+.navbar{position:absolute;inset:auto 0 0;z-index:60;display:flex;justify-content:space-around;align-items:center;height:var(--nav);background:#0b0e13;color:#cfd6de}
+.navbar.light{background:#f3f4f7;color:#4a4f57}
+.navbar button{display:grid;place-items:center;width:90px;height:44px;border:0;background:none;color:inherit}
+.navbar i{display:block;width:15px;height:15px;border:2px solid currentColor;border-radius:50%}
+.navbar i.sq{border-radius:4px}
+
+/* ---- Loudio itself ---- */
+.app{position:absolute;inset:0;display:flex;flex-direction:column;padding-top:34px;font-size:calc(16px*var(--ts));line-height:1.45;
+ background:radial-gradient(420px 320px at -10% -8%,#1d3048 0%,transparent 70%),radial-gradient(380px 300px at 115% -10%,#15273d 0%,transparent 65%),linear-gradient(180deg,#0b111b,var(--bg))}
+.app h1{margin:0;font-size:calc(24px*var(--ts));line-height:1.2}
+.app h2{margin:0;font-size:calc(17px*var(--ts));line-height:1.3}
+.app p{margin:0;color:var(--muted)}
+.top{display:flex;align-items:center;gap:4px;min-height:56px;padding:4px 8px 4px 16px;flex:none}
+.top h1{flex:1;min-width:0}
+.top.back{padding-left:4px}.top.back h1{font-size:calc(20px*var(--ts))}
+.top .logo{width:30px;height:30px;margin-right:8px;border-radius:50%}
+.body{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 24px;display:flex;flex-direction:column;gap:16px;scrollbar-width:none}
+.body>*{flex:none}
+.body::-webkit-scrollbar{display:none}
+.enter{animation:enter .22s var(--out)}
+@keyframes enter{from{opacity:0;transform:translateY(6px)}}
+.ib{display:grid;place-items:center;width:48px;height:48px;border:0;border-radius:50%;background:none;color:var(--muted)}
+.ib:active{background:rgba(255,255,255,.08)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 18px;border:1px solid var(--border);border-radius:10px;background:#1a2230;font-size:calc(15px*var(--ts));font-weight:500;transition:transform .12s var(--out)}
+.btn:active{transform:scale(.97)}
+.btn.pri{border-color:var(--focus);background:#1f3a57}
+.btn.danger{border-color:rgba(248,81,73,.4);background:rgba(248,81,73,.12);color:#ffb4ae}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.45}
+.btn.small{min-height:40px;padding:6px 14px;font-size:calc(14px*var(--ts))}
+.card{padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--panel)}
+.card p{margin-top:6px}
+.card .btn{margin-top:14px}
+.card.warn{border-color:rgba(210,153,34,.5);background:rgba(210,153,34,.09)}
+.mini{display:inline-grid;place-items:center;width:24px;height:24px;margin:0 2px;border:1px solid rgba(255,255,255,.3);border-radius:50%;background:#0e131c;color:#fff;vertical-align:-6px}
+.headrow{display:flex;align-items:center;justify-content:space-between;min-height:48px;margin-bottom:-8px}
+.txtbtn{min-height:48px;padding:0 8px;border:0;background:none;color:var(--light);font-size:calc(15px*var(--ts));font-weight:500}
+.list{margin:0;padding:0;list-style:none;border:1px solid var(--border-soft);border-radius:14px;background:var(--panel);overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 6px 10px 16px;border:0;border-top:1px solid var(--border-soft);background:none;text-align:left}
+.list>:first-child,.list>li:first-child>.row{border-top:0}
+.row .main{flex:1;min-width:0}
+.row .hint,.meta{display:block;margin-top:2px;color:var(--muted);font-size:calc(13.5px*var(--ts))}
+.row .end{display:flex;align-items:center;padding-right:10px;color:var(--muted)}
+.row:is(button):active{background:rgba(255,255,255,.04)}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.gt{margin:0 0 8px;color:var(--faint);font-size:calc(13px*var(--ts));font-weight:600}
+.empty{padding:28px 20px;border:1px dashed var(--border);border-radius:14px;color:var(--muted);text-align:center}
+.empty strong{color:var(--text)}
+.fld{width:100%;min-height:48px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:#0f1622;color:var(--text);font-size:calc(16px*var(--ts));line-height:1.45;resize:none;user-select:text}
+.fld:focus,.fld.on{outline:0;border-color:var(--focus);box-shadow:0 0 0 2px rgba(47,129,247,.25)}
+.search{position:relative}.search svg{position:absolute;left:14px;top:14px;color:var(--muted)}.search .fld{padding-left:44px}
+.lab{display:block;margin:0 0 6px;color:var(--muted);font-size:calc(14px*var(--ts))}
+.tabbar{display:flex;flex:none;height:64px;border-top:1px solid var(--border-soft);background:rgba(13,17,23,.8)}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;color:var(--muted);font-size:12px}
+.tabbar span{display:grid;place-items:center;width:56px;height:30px;border-radius:15px;transition:background .14s var(--out)}
+.tabbar [aria-current=page]{color:#cfe5ff}
+.tabbar [aria-current=page] span{background:rgba(47,129,247,.22)}
+.seg2{display:flex;padding:3px;border:1px solid var(--border);border-radius:12px;background:#0f1622}
+.seg2 button{flex:1;min-height:44px;border:0;border-radius:9px;background:none;color:var(--muted);font-size:calc(15px*var(--ts))}
+.seg2 [aria-selected=true]{background:#1f3a57;color:#e2efff;font-weight:500}
+.switch{position:relative;flex:none;width:52px;height:48px;border:0;background:none}
+.switch::before{content:"";position:absolute;inset:12px 5px;border:1px solid var(--border);border-radius:20px;background:#2a3340}
+.switch::after{content:"";position:absolute;left:8px;top:15px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .22s var(--spring)}
+.switch[aria-checked=true]::before{border-color:var(--focus);background:var(--focus)}
+.switch[aria-checked=true]::after{transform:translateX(18px)}
+.bar{height:6px;margin-top:10px;border-radius:4px;background:#2a3340;overflow:hidden}.bar i{display:block;height:100%;background:var(--light)}
+.pill{display:inline-flex;padding:2px 9px;border:1px solid rgba(88,166,255,.4);border-radius:20px;background:rgba(47,129,247,.16);color:#bfdbff;font-size:calc(12.5px*var(--ts))}
+.good{color:#56c26a}.slow{color:#e0ad3c}.bad{color:#ff8f88}
+.tone{display:block;width:100%;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--panel);text-align:left}
+.tone[aria-checked=true]{border-color:var(--focus);box-shadow:inset 0 0 0 1px var(--focus);background:rgba(47,129,247,.1)}
+.tone .h{display:flex;align-items:center;gap:10px;font-weight:600}.tone .s{display:block;margin-top:4px;color:var(--muted);font-size:calc(14.5px*var(--ts))}
+.tone .ex{display:block;margin-top:10px;padding:10px 12px;border-radius:9px;background:rgba(0,0,0,.25);font-size:calc(14.5px*var(--ts))}
+.welcome{justify-content:flex-end;padding-bottom:28px}
+.welcome .logo{width:84px;height:84px;border-radius:50%;margin-bottom:8px}
+.welcome h1{font-size:calc(32px*var(--ts));line-height:1.12;letter-spacing:-.02em}
+.step{display:flex;gap:14px;padding:16px;border-top:1px solid var(--border-soft)}
+.step:first-child{border-top:0}
+.step .n{display:grid;place-items:center;flex:none;width:28px;height:28px;border:1.5px solid var(--border);border-radius:50%;color:var(--muted);font-size:14px;font-weight:600}
+.step.done .n{border-color:var(--success);background:var(--success);color:#fff}
+.step.next .n{border-color:var(--light);color:var(--light)}
+.step .main{flex:1;min-width:0}.step .main>b{display:block;font-weight:600;line-height:28px}
+.step:not(.next) .btn.pri{border-color:var(--border);background:#1a2230}
+.step p{font-size:calc(14.5px*var(--ts))}.step .btn{margin-top:12px}
+.pick{display:flex;gap:8px;margin-top:10px}
+.pick button{flex:1;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:#0f1622;text-align:left;font-size:calc(14px*var(--ts))}
+.pick button small{display:block;color:var(--muted);font-size:calc(12.5px*var(--ts))}
+.pick [aria-pressed=true]{border-color:var(--focus);background:rgba(47,129,247,.14)}
+.foot{flex:none;padding:12px 16px 16px;border-top:1px solid var(--border-soft);background:rgba(13,17,23,.8)}
+.selbar{display:flex;gap:10px;flex:none;padding:8px 16px;border-top:1px solid var(--border-soft);background:var(--panel)}
+.selbar .btn{flex:1}
+.cb{display:grid;place-items:center;flex:none;width:24px;height:24px;border:2px solid var(--border);border-radius:6px;color:transparent}
+.cb.on{border-color:var(--focus);background:var(--focus);color:#fff}
+
+/* ---- sheets, dialogs, toast ---- */
+.scrim{position:absolute;inset:0 0 calc(var(--nav) + var(--kb));z-index:30;display:flex;align-items:flex-end;background:rgba(3,6,10,.6);animation:fade .18s var(--out)}
+@keyframes fade{from{opacity:0}}
+.sheet{width:100%;max-height:92%;overflow-y:auto;padding:20px 16px 20px;border-radius:20px 20px 0 0;border-top:1px solid var(--border);background:var(--panel);font-size:calc(16px*var(--ts));line-height:1.45;animation:up .24s var(--out)}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.sheet h2{margin:0 0 8px;font-size:calc(19px*var(--ts))}.sheet p{margin:0 0 12px;color:var(--muted)}
+.sheet form{display:grid;gap:14px}
+.sheet .acts{display:flex;gap:10px;margin-top:18px}.sheet .acts .btn{flex:1;padding-inline:8px}
+.sheet .full{max-height:300px;overflow-y:auto;margin:0 0 4px;color:var(--text);user-select:text;white-space:pre-wrap}
+.sees{display:grid;gap:12px;margin:14px 0 4px;padding:0;list-style:none}.sees li{display:flex;gap:12px}.sees svg{margin-top:2px;color:var(--light)}.sees .no svg{color:var(--muted)}
+.scrim.sys{align-items:center;padding:24px;z-index:45}
+.sysd{width:100%;padding:24px;border-radius:26px;background:#fff;color:#1b1d21;font-family:Roboto,var(--font);animation:fade .15s}
+.sysd h2{margin:0 0 10px;font-size:20px;font-weight:500;line-height:1.3}.sysd p{margin:0 0 12px;color:#50555d;font-size:14.5px;line-height:1.45}
+.sysd .col{display:grid;gap:8px;margin-top:16px}.sysd .col button{min-height:48px;border:0;border-radius:14px;background:#e6ecf7;color:#143a73;font-weight:500}
+.toast{position:absolute;left:50%;bottom:calc(var(--nav) + var(--kb) + 84px);z-index:55;max-width:300px;padding:11px 18px;border-radius:24px;background:#2b323c;color:#fff;font-size:14px;transform:translateX(-50%);opacity:0;transition:opacity .18s;pointer-events:none;text-align:center}
+.toast.on{opacity:1}
+
+/* ---- other people's apps and Android, kept plain ---- */
+.other{position:absolute;inset:0;display:flex;flex-direction:column;padding-top:34px;background:#fff;color:#1b1d21;font-family:Roboto,var(--font);font-size:16px;line-height:1.45}
+.other.dk{background:#131416;color:#e4e6e9}
+.other .ot{display:flex;align-items:center;gap:10px;flex:none;height:56px;padding:0 16px;font-size:20px}
+.other .ob{flex:1;min-height:0;overflow-y:auto;padding:12px 16px}
+.bub{width:fit-content;max-width:78%;margin:0 0 8px;padding:9px 14px;border-radius:18px;background:#eceff3}.dk .bub{background:#2a2d31}
+.bub.me{margin-left:auto;background:#d5e6d3}.dk .bub.me{background:#27462d}
+.compose{display:flex;align-items:flex-end;gap:8px;flex:none;padding:8px 10px}
+.of{flex:1;width:100%;min-height:48px;padding:12px 16px;border:1px solid #c9ced6;border-radius:24px;background:transparent;color:inherit;resize:none;outline:0;user-select:text;line-height:1.4}
+.dk .of{border-color:#454a52}.of.sq{border-radius:8px}.of.bare{border:0;padding:0;border-radius:0}
+.of.on{border-color:#5f7f5c}
+.snd{display:grid;place-items:center;flex:none;width:48px;height:48px;border:0;border-radius:50%;background:#3f7a45;color:#fff}
+.launch{position:absolute;inset:0;padding:90px 22px 0;background:linear-gradient(165deg,#31566b,#1d2c40 55%,#2c2436);color:#fff}
+.launch .clock{font-size:64px;font-weight:300;line-height:1}.launch .grid{position:absolute;inset:auto 18px 40px;display:grid;grid-template-columns:repeat(5,1fr)}
+.launch .grid button{display:grid;justify-items:center;gap:6px;border:0;background:none;color:#fff;font-size:12px}
+.launch .grid span{display:grid;place-items:center;width:54px;height:54px;border-radius:16px;overflow:hidden}.launch .grid img{width:54px;height:54px}
+.sysrow{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:8px 0;border:0;background:none;color:inherit;text-align:left}
+.sysrow small{display:block;color:#6a7078}.dk .sysrow small{color:#a0a6ae}.sysrow>span{flex:1}.sysrow img{width:40px;border-radius:50%}
+.sys-sw{width:50px;height:28px;border-radius:16px;background:#b9bec6;position:relative}.sys-sw::after{content:"";position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.sys-sw.on{background:#1f66d0}.sys-sw.on::after{left:26px}
+.other a{color:#1f66d0}
+.omenu{position:absolute;right:10px;top:84px;z-index:5;padding:6px 0;border-radius:10px;background:#fff;color:#1b1d21;box-shadow:0 6px 24px rgba(0,0,0,.28)}.omenu button{min-height:48px;padding:0 18px;border:0;background:none;font-size:15px}
+
+/* ---- the keyboard ---- */
+.kbd{position:absolute;inset:auto 0 var(--nav);z-index:40;display:none;flex-direction:column;gap:9px;height:258px;padding:10px 5px;background:#e4e7ec;color:#1b1d21;font-family:Roboto,var(--font)}
+.kbd.dk{background:#1c1e22;color:#e4e6e9}
+.phone.typing{--kb:258px}.phone.typing .kbd{display:flex}
+.kr{display:flex;justify-content:center;gap:6px;flex:1}
+.kr button{flex:0 1 33.5px;padding:0;border:0;border-radius:6px;background:#fff;font-size:21px}.kbd.dk .kr button{background:#383b41}
+.kr button:active{background:#c7cdd6}.kr .w{flex-basis:50px;display:grid;place-items:center;font-size:14px}.kr button.sp{flex:1}
+
+/* ---- the Loudio button ---- */
+.lb{--lv:0;--s:54px;position:absolute;z-index:50;display:none;width:60px;height:60px;touch-action:none;cursor:pointer;border:0;padding:0;background:none}
+.lb.show{display:grid;place-items:center;animation:pop .2s var(--spring)}
+@keyframes pop{from{opacity:0;transform:scale(.7)}}
+.lb .ring{position:absolute;inset:50%;width:var(--s);height:var(--s);margin:calc(var(--s)/-2);border-radius:50%;background:rgba(47,129,247,.34);transform:scale(calc(1 + var(--lv)*.75));opacity:0}
+.lb .face{position:relative;display:grid;place-items:center;width:var(--s);height:var(--s);border:1.5px solid rgba(255,255,255,.28);border-radius:50%;background:rgba(14,19,28,.94);color:#fff;box-shadow:0 3px 14px rgba(0,0,0,.35);transition:transform .16s var(--spring),background .14s}
+.lb.listening .ring{opacity:1}.lb.listening .face{background:var(--focus);border-color:transparent;transform:scale(1.12)}
+.lb.armed .face{background:var(--danger)}.lb.armed .ring{opacity:0}
+.lb.done .face{background:var(--success);border-color:transparent}
+.lb.error .face{border-color:var(--danger)}
+.lb.drag .face{transform:scale(1.1)}
+.dots{display:inline-flex;gap:4px}.dots i{width:6px;height:6px;border-radius:50%;background:#c4ccd6;animation:dot 1s ease-in-out infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,100%{opacity:.3}50%{opacity:1}}
+.lp{position:absolute;z-index:49;display:none;align-items:center;gap:12px;min-height:48px;max-width:300px;padding:8px 18px;border:1px solid rgba(255,255,255,.16);border-radius:26px;background:rgba(14,19,28,.96);color:var(--text);font-size:14px;line-height:1.35;box-shadow:0 6px 22px rgba(0,0,0,.4)}
+.lp.show{display:flex;animation:bo .2s var(--spring)}
+@keyframes bo{from{opacity:0;transform:translateY(6px) scale(.94)}}
+.lp.listening{border-color:rgba(47,129,247,.6)}.lp.error,.lp.armed{border-color:rgba(248,81,73,.7)}.lp.done{border-color:rgba(46,160,67,.6)}
+.lp .lv{display:inline-flex;align-items:center;gap:3px;height:22px}.lp .lv i{width:3px;height:22px;border-radius:2px;background:var(--light);transform:scaleY(.12)}
+.lp .t{min-width:30px;font-variant-numeric:tabular-nums}.lp .sl{display:flex;align-items:center;gap:2px;color:var(--muted);white-space:nowrap}
+.lp button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid rgba(255,255,255,.16);border-radius:22px;background:#1a2230;color:var(--text);white-space:nowrap}
+.lp button.x{width:44px;padding:0;justify-content:center}
+.lp.menu{flex-direction:column;align-items:stretch;gap:8px;padding:14px;border-radius:18px;width:238px}.lp.menu p{margin:0 2px 4px;color:var(--muted)}
+
+@media (max-width:1120px){.desk{grid-template-columns:270px minmax(0,1fr)}.side.right{display:none}.desk.info .side.right{display:block;position:fixed;inset:0 0 0 auto;width:330px;z-index:90}}
+@media (max-width:720px){
+ .desk{display:block}.side{display:none}
+ .desk.info .side.right{display:none}
+ .desk.ctrl .side.left{display:block;position:fixed;inset:0 0 44px;z-index:90}
+ .mid{display:block;height:calc(100dvh - 44px)}
+ .fit{width:100%;height:100%}.phone{width:100%;height:100%;border:0;border-radius:0;transform:none}
+ .mobile-bar{display:flex;position:fixed;inset:auto 0 0;z-index:95;height:44px;background:#0b0f15;border-top:1px solid var(--border-soft)}
+ .mobile-bar button{flex:1;border:0;background:none;color:var(--light);font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.dots i{opacity:.7}}
+</style>
+</head>
+<body>
+<div class="desk" id="desk">
+  <aside class="side left" id="left" aria-label="Mockup controls"></aside>
+  <main class="mid" id="mid">
+    <div class="fit"><div class="phone" id="phone">
+      <div class="status" id="status"><span>10:26</span><span class="r"><span class="mic-dot" title="Android shows this while the microphone is in use"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg><span>82%</span></span></div>
+      <div class="screen" id="screen"></div>
+      <div id="sheet"></div>
+      <div class="kbd" id="kbd" aria-hidden="true"></div>
+      <div class="lp" id="lp" role="status"></div>
+      <button class="lb rest" id="lb" aria-label="Loudio: hold to dictate"><span class="ring"></span><span class="face" id="face"></span></button>
+      <div class="toast" id="toast" role="status"></div>
+      <div class="navbar" id="navbar"><button data-act="back" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button data-act="launcher" aria-label="Phone home screen"><i></i></button><button data-act="switch" aria-label="Switch between Loudio and Messages"><i class="sq"></i></button></div>
+    </div></div>
+  </main>
+  <aside class="side right" id="right" aria-label="Notes on this screen"></aside>
+  <div class="mobile-bar"><button data-desk="ctrl">Mockup controls</button></div>
+</div>
+<script>
+(()=>{
+const ICONS={"arrow-left":"<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>","mic":"<path d=\"M12 19v3\"/><path d=\"M19 10v2a7 7 0 0 1-14 0v-2\"/><rect x=\"9\" y=\"2\" width=\"6\" height=\"13\" rx=\"3\"/>","check":"<path d=\"M20 6 9 17l-5-5\"/>","copy":"<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>","x":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>","search":"<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>","trash-2":"<path d=\"M10 11v6\"/><path d=\"M14 11v6\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M3 6h18\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>","plus":"<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>","chevron-right":"<path d=\"m9 18 6-6-6-6\"/>","send":"<path d=\"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z\"/><path d=\"m21.854 2.147-10.94 10.939\"/>","ellipsis-vertical":"<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"5\" r=\"1\"/><circle cx=\"12\" cy=\"19\" r=\"1\"/>","share-2":"<circle cx=\"18\" cy=\"5\" r=\"3\"/><circle cx=\"6\" cy=\"12\" r=\"3\"/><circle cx=\"18\" cy=\"19\" r=\"3\"/><line x1=\"8.59\" x2=\"15.42\" y1=\"13.51\" y2=\"17.49\"/><line x1=\"15.41\" x2=\"8.59\" y1=\"6.51\" y2=\"10.49\"/>","arrow-big-up":"<path d=\"M9 13a1 1 0 0 0-1-1H5.061a1 1 0 0 1-.75-1.811l6.836-6.835a1.207 1.207 0 0 1 1.707 0l6.835 6.835a1 1 0 0 1-.75 1.811H16a1 1 0 0 0-1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z\"/>","delete":"<path d=\"M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z\"/><path d=\"m12 9 6 6\"/><path d=\"m18 9-6 6\"/>","corner-down-left":"<path d=\"M20 4v7a4 4 0 0 1-4 4H4\"/><path d=\"m9 10-5 5 5 5\"/>","triangle-alert":"<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>","chevron-left":"<path d=\"m15 18-6-6 6-6\"/>","clipboard-paste":"<path d=\"M11 14h10\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v1.344\"/><path d=\"m17 18 4-4-4-4\"/><path d=\"M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113\"/><rect x=\"8\" y=\"2\" width=\"8\" height=\"4\" rx=\"1\"/>","house":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>","history":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>","book-text":"<path d=\"M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20\"/><path d=\"M8 11h8\"/><path d=\"M8 7h6\"/>","settings":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>","square":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/>","globe":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"/><path d=\"M2 12h20\"/>","notebook-pen":"<path d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4\"/><path d=\"M2 6h4\"/><path d=\"M2 10h4\"/><path d=\"M2 14h4\"/><path d=\"M2 18h4\"/><path d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\"/>","message-circle":"<path d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719\"/>","wifi":"<path d=\"M12 20h.01\"/><path d=\"M2 8.82a15 15 0 0 1 20 0\"/><path d=\"M5 12.859a10 10 0 0 1 14 0\"/><path d=\"M8.5 16.429a5 5 0 0 1 7 0\"/>"};
+const LOGO="data:image/png;base64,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";
+"use strict";
+const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ic=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+
+/* ---------- state ---------- */
+const MODELS=[
+  {id:"tiny",size:78,fit:"good",fitText:"Fastest on this phone",wait:3400,time:"3.2 to 3.6 s",note:"More mistakes with names and accents."},
+  {id:"base",size:148,fit:"slow",fitText:"Slower, fewer mistakes",wait:7600,time:"7.6 to 8.0 s",note:"Better with names and accents."},
+  {id:"small",size:488,fit:"bad",fitText:"Likely too slow here",wait:15000,time:"not measured",note:"For phones with 8 GB of memory or more."}];
+const SAMPLES=["um I'm running ten minutes late, can you start without me?","Could you send me the report by Thursday morning at 10?","let's move the the review to Wednesday afternoon","uh the flat pack build is ready for testing","I'll call you when I reach the station"];
+const fresh=()=>({
+  app:"loudio",page:"welcome",words:"dictionary",sys:"list",onboarded:false,
+  mic:false,service:false,unrestricted:false,battery:false,killed:false,
+  models:{},using:"base",down:null,
+  tone:"exact",langs:["English","Hindi"],keep:true,vibrate:true,
+  hist:[
+    {id:1,text:"Could you send me the report by Thursday morning at 10, and copy Priya on it? Thanks.",at:"Today, 10:12"},
+    {id:2,text:"The Flatpak build is ready for testing.",at:"Today, 09:40"},
+    {id:3,text:"Two things for the weekend: book the train before the fares go up, and ask the electrician whether he can come on Saturday instead of Sunday, because we are out in the morning and I would rather be at home when he is here.",at:"Yesterday, 19:05"},
+    {id:4,text:"Let's move the review to Wednesday afternoon.",at:"Yesterday, 07:20"}],
+  dict:[{w:"Supabase"},{w:"Flatpak",h:"flat pack"},{w:"Priya"}],
+  snips:[{t:"my email address",x:"you@example.com"},{t:"intro line",x:"Hi, thanks for reaching out. I will get back to you today."}],
+  chat:[["Are you on your way?",0],["Leaving now",1],["The others are already here, shall we start?",0]],
+  drafts:{},query:"",sel:null,confirm:false});
+let S=fresh();
+/* Choices about the design and the pretend phone: kept through a reset. */
+const O={size:54,side:"right",y:null,others:"light",android:12,speed:"real",outcome:"ok",say:"",ts:1,tab:"screen"};
+let field=null,lastText="",sampleAt=0;
+
+const micOk=()=>S.mic, model=()=>MODELS.find(m=>m.id===S.using);
+const ready=()=>S.mic&&S.service&&!S.killed&&S.models[S.using];
+const problems=()=>[!S.mic&&["The microphone is not allowed","Loudio cannot hear you until you allow it."],(!S.service||S.killed)&&["The Loudio button is off",S.killed?"The phone stopped it in the background.":"Turn it on to dictate in other apps."],!S.models[S.using]&&["No speech model yet","Loudio needs one to turn speech into text."]].filter(Boolean);
+function finishSetup(){Object.assign(S,{mic:true,service:true,unrestricted:true,battery:true,killed:false,onboarded:true});S.models.base=true;S.using=S.models[S.using]?S.using:"base";}
+
+/* ---------- Loudio's screens ---------- */
+const top=(t,extra="",back=false)=>`<header class="top ${back?"back":""}">${back?`<button class="ib" data-act="back" aria-label="Back">${ic("arrow-left",22)}</button>`:""}<h1>${t}</h1>${extra}</header>`;
+const tabbar=()=>field||S.sel?"":`<nav class="tabbar" aria-label="Pages">${[["home","house","Home"],["history","history","History"],["words","book-text","Words"],["settings","settings","Settings"]].map(([p,i,l])=>`<button data-page="${p}" ${S.page===p?'aria-current="page"':""}><span>${ic(i,21)}</span>${l}</button>`).join("")}</nav>`;
+const sw=(act,on,label)=>`<button class="switch" role="switch" aria-checked="${!!on}" aria-label="${label}" data-act="${act}"></button>`;
+const mini=()=>`<span class="mini">${ic("mic",14)}</span>`;
+const histRow=(e,sel)=>`<li><div class="row" role="button" tabindex="0" data-entry="${e.id}">${sel?`<span class="cb ${S.sel.has(e.id)?"on":""}">${ic("check",16)}</span>`:""}<span class="main"><span class="clamp">${esc(e.text)}</span><span class="meta">${e.at}</span></span>${sel?"":`<button class="ib" data-act="copy" data-id="${e.id}" aria-label="Copy text">${ic("copy",19)}</button>`}</div></li>`;
+
+const P={
+welcome:()=>`<div class="body welcome enter"><img class="logo" src="${LOGO}" alt=""><h1>Speak instead of typing</h1><p>Hold a button, talk, and let go. Your words are typed into the app you are using.</p><p>It all happens on this phone. No account, and nothing you say is uploaded.</p><button class="btn pri wide" data-page="setup" style="margin-top:12px">Set up Loudio</button></div>`,
+
+setup:()=>{
+  const m=MODELS.filter(x=>x.id!=="small"), d=S.down, has=S.models[S.using];
+  const steps=[
+    [S.mic,"Microphone","To hear you while you dictate, and at no other time.",`<button class="btn pri small" data-act="askmic">Allow microphone</button>`],
+    [S.service&&!S.killed,"Loudio button",S.killed?"The phone stopped it in the background. Turn it on again, then do step 4 so it stays on.":"An accessibility service shows the button over other apps and types for you.",`<button class="btn pri small" data-act="askservice">Turn on</button>`],
+    [has,"Speech model",has?`${S.using} is on this phone.`:"Turns speech into text on this phone. Use Wi-Fi if you can.",
+      d?`<div class="bar"><i id="dl" style="width:${d.p}%"></i></div><p id="dlt" style="margin-top:6px">${Math.round(d.mb*d.p/100)} of ${d.mb} MB</p><button class="btn small" data-act="canceldl">Cancel</button>`
+      :`<div class="pick">${m.map(x=>`<button data-act="pick" data-id="${x.id}" aria-pressed="${S.using===x.id}">${x.id==="tiny"?"Faster":"More accurate"}<small>${x.id}, ${x.size} MB</small></button>`).join("")}</div><button class="btn pri small" data-act="download" data-id="${S.using}">Download ${model().size} MB</button>`],
+    [S.battery,"Stay on in the background","Some phones switch the button off to save battery. This stops that.",`<button class="btn small" data-act="askbattery">Allow</button>`]];
+  const next=steps.findIndex(s=>!s[0]);
+  return top("Set up Loudio","",S.onboarded)+`<div class="body enter"><div class="list">${steps.map(([ok,t,h,b],i)=>`<div class="step ${ok?"done":i===next?"next":""}"><span class="n">${ok?ic("check",17):i+1}</span><div class="main"><b>${t}</b><p>${h}</p>${ok?"":b}</div></div>`).join("")}</div></div><div class="foot"><button class="btn pri wide" data-page="${S.onboarded?"home":"try"}" ${ready()?"":"disabled"}>${S.onboarded?"Done":"Try it"}</button></div>`},
+
+try:()=>top("Try it","",true)+`<div class="body enter"><p>Tap the box. Then hold ${mini()}, say a sentence, and let go.</p><textarea class="fld" rows="5" data-field="try" aria-label="Practice box" placeholder="Your words appear here"></textarea><p>Tap the button twice to talk without holding it. Slide away from the edge to cancel.</p></div><div class="foot"><button class="btn pri wide" data-act="finish">${S.onboarded?"Done":"Go to Home"}</button></div>`,
+
+home:()=>{const p=problems();return `<header class="top"><img class="logo" src="${LOGO}" alt=""><h1>Loudio</h1></header><div class="body enter">${p.length?`<section class="card warn"><h2>${p[0][0]}</h2><p>${p[0][1]}${p.length>1?` ${p.length-1} more to fix.`:""}</p><button class="btn pri" data-page="setup">Fix it</button></section>`:`<section class="card"><h2>Dictate anywhere</h2><p>Tap a text field in any app. Hold ${mini()}, speak, and let go. Tap it twice to talk without holding.</p><button class="btn" data-page="try">Practise</button></section>`}
+  <div class="headrow"><h2>Recent</h2>${S.hist.length?`<button class="txtbtn" data-page="history">See all</button>`:""}</div>
+  ${S.hist.length?`<ul class="list">${S.hist.slice(0,4).map(e=>histRow(e)).join("")}</ul>`:`<div class="empty"><strong>Nothing yet</strong><br>What you dictate shows up here, as text.</div>`}</div>${tabbar()}`},
+
+history:()=>{
+  const sel=S.sel;
+  return (sel?`<header class="top back"><button class="ib" data-act="endsel" aria-label="Stop selecting">${ic("x",22)}</button><h1>${sel.size} selected</h1><button class="txtbtn" data-act="selall">Select all</button></header>`:top("History"))+
+  `<div class="body enter">${S.keep?"":`<section class="card"><p style="margin:0">New dictations are not being kept.</p><button class="btn small" data-act="keep">Keep them</button></section>`}
+  ${sel||!S.hist.length?"":`<div class="search">${ic("search",20)}<input class="fld" data-field="query" aria-label="Search history" placeholder="Search" value="${esc(S.query)}"></div>`}<div id="results">${histList()}</div></div>`+
+  (sel?`<div class="selbar">${S.confirm?`<button class="btn" data-act="keepsel">Keep</button><button class="btn danger" data-act="delsel">Delete ${sel.size} ${sel.size===1?"entry":"entries"}</button>`:`<button class="btn danger" data-act="asksel" ${sel.size?"":"disabled"}>${ic("trash-2",18)}Delete</button>`}</div>`:tabbar())},
+
+words:()=>top("Words")+`<div class="body enter"><div class="seg2" role="tablist">${["dictionary","snippets","tone"].map(w=>`<button role="tab" data-words="${w}" aria-selected="${S.words===w}">${w[0].toUpperCase()+w.slice(1)}</button>`).join("")}</div>${({
+  dictionary:()=>`<p>Names and unusual words, spelled the way you spell them.</p><button class="btn pri wide" data-act="addword">${ic("plus",19)}Add a word</button>${S.dict.length?`<ul class="list">${S.dict.map((d,i)=>`<li><button class="row" data-act="editword" data-id="${i}"><span class="main">${esc(d.w)}${d.h?`<span class="hint">Replaces “${esc(d.h)}”</span>`:""}</span><span class="end">${ic("chevron-right",19)}</span></button></li>`).join("")}</ul>`:`<div class="empty"><strong>Nothing here yet</strong><br>Words you add show up in this list.</div>`}`,
+  snippets:()=>`<p>Say a short phrase and Loudio types the long text.</p><button class="btn pri wide" data-act="addsnip">${ic("plus",19)}Add a snippet</button>${S.snips.length?`<ul class="list">${S.snips.map((d,i)=>`<li><button class="row" data-act="editsnip" data-id="${i}"><span class="main">“${esc(d.t)}”<span class="hint clamp" style="-webkit-line-clamp:2">${esc(d.x)}</span></span><span class="end">${ic("chevron-right",19)}</span></button></li>`).join("")}</ul>`:`<div class="empty"><strong>No snippets yet</strong><br>Snippets you add show up in this list.</div>`}`,
+  tone:()=>`<p>How Loudio tidies what you say before typing it.</p><div role="radiogroup" aria-label="Tone" style="display:grid;gap:12px">${[["exact","Exact","What the speech engine heard, word for word.","Um, can you send me the the report by uh Friday?"],["light","Light","Takes out “um”, “uh” and repeated words. Rewords nothing.","Can you send me the report by Friday?"]].map(([id,t,s,x])=>`<button class="tone" role="radio" aria-checked="${S.tone===id}" data-tone="${id}"><span class="h">${t}${S.tone===id?'<span class="pill">In use</span>':""}</span><span class="s">${s}</span><span class="ex">${x}</span></button>`).join("")}</div><p>Clearer and Shorter need a second, larger model. They work in Loudio on a computer.</p>`})[S.words]()}</div>${tabbar()}`,
+
+settings:()=>top("Settings")+`<div class="body enter">
+  <section><h3 class="gt">Dictation</h3><div class="list">
+   <div class="row"><span class="main">Loudio button<span class="hint">${S.service&&!S.killed?"Shows when you tap a text field":"Off"}</span></span>${sw("service",S.service&&!S.killed,"Loudio button")}</div>
+   <button class="row" data-act="look"><span class="main">Button size and side<span class="hint">${({46:"Small",54:"Medium",60:"Large"})[O.size]}, on the ${O.side}</span></span><span class="end">${ic("chevron-right",19)}</span></button>
+   <div class="row"><span class="main">Vibrate when listening starts</span>${sw("vibrate",S.vibrate,"Vibrate when listening starts")}</div></div></section>
+  <section><h3 class="gt">Speech</h3><div class="list">
+   <button class="row" data-page="languages"><span class="main">Languages you speak<span class="hint">${S.langs.join(", ")}</span></span><span class="end">${ic("chevron-right",19)}</span></button>
+   <button class="row" data-page="models"><span class="main">Speech model<span class="hint">${S.models[S.using]?S.using:"None downloaded"}</span></span><span class="end">${ic("chevron-right",19)}</span></button></div></section>
+  <section><h3 class="gt">Privacy</h3><div class="list">
+   <div class="row"><span class="main">Keep dictation history<span class="hint">Text only, never sound</span></span>${sw("keep",S.keep,"Keep dictation history")}</div>
+   <button class="row" data-page="privacy"><span class="main">What Loudio can see</span><span class="end">${ic("chevron-right",19)}</span></button></div></section>
+  <section><h3 class="gt">This phone</h3><div class="list">
+   <button class="row" data-page="setup"><span class="main">Setup<span class="hint ${problems().length?"slow":""}">${problems().length?problems()[0][0]:S.battery?"Everything is on":"Ready. Background use is not allowed yet"}</span></span><span class="end">${ic("chevron-right",19)}</span></button>
+   <button class="row" data-act="bank"><span class="main">A banking app will not open<span class="hint">What to do</span></span><span class="end">${ic("chevron-right",19)}</span></button></div></section>
+  </div>${tabbar()}`,
+
+models:()=>top("Speech model","",true)+`<div class="body enter"><p>One is used at a time. The times are for ten seconds of speech on this phone.</p>${MODELS.map(m=>{const on=S.using===m.id&&S.models[m.id],d=S.down&&S.down.id===m.id;return `<section class="card"><h2 style="display:flex;gap:10px;align-items:center">${m.id}${on?'<span class="pill">In use</span>':""}</h2><p><span class="${m.fit}">${m.fitText}</span><br>${m.size} MB, ${m.time}<br>${m.note}</p>${d?`<div class="bar"><i id="dl" style="width:${S.down.p}%"></i></div><p id="dlt">${Math.round(S.down.mb*S.down.p/100)} of ${S.down.mb} MB</p><button class="btn small" data-act="canceldl">Cancel</button>`:on?"":S.models[m.id]?`<div style="display:flex;gap:10px"><button class="btn pri small" data-act="use" data-id="${m.id}">Use this</button><button class="btn small" data-act="delmodel" data-id="${m.id}">Delete</button></div>`:`<button class="btn small" data-act="download" data-id="${m.id}" ${S.down?"disabled":""}>Download</button>`}</section>`}).join("")}</div>`,
+
+languages:()=>top("Languages you speak","",true)+`<div class="body enter"><p>Loudio listens for these only, so it does not mistake one language for another.</p><ul class="list">${["English","Hindi","Bengali","Marathi","Tamil","Telugu","Gujarati","Urdu"].map(l=>`<li><button class="row" role="checkbox" aria-checked="${S.langs.includes(l)}" data-lang="${l}"><span class="main">${l}</span><span class="end"><span class="cb ${S.langs.includes(l)?"on":""}">${ic("check",16)}</span></span></button></li>`).join("")}</ul></div>`,
+
+privacy:()=>top("What Loudio can see","",true)+`<div class="body enter">${sees()}<p>Android warns that an accessibility service can view and control the whole screen. That is the same warning for every such app. Loudio uses it for the text field you dictate into.</p></div>`
+};
+const sees=()=>`<ul class="sees"><li>${ic("check")}<span>The text field you tap, so it can type at your cursor</span></li><li>${ic("check")}<span>Your voice, from when you start talking until you stop</span></li><li class="no">${ic("x")}<span>Never password fields. The button hides there</span></li><li class="no">${ic("x")}<span>No recordings are kept, and nothing you say leaves the phone</span></li></ul>`;
+function histList(){const q=S.query.trim().toLowerCase(),r=S.hist.filter(e=>e.text.toLowerCase().includes(q));
+  return !S.hist.length?`<div class="empty"><strong>Nothing yet</strong><br>What you dictate shows up here, as text.</div>`:r.length?`<ul class="list">${r.map(e=>histRow(e,S.sel)).join("")}</ul>${S.sel?"":`<p class="meta" style="margin-top:12px">Press and hold an entry to delete several.</p>`}`:`<div class="empty"><strong>No match</strong><br>Nothing matches that search.</div>`}
+
+/* ---------- other apps and Android ---------- */
+const dk=()=>O.others==="dark"?"dk":"";
+const A={
+launcher:()=>`<div class="launch"><div class="clock">10:26</div><div>Sunday, 13 December</div><div class="grid">${[["messages","message-circle","#3f7a45","Messages"],["notes","notebook-pen","#b98a1d","Notes"],["browser","globe","#4765a8","Browser"],["system","settings","#5a636e","Settings"]].map(([a,i,c,l])=>`<button data-app="${a}"><span style="background:${c}">${ic(i,26)}</span>${l}</button>`).join("")}<button data-app="loudio"><span><img src="${LOGO}" alt=""></span>Loudio</button></div></div>`,
+messages:()=>`<div class="other ${dk()}"><div class="ot">Priya</div><div class="ob" id="chat">${S.chat.map(([t,me])=>`<div class="bub ${me?"me":""}">${esc(t)}</div>`).join("")}</div><div class="compose"><textarea class="of" rows="1" data-field="msg" aria-label="Message" placeholder="Message"></textarea><button class="snd" data-act="sendmsg" aria-label="Send">${ic("send",20)}</button></div></div>`,
+notes:()=>`<div class="other ${dk()}"><div class="ob" style="display:flex;flex-direction:column;gap:10px;padding:16px 20px"><input class="of bare" style="font-size:24px;flex:none" data-field="title" aria-label="Title" placeholder="Title"><textarea class="of bare" data-field="note" aria-label="Note" placeholder="Note"></textarea></div></div>`,
+browser:()=>`<div class="other ${dk()}"><div class="ot"><input class="of" style="min-height:42px;padding:8px 16px;font-size:15px" data-field="url" aria-label="Address" value="shop.example.com/sign-in"></div><div class="ob" style="display:grid;gap:14px;align-content:start;padding-top:24px"><div style="font-size:22px">Sign in</div><input class="of sq" data-field="email" aria-label="Email" placeholder="Email"><input class="of sq" type="password" data-field="pass" data-secret aria-label="Password" placeholder="Password"><div style="opacity:.7;font-size:14px">Tap the password box: the Loudio button goes away.</div></div></div>`,
+system:()=>({
+  list:`<div class="other ${dk()}"><div class="ot">Accessibility</div><div class="ob"><div style="opacity:.7;font-size:14px">Downloaded apps</div><button class="sysrow" data-sys="detail"><img src="${LOGO}" alt=""><span>Loudio dictation<small>${S.service&&!S.killed?"On":"Off"}</small></span></button></div></div>`,
+  detail:`<div class="other ${dk()}"><div class="ot">Loudio dictation</div><div class="ob"><button class="sysrow" data-act="systoggle"><span>Use Loudio dictation</span><i class="sys-sw ${S.service&&!S.killed?"on":""}"></i></button><p style="opacity:.75;font-size:14.5px">Shows a microphone button while a text field has focus. Hold it and speak, and Loudio types what you said into that field. Speech is processed on this phone and is not sent anywhere. Password fields are ignored.</p></div></div>`,
+  info:`<div class="other ${dk()}"><div class="ot"><span style="flex:1">App info</span><button class="ib" style="color:inherit" data-act="infomenu" aria-label="More options">${ic("ellipsis-vertical",22)}</button></div><div class="ob"><div class="sysrow"><img src="${LOGO}" alt=""><span>Loudio<small>Installed</small></span></div><div class="sysrow"><span>Permissions<small>${S.mic?"Microphone":"None allowed"}</small></span></div><div class="sysrow"><span>App battery usage<small>${S.battery?"Unrestricted":"Optimised"}</small></span></div></div><div id="im"></div></div>`})[S.sys]};
+
+/* ---------- drawing ---------- */
+let lastView="";
+function render(){
+  const v=S.app+S.page+S.words+S.sys, scr=$("#screen"), keep=lastView===v&&scr.querySelector(".body,.ob"), y=keep?keep.scrollTop:0;
+  const fid=field&&field.isConnected&&scr.contains(field)?field.dataset.field:null;
+  scr.innerHTML=S.app==="loudio"?`<div class="app">${P[S.page]()}</div>`:A[S.app]();
+  scr.querySelectorAll("[data-field]").forEach(f=>{f.setAttribute("inputmode","none");f.autocomplete="off";f.spellcheck=false;if(S.drafts[f.dataset.field]!=null)f.value=S.drafts[f.dataset.field]});
+  const b=scr.querySelector(".body,.ob");
+  if(keep&&b){b.scrollTop=y;scr.querySelector(".enter")?.classList.remove("enter")}
+  if(lastView!==v&&!sheetOpen())field=null;
+  else if(fid){field=scr.querySelector(`[data-field="${fid}"]`);field?.classList.add("on")}
+  const box=scr.querySelector('[data-field="msg"]');if(box){box.style.height="auto";box.style.height=Math.min(130,box.scrollHeight+2)+"px"}
+  const c=$("#chat"); if(c)c.scrollTop=c.scrollHeight;
+  lastView=v; chrome(); panels();
+}
+function chrome(){
+  const ph=$("#phone"), lightApp=!["loudio","launcher"].includes(S.app)&&O.others==="light";
+  $("#status").classList.toggle("dark",lightApp); $("#navbar").classList.toggle("light",lightApp);
+  $("#kbd").classList.toggle("dk",S.app==="loudio"||O.others==="dark");
+  ph.style.setProperty("--ts",O.ts); ph.classList.toggle("typing",!!field);
+  button();
+}
+function fit(){const m=$("#mid"),k=innerWidth<=720?1:Math.min(1,(m.clientHeight-24)/893,(m.clientWidth-24)/413);document.documentElement.style.setProperty("--k",k);button()}
+
+/* ---------- sheets and dialogs ---------- */
+const sheetOpen=()=>!!$("#sheet").innerHTML;
+function sheet(html){field=null;$("#sheet").innerHTML=`<div class="scrim" data-scrim><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;prep();chrome()}
+function sys(title,text,buttons){field=null;$("#sheet").innerHTML=`<div class="scrim sys"><div class="sysd" role="alertdialog"><h2>${title}</h2>${text?`<p>${text}</p>`:""}<div class="col">${buttons.map(([l,a])=>`<button data-act="${a}">${l}</button>`).join("")}</div></div></div>`;chrome()}
+function prep(){$("#sheet").querySelectorAll("[data-field]").forEach(f=>{f.setAttribute("inputmode","none");f.autocomplete="off";f.spellcheck=false})}
+function closeSheet(){$("#sheet").innerHTML="";field=null;chrome()}
+let toastT;function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove("on"),2200)}
+
+const wordSheet=(i,w="",h="")=>sheet(`<h2>${i==null?"Add a word":"Change a word"}</h2><form data-form="word" data-id="${i??""}"><label><span class="lab">Word or phrase</span><input class="fld" data-field="w" value="${esc(w)}" placeholder="Supabase"></label><label><span class="lab">Often misheard as (optional)</span><input class="fld" data-field="h" value="${esc(h)}" placeholder="super base"></label><div class="acts">${i==null?`<button type="button" class="btn" data-act="close">Cancel</button>`:`<button type="button" class="btn danger" data-act="delword" data-id="${i}">Delete</button>`}<button class="btn pri">Save</button></div></form>`);
+const snipSheet=(i,t="",x="")=>sheet(`<h2>${i==null?"Add a snippet":"Change a snippet"}</h2><form data-form="snip" data-id="${i??""}"><label><span class="lab">When I say</span><input class="fld" data-field="t" value="${esc(t)}" placeholder="my email address"></label><label><span class="lab">Type this</span><textarea class="fld" rows="3" data-field="x" placeholder="you@example.com">${esc(x)}</textarea></label><div class="acts">${i==null?`<button type="button" class="btn" data-act="close">Cancel</button>`:`<button type="button" class="btn danger" data-act="delsnip" data-id="${i}">Delete</button>`}<button class="btn pri">Save</button></div></form>`);
+const lookSheet=()=>sheet(`<h2>Button size and side</h2><div style="display:grid;gap:16px"><div><span class="lab">Size</span><div class="seg2">${[[46,"Small"],[54,"Medium"],[60,"Large"]].map(([v,l])=>`<button data-look="size" data-v="${v}" aria-selected="${O.size===v}">${l}</button>`).join("")}</div></div><div><span class="lab">Side</span><div class="seg2">${[["left","Left"],["right","Right"]].map(([v,l])=>`<button data-look="side" data-v="${v}" aria-selected="${O.side===v}">${l}</button>`).join("")}</div></div></div><p style="margin-top:14px">You can also drag the button to move it.</p><div class="acts"><button class="btn pri" data-act="close">Done</button></div>`);
+
+/* ---------- actions ---------- */
+function go(page){if(S.app!=="loudio")S.app="loudio";S.page=page;S.sel=null;S.confirm=false;if(page!=="history")S.query="";closeSheet();render()}
+function openApp(a){S.app=a;if(a==="system")S.sys="list";closeSheet();render()}
+let dlT;
+const ACT={
+  back(){
+    if(D.mode==="free"||D.mode==="listening")return cancel();
+    if(D.mode==="menu")return rest();
+    if(sheetOpen())return closeSheet(); if(field){field=null;return render()}
+    if(S.sel)return ACT.endsel();
+    if(S.app==="system"){if(S.sys==="detail"){S.sys="list";return render()}return go(S.onboarded?"settings":"setup")}
+    if(S.app==="loudio"){const up={setup:S.onboarded?"home":"welcome",try:S.onboarded?"home":"setup",models:"settings",languages:"settings",privacy:"settings",history:"home",words:"home",settings:"home"}[S.page];if(up)return go(up)}
+    openApp("launcher")},
+  launcher(){openApp("launcher")}, switch(){openApp(S.app==="messages"?"loudio":"messages")}, close(){closeSheet();render()},
+  askmic(){sys("Allow Loudio to record audio?","",[["While using the app","micyes"],["Only this time","micyes"],["Don't allow","close"]])},
+  micyes(){S.mic=true;closeSheet();render()},
+  askservice(){sheet(`<h2>Before you turn it on</h2><p>Loudio uses Android's accessibility service to show its button and type for you.</p>${sees()}<div class="acts"><button class="btn" data-act="close">Not now</button><button class="btn pri" data-act="opensys">Open settings</button></div>`)},
+  opensys(){closeSheet();S.app="system";S.sys="detail";render()},
+  service(){if(S.service&&!S.killed){S.service=false;render();toast("The Loudio button is off")}else ACT.askservice()},
+  systoggle(){
+    if(S.service&&!S.killed){S.service=false;return render()}
+    if(O.android===13&&!S.unrestricted)return sys("Restricted setting","For your security, this setting is currently unavailable.",[["OK","blocked"]]);
+    sys("Allow Loudio dictation to have full control of your device?","View and control screen<br>View and perform actions",[["Allow","serviceyes"],["Deny","close"]])},
+  blocked(){S.app="loudio";S.page="setup";render();sheet(`<h2>Android blocked this</h2><p>It does so for apps installed by hand. To unlock it, open App info, tap the three dots at the top, and choose Allow restricted settings.</p><div class="acts"><button class="btn" data-act="close">Not now</button><button class="btn pri" data-act="appinfo">Open App info</button></div>`)},
+  appinfo(){closeSheet();S.app="system";S.sys="info";render()},
+  infomenu(){const m=$("#im");m.innerHTML=m.innerHTML?"":`<div class="omenu"><button data-act="unrestrict">Allow restricted settings</button></div>`},
+  unrestrict(){S.unrestricted=true;S.sys="detail";render();toast("Restricted settings allowed for Loudio")},
+  serviceyes(){S.service=true;S.killed=false;closeSheet();go(S.onboarded&&!problems().length?"home":"setup");toast("The Loudio button is on")},
+  askbattery(){sys("Let Loudio always run in the background?","This may use more battery.",[["Allow","batteryyes"],["Deny","close"]])},
+  batteryyes(){S.battery=true;closeSheet();render()},
+  pick(b){S.using=b.dataset.id;render()},
+  download(b){const m=MODELS.find(x=>x.id===b.dataset.id);S.down={id:m.id,mb:m.size,p:0};render();clearInterval(dlT);
+    dlT=setInterval(()=>{const d=S.down;if(!d)return clearInterval(dlT);d.p+=2.5;if(d.p>=100){clearInterval(dlT);S.models[d.id]=true;if(!S.models[S.using])S.using=d.id;S.down=null;if(S.app==="loudio"&&["setup","models","home","settings"].includes(S.page))render();return}
+      const i=$("#dl");if(i){i.style.width=d.p+"%";$("#dlt").textContent=`${Math.round(d.mb*d.p/100)} of ${d.mb} MB`}},90)},
+  canceldl(){clearInterval(dlT);S.down=null;render()}, use(b){S.using=b.dataset.id;render()}, delmodel(b){delete S.models[b.dataset.id];render()},
+  finish(){S.onboarded=true;go("home")},
+  copy(b){const e=S.hist.find(x=>x.id==b.dataset.id);navigator.clipboard?.writeText(e.text).catch(()=>{});toast("Copied")},
+  share(){sys("Share text","Android's own share menu opens here.",[["Close","close"]])},
+  delentry(b){S.hist=S.hist.filter(x=>x.id!=b.dataset.id);closeSheet();render();toast("Deleted")},
+  fixword(){wordSheet(null)},
+  endsel(){S.sel=null;S.confirm=false;render()}, selall(){S.sel=new Set(S.hist.map(e=>e.id));S.confirm=false;render()},
+  asksel(){S.confirm=true;render()}, keepsel(){S.confirm=false;render()}, delsel(){const n=S.sel.size;S.hist=S.hist.filter(e=>!S.sel.has(e.id));ACT.endsel();toast(n===1?"1 entry deleted":`${n} entries deleted`)},
+  keep(){S.keep=!S.keep;render()}, vibrate(){S.vibrate=!S.vibrate;render()}, look(){lookSheet()},
+  bank(){sheet(`<h2>A banking app will not open</h2><p>Some banking and payment apps refuse to run while any accessibility service is on. Turn the Loudio button off, use the app, then turn it on again here.</p><div class="acts"><button class="btn" data-act="close">Close</button><button class="btn pri" data-act="service" ${S.service&&!S.killed?"":"disabled"}>Turn the button off</button></div>`)},
+  addword(){wordSheet(null)}, editword(b){const d=S.dict[b.dataset.id];wordSheet(+b.dataset.id,d.w,d.h)}, delword(b){S.dict.splice(b.dataset.id,1);closeSheet();render()},
+  addsnip(){snipSheet(null)}, editsnip(b){const d=S.snips[b.dataset.id];snipSheet(+b.dataset.id,d.t,d.x)}, delsnip(b){S.snips.splice(b.dataset.id,1);closeSheet();render()},
+  sendmsg(){const t=(S.drafts.msg||"").trim();if(t){S.chat.push([t,1]);S.drafts.msg="";render()}},
+  free(){startListening(true)}, stopfree(){finishSpeech()}, cancel(){cancel()},
+  pastelast(){if(lastText&&field)insert(field,lastText);rest()}
+};
+function entrySheet(e){sheet(`<div class="full">${esc(e.text)}</div><p class="meta">${e.at}</p><div class="acts"><button class="btn" data-act="copy" data-id="${e.id}">${ic("copy",18)}Copy</button><button class="btn" data-act="share">${ic("share-2",18)}Share</button></div><div class="acts" style="margin-top:10px"><button class="btn" data-act="fixword">Fix a word</button><button class="btn danger" data-act="delentry" data-id="${e.id}">Delete</button></div>`)}
+
+/* ---------- typing ---------- */
+function insert(f,text){
+  const a=f.selectionStart??f.value.length,b=f.selectionEnd??a,before=f.value.slice(0,a);
+  let t=text;
+  if(before&&!/[\s(\[“"'/@#-]$/.test(before))t=" "+t;
+  if(before.trim()&&!/[.!?:\n]\s*$/.test(before)&&!/^\s*(I\b|I'|[A-Z]{2})/.test(t)&&!S.dict.some(d=>t.trim().startsWith(d.w)))t=t.replace(/[A-Z]/,c=>c.toLowerCase());
+  if(/^\s*[a-z,]/.test(f.value.slice(b)))t=t.replace(/\.$/,"")+(/^\s/.test(f.value.slice(b))?"":" ");
+  f.setRangeText(t,a,b,"end");f.dispatchEvent(new Event("input",{bubbles:true}));
+}
+function heard(){
+  let t=(O.say.trim()||SAMPLES[sampleAt++%SAMPLES.length]);
+  const snip=S.snips.find(s=>s.t.toLowerCase()===t.toLowerCase().replace(/[.?!]$/,""));if(snip)return snip.x;
+  if(S.tone==="light")t=t.replace(/\b(um|uh)\b,?\s*/gi,"").replace(/\b(\w+)(\s+\1\b)+/gi,"$1");
+  S.dict.forEach(d=>{if(d.h)t=t.replace(new RegExp(`\\b${d.h.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}\\b`,"gi"),d.w)});
+  t=t[0].toUpperCase()+t.slice(1);return /[.?!]$/.test(t)?t:t+".";
+}
+const KEYS=["qwertyuiop","asdfghjkl","⇧zxcvbnm⌫"];let caps=false;
+function keys(){$("#kbd").innerHTML=KEYS.map(r=>`<div class="kr">${[...r].map(k=>`<button tabindex="-1" data-k="${k}" ${"⇧⌫".includes(k)?'class="w"':""}>${k==="⇧"?ic("arrow-big-up",20):k==="⌫"?ic("delete",20):caps?k.toUpperCase():k}</button>`).join("")}</div>`).join("")+`<div class="kr"><button tabindex="-1" class="w" data-k=",">,</button><button tabindex="-1" class="sp" data-k=" " aria-label="Space"></button><button tabindex="-1" class="w" data-k=".">.</button><button tabindex="-1" class="w" data-k="⏎">${ic("corner-down-left",20)}</button></div>`}
+
+/* ---------- the Loudio button ---------- */
+const D={mode:"rest",t0:0,armed:false,timer:0,tick:0,target:null};
+const canShow=()=>S.service&&!S.killed&&field&&field.isConnected&&!("secret"in field.dataset);
+const busy=()=>["listening","free","working"].includes(D.mode);
+function button(){
+  const b=$("#lb"),ph=$("#phone"),H=ph.clientHeight,show=canShow()||D.mode!=="rest"&&D.mode!=="menu";
+  if(D.mode==="menu"&&!canShow())D.mode="rest";
+  b.className=`lb ${show?"show":""} ${D.mode==="free"?"listening":D.mode} ${D.armed?"armed":""} ${O.side} ${["rest","menu"].includes(D.mode)?"rest":""} ${D.drag?"drag":""}`;
+  b.style.setProperty("--s",O.size+"px");
+  const kb=field?258:0,max=H-44-kb-68;let y=Math.max(44,Math.min(max,O.y??H*.46));
+  // A one-line field is never covered: the button steps above it.
+  if(field&&field.isConnected){const p=ph.getBoundingClientRect(),k=p.width/ph.offsetWidth,r=field.getBoundingClientRect(),t=(r.top-p.top)/k-ph.clientTop,e=t+r.height/k;if(e-t<90&&y+58>t&&y<e)y=Math.max(44,t-66)}
+  b.style.top=y+"px";b.style.left=b.style.right="auto";
+  if(D.drag){b.style.left=D.dx+"px";b.style.top=D.dy+"px"}else b.style[O.side]="8px";
+  $("#face").innerHTML=D.mode==="working"?'<span class="dots"><i></i><i></i><i></i></span>':ic(D.mode==="done"?"check":D.mode==="free"?"square":D.armed?"trash-2":D.mode==="error"?"triangle-alert":"mic",O.size>50?24:21);
+  ph.classList.toggle("rec",["listening","free"].includes(D.mode));
+  const p=$("#lp");p.style.left=p.style.right="auto";p.style[O.side]="80px";
+  const h=p.offsetHeight||48;p.style.top=Math.max(40,Math.min(H-44-kb-h-6,y+30-h/2))+"px";
+}
+let heights=Array(9).fill(.12);
+const bars=()=>`<span class="lv">${heights.map(()=>"<i></i>").join("")}</span>`;
+function pill(cls,html){const p=$("#lp");p.className=`lp ${cls} ${html?"show":""}`;p.innerHTML=html||"";button()}
+function rest(){clearTimeout(D.timer);clearInterval(D.tick);D.mode="rest";D.armed=false;pill("","")}
+function startListening(free){
+  clearTimeout(D.timer);if(!field)return;
+  if(!micOk()){return fail("Open Loudio and allow the microphone first.")}
+  if(!S.models[S.using])return fail("Open Loudio and download the speech model first.");
+  D.mode=free?"free":"listening";D.t0=performance.now();D.armed=false;D.target=field;D.where=S.app+S.page;heights.fill(.12);
+  if(S.vibrate)navigator.vibrate?.(12);
+  pill("listening",free?`<button class="x" data-act="cancel" aria-label="Cancel">${ic("x",18)}</button>${bars()}<span class="t">0:00</span>`:`<span class="sl">${O.side==="right"?ic("chevron-left",16):""}Slide to cancel${O.side==="left"?ic("chevron-right",16):""}</span>${bars()}<span class="t">0:00</span>`);
+  clearInterval(D.tick);D.tick=setInterval(()=>{
+    const s=(performance.now()-D.t0)/1000,raw=O.outcome==="silent"?0:Math.max(0,.18+.2*Math.sin(s*5.1)+.16*Math.sin(s*13.7)+.2*(Math.random()-.5)),lv=Math.min(1,Math.sqrt(raw)*1.4);
+    heights=heights.map((h,i)=>h*.45+.55*Math.max(.12,lv*(1-.13*Math.abs(i-4))));
+    document.querySelectorAll("#lp .lv i").forEach((e,i)=>e.style.transform=`scaleY(${heights[i]})`);
+    $("#lb").style.setProperty("--lv",lv);const t=$("#lp .t");if(t)t.textContent=`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
+    if(s>=120)finishSpeech();
+  },60);
+}
+function cancel(){rest();toast("Cancelled")}
+function fail(m){clearInterval(D.tick);D.mode="error";D.armed=false;pill("error",`<span>${m}</span>`);D.timer=setTimeout(rest,3500)}
+function finishSpeech(){
+  const long=(performance.now()-D.t0)/1000;clearInterval(D.tick);$("#lb").style.setProperty("--lv",0);
+  if(long<.5)return fail("That was too short to hear.");
+  if(O.outcome==="silent")return fail("No sound came from the microphone.");
+  D.mode="working";pill("","<span>Working…</span>");
+  const wait=O.speed==="real"?model().wait:500;
+  if(wait>3000)D.tick=setTimeout(()=>{if(D.mode==="working")pill("",`<span>Still working. You can keep using the phone.</span>`)},3000);
+  D.timer=setTimeout(()=>{
+    clearTimeout(D.tick);
+    if(O.outcome==="nothing")return fail("Nothing was heard.");
+    const text=heard();lastText=text;
+    if(S.keep)S.hist.unshift({id:Date.now(),text,at:"Today, 10:26"});
+    const f=D.target,there=f&&f.isConnected&&D.where===S.app+S.page;
+    D.mode="done";
+    if(there&&O.outcome!=="refuse"){insert(f,text);pill("","")}
+    else{navigator.clipboard?.writeText(text).catch(()=>{});pill("done","<span>Copied. Paste it where you want it.</span>")}
+    D.timer=setTimeout(rest,there&&O.outcome!=="refuse"?1400:3500);
+  },wait);
+}
+function menu(){D.mode="menu";pill("menu",`<p>Hold to talk. Tap twice to talk without holding.</p><button data-act="free">${ic("mic",18)}Talk without holding</button>${lastText?`<button data-act="pastelast">${ic("clipboard-paste",18)}Type the last one again</button>`:""}`);clearTimeout(D.timer);D.timer=setTimeout(()=>D.mode==="menu"&&rest(),5000)}
+const lb=$("#lb");let g=null,lastTap=0;
+const local=e=>{const r=$("#phone").getBoundingClientRect(),k=r.width/$("#phone").offsetWidth;return[(e.clientX-r.left)/k-$("#phone").clientLeft,(e.clientY-r.top)/k-$("#phone").clientTop]};
+lb.addEventListener("pointerdown",e=>{
+  e.preventDefault();lb.setPointerCapture(e.pointerId);const[x,y]=local(e);
+  if(D.mode==="free"){finishSpeech();return} if(D.mode==="working")return;
+  if(D.mode==="error"||D.mode==="done")rest();
+  g={x,y,ox:lb.offsetLeft,oy:lb.offsetTop,state:"wait"};
+  g.hold=setTimeout(()=>{if(g&&g.state==="wait"){g.state="talk";startListening(false);if(D.mode!=="listening")g=null}},250);
+});
+lb.addEventListener("pointermove",e=>{
+  if(!g)return;const[x,y]=local(e),dx=x-g.x,dy=y-g.y;
+  if(g.state==="wait"&&Math.hypot(dx,dy)>10){clearTimeout(g.hold);g.state="drag";D.drag=true;if(D.mode==="menu")rest()}
+  if(g.state==="drag"){D.dx=g.ox+dx;D.dy=g.oy+dy;button()}
+  if(g.state==="talk"&&D.mode==="listening"){const a=(O.side==="right"?-dx:dx)>70;if(a!==D.armed){D.armed=a;const s=$("#lp .sl");if(s)s.textContent=a?"Let go to cancel":"Slide to cancel";$("#lp").classList.toggle("armed",a);button()}}
+});
+const up=()=>{
+  if(!g)return;const s=g.state;clearTimeout(g.hold);g=null;
+  if(s==="drag"){D.drag=false;O.side=D.dx+30>$("#phone").clientWidth/2?"right":"left";O.y=D.dy;button();panels();if(S.app==="loudio"&&S.page==="settings")render();return}
+  if(s==="talk"){if(D.mode==="listening")D.armed?cancel():finishSpeech();return}
+  const now=performance.now();if(now-lastTap<450){lastTap=0;startListening(true)}else{lastTap=now;menu()}
+};
+lb.addEventListener("pointerup",up);lb.addEventListener("pointercancel",()=>{if(!g)return;clearTimeout(g.hold);const s=g.state;g=null;D.drag=false;s==="talk"?cancel():button()});
+lb.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&!e.repeat){e.preventDefault();D.mode==="free"?finishSpeech():!busy()&&startListening(true)}});
+lb.addEventListener("contextmenu",e=>e.preventDefault());
+
+/* ---------- events ---------- */
+const phone=$("#phone");
+phone.addEventListener("mousedown",e=>{if(e.target.closest("#lb,#lp,#kbd"))e.preventDefault()});
+function setField(f){if(!f||f===field)return;field?.classList.remove("on");field=f;f.classList.add("on");
+  phone.querySelector("#screen .tabbar")?.remove();chrome();setTimeout(()=>{f.scrollIntoView({block:"nearest"});button()},260)}
+phone.addEventListener("focusin",e=>setField(e.target.closest("[data-field]")));
+let pressT,pressed=false;
+phone.addEventListener("pointerdown",e=>{
+  pressed=false;const r=e.target.closest("[data-entry]");
+  if(r&&S.page==="history"&&!S.sel&&!e.target.closest("[data-act]"))pressT=setTimeout(()=>{pressed=true;S.sel=new Set([+r.dataset.entry]);render()},500);
+  if(D.mode==="menu"&&!e.target.closest("#lb,#lp"))rest();
+});
+["pointerup","pointercancel","pointerleave"].forEach(n=>phone.addEventListener(n,()=>clearTimeout(pressT)));
+phone.addEventListener("click",e=>{
+  if(pressed){pressed=false;return}
+  const t=e.target,k=t.closest("[data-k]");
+  if(k)return typeKey(k.dataset.k);
+  const fl=t.closest("[data-field]")||t.closest("label")?.querySelector("[data-field]");if(fl)return setField(fl);
+  const el=t.closest("[data-act],[data-page],[data-app],[data-words],[data-tone],[data-lang],[data-look],[data-sys],[data-entry]");
+  const inChrome=t.closest("#lb,#lp,#kbd,#navbar");
+  if(!el){if(t.matches("[data-scrim]")){closeSheet();render()}else if(field&&!inChrome&&!t.closest(".sheet")){field.blur();field=null;render()}return}
+  const d=el.dataset;
+  if(d.act)ACT[d.act](el);
+  else if(d.page)go(d.page);
+  else if(d.app)openApp(d.app);
+  else if(d.words){S.words=d.words;render()}
+  else if(d.tone){S.tone=d.tone;render()}
+  else if(d.lang){S.langs=S.langs.includes(d.lang)?S.langs.length>1?S.langs.filter(l=>l!==d.lang):S.langs:[...S.langs,d.lang];render()}
+  else if(d.look){O[d.look]=d.look==="size"?+d.v:d.v;render();lookSheet()}
+  else if(d.sys){S.sys=d.sys;render()}
+  else if(d.entry){const id=+d.entry;if(S.sel){S.sel.has(id)?S.sel.delete(id):S.sel.add(id);S.confirm=false;render()}else entrySheet(S.hist.find(x=>x.id===id))}
+});
+const grow=f=>{if(f?.dataset.field==="msg"){f.style.height="auto";f.style.height=Math.min(130,f.scrollHeight+2)+"px"}};
+phone.addEventListener("input",e=>{const f=e.target;if(!f.dataset.field)return;grow(f);if(!f.closest("#sheet"))S.drafts[f.dataset.field]=f.value;if(f.dataset.field==="query"){S.query=f.value;$("#results").innerHTML=histList()}});
+phone.addEventListener("submit",e=>{e.preventDefault();const f=e.target,i=f.dataset.id,v=n=>f.querySelector(`[data-field=${n}]`).value.trim();
+  if(f.dataset.form==="word"){if(!v("w"))return toast("Type the word first");const n={w:v("w"),h:v("h")};i===""?S.dict.unshift(n):S.dict[i]=n;S.words="dictionary"}
+  else{if(!v("t")||!v("x"))return toast("Fill in both boxes first");const n={t:v("t"),x:v("x")};i===""?S.snips.unshift(n):S.snips[i]=n}
+  closeSheet();render();toast("Saved")});
+function typeKey(k){const f=field;if(!f)return;if(k==="⇧"){caps=!caps;return keys()}
+  const a=f.selectionStart,b=f.selectionEnd;
+  if(k==="⌫")f.setRangeText("",a===b?Math.max(0,a-1):a,b,"end");
+  else if(k==="⏎"){if(f.tagName==="INPUT"){field=null;f.blur();return render()}f.setRangeText("\n",a,b,"end")}
+  else{f.setRangeText(caps?k.toUpperCase():k,a,b,"end");if(caps){caps=false;keys()}}
+  f.dispatchEvent(new Event("input",{bubbles:true}))}
+addEventListener("keydown",e=>{if(e.key==="Escape"){busy()&&D.mode!=="working"?cancel():ACT.back()}});
+addEventListener("resize",fit);
+
+/* ---------- the panels around the phone ---------- */
+const JUMP=[["First start",()=>{S=fresh();render()},()=>S.page==="welcome"],["Setup",()=>go("setup"),()=>S.page==="setup"],["Home",()=>go("home"),()=>S.page==="home"],["History",()=>go("history"),()=>S.page==="history"],["Dictionary",()=>{S.words="dictionary";go("words")},()=>S.page==="words"&&S.words==="dictionary"],["Snippets",()=>{S.words="snippets";go("words")},()=>S.page==="words"&&S.words==="snippets"],["Tone",()=>{S.words="tone";go("words")},()=>S.page==="words"&&S.words==="tone"],["Settings",()=>go("settings"),()=>S.page==="settings"],["Speech model",()=>go("models"),()=>S.page==="models"],["Privacy",()=>go("privacy"),()=>S.page==="privacy"]];
+const APPS=[["messages","Messages"],["notes","Notes"],["browser","Browser"],["launcher","Phone home"]];
+const seg=(k,opts)=>`<span class="seg">${opts.map(([v,l])=>`<button data-o="${k}" data-v="${v}" aria-pressed="${String(O[k])===String(v)}">${l}</button>`).join("")}</span>`;
+const yes=(k,on,a="On",b="Off")=>`<span class="seg"><button data-st="${k}" data-v="1" aria-pressed="${on}">${a}</button><button data-st="${k}" data-v="" aria-pressed="${!on}">${b}</button></span>`;
+function panels(){
+  if(!$("#left").contains(document.activeElement)||document.activeElement.tagName!=="TEXTAREA")$("#left").innerHTML=`<h1>Loudio for Android</h1><p>Mockup 1. Use the phone as you would a real one. Your voice is pretend; the waits are measured.</p>
+  <h2>Go to</h2><div class="jump">${JUMP.map(([l,,on],i)=>`<button data-jump="${i}" aria-pressed="${S.app==="loudio"&&on()}">${l}</button>`).join("")}</div>
+  <h2>Dictate in another app</h2><div class="jump">${APPS.map(([a,l])=>`<button data-goapp="${a}" aria-pressed="${S.app===a}">${l}</button>`).join("")}</div>
+  <h2>When you speak</h2><label class="block" for="say">What Loudio hears. Empty: a sample sentence</label><textarea id="say" placeholder="Type any sentence">${esc(O.say)}</textarea>
+  <label class="block" for="out" style="margin-top:8px">What happens</label><select id="out">${[["ok","It is typed"],["refuse","The app does not accept it"],["nothing","Nothing was heard"],["silent","The microphone gives no sound"]].map(([v,l])=>`<option value="${v}" ${O.outcome===v?"selected":""}>${l}</option>`).join("")}</select>
+  <div class="ctl" style="margin-top:6px"><span>Waiting time</span>${seg("speed",[["real","As measured"],["skip","Skip"]])}</div>
+  <h2>Design choices</h2>
+  <div class="ctl"><span>Size</span>${seg("size",[[46,"S"],[54,"M"],[60,"L"]])}</div>
+  <div class="ctl"><span>Side</span>${seg("side",[["left","Left"],["right","Right"]])}</div>
+  <div class="ctl"><span>Text size</span>${seg("ts",[[1,"100%"],[1.15,"115%"],[1.3,"130%"]])}</div>
+  <div class="ctl"><span>Other apps</span>${seg("others",[["light","Light"],["dark","Dark"]])}</div>
+  <h2>The phone</h2>
+  <div class="ctl"><span>Android</span>${seg("android",[[12,"12 (yours)"],[13,"13 or later"]])}</div>
+  <div class="ctl"><span>Microphone</span>${yes("mic",S.mic,"Allowed","Blocked")}</div>
+  <div class="ctl"><span>Button service</span>${yes("run",S.service&&!S.killed,"Running","Stopped")}</div>
+  <div class="ctl"><span>History</span>${yes("hist",S.hist.length>0,"Filled","Empty")}</div>
+  <div style="display:flex;gap:8px;margin-top:16px"><button class="ghost" data-copy>Copy my choices</button><button class="ghost" data-reset>Start over</button></div>`;
+  right();
+}
+const NOTE={
+ welcome:["First start",["One promise, one button. No account or sign-in."],"To build"],
+ setup:["Setup",["Also where you land when something breaks, so there is one place to fix things.","Step 4 is optional. MIUI, on your test phone, is known for stopping background services.","Set Android to 13 or later on the left, then turn the button on: hand-installed apps get an extra block there, and this shows the way around it."],"To build. Today there is no setup screen at all"],
+ try:["Practice box",["Shows that everything works before you need it in another app."],"To build"],
+ home:["Home",["Same card and Recent list as on the computer.","Switch the button service to Stopped on the left to see how Home tells you."],"To build for the phone"],
+ history:["History",["Text only, as you decided for the computer.","Tap an entry to read, share or fix a word. Press and hold to delete several."],"Shared with the computer, new layout"],
+ words:["Words",["Dictionary, Snippets and Tone share one tab. It keeps the bar at four, with room for a fifth: your phone-only feature.","Only Exact and Light. The rewriting model does not run on phones yet."],"Shared with the computer, new layout"],
+ settings:["Settings",["Only what makes sense on a phone. No keys, Dock or menu bar.","Some banking apps refuse to open while any accessibility service is on. Loudio cannot change that, so it explains it."],"To build"],
+ models:["Speech model",["The times are from your POCO M2 Pro on 2 December, for a 9.5 second clip.","base makes you wait about as long as you spoke. tiny is usable now but makes more mistakes."],"Shared with the computer, new layout"],
+ languages:["Languages",["Odia is missing because Whisper does not support it."],"Shared with the computer, new layout"],
+ privacy:["Privacy",["The same four lines show before the service is turned on."],"To build"],
+ launcher:["Phone home screen",["Open any app from here."],""],
+ messages:["Dictating in a chat",["Tap the message box. Hold the button, talk, let go.","Slide towards the middle while holding to cancel, as with voice messages in chat apps.","Tap twice to talk without holding. Drag quickly to move the button.","Leave the app while it works: the text is copied instead of lost.","If the button would cover a one-line box, it steps above it."],"Hold, speak and type work in the prototype. Cancel, hands-free, moving and the level bars are to build"],
+ notes:["Dictating in a note",["Type a few words, put the cursor in the middle, then dictate: spaces and capitals fit in."],"The prototype replaces the whole field, which loses formatting in rich editors"],
+ browser:["Password fields",["The button shows for the email and hides for the password."],"Works in the prototype's code, not tested in web pages"],
+ system:["Android settings",["Android's own screens, drawn plainly. Loudio cannot change them."],"Part of Android"]};
+function right(){
+  const n=NOTE[S.app==="loudio"?S.page:S.app];
+  const t={screen:`<h3 style="margin-top:0;font-size:15px">${n[0]}</h3><ul>${n[1].map(x=>`<li>${x}</li>`).join("")}</ul>${n[2]?`<h3>State today</h3><p>${n[2]}.</p>`:""}`,
+  access:`<h3 style="margin-top:0">Loudio needs</h3><dl><dt>Microphone</dt><dd>Only from when you start talking until you stop. Android shows a green dot meanwhile.</dd><dt>Accessibility service</dt><dd>To show the button, know which text field you tapped, and type there. Android lets such a service see the whole screen; Loudio's code looks at the focused field only.</dd><dt>Internet</dt><dd>To download the speech model. Nothing you say is sent.</dd></dl>
+   <h3>Better with</h3><dl><dt>Running in the background</dt><dd>So the phone does not switch the button off.</dd></dl>
+   <h3>Only if the real-phone test fails</h3><dl><dt>A notification while listening</dt><dd>Some Android versions withhold the microphone without one.</dd></dl>
+   <h3>Never asked for</h3><p>Contacts, SMS, calls, location, camera, your files, screen recording, or Display over other apps.</p>`,
+  scope:`<h3 style="margin-top:0">First version</h3><ul><li>Dictation in any app</li><li>Setup, Home, History</li><li>Dictionary, Snippets</li><li>Tones: Exact and Light</li><li>Speech model and languages</li></ul>
+   <h3>Later</h3><ul><li>Turning an audio file or voice message into text</li><li>Learning from your corrections</li><li>Clearer and Shorter</li><li>Updates inside the app</li></ul>
+   <h3>Computer only</h3><ul><li>Chat, Code and the browser automations</li><li>Names from Google Meet</li><li>Notes for calls: Android does not give apps the other person's voice</li></ul>
+   <h3>Waiting for you</h3><ul><li>The phone-only feature. Nothing is drawn for it yet.</li></ul>`}[O.tab];
+  $("#right").innerHTML=`<div class="tabs3" role="tablist">${[["screen","This screen"],["access","Access"],["scope","What is in"]].map(([v,l])=>`<button role="tab" data-tab="${v}" aria-selected="${O.tab===v}">${l}</button>`).join("")}</div><div class="note">${t}</div>`;
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-jump],[data-goapp],[data-o],[data-st],[data-tab],[data-copy],[data-reset],[data-desk]");if(!t||t.closest("#phone"))return;const d=t.dataset;
+  if(d.desk){const on=$("#desk").classList.toggle("ctrl");t.textContent=on?"Back to the phone":"Mockup controls";return}
+  if(d.tab){O.tab=d.tab;return right()}
+  if(d.jump!=null){rest();if(+d.jump>1&&!S.onboarded)finishSetup();JUMP[d.jump][1]()}
+  else if(d.goapp){rest();if(!S.onboarded)finishSetup();openApp(d.goapp)}
+  else if(d.o){O[d.o]=isNaN(d.v)?d.v:+d.v;if(d.o==="side")rest();if(d.o==="android")S.unrestricted=false;render()}
+  else if(d.st){const on=!!d.v;if(d.st==="mic")S.mic=on;if(d.st==="run"){S.service=true;S.killed=!on}if(d.st==="hist"){S.sel=null;S.hist=on?fresh().hist:[]}render()}
+  else if("reset"in d){rest();S=fresh();O.y=null;render()}
+  else if("copy"in d){const s=`Android mockup 1. Button: round, size ${({46:"small",54:"medium",60:"large"})[O.size]}, ${O.side} side. Speech model: ${S.using}. Tone: ${S.tone}. Text size: ${Math.round(O.ts*100)}%.`;navigator.clipboard?.writeText(s).then(()=>t.textContent="Copied",()=>prompt("Copy this",s))}
+});
+document.addEventListener("input",e=>{if(e.target.id==="say")O.say=e.target.value;if(e.target.id==="out")O.outcome=e.target.value});
+
+keys();render();fit();
+})();</script>
+</body>
+</html>
