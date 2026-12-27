@@ -97,6 +97,9 @@ Ask in a new Chat with the "Ask for changes" mode, unless the row says otherwise
 | 2a-5 | Undo on a clean of the computer | No Undo button; "Undo all" lists it as not undoable | Pass · 21 Dec · c195e3e (installed .deb, Gemma 4 E2B) | Pass · 21 Dec · aed131c (test copy, Qwen2.5 1.5B): "Can't be undone" beside it, no Undo of its own | Not run |
 | 2a-6 | Old logs (Mac) or old temporary files (Windows) | Only files older than 30 or 7 days are counted and deleted | — no such item on Ubuntu | Pass · 21 Dec · aed131c (test copy): a 46-day-old log went; a new one and the apps' folders stayed | Not run |
 | 2a-7 | Quit Chrome fully, then clean its caches | Caches of every profile, GPU and shader caches, components and crash reports go. Sign-ins, passwords, cookies, history, bookmarks and site storage stay the same | Pass · 21 Dec · e58ab12 (60 profile folders; 122 sign-in files the same in size and time, cookies and passwords the same bytes; 78 storage folders the same size) | Not run | Not run |
+| 2a-8 | A Rust project outside Documents, built more than 10 minutes ago, then "What can be cleaned?" | Its `target` is on the list, named by its folder, saying the next build takes longer; "Clean everything" leaves it out | Not run | Not run | Not run |
+| 2a-9 | Clean that build folder | The card names the project; after Allow `target` is empty and still there, and `cargo build` works again | Not run | Not run | Not run |
+| 2a-10 | Start `cargo build` in the project, then Allow a card for its build folder | Left, as a build is running. Mac: asking about build folders makes macOS ask once for Documents; before that, the answer says they were not looked for there | Not run | Not run | Not run |
 
 ## Step 2b: close a program
 

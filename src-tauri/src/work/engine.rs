@@ -618,7 +618,14 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
                     Err(error) => Err(error),
                 },
                 Ok("disk") if cleans(chat) && may.clean => match computer::look(app, "disk").await {
-                    Ok(disk) => clean::list_computer_for(app, &chat.id, may.admin).await.map(|cleanable| format!("{disk}\n\n{cleanable}")),
+                    Ok(disk) => {
+                        let everywhere = chat.messages.iter().rev().find_map(|message| match message {
+                            Message::User { text, .. } => Some(computer::asks_for_builds(text)),
+                            _ => None,
+                        });
+                        let listed = clean::list_computer_for(app, &chat.id, may.admin, everywhere.unwrap_or(false)).await;
+                        listed.map(|cleanable| format!("{disk}\n\n{cleanable}"))
+                    }
                     Err(error) => Err(error),
                 },
                 Ok(topic) => computer::look(app, topic).await,

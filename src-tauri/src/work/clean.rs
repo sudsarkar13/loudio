@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::{
-    admin,
+    admin, builds,
     computer::{bytes_in, memory_size, size},
     stop, sweep,
 };
@@ -114,6 +114,11 @@ impl Item {
     /// It takes software off the computer: never part of "clean everything".
     fn is_packages(&self) -> bool {
         matches!(self, Item::Admin { job: admin::Job::Packages { .. }, .. })
+    }
+
+    /// A project's build folder: offered only by its own number or name, never in "everything".
+    fn is_build(&self) -> bool {
+        matches!(self, Item::Cache { id, .. } if id.starts_with(builds::ID))
     }
 
     fn is_kept(&self) -> bool {
@@ -345,6 +350,7 @@ fn computer_listing(listed: &[Listed], left: &[String]) -> String {
             let warning = match item {
                 Item::Bin { .. } => ": what is in it can't be got back",
                 Item::Admin { .. } => ": the system asks for the person's password",
+                _ if item.is_build() => ": made again by the project's next build, which then takes longer",
                 _ => "",
             };
             text.push_str(&format!("\n[{number}] {}{warning}", item.words()));
@@ -357,15 +363,26 @@ fn computer_listing(listed: &[Listed], left: &[String]) -> String {
     text
 }
 
-/// Finds the computer's caches and Bin, keeps the list in the chat and says it for the model.
-/// With `with_admin`, also what an administrator could clean.
-pub async fn list_computer_for(app: &AppHandle, chat: &str, with_admin: bool) -> Result<String> {
+/// Finds the computer's caches, build folders and Bin, keeps the list in the chat and says it for the model.
+/// With `with_admin`, also what an administrator could clean. With `builds_everywhere`, build folders are looked
+/// for also where a Mac asks the person first: they asked about build folders.
+pub async fn list_computer_for(app: &AppHandle, chat: &str, with_admin: bool, builds_everywhere: bool) -> Result<String> {
     let home = app.path().home_dir()?;
     let for_admin = tokio::task::spawn_blocking(move || if with_admin { admin::find(now_ms()) } else { Vec::new() });
-    let (found, left, bin) = tokio::task::spawn_blocking(move || {
+    let (found, left, bin, builds, not_looked) = tokio::task::spawn_blocking(move || {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
-        let (found, left) = sweep::find(&home, sweep::now_ms(), &super::computer::running_names(), deadline);
-        (found, left, sweep::read_bin(&home, deadline))
+        let left_out = super::computer::left_out_on_a_mac(&home);
+        let not_looked = !builds_everywhere && left_out.iter().any(|out| !out.is_cloud());
+        let skipped: Vec<PathBuf> =
+            left_out.into_iter().filter(|out| !builds_everywhere || out.is_cloud()).map(|out| out.path).collect();
+        // Side by side with the caches: a home folder takes a while to walk.
+        let ((found, mut left), (builds, built_left)) = std::thread::scope(|scope| {
+            let looking = scope.spawn(|| builds::find(&home, &skipped, sweep::now_ms(), deadline));
+            let caches = sweep::find(&home, sweep::now_ms(), &super::computer::running_names(), deadline);
+            (caches, looking.join().unwrap_or_default())
+        });
+        left.extend(built_left);
+        (found, left, sweep::read_bin(&home, deadline), builds, not_looked)
     })
     .await?;
     let mut items: Vec<Item> = found
@@ -379,12 +396,27 @@ pub async fn list_computer_for(app: &AppHandle, chat: &str, with_admin: bool) ->
             cutoff_ms: found.cutoff_ms,
         })
         .collect();
+    items.extend(builds.into_iter().map(|found| Item::Cache {
+        id: format!("{}{}", builds::ID, found.path.display()),
+        name: found.name,
+        paths: vec![found.path],
+        bytes: found.measure.bytes,
+        newest_ms: found.measure.newest_ms,
+        cutoff_ms: None,
+    }));
     if let Some(bin) = bin {
         items.push(Item::Bin { entries: bin.entries, items: bin.items, bytes: bin.bytes });
     }
     items.extend(for_admin.await?.into_iter().map(|found| Item::Admin { job: found.job, bytes: found.bytes }));
     let chat = super::chats::update(app, chat, |chat| number(&mut chat.cleanable, &mut chat.clean_next, items, COMPUTER))?;
-    Ok(computer_listing(&chat.cleanable, &left))
+    let mut text = computer_listing(&chat.cleanable, &left);
+    if not_looked {
+        text.push_str(
+            "\nBuild folders in Documents, Desktop and Downloads were not looked for: macOS would ask first. Asked about \
+             build folders, Loudio looks there too, and macOS asks the person once.",
+        );
+    }
+    Ok(text)
 }
 
 /// The listed items a message plainly asks to clean: "clean 1 and 3", "empty
@@ -442,7 +474,7 @@ fn picked_from<'a>(words: &[&str], listed: &'a [Listed]) -> Vec<&'a Listed> {
         return numbers;
     }
     if words.iter().any(|word| ["all", "everything"].contains(word)) {
-        return listed.iter().filter(|listed| !listed.item.is_packages()).collect();
+        return listed.iter().filter(|listed| !listed.item.is_packages() && !listed.item.is_build()).collect();
     }
     const COMMON: [&str; 12] = ["the", "model", "models", "speech", "rewriting", "cache", "caches", "download", "files", "items", "picture", "older"];
     listed
@@ -745,7 +777,11 @@ pub async fn carry_out(app: &AppHandle, items: &[Item]) -> Result<Cleaned> {
                 let home = app.path().home_dir()?;
                 let (id, paths, newest_ms, cutoff_ms) = (id.clone(), paths.clone(), *newest_ms, *cutoff_ms);
                 let emptied = tokio::task::spawn_blocking(move || {
-                    sweep::check_again(&id, &paths, newest_ms, cutoff_ms, &home)?;
+                    match id.strip_prefix(builds::ID) {
+                        Some(build) if paths.len() == 1 && paths[0] == Path::new(build) => builds::check_again(&paths[0], newest_ms, &home)?,
+                        Some(_) => return Err(anyhow!("not a build folder")),
+                        None => sweep::check_again(&id, &paths, newest_ms, cutoff_ms, &home)?,
+                    }
                     Ok::<_, anyhow::Error>(paths.iter().map(|path| sweep::empty(path, cutoff_ms)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)))
                 })
                 .await?;
@@ -1016,6 +1052,19 @@ mod tests {
         for text in ["How do I close a bank account?", "Write a letter to my landlord that says I want to stop the contract", "What stops a program?"] {
             assert!(!asks_to_close(text), "{text}");
         }
+    }
+
+    #[test]
+    fn a_build_folder_is_cleaned_only_when_named() {
+        let cache = |id: &str, name: &str| Item::Cache { id: id.into(), name: name.into(), paths: Vec::new(), bytes: 1, newest_ms: 1, cutoff_ms: None };
+        let listed = [
+            Listed { number: 1, item: cache("pip", "pip's download cache") },
+            Listed { number: 2, item: cache("build:/home/a/shop/target", "the Rust build folder of ~/shop") },
+        ];
+        let numbers = |text: &str| chosen_in(text, &listed).iter().map(|listed| listed.number).collect::<Vec<_>>();
+        assert_eq!(numbers("Clean everything"), [1]);
+        assert_eq!(numbers("clean 2"), [2]);
+        assert_eq!(numbers("Clean the shop build folder"), [2]);
     }
 
     #[test]

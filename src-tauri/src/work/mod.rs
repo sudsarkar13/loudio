@@ -3,6 +3,7 @@
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod admin;
 mod aloud;
+mod builds;
 mod browsing;
 pub mod chats;
 mod clean;

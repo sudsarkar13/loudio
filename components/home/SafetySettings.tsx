@@ -15,7 +15,7 @@ const ABILITIES: Array<{ key: Ability; title: string; hint: string }> = [
 	},
 	{
 		key: "mayClean",
-		title: "Clean caches, the Bin and Loudio's own files",
+		title: "Clean caches, build folders, the Bin and Loudio's own files",
 		hint: "Only what is on Loudio's own list. A card shows it first, and nothing goes before you say yes.",
 	},
 	{
@@ -33,7 +33,7 @@ const ABILITIES: Array<{ key: Ability; title: string; hint: string }> = [
 const ALWAYS = [
 	"Cleaning and closing ask you first, every time, in every mode.",
 	"Loudio never sees, asks for or keeps your password.",
-	"Your Documents, Downloads, Desktop and other files of your own are never cleaned.",
+	"Your Documents, Downloads, Desktop and other files of your own are never cleaned. A project's build folder is the one exception: its next build makes it again, and each has a card of its own.",
 	"Sign-ins, saved passwords, history and bookmarks in your browsers stay.",
 	"A cache used in the last 10 minutes, or by a program that is open, is left alone.",
 	"What a card shows is checked again when you press the button. If it changed, it is left as it was.",

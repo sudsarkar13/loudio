@@ -39,9 +39,11 @@ A test in `sweep.rs` fails if one of these gets onto the list.
 In the order it was seen: a Rust project's `target` folder (8 to 33 GB, back within four days), uv's cache, npm's and
 Yarn's caches, a browser's cache. Cleaning them helps for a week, so look at these first the next time.
 
-**Not built: the build folders of projects.** They were the biggest find in most rounds, but they lie in the person's
-own folders, and the Safety page promises that those are never cleaned. If the owner wants it: only a folder that holds a
-valid `CACHEDIR.TAG` beside a `Cargo.toml`, through `cargo clean`, each project named on the card.
+**The build folders of projects** were the biggest find in most rounds. Built on 27 December 2026 at the owner's word,
+in `src-tauri/src/work/builds.rs`: Rust's `target` only with a valid `CACHEDIR.TAG` beside a `Cargo.toml`, and Next.js's
+`.next` only beside `package.json` and a `next.config` file. Each has a card of its own, naming the project, and none is in
+"clean everything". Left while it was built in the last 10 minutes, while `cargo` or `rustc` runs (Rust), or while a
+program from it runs. `node_modules` is still never offered: a project does not start without it.
 
 ## Lessons
 

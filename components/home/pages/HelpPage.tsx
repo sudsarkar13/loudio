@@ -228,6 +228,7 @@ const FEATURES: Feature[] = [
 			"Press the speech bubble at the top left, then write or dictate a message.",
 			"A document it makes opens beside the chat. Correct it there, or save a copy. Your library lists them all.",
 			"It can look in your meeting notes: ask what was decided.",
+			"Ask how much space is free, what slows the computer, or what can be cleaned. It looks first, and cleans or closes something only after you press the button on its card. Settings → Safety says what it may do.",
 			"Type / for commands, such as /compact. The small ring under the message box shows how full the chat is; older messages are shortened by themselves.",
 			"A small model makes mistakes. Check names, dates and numbers.",
 		],

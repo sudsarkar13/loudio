@@ -58,6 +58,11 @@ publish a tag with no matching section.
   browser caches while that browser is closed, VS Code's caches, package download caches, and on
   the Mac old app logs and on Windows old temporary files. Only folders on Loudio's own list are
   offered; the card says everything is deleted for good, and that the Bin can't be got back.
+- Chat can clean the build folders of projects, which are often the biggest thing on a developer's disk:
+  Rust's `target` and Next.js's `.next`, each on its own card that says the next build takes longer. Only
+  folders that their tool marks as made again are offered, never while a build or a program from them runs,
+  and never as part of "clean everything". On the Mac, Documents, Desktop and Downloads are searched only
+  when you ask about build folders, as macOS asks once.
 - More can be cleaned: the download caches of uv, Rust and Gradle on every system, and on the Mac those
   of Go, Deno and CocoaPods, Xcode's build files, and updates that apps downloaded and already installed.
 

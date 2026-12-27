@@ -42,6 +42,7 @@ three computers.
 | **1d. Memory files** | One text file for each topic (section 5a); then remembering fixes, then checks for known problems | Notes only | **Started** 21 Dec 2026 |
 | **1c. Clean Loudio's own files** | Unused models, old engine builds, half-finished downloads, old note audio | Yes | **Done** 20 Dec 2026 |
 | **2a. The system's caches** | Known caches, thumbnails, the Bin, old logs, in the person's own folders | Yes | **Done** 21 Dec 2026 |
+| **2a+. Build folders** | Rust's `target` and Next.js's `.next`, each on its own card ([CLEANING_KNOWLEDGE.md](CLEANING_KNOWLEDGE.md)) | Yes | **Built** 27 Dec 2026 |
 | **2b. Stop a program** | Ask a program to close; a separate Force quit card if it stays | Yes | **Done** 21 Dec 2026 |
 | **2c. Admin cleanups** | A fixed list, such as apt's downloads, old system logs and old Snap versions, through the system's own password window. The safety page comes first | Yes | **Ubuntu built** 21 Dec 2026; Mac and Windows to come |
 | **3. Commands** | Run any command-line command or script, each waiting for the OK | Yes | Not started |

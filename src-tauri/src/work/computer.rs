@@ -47,7 +47,14 @@ pub fn label(topic: &str) -> String {
 
 /// The topics a message plainly asks about, at most three, so Loudio can look
 /// before the model answers: a small model may answer without looking.
+/// Whether a message asks about the build folders of projects.
+pub fn asks_for_builds(text: &str) -> bool {
+    let text = format!(" {} ", text.to_lowercase().replace(|c: char| !c.is_alphanumeric() && c != '.', " "));
+    [" build folder", " build files", " build cache", " builds ", " target folder", " .next "].iter().any(|phrase| text.contains(phrase))
+}
+
 pub fn topics_in(text: &str) -> Vec<&'static str> {
+    let builds = asks_for_builds(text);
     let words: Vec<String> = text
         .to_lowercase()
         .replace('’', "'")
@@ -65,7 +72,8 @@ pub fn topics_in(text: &str) -> Vec<&'static str> {
                 "my space", "taking space", "taking up", "takes up", "take up", "using space", "uses space", "space is used",
                 "biggest files", "big files", "large files", "biggest folders", "disk full", "is full", "feels full", "getting full", "enough room",
                 "enough space", "room left",
-    ]) || (cleaning && !about_loudio);
+    ]) || (cleaning && !about_loudio)
+        || builds;
     // "Which program takes my space" is about the disk; "which program slows it" is not.
     let which = has(&["which app", "which apps", "which program", "which programs", "what is using", "task manager"]);
     let asked = [
@@ -333,16 +341,23 @@ fn last_name(path: &Path) -> String {
 }
 
 /// A folder in the home folder, or in one of its folders, that is not counted.
-struct LeftOut {
-    path: PathBuf,
+pub(super) struct LeftOut {
+    pub(super) path: PathBuf,
     called: &'static str,
+}
+
+impl LeftOut {
+    /// A cloud drive's: left out even with Full Disk Access.
+    pub(super) fn is_cloud(&self) -> bool {
+        self.path.ends_with("Library/CloudStorage") || self.path.ends_with("Library/Mobile Documents")
+    }
 }
 
 /// Folders a Mac asks the person about before a program may look in them: one
 /// question each, for something as small as "how much space is free". None of
 /// those where Loudio has Full Disk Access, which covers them. A cloud drive's
 /// folders are always left out: to list them, macOS may fetch them.
-fn left_out_on_a_mac(home: &Path) -> Vec<LeftOut> {
+pub(super) fn left_out_on_a_mac(home: &Path) -> Vec<LeftOut> {
     if !cfg!(target_os = "macos") {
         return Vec::new();
     }
@@ -1147,6 +1162,10 @@ mod tests {
             assert_eq!(topics_in(asked), ["system"], "{asked}");
         }
         assert!(topics_in("What is a good filing system?").is_empty());
+        for asked in ["Can you clean my build folders?", "How big are my Rust builds?", "Delete the .next folder"] {
+            assert!(asks_for_builds(asked) && topics_in(asked).contains(&"disk"), "{asked}");
+        }
+        assert!(!asks_for_builds("Help me build a shelf") && !asks_for_builds("What should I build next?"));
     }
 
     #[test]

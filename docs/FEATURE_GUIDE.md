@@ -2655,6 +2655,20 @@ shows when one is pointed at.
 
 **Example.** "What was decided on payments?" It looks in your meeting notes, shown as a step, and answers from them.
 
+**The computer.** Asked about disk space, memory, the battery, what runs or what can be cleaned, Chat looks first and
+answers from what it found. What it offers is numbered: "clean 2", "close Chrome". Each change is a card, and nothing
+happens before its button; Settings → Safety turns each kind off.
+
+| What | It offers | It leaves |
+| :-- | :-- | :-- |
+| Caches | Those on its own list ([CLEANING_KNOWLEDGE.md](CLEANING_KNOWLEDGE.md)) | One whose program is open, or used in the last 10 minutes |
+| Build folders | Rust's `target` beside `Cargo.toml`, with Cargo's tag in it, and Next.js's `.next`, from 100 MB, each on its own card | One built in the last 10 minutes, every Rust one while a build runs, one a running program comes from, and all of them in "clean everything" |
+| The Bin | All of it; it can't be got back | |
+| Programs | Close, then Force quit as a card of its own | The system's own programs, and Loudio |
+
+On a Mac, Documents, Desktop and Downloads are searched for build folders only when you ask about build folders: macOS
+asks you once. Emptied, a build folder stays as a folder, and the next build takes longer.
+
 ### Code
 
 1. Press the folder button beside **Projects**: open a folder, or start an empty project.
