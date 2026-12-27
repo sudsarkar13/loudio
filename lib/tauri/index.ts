@@ -132,6 +132,7 @@ export {
 	editText,
 	watchWindowFull,
 	expandDesktopAppWindow,
+	fillDesktopAppWindow,
 	minimizeDesktopAppWindow,
 	resizeDesktopAppWindow,
 	setDesktopMenuBarVisible,

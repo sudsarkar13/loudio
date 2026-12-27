@@ -3,7 +3,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { exit } from "@tauri-apps/plugin-process";
 
-import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
+import { invokeCommand, isAndroidRuntime, isTauriRuntime } from "@/lib/tauri/runtime";
 
 export function isLinuxDesktop(): boolean {
 	if (typeof navigator === "undefined") return false;
@@ -64,6 +64,14 @@ export function watchWindowFull(callback: (isFull: boolean) => void): () => void
 		disposed = true;
 		stop?.();
 	};
+}
+
+/** Fills the screen with the window, unless it does already. Not full screen. */
+export async function fillDesktopAppWindow(): Promise<void> {
+	if (!isTauriRuntime() || isAndroidRuntime()) return;
+	const shown = getCurrentWindow();
+	if ((await shown.isFullscreen()) || (await shown.isMaximized())) return;
+	await shown.maximize();
 }
 
 /** Fills the screen with the window, or puts it back. */

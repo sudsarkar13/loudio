@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type PointerEvent } from "react";
 import {
 	ChevronLeft,
 	ChevronRight,
@@ -40,6 +40,10 @@ interface WindowBarProps {
 	isAutoCopy: boolean;
 	hasSidebar: boolean;
 	onToggleSidebar: () => void;
+	/** The hidden sidebar is shown for as long as the pointer is on it. */
+	isPeeking: boolean;
+	onSidebarEnter: (event: PointerEvent) => void;
+	onSidebarLeave: () => void;
 	canGoBack: boolean;
 	canGoForward: boolean;
 	onBack: () => void;
@@ -131,6 +135,9 @@ export function WindowBar({
 	isAutoCopy,
 	hasSidebar,
 	onToggleSidebar,
+	isPeeking,
+	onSidebarEnter,
+	onSidebarLeave,
 	canGoBack,
 	canGoForward,
 	onBack,
@@ -151,8 +158,11 @@ export function WindowBar({
 			<button
 				type="button"
 				className="bar-btn"
-				data-tip={hasSidebar ? "Hide the sidebar" : "Show the sidebar"}
+				// Over the open sidebar the label would cover its first row.
+				data-tip={isPeeking ? undefined : hasSidebar ? "Hide the sidebar" : "Show the sidebar"}
 				aria-label={hasSidebar ? "Hide the sidebar" : "Show the sidebar"}
+				onPointerEnter={onSidebarEnter}
+				onPointerLeave={onSidebarLeave}
 				onClick={onToggleSidebar}>
 				<PanelLeft size={16} strokeWidth={1.6} aria-hidden="true" />
 			</button>

@@ -7,6 +7,10 @@ publish a tag with no matching section.
 ## [Unreleased]
 
 ### 🚀 Highlights & Features
+- The hidden sidebar opens over the page while the pointer is on its button or on it, in Voice, Chat and Code,
+  and hides again once the pointer leaves. A click on the button still keeps it open.
+- Going from Voice to Chat or Code makes the window fill the screen, not full screen. After that the size
+  changes only with the window's own buttons.
 - One switch, "Look after this computer" in Settings, under Safety: Loudio then looks, clears caches, old logs and
   build folders, and closes programs when you ask, without a card each time, in Chat and in Code. The Bin, recordings,
   models, packages and Force quit still ask first. Off until you turn it on.

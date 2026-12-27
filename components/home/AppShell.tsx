@@ -4,7 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 
 import { CaptionButtons, WindowBar, WindowEdges, type Area } from "@/components/home/WindowBar";
 import { SidebarGrip } from "@/components/home/SidebarGrip";
+import { useSidebarPeek } from "@/components/home/useSidebarPeek";
 import { useCommand } from "@/components/home/windowCommands";
+import { fillDesktopAppWindow } from "@/lib/tauri";
 
 import {
 	NAV_GROUPS,
@@ -106,6 +108,18 @@ export function AppShell({
 		setIsStill(false);
 	};
 
+	const peek = useSidebarPeek(!hasSidebar);
+	useEffect(() => {
+		if (peek.isPeeking) setIsStill(false);
+	}, [peek.isPeeking]);
+
+	// Chat and Code open filling the screen. After that the size is the person's:
+	// neither going between the two nor back to Voice changes it.
+	const isWork = area !== "voice";
+	useEffect(() => {
+		if (isWork) void fillDesktopAppWindow().catch(() => undefined);
+	}, [isWork]);
+
 	// A smaller window can narrow the sidebar; hidden, it must not slide for that.
 	useEffect(() => {
 		const hold = () => setIsStill(true);
@@ -118,7 +132,7 @@ export function AppShell({
 	});
 
 	return (
-		<div className={`app-root${hasSidebar ? "" : " app-root-wide"}${isStill ? " app-root-still" : ""}`}>
+		<div className={`app-root${hasSidebar ? "" : " app-root-wide"}${peek.isPeeking ? " app-root-peek" : ""}${isStill && !peek.isPeeking ? " app-root-still" : ""}`}>
 			<WindowEdges />
 			<CaptionButtons />
 			<WindowBar
@@ -127,6 +141,9 @@ export function AppShell({
 				isAutoCopy={isAutoCopy}
 				hasSidebar={hasSidebar}
 				onToggleSidebar={toggleSidebar}
+				isPeeking={peek.isPeeking}
+				onSidebarEnter={peek.onButtonEnter}
+				onSidebarLeave={peek.onButtonLeave}
 				canGoBack={trail.canGoBack}
 				canGoForward={trail.canGoForward}
 				onBack={trail.back}

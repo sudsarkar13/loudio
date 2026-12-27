@@ -228,12 +228,23 @@
 	/* Seen until it is out of the window: visibility changes at the far end. */
 	transition:
 		margin-left var(--side-slide),
+		margin-right var(--side-slide),
 		visibility var(--side-slide);
 }
 
 .app-root-wide .app-sidebar {
+	z-index: 4;
 	margin-left: calc(-1 * var(--side-width));
+	background: #0d131c;
 	visibility: hidden;
+}
+
+/* Shown over the page: it takes no room, so nothing beside it moves. */
+.app-root-peek .app-sidebar {
+	margin-right: calc(-1 * var(--side-width));
+	margin-left: 0;
+	box-shadow: 16px 0 40px rgba(0, 0, 0, 0.45);
+	visibility: visible;
 }
 
 /* Beside the buttons, the top of a wide sidebar moves the window too. */
@@ -2138,6 +2149,7 @@ button.work-chip[aria-expanded="true"] {
 	}
 
 	.app-root-wide .app-sidebar {
+		margin-right: 0;
 		margin-left: 0;
 		visibility: visible;
 	}
