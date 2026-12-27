@@ -1261,6 +1261,10 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
     if calls.is_empty() {
         return Ok(false);
     }
+    // A question about the Bin, answered from the list the look makes: Qwen had
+    // said the Bin can't be cleaned, above the list that offered it.
+    let looks_at_disk = calls.iter().all(|(tool, _)| *tool == computer::TOOL) && calls.iter().any(|(_, arguments)| arguments["topic"] == "disk");
+    let about_bin = looks_at_disk && may.clean && cleans(chat) && matches!(chat.messages.last(), Some(Message::User { text, .. }) if clean::asks_about_bin(text));
     let first = uuid::Uuid::new_v4().simple().to_string();
     let mut steps = Vec::new();
     for (place, (name, arguments)) in calls.into_iter().enumerate() {
@@ -1280,7 +1284,13 @@ async fn act_first(app: &AppHandle, chat: &Chat, root: &Path, learn: bool) -> Re
             at_ms: chats::now_ms(),
         });
     }
-    chats::update(app, &chat.id, |chat| chat.messages.extend(steps))?;
+    chats::update(app, &chat.id, |chat| {
+        chat.messages.extend(steps);
+        if about_bin {
+            let said = clean::bin_answer(&chat.cleanable);
+            chat.messages.push(Message::Assistant { text: said, thought: None, at_ms: chats::now_ms() });
+        }
+    })?;
     Ok(true)
 }
 

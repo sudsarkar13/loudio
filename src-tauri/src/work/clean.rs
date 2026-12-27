@@ -552,6 +552,40 @@ pub fn for_person(listed: &[&Listed]) -> String {
     text
 }
 
+/// Whether a message is a short question about the Bin, and nothing else: "How
+/// many MB are in the Bin?". "Can you empty the Bin?" asks for it instead.
+pub fn asks_about_bin(text: &str) -> bool {
+    const ASKING: [&str; 13] = ["what", "whats", "which", "how", "why", "where", "when", "is", "are", "does", "do", "can", "could"];
+    // Asked with something else, the rest would go unanswered.
+    const OTHER: [&str; 14] =
+        ["cache", "caches", "model", "models", "program", "programs", "folder", "folders", "logs", "else", "other", "everything", "and", "also"];
+    let lower = text.to_lowercase().replace('’', "'");
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
+    let about_bin = words.iter().any(|word| ["bin", "trash", "recycle"].contains(word));
+    let asks = text.trim_end().ends_with('?') || words.first().is_some_and(|first| ASKING.contains(first));
+    about_bin && asks && words.len() <= 12 && !words.iter().any(|word| OTHER.contains(word))
+}
+
+/// Loudio's own answer about the Bin, from the list a look just made.
+pub fn bin_answer(listed: &[Listed]) -> String {
+    let found = listed.iter().find_map(|listed| match &listed.item {
+        Item::Bin { entries, items, bytes } => Some((listed.number, entries, *items, *bytes)),
+        _ => None,
+    });
+    let Some((number, entries, items, bytes)) = found else {
+        return "The Bin is empty: there is nothing in it to clean.".into();
+    };
+    let things = if items == 1 { "one item".to_string() } else { format!("{items} items") };
+    let what = match bytes {
+        None if entries.is_empty() && items == 0 => {
+            "Loudio can't see how much is in the Bin: macOS keeps it from apps without Full Disk Access.".to_string()
+        }
+        None => format!("The Bin holds {things}; how much space they take could not be counted in time."),
+        Some(bytes) => format!("The Bin holds {things}, {}.", size(bytes)),
+    };
+    format!("{what} It can still be emptied: it is [{number}] on Loudio's list, so say “clean {number}”. What is in it can't be got back.")
+}
+
 /// An answer without a size the model gave the Bin, where Loudio could not see
 /// how much is in it: a small model made one up ("the Bin: 577 MB").
 pub fn without_made_up_bin_size(listed: &[Listed], answer: &str) -> String {
@@ -1106,6 +1140,24 @@ mod tests {
         for text in ["How do I close a bank account?", "Write a letter to my landlord that says I want to stop the contract", "What stops a program?"] {
             assert!(!asks_to_close(text), "{text}");
         }
+    }
+
+    #[test]
+    fn a_question_about_the_bin_has_loudios_own_answer() {
+        for asked in ["How many MB are in the Bin?", "Can the trash be cleaned?", "what is in the bin"] {
+            assert!(asks_about_bin(asked), "{asked}");
+        }
+        for not in ["Empty the bin", "What can be cleaned, and is the Bin big?", "Throw it in the bin and write a poem about cats and dogs"] {
+            assert!(!asks_about_bin(not), "{not}");
+        }
+        let whole = [Listed { number: 9, item: Item::Bin { entries: Vec::new(), items: 0, bytes: None } }];
+        assert_eq!(
+            bin_answer(&whole),
+            "Loudio can't see how much is in the Bin: macOS keeps it from apps without Full Disk Access. It can still be emptied: it is [9] on Loudio's list, so say “clean 9”. What is in it can't be got back."
+        );
+        let counted = [Listed { number: 4, item: Item::Bin { entries: vec!["a".into(), "b".into()], items: 2, bytes: Some(3_000_000) } }];
+        assert!(bin_answer(&counted).starts_with("The Bin holds 2 items, 3 MB."), "{}", bin_answer(&counted));
+        assert_eq!(bin_answer(&[]), "The Bin is empty: there is nothing in it to clean.");
     }
 
     #[test]

@@ -63,6 +63,8 @@ publish a tag with no matching section.
   folders that their tool marks as made again are offered, never while a build or a program from them runs,
   and never as part of "clean everything". On the Mac, Documents, Desktop and Downloads are searched only
   when you ask about build folders, as macOS asks once.
+- A short question about the Bin is answered by Loudio from what it sees: how much is in it, or that macOS
+  keeps it hidden, and that it can be emptied. A small model had said it can't be cleaned.
 - Chat no longer gives the Bin a size it made up, where Loudio cannot see how much is in it.
 - On the Mac, a warning's desktop notice comes from Loudio, with its name and icon. It came from Script
   Editor, and a click opened that. macOS asks once whether Loudio may show notices.
