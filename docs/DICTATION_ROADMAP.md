@@ -1,8 +1,12 @@
 # Loudio dictation roadmap
 
-Date: 2026-12-01. Status: proposal. Only the experiment in `spikes/dictation/`
-has been written; the app is unchanged. Behaviour reference:
-`DICTATION_WORKFLOWS.md`.
+Date: 2026-12-01. Behaviour reference: `DICTATION_WORKFLOWS.md`.
+
+**State, 27 December 2026: about 80% built.** Dictation into any app works on macOS, Ubuntu (GNOME
+on Wayland) and Windows, with the Bar, tones, the Dictionary, snippets, History, updates from inside
+the app, and the note-taker. Left: Android (a floating button only), FreeBSD, and the open points in
+[FEATURE_GUIDE.md, section 30](FEATURE_GUIDE.md#30-what-does-not-work-yet). The phases below are
+marked; "Where we are" is kept as it was on 1 December.
 
 Keep this file out of the public repository unless you are happy to publish a
 competitor analysis. Take feature ideas only: no Wispr code, UI text, prompts,
@@ -107,17 +111,17 @@ Readiness window is used. To match:
 
 ## Phases
 
-| # | Work | Done when |
-| :-- | :-- | :-- |
-| 0 | Run experiments in `spikes/dictation/` | macOS core loop passed on 2026-12-01 (1.6 to 2.1 s release to paste). Still open: permissions across an update, Windows, Linux |
-| 1 | Windows CI build; automatic updates | A Windows installer runs on a real PC; desktop installs update themselves |
-| 2 | Shared core: native capture, in-process engine, VAD | The studio works on macOS, Windows, Linux with nothing extra to install except the model |
-| 3 | Dictation on macOS and Windows: hotkey states, insert, overlay, menu bar/tray, paste-last | Hold, speak, release inserts only the new text with the window closed |
-| 4 | Text features: cleanup levels (rules first), dictionary, snippets, history retry | Works on both |
-| 5 | Linux X11, then Wayland with stated limits | Tested on Ubuntu |
-| 6 | Android: app, keyboard, updater | Tested on a real phone |
-| 7 | Local LLM features (rewrite, style, voice commands), if hardware allows | Latency and memory measured first |
-| 8 | FreeBSD (experimental), meeting notetaker | Separate decisions |
+| # | Work | Done when | State, 27 Dec 2026 |
+| :-- | :-- | :-- | :-- |
+| 0 | Run experiments in `spikes/dictation/` | macOS core loop passed on 2026-12-01 (1.6 to 2.1 s release to paste). Still open: permissions across an update, Windows, Linux | **Done.** Permissions now survive updates on the Mac (self-signed certificate, v1.0.7) |
+| 1 | Windows CI build; automatic updates | A Windows installer runs on a real PC; desktop installs update themselves | **Done.** Windows installer from v1.1.0-alpha.8; updates from inside the app on all three |
+| 2 | Shared core: native capture, in-process engine, VAD | The studio works on macOS, Windows, Linux with nothing extra to install except the model | **Done.** One-click setup from v1.1.0-alpha.9: whisper.cpp and FFmpeg come with Loudio, only a model is downloaded |
+| 3 | Dictation on macOS and Windows: hotkey states, insert, overlay, menu bar/tray, paste-last | Hold, speak, release inserts only the new text with the window closed | **Done.** Hold and hands-free, the Bar, tray, on macOS and Windows |
+| 4 | Text features: cleanup levels (rules first), dictionary, snippets, history retry | Works on both | **Done.** Also learning from fixes and editing selected text by voice; some only built, untested on Windows |
+| 5 | Linux X11, then Wayland with stated limits | Tested on Ubuntu | **Done.** Works on GNOME 50 (Wayland), with the GNOME extension for the cursor's text |
+| 6 | Android: app, keyboard, updater | Tested on a real phone | **Partly.** A floating button transcribes on a phone; the real-microphone test, app screens and updater are not done; the keyboard was dropped. See `ANDROID_PLAN.md` |
+| 7 | Local LLM features (rewrite, style, voice commands), if hardware allows | Latency and memory measured first | **Done.** Tones Clearer and Shorter, editing by voice and summaries with a local rewriting model |
+| 8 | FreeBSD (experimental), meeting notetaker | Separate decisions | **Half.** The note-taker is built (`NOTETAKER_PLAN.md`); FreeBSD not started |
 
 Phase 1 comes early so Windows stops drifting and testers receive later fixes.
 

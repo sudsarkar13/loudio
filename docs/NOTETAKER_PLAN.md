@@ -1,7 +1,10 @@
 # Note-taker: plan for approval
 
-Date: 2026-12-03. Status: proposal. Nothing built yet. Keep this file out of the
-public repository, like the other planning notes.
+Date: 2026-12-03. Keep this file out of the public repository, like the other planning notes.
+
+**State, 27 December 2026: about 90% built.** Phases 1 to 3 work; phase 4 works for Google Meet
+only. How it works today: [FEATURE_GUIDE.md, section 8](FEATURE_GUIDE.md#8-notes-for-calls-and-meetings);
+on each system: section 2.
 
 ## What was asked
 
@@ -28,12 +31,12 @@ apart, and use the screen to name participants. Everything on this computer.
 
 ## Phases
 
-| Phase | Delivers | Needs |
-| :-- | :-- | :-- |
-| 1 | Notes page; start and stop by hand or from the Bar; mic and system audio; live transcript with You and Others; title, summary, decisions and action items; rename and delete | Screen & System Audio Recording permission |
-| 2 | Detects a meeting starting and offers to take notes; splits into separate notes when a meeting ends | Nothing new |
-| 3 | Tells the other speakers apart (Speaker 1, Speaker 2), renamable | A speaker model on this computer (about 30 to 100 MB) |
-| 4 | Names participants from the meeting window | Reads the meeting window's text on screen; opt-in |
+| Phase | Delivers | Needs | State, 27 Dec 2026 |
+| :-- | :-- | :-- | :-- |
+| 1 | Notes page; start and stop by hand or from the Bar; mic and system audio; live transcript with You and Others; title, summary, decisions and action items; rename and delete | Screen & System Audio Recording permission | **Done.** Works on macOS, Ubuntu and Windows. Also built: importing a recording, correcting lines (by hand and by voice), keeping and saving the recording |
+| 2 | Detects a meeting starting and offers to take notes; splits into separate notes when a meeting ends | Nothing new | **Done.** The Bar offers notes when a call app takes the microphone; notes started that way end with the call, so each call is its own note. Works on macOS 14+ and Ubuntu (GNOME extension); Windows built, untested |
+| 3 | Tells the other speakers apart (Speaker 1, Speaker 2), renamable | A speaker model on this computer (about 30 to 100 MB) | **Done.** A 55 MB download, "Tell speakers apart". Works on macOS and Windows; Ubuntu built, untested |
+| 4 | Names participants from the meeting window | Reads the meeting window's text on screen; opt-in | **Partly.** Built for Google Meet, through a Chrome extension instead of reading the screen; works on macOS. the Zoom app next, and a guest bot later, on Ubuntu |
 
 ## Decisions for you
 
@@ -47,10 +50,13 @@ apart, and use the screen to name participants. Everything on this computer.
    stored but the names.
 4. **Start with phase 1?**
 
+What was built: (1) Loudio only offers, and nothing is recorded without a click; (2) a note's
+recording is kept until it is deleted, not 14 days, as recordings are kept to train Loudio's own
+models; (3) names come from the Google Meet page through an extension, not from the screen; (4) yes.
+
 ## Known limits
 
-- System audio capture is macOS 13 and later; Windows and Linux need their own
-  versions later.
+- System audio capture is macOS 13 and later; the Windows and Linux versions are built since.
 - Speaker separation on this computer is less accurate than cloud services,
   especially with crosstalk.
 - A long meeting's summary takes a minute or two with the 3B model.
