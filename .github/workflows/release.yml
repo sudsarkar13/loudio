@@ -78,7 +78,7 @@ jobs:
           echo "Releasing $TAG as $CHANNEL (prerelease=$PRERELEASE)"
 
       - name: Checkout tagged commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.resolve.outputs.tag }}
 
@@ -152,14 +152,14 @@ jobs:
 
     steps:
       - name: Checkout tagged commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.tag }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           package-manager-cache: false
 
       - name: Enable Corepack and activate Yarn from packageManager
@@ -190,7 +190,7 @@ jobs:
             patchelf
 
       - name: Cache Yarn dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             .yarn/cache
@@ -209,7 +209,7 @@ jobs:
       # whisper.cpp and FFmpeg go inside Loudio, so that a new Ubuntu needs
       # neither apt nor snap for them. Built only when the script changes.
       - name: Cache Loudio's own tools
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .tools-cache
           key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
@@ -247,7 +247,7 @@ jobs:
           done
 
       - name: Upload Linux artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loudio-linux
           path: |
@@ -273,14 +273,14 @@ jobs:
 
     steps:
       - name: Checkout tagged commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.tag }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           package-manager-cache: false
 
       - name: Enable Corepack and activate Yarn from packageManager
@@ -299,7 +299,7 @@ jobs:
           shared-key: ${{ runner.os }}-${{ matrix.arch }}-tauri
 
       - name: Cache Yarn dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             .yarn/cache
@@ -318,7 +318,7 @@ jobs:
       # whisper.cpp and FFmpeg go inside Loudio, so that a new Mac needs no
       # Homebrew. Built only when the script changes.
       - name: Cache Loudio's own tools
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .tools-cache
           key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
@@ -633,7 +633,7 @@ jobs:
           ls -la
 
       - name: Upload macOS artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loudio-macos-${{ matrix.arch }}
           path: |
@@ -650,14 +650,14 @@ jobs:
 
     steps:
       - name: Checkout tagged commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.tag }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           package-manager-cache: false
 
       - name: Enable Corepack and install JS dependencies
@@ -697,7 +697,7 @@ jobs:
           ls src-tauri/target/release/bundle/nsis/*-setup.exe.sig
 
       - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loudio-windows
           path: |
@@ -714,12 +714,12 @@ jobs:
 
     steps:
       - name: Checkout tagged commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.tag }}
 
       - name: Download all build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: staging
 
@@ -768,7 +768,7 @@ jobs:
         run: bash .github/scripts/compose-release-body.sh > body.md
 
       - name: Create or update the release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.validate.outputs.tag }}
           name: Loudio ${{ needs.validate.outputs.tag }} — ${{ needs.validate.outputs.channel }}
@@ -807,7 +807,7 @@ jobs:
 
       - name: Publish the beta update feed
         if: steps.feed.outputs.publish == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: update-feed
           name: Update feed for beta installs (not a release)
@@ -841,7 +841,7 @@ jobs:
 
     steps:
       - name: Checkout tagged commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.tag }}
 
@@ -867,7 +867,7 @@ jobs:
         uses: snapcore/action-build@v1
 
       - name: Attach the snap to the release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.validate.outputs.tag }}
           files: ${{ steps.build.outputs.snap }}
