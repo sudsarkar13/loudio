@@ -3047,6 +3047,7 @@ in; a second click goes back to what was open. While the sidebar is hidden, so i
 | A failure anywhere in Loudio | Every warning and error in the log. One without a code of its own is noted as `other.<part>` |
 | A step in Chat or Code that failed | The tool and the reason. Not when you or Settings said no |
 | A message without a proper answer | No answer, too long, in circles, or Loudio had to say that nothing was done |
+| A chat or task that could not be saved | The reason, such as "Permission denied", and which chat; none of its words. A full disk is noted as "outside" |
 | A change undone within 5 minutes | For a step that waited for your OK, 5 minutes from when it was offered |
 | Words heard wrongly | A fix saved to the Dictionary: only the language and the model |
 | Much slower than usual | After 20 dictations of about the same length: 3 times the usual time, and at least 5 s more |

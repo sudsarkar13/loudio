@@ -335,13 +335,14 @@ const fn steps(scope: &'static str) -> [Failure; 2] {
     ]
 }
 
-const fn answers(scope: &'static str) -> [Failure; 4] {
+const fn answers(scope: &'static str) -> [Failure; 5] {
     let [failed, undone] = steps(scope);
     [
         failed,
         undone,
         failure(scope, "Nothing was done", "work.not-done", "Loudio had to say that nothing was done"),
         failure(scope, "No answer", "work.no-answer", "A message got no proper answer"),
+        failure(scope, "The chat was not saved", "work.not-saved", "A chat or task could not be saved"),
     ]
 }
 

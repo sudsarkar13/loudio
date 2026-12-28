@@ -723,7 +723,7 @@ fn feature_of(tool: &str, area: Area) -> &'static str {
     }
 }
 
-fn scope(area: Area) -> &'static str {
+pub(super) fn scope(area: Area) -> &'static str {
     if area == Area::Chat { "chat" } else { "code" }
 }
 

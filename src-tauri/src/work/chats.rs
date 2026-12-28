@@ -224,6 +224,14 @@ fn save_to(dir: &Path, chat: &Chat) -> Result<()> {
     Ok(fs::rename(partial, path)?)
 }
 
+/// Saves it, and logs a failure: the reason and the chat's id, none of its words.
+fn save(app: &AppHandle, dir: &Path, chat: &Chat) -> Result<()> {
+    save_to(dir, chat).inspect_err(|error| {
+        let fields = serde_json::json!({ "detail": error.to_string(), "chat": chat.id });
+        crate::diagnostics::say(app, "error", super::engine::scope(chat.area), "The chat was not saved", fields);
+    })
+}
+
 pub fn load(app: &AppHandle, id: &str) -> Result<Chat> {
     load_from(&dir(app)?, id)
 }
@@ -248,7 +256,7 @@ pub fn create(app: &AppHandle, area: Area, project: Option<String>, mode: Mode) 
         cleanable: Vec::new(),
         clean_next: 0,
     };
-    save_to(&dir(app)?, &chat)?;
+    save(app, &dir(app)?, &chat)?;
     Ok(chat)
 }
 
@@ -260,7 +268,7 @@ pub fn update(app: &AppHandle, id: &str, change: impl FnOnce(&mut Chat)) -> Resu
         let mut chat = load_from(&dir, id)?;
         change(&mut chat);
         chat.updated_at_ms = now_ms();
-        save_to(&dir, &chat)?;
+        save(app, &dir, &chat)?;
         chat
     };
     let _ = app.emit(CHANGED_EVENT, id);

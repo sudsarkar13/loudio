@@ -422,6 +422,9 @@ mod tests {
         assert_eq!((failed.feature, failed.part, failed.chat.as_deref()), ("browser", "Code", Some("c1")));
         assert_eq!(failed.detail, "click: … is not on the page");
         let stopped = matter(event("error", "app", "Part of Loudio stopped", json!({ "with": "src/notes/store.rs, line 12", "feature": "notes" })));
+        let unsaved = matter(event("error", "code", "The chat was not saved", json!({ "detail": "Permission denied (os error 13)", "chat": "c1" })));
+        assert_eq!((unsaved.feature, unsaved.code.as_str(), unsaved.detail.as_str()), ("code", "work.not-saved", "Permission denied (os error 13)"));
+        assert_eq!((unsaved.kind, unsaved.chat.as_deref()), (Kind::Problem, Some("c1")));
         assert_eq!((stopped.feature, stopped.part, stopped.detail.as_str()), ("notes", "Voice", "src/notes/store.rs, line 12"));
     }
 
