@@ -63,6 +63,9 @@ hound = "3.5"
 capture-system-or-process-audio = "1.4"
 # Checks the speaker-label downloads against their published digests.
 sha2 = "0.10"
+# Issues on GitHub, for Hindsight: the same two the updater uses.
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 # Android cannot start whisper-cli, curl or ffmpeg, so the engine is linked in
 # and the model is downloaded and the audio read by the app itself.
@@ -85,7 +88,8 @@ block2 = "0.6"
 core-foundation = "0.10"
 core-graphics = "0.25"
 objc2 = "0.6"
-# Admin mode's helper asks macOS who signed the program that talks to it.
+# Admin mode's helper asks macOS who signed the program that talks to it, and
+# the keychain holds the sign-in to GitHub.
 security-framework = "3"
 
 # The held key, the text field in use and the Bar: the same version Tauri uses.
@@ -93,6 +97,7 @@ security-framework = "3"
 windows = { version = "0.61", features = [
     "Win32_Globalization",
     "Win32_Security",
+    "Win32_Security_Credentials",
     "Win32_System_Com",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_JobObjects",

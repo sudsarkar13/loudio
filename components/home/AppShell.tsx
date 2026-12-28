@@ -20,6 +20,8 @@ interface AppShellProps {
 	onNavigate: (page: PageId) => void;
 	area: Area;
 	onArea: (area: Area) => void;
+	/** A page is shown for a moment only: the window keeps its size. */
+	isPassing?: boolean;
 	/** Ticked in the menu. */
 	isAutoCopy: boolean;
 	/** The back and forward buttons. */
@@ -86,6 +88,7 @@ export function AppShell({
 	onNavigate,
 	area,
 	onArea,
+	isPassing = false,
 	isAutoCopy,
 	trail,
 	sidebar,
@@ -118,7 +121,7 @@ export function AppShell({
 
 	// Chat and Code open filling the screen. After that the size is the person's:
 	// neither going between the two nor back to Voice changes it.
-	const isWork = area !== "voice";
+	const isWork = area !== "voice" && !isPassing;
 	useEffect(() => {
 		if (isWork) void fillDesktopAppWindow().catch(() => undefined);
 	}, [isWork]);

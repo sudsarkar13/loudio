@@ -316,9 +316,35 @@ pub fn run() {
             #[cfg(desktop)]
             hindsight::page::hindsight_prepare,
             #[cfg(desktop)]
+            hindsight::page::hindsight_write,
+            #[cfg(desktop)]
             hindsight::page::hindsight_shoot,
             #[cfg(desktop)]
             hindsight::page::hindsight_shot,
+            #[cfg(desktop)]
+            hindsight::page::hindsight_github,
+            #[cfg(desktop)]
+            hindsight::account::hindsight_way,
+            #[cfg(desktop)]
+            hindsight::account::hindsight_sign_in,
+            #[cfg(desktop)]
+            hindsight::account::hindsight_signed_in,
+            #[cfg(desktop)]
+            hindsight::account::hindsight_stop_signing_in,
+            #[cfg(desktop)]
+            hindsight::account::hindsight_sign_out,
+            #[cfg(desktop)]
+            hindsight::account::hindsight_post,
+            #[cfg(desktop)]
+            hindsight::account::hindsight_take_back,
+            #[cfg(desktop)]
+            hindsight::account::hindsight_browse,
+            #[cfg(desktop)]
+            hindsight::account::hindsight_posted_there,
+            #[cfg(desktop)]
+            hindsight::account::hindsight_show_pictures,
+            #[cfg(desktop)]
+            hindsight::account::hindsight_open_github,
             #[cfg(desktop)]
             notes::notes_start,
             #[cfg(desktop)]

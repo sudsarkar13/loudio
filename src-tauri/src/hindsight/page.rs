@@ -11,10 +11,12 @@ use tauri::AppHandle;
 use super::{
     book::{day_of, Feedback, Issue, IssueState, Note},
     change, dir,
+    github::{self, Account},
     issue::{self, Prepared},
     now_ms,
+    post::is_on_its_way,
     report::{self, Report, Working},
-    shot,
+    shot, write,
 };
 use crate::diagnostics::say;
 
@@ -48,6 +50,23 @@ pub struct Look {
     workings: Vec<Working>,
     /// What could be posted, the last seen first.
     issues: Vec<Prepared>,
+    github: OnGithub,
+}
+
+/// How issues get to GitHub.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnGithub {
+    #[serde(flatten)]
+    account: Account,
+    /// Whether this version has a GitHub App to sign in with.
+    can_sign_in: bool,
+    takes_pictures: bool,
+}
+
+fn on_github(dir: &Path) -> OnGithub {
+    let place = github::place();
+    OnGithub { account: github::account(dir), can_sign_in: !place.client_id.is_empty(), takes_pictures: place.pictures_issue.is_some() }
 }
 
 fn look(dir: &Path, version: &str) -> Result<Look> {
@@ -64,7 +83,7 @@ fn look(dir: &Path, version: &str) -> Result<Look> {
             .collect();
         notes.sort_by_key(|shown| std::cmp::Reverse(shown.note.last_ms));
         let issues = notes.iter().filter_map(|shown| issue::prepared(&shown.note)).collect();
-        found = Some(Look { version: version.into(), notes, reports: report::reports(book, &day_of(now_ms())), workings: report::workings(book, version), issues });
+        found = Some(Look { version: version.into(), notes, reports: report::reports(book, &day_of(now_ms())), workings: report::workings(book, version), issues, github: on_github(dir) });
         false
     })?;
     found.context("The notes could not be read")
@@ -112,6 +131,8 @@ fn keep(dir: &Path, version: &str, is_wish: bool, words: &str, pictures: &[Strin
     })
 }
 
+const GOING: &str = "This is on its way to GitHub. Wait until that is done.";
+
 /// What the person made of an issue.
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -132,19 +153,33 @@ fn save_issue(dir: &Path, id: &str, edited: &Edited) -> Result<()> {
     ensure!(text.chars().count() <= MOST_ISSUE, "The text is too long. At most {MOST_ISSUE} letters.");
     ensure!(edited.pictures.len() + edited.added.len() <= MOST_PICTURES, "At most {MOST_PICTURES} pictures can be added.");
     with_pictures(dir, &edited.added, |added| {
-        let mut is_there = false;
+        let (mut is_there, mut is_on_github, mut is_going) = (false, false, false);
         change(dir, |book| {
             let Some(note) = book.notes.iter_mut().find(|note| note.id == id) else { return false };
             is_there = true;
+            // Asked in here, as posting reads the notes after it says so.
+            is_going = is_on_its_way(id);
+            if is_going {
+                return false;
+            }
             let before = note.pictures();
             // Only names it had: they come from the window.
             let pictures = edited.pictures.iter().filter(|name| before.contains(name)).chain(added).cloned().collect();
-            note.issue = Some(Issue { title: title.into(), text: text.into(), pictures, state: edited.state });
+            let was = note.issue.take();
+            if was.as_ref().is_some_and(Issue::is_out) || edited.state == IssueState::Posted {
+                note.issue = was;
+                is_on_github = true;
+                return false;
+            }
+            let mark = was.and_then(|issue| issue.mark);
+            note.issue = Some(Issue { title: title.into(), text: text.into(), pictures, state: edited.state, mark, posted: None, sent: Vec::new(), begun: false });
             // From here on it belongs to the issue.
             note.shot = None;
             true
         })?;
         ensure!(is_there, "This is not there any more.");
+        ensure!(!is_going, GOING);
+        ensure!(!is_on_github, "This is on GitHub already. Take it back first.");
         Ok(())
     })
 }
@@ -155,6 +190,10 @@ fn prepare(dir: &Path, id: &str) -> Result<()> {
     change(dir, |book| {
         let Some(note) = book.notes.iter_mut().find(|note| note.id == id) else { return false };
         is_there = true;
+        // One that is on its way already stays.
+        if note.issue.as_ref().is_some_and(|issue| issue.state != IssueState::Dropped) {
+            return false;
+        }
         note.issue = Some(issue::draft(note));
         note.shot = None;
         true
@@ -180,11 +219,15 @@ fn keep_shot(dir: &Path, id: &str, picture: &str) -> Result<()> {
 }
 
 fn delete(dir: &Path, id: &str) -> Result<()> {
-    let mut gone = None;
+    let (mut gone, mut is_going) = (None, false);
     change(dir, |book| {
-        gone = book.remove(id);
+        is_going = is_on_its_way(id);
+        if !is_going {
+            gone = book.remove(id);
+        }
         gone.is_some()
     })?;
+    ensure!(!is_going, GOING);
     let is_left = |note: Note| note.pictures().into_iter().any(|name| dir.join("pictures").join(name).exists());
     ensure!(!gone.is_some_and(is_left), "The note is deleted, but one of its pictures is not.");
     Ok(())
@@ -211,6 +254,12 @@ pub fn hindsight_look(app: AppHandle) -> Result<Look, String> {
     dir(&app).and_then(|dir| look(&dir, &app.package_info().version.to_string())).map_err(text)
 }
 
+/// For Settings, without reading the notes.
+#[tauri::command(async)]
+pub fn hindsight_github(app: AppHandle) -> Result<OnGithub, String> {
+    dir(&app).map(|dir| on_github(&dir)).map_err(text)
+}
+
 #[tauri::command(async)]
 pub fn hindsight_tell(app: AppHandle, is_wish: bool, words: String, pictures: Vec<String>) -> Result<(), String> {
     let kept = dir(&app).and_then(|dir| keep(&dir, &app.package_info().version.to_string(), is_wish, &words, &pictures));
@@ -231,6 +280,13 @@ pub fn hindsight_issue(app: AppHandle, id: String, issue: Edited) -> Result<(), 
 #[tauri::command(async)]
 pub fn hindsight_prepare(app: AppHandle, id: String) -> Result<(), String> {
     dir(&app).and_then(|dir| prepare(&dir, &id)).map_err(text)
+}
+
+/// Words an issue as it was last kept. Nothing is changed: the page shows it.
+#[tauri::command]
+pub async fn hindsight_write(app: AppHandle, id: String) -> Result<write::Written, String> {
+    let dir = dir(&app).map_err(text)?;
+    write::write(&app, &dir, &id).await.map_err(text)
 }
 
 /// Loudio's own window as a PNG, as base64. Only what the window draws: no

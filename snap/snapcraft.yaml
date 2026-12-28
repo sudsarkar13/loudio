@@ -31,7 +31,7 @@ apps:
     plugs:
       - audio-record           # microphone capture
       - audio-playback         # previewing recordings
-      - network                # model downloads only
+      - network                # model downloads, and issues the user approves
       - home                   # transcribing audio files the user picks
       - removable-media
     environment:

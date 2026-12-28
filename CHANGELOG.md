@@ -9,13 +9,18 @@ publish a tag with no matching section.
 ### 🚀 Highlights & Features
 - Hindsight prepares issues: a new tab, Issues, lists what Loudio would tell on its GitHub page, ready to read. When
   something fails, Loudio takes a picture of its own window by itself and covers your text in it. Change the title and
-  text, add or remove pictures, then approve it or not. Posting is not built yet, so nothing leaves the computer.
+  text, add or remove pictures, then approve it or not. If there is no picture,
+  one button opens the page it is about, takes the picture, and has the rewriting model write the text, for you to check.
+- Approved issues can be posted, in the way you choose: GitHub's own page opens in the browser, filled in, or Loudio
+  posts them after you sign in to GitHub. Loudio asks once and remembers; change it in Settings, Privacy. Before anything goes
+  out, it looks for names, files and addresses that may be private. What Loudio posted can be taken back. Signing in starts
+  to work once Loudio's GitHub App is there.
 - Hindsight has a page: a small round button above Settings, in Voice, Chat and Code. It shows what each day was like,
   the problems, the wishes, and what works in this version on this computer. Give feedback takes a problem or a wish in
-  your own words, with up to four pictures. Everything can be deleted there, and nothing leaves the computer.
+  your own words, with up to four pictures. Everything can be deleted there, and nothing leaves the computer but an issue you approve.
 - Hindsight, its first step: Loudio notices by itself what fails in Voice, Chat and Code, what is much slower than
   usual on this computer, and what it is asked for and cannot do. It keeps one note for each matter and counts how
-  often it happens. Nothing you dictate or write in a chat is in the notes, and nothing leaves the computer.
+  often it happens. Nothing you dictate or write in a chat is in the notes, and nothing leaves the computer by itself.
 - The hidden sidebar opens over the page while the pointer is on its button or on it, in Voice, Chat and Code,
   and hides again once the pointer leaves. A click on the button still keeps it open.
 - Going from Voice to Chat or Code makes the window fill the screen, not full screen. After that the size

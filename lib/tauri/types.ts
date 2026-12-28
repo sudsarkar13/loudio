@@ -587,17 +587,51 @@ export interface HindsightWorking {
 	failed: number;
 }
 
-export type HindsightIssueState = "draft" | "approved" | "dropped";
+export type HindsightIssueState = "draft" | "approved" | "posted" | "dropped";
+
+/** Loudio posts, signed in as the person; or GitHub's page opens, filled in. */
+export type HindsightWay = "signIn" | "browser";
+
+export interface HindsightGitHub {
+	/** Null until the person has chosen. */
+	way: HindsightWay | null;
+	/** Who is signed in. */
+	login: string | null;
+	/** Whether this version can sign in at all. */
+	canSignIn: boolean;
+	/** Whether pictures can be posted from Loudio. */
+	takesPictures: boolean;
+}
+
+/** What became of an issue on its way to GitHub. */
+export interface HindsightPosted {
+	/** What looks private and was not agreed to. If there is any, nothing was done. */
+	private: string[];
+	/** It was posted in the browser before, without Loudio being told. */
+	isThere: boolean;
+	/** The older issue it was added to, or belongs to. */
+	addedTo: number | null;
+	/** To be put on the clipboard: the page could not be filled in with it. */
+	copy: string | null;
+}
 
 /** What could be posted on GitHub of a note. */
 export interface HindsightIssue {
 	/** Of its note. */
 	id: string;
+	/** Empty for the person's own words. */
+	feature: string;
 	title: string;
 	text: string;
 	/** Names, for `getHindsightPicture`. */
 	pictures: string[];
 	state: HindsightIssueState;
+	/** Where it is on GitHub. The number is null if it was posted in the browser. */
+	posted?: { number: number | null; comment: number | null; isNew: boolean };
+	/** It may be on GitHub: the answer did not come. */
+	begun?: boolean;
+	/** Pictures that went there. */
+	sent?: string[];
 	isWish: boolean;
 	lastMs: number;
 }
@@ -611,4 +645,5 @@ export interface HindsightLook {
 	workings: HindsightWorking[];
 	/** The last seen first. */
 	issues: HindsightIssue[];
+	github: HindsightGitHub;
 }

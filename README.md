@@ -11,7 +11,7 @@
 <p align="center">
   <strong>Free, private dictation for your desktop.</strong><br />
   Speak in any app and your words are typed where the cursor is,
-  transcribed on your own computer. No account, nothing uploaded.
+  transcribed on your own computer. No account needed, nothing uploaded without your OK.
 </p>
 
 <p align="center">

@@ -2428,6 +2428,8 @@ dependencies = [
  "jni",
  "libc",
  "objc2",
+ "reqwest",
+ "rustls",
  "security-framework",
  "serde",
  "serde_json",

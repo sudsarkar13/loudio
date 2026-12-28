@@ -4,13 +4,15 @@ import { useCallback, useRef, useState } from "react";
 
 import { DayReport } from "@/components/home/hindsight/DayReport";
 import { FeedbackDialog, type Draft } from "@/components/home/hindsight/FeedbackDialog";
+import { GitHubWay } from "@/components/home/hindsight/GitHubWay";
 import { IssueDetail } from "@/components/home/hindsight/IssueDetail";
 import { IssueList } from "@/components/home/hindsight/IssueList";
 import { NoteDetail } from "@/components/home/hindsight/NoteDetail";
 import { NoteList } from "@/components/home/hindsight/NoteList";
 import { WorkingList } from "@/components/home/hindsight/WorkingList";
+import type { Taken } from "@/components/home/hindsight/shotPages";
 import { useHindsight } from "@/components/home/hindsight/useHindsight";
-import { EmptyState, IntroBanner, IntroInfo, PageHeader, Select } from "@/components/home/parts";
+import { EmptyState, IntroBanner, IntroInfo, PageHeader, Select, SettingGroup } from "@/components/home/parts";
 import type { WorkArea } from "@/lib/tauri/types";
 
 const TABS = ["Today", "Problems", "Wishes", "Issues", "What works"] as const;
@@ -26,18 +28,25 @@ const NO_DRAFT: Draft = { isWish: false, words: "", pictures: [] };
 export function HindsightPage({
 	chatCount,
 	onOpenChat,
+	taken,
+	onTake,
+	onTaken,
 }: {
 	/** A deleted chat takes its notes along, so they are read again. */
 	chatCount: number;
 	onOpenChat: (area: WorkArea, id: string) => void;
+	/** This page was left for a picture, and is back with it. */
+	taken: Taken | null;
+	onTake: (id: string, page: string) => void;
+	onTaken: () => void;
 }) {
 	const { look, problem, refresh, tell, prepare, remove } = useHindsight(chatCount);
-	const [tab, setTab] = useState<Tab>("Today");
+	const [tab, setTab] = useState<Tab>(taken ? "Issues" : "Today");
 	const [part, setPart] = useState<string>(ALL);
 	/** Kept here, so that a note opened from an earlier day leads back to it. */
 	const [day, setDay] = useState<string | null>(null);
 	const [openId, setOpenId] = useState<string | null>(null);
-	const [issueId, setIssueId] = useState<string | null>(null);
+	const [issueId, setIssueId] = useState<string | null>(taken?.id ?? null);
 	const [draft, setDraft] = useState<Draft>(NO_DRAFT);
 	const [isTelling, setIsTelling] = useState<boolean>(false);
 	const [said, setSaid] = useState<string>("");
@@ -50,8 +59,19 @@ export function HindsightPage({
 	};
 
 	const issue = look?.issues.find((one) => one.id === issueId);
-	if (issue) {
-		return <IssueDetail key={issue.id} issue={issue} onBack={() => setIssueId(null)} onSaved={refresh} />;
+	if (look && issue) {
+		return (
+			<IssueDetail
+				key={issue.id}
+				issue={issue}
+				github={look.github}
+				taken={taken?.id === issue.id ? taken : null}
+				onTake={(page) => onTake(issue.id, page)}
+				onTaken={onTaken}
+				onBack={() => setIssueId(null)}
+				onSaved={refresh}
+			/>
+		);
 	}
 
 	const open = look?.notes.find((note) => note.id === openId);
@@ -66,6 +86,7 @@ export function HindsightPage({
 					void remove(open.id);
 				}}
 				onOpenChat={onOpenChat}
+				isOnGitHub={look?.issues.some((one) => one.id === open.id && (one.posted || one.begun)) ?? false}
 				hasIssue={look?.issues.some((one) => one.id === open.id) ?? false}
 				onIssue={async () => {
 					if (!look?.issues.some((one) => one.id === open.id)) await prepare(open.id);
@@ -80,6 +101,7 @@ export function HindsightPage({
 	// The part chosen may have gone with its last note.
 	const shownPart = parts.includes(part) ? part : ALL;
 	const shownProblems = shownPart === ALL ? problems : problems.filter((note) => note.part === shownPart);
+	const hasWay = look?.github.way === "browser" || (look?.github.way === "signIn" && Boolean(look.github.login));
 	const wishes = look?.notes.filter((note) => note.isWish) ?? [];
 
 	return (
@@ -176,7 +198,13 @@ export function HindsightPage({
 				:	<>
 						<p className="page-note">
 							Prepared by Loudio for its public issues on GitHub. Nothing is posted without your OK.
+							{hasWay ? ` ${look.github.way === "browser" ? "They open in your browser" : `Loudio posts them as ${look.github.login}`}; change that in Settings, Privacy.` : ""}
 						</p>
+						{hasWay ? null : (
+							<SettingGroup title="How should they get to GitHub?">
+								<GitHubWay github={look.github} onChange={refresh} />
+							</SettingGroup>
+						)}
 						<IssueList issues={look.issues} onOpen={setIssueId} />
 					</>
 			:	<WorkingList workings={look.workings} version={look.version} />}

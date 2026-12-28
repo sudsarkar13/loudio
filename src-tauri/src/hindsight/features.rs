@@ -308,6 +308,9 @@ pub const FEATURES: &[Feature] = &[
             failure("hindsight", "The notes could not be read", "hindsight.unreadable", "Hindsight's notes could not be read and were begun anew"),
             failure("hindsight", "Feedback was not kept", "hindsight.not-kept", "Feedback could not be kept"),
             failure("hindsight", "An issue was not kept", "hindsight.issue-not-kept", "A change to an issue could not be kept"),
+            failure("hindsight", "Signing in to GitHub failed", "hindsight.not-signed-in", "Signing in to GitHub failed"),
+            failure("hindsight", "An issue was not posted", "hindsight.not-posted", "An approved issue could not be posted"),
+            failure("hindsight", "An issue was not taken back", "hindsight.not-taken-back", "An issue could not be taken back from GitHub"),
         ],
     },
     // Last: what belongs to no other feature is put here.
@@ -444,6 +447,15 @@ mod tests {
                 }
                 assert!(code.contains(&format!("\"{start}")), "{scope}: “{start}” is written nowhere");
             }
+        }
+    }
+
+    /// Or no picture could be taken for its issues.
+    #[test]
+    fn every_feature_is_on_a_page() {
+        let pages = include_str!("../../../components/home/hindsight/shotPages.ts");
+        for feature in FEATURES.iter().filter(|feature| feature.id != "hindsight") {
+            assert!(pages.contains(&format!("\"{}\"", feature.id)), "{} is on no page of shotPages.ts", feature.id);
         }
     }
 

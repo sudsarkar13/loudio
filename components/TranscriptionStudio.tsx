@@ -30,6 +30,7 @@ import { useNotes } from "@/components/home/useNotes";
 import { SettingsPage, type SettingsSection } from "@/components/home/pages/SettingsPage";
 import { SettingsDialog } from "@/components/home/SettingsDialog";
 import { HindsightButton } from "@/components/home/hindsight/HindsightButton";
+import { useShotTrip } from "@/components/home/hindsight/useShotTrip";
 import { useWindowShots } from "@/components/home/hindsight/useWindowShots";
 import { HindsightPage } from "@/components/home/pages/HindsightPage";
 import { ExamplesPage } from "@/components/home/pages/ExamplesPage";
@@ -84,11 +85,13 @@ export function TranscriptionStudio() {
 	const { place, go } = trail;
 	// Each area opens where it was left.
 	const left = useRef<Partial<Record<Area, Place>>>({});
-	left.current[place.area] = place;
+	// Shown for a picture only: nobody went there.
+	const [isPassing, setIsPassing] = useState<boolean>(false);
+	if (!isPassing) left.current[place.area] = place;
 	const isHindsight = place.area === "voice" ? place.page === "hindsight" : place.view === "hindsight";
 	// Where its button goes back to.
 	const beforeHindsight = useRef<Partial<Record<Area, Place>>>({});
-	if (!isHindsight) beforeHindsight.current[place.area] = place;
+	if (!isHindsight && !isPassing) beforeHindsight.current[place.area] = place;
 	const behind = isHindsight ? (beforeHindsight.current[place.area] ?? place) : place;
 	const page: PageId =
 		place.area === "voice" ? place.page
@@ -133,6 +136,26 @@ export function TranscriptionStudio() {
 	const openSettings = useCallback((section: SettingsSection = "general") => {
 		setSettingsSection(section);
 	}, []);
+	const placeNow = useRef<Place>(place);
+	placeNow.current = place;
+	const { taken, take, forget } = useShotTrip((at) => {
+		if ("settings" in at) {
+			setSettingsSection(at.settings);
+			return () => {
+				setSettingsSection(null);
+				return true;
+			};
+		}
+		const from = place;
+		setIsPassing(true);
+		trail.replace(at);
+		return () => {
+			setIsPassing(false);
+			const isThere = JSON.stringify(placeNow.current) === JSON.stringify(at);
+			if (isThere) trail.replace(from);
+			return isThere;
+		};
+	});
 	const navigate = useCallback(
 		(target: PageId) => {
 			if (target === "settings") openSettings();
@@ -414,6 +437,9 @@ export function TranscriptionStudio() {
 		<HindsightPage
 			chatCount={work.chats.length}
 			onOpenChat={(area, id) => goToWork({ area, view: "chat", id })}
+			taken={taken}
+			onTake={(id, target) => void take(id, target)}
+			onTaken={forget}
 		/>
 	);
 
@@ -424,6 +450,7 @@ export function TranscriptionStudio() {
 				onNavigate={navigate}
 				area={place.area}
 				onArea={openArea}
+				isPassing={isPassing}
 				isAutoCopy={settings.autoCopy}
 				trail={trail}
 				sidebar={

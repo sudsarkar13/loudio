@@ -10,6 +10,7 @@ import { Check, X } from "lucide-react";
 import { AboutLoudio } from "@/components/home/AboutLoudio";
 import { KeyChip, SettingGroup as Group, Select, SettingRow, Switch } from "@/components/home/parts";
 import { HistorySettings } from "@/components/home/HistorySettings";
+import { GitHubSettings } from "@/components/home/hindsight/GitHubSettings";
 import { MemorySettings } from "@/components/home/MemorySettings";
 import { SafetySettings } from "@/components/home/SafetySettings";
 import { ModelsHelp } from "@/components/home/ModelsHelp";
@@ -884,9 +885,10 @@ export function SettingsPage(props: SettingsPageProps) {
 						</Group>
 						</>
 					: section === "privacy" ?
+						<>
 						<Group
 							title="Privacy"
-							info="Everything stays on this computer. Speech is turned into text here. There is no account, nothing is uploaded, and nothing about your use is collected. The only network use is downloading models and checking for updates.">
+							info="Everything stays on this computer. Speech is turned into text here. No account is needed, and nothing about your use is collected. The network is used only to download models, to check for updates, and to post an issue on GitHub that you approved.">
 							{hasDictation ?
 								<>
 									<SettingRow
@@ -931,6 +933,8 @@ export function SettingsPage(props: SettingsPageProps) {
 							}
 							<HistorySettings />
 						</Group>
+						<GitHubSettings />
+						</>
 					:	<AboutLoudio version={version} hasDictation={hasDictation} />
 					}
 				</div>

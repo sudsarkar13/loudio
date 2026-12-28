@@ -1105,7 +1105,8 @@ summary:focus-visible {
 
 .btn-ghost:disabled,
 .work-dialog .btn-primary:disabled,
-.memory-page .btn-primary:disabled {
+.memory-page .btn-primary:disabled,
+.hindsight-issue .btn-primary:disabled {
 	opacity: 0.5;
 	cursor: not-allowed;
 }

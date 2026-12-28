@@ -1,23 +1,30 @@
 //! Hindsight notices what goes wrong in Loudio, and what goes well, and keeps
 //! notes of it on this computer, with what the person tells it on its page.
-//! It prepares issues for GitHub from them. Nothing is sent anywhere yet.
+//! It prepares issues for GitHub from them. One is posted only when the person
+//! presses for it, signed in or in the browser (`post`).
 //!
 //! It listens to the log: every failure Loudio writes there is noticed. No model
-//! takes part. What it may note by itself is in `words` and `said`: never what
+//! takes part in that; the rewriting model words an issue when the person asks
+//! for it (`write`). What it may note by itself is in `words` and `said`: never what
 //! was dictated, written in a chat or read from a file.
 //!
 //! The plan is in `docs/HINDSIGHT_PLAN.md`; this is its steps H1 and
-//! H2, and of H3 what comes before posting.
+//! H2, and of H3 the issues.
 
+pub mod account;
 mod book;
 mod ended;
 mod features;
+mod github;
 mod issue;
+mod key;
 pub mod page;
+mod post;
 mod report;
 mod said;
 mod shot;
 mod words;
+mod write;
 
 use std::{
     fs,
@@ -344,6 +351,9 @@ pub fn start(app: &AppHandle) {
         });
     }));
 
+    if let Ok(dir) = dir(app) {
+        post::clear_folder(&dir);
+    }
     let version = app.package_info().version.to_string();
     if dir(app).is_ok_and(|dir| ended::begin(&dir, &ended::Running::now(&version))) {
         say(app, "error", "app", "Loudio closed without being quit", Value::Null);

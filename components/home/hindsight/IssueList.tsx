@@ -33,7 +33,8 @@ export function IssueList({ issues, onOpen }: { issues: HindsightIssue[]; onOpen
 	return (
 		<>
 			<Rows title="To look at" issues={issues.filter((issue) => issue.state === "draft")} onOpen={onOpen} />
-			<Rows title="Approved" issues={issues.filter((issue) => issue.state === "approved")} onOpen={onOpen} />
+			<Rows title="Approved, not posted yet" issues={issues.filter((issue) => issue.state === "approved")} onOpen={onOpen} />
+			<Rows title="On GitHub" issues={issues.filter((issue) => issue.state === "posted")} onOpen={onOpen} />
 		</>
 	);
 }

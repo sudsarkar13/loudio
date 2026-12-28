@@ -20,7 +20,7 @@ const HIGHLIGHTS: string[] = [
 	"Speak in any app: hold a key, talk, let go, and the words are typed where the cursor is.",
 	"Notes for calls and meetings, with each speaker labelled and a summary, decisions and action items.",
 	"Tones, snippets, and a Dictionary that learns the words you fix.",
-	"Everything runs on this computer with two local models. No account, nothing uploaded.",
+	"Everything runs on this computer with two local models. No account needed, nothing uploaded without your OK.",
 ];
 
 /** The same, where Loudio cannot type into other apps. */

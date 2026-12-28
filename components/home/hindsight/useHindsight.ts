@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { GITHUB_CHANGED } from "@/components/home/hindsight/GitHubWay";
 import { deleteHindsightNote, lookAtHindsight, prepareHindsightIssue, tellHindsight } from "@/lib/tauri";
 import type { HindsightLook } from "@/lib/tauri/types";
 
@@ -23,7 +24,11 @@ export function useHindsight(chatCount: number) {
 		void refresh();
 		const onFocus = () => void refresh();
 		window.addEventListener("focus", onFocus);
-		return () => window.removeEventListener("focus", onFocus);
+		window.addEventListener(GITHUB_CHANGED, onFocus);
+		return () => {
+			window.removeEventListener("focus", onFocus);
+			window.removeEventListener(GITHUB_CHANGED, onFocus);
+		};
 	}, [refresh, chatCount]);
 
 	const tell = useCallback(

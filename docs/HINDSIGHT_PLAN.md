@@ -1,12 +1,17 @@
 # Hindsight: the plan
 
-**State, 28 December 2026: H1 is built, H2 except for the model's part, and the Issues tab of H3; posting itself and H4 to H7 are not started.** The owner described it on 28 December 2026, set
+**State, 28 December 2026: H1 is built, H2 except for the model's part, and of H3 the Issues tab, the button for a missing picture and its text, and both ways of posting; H4 to H7 are not started.** The owner described it on 28 December 2026, set
 its aim for the alpha the same day, and agreed to the name and the page's design. Of the steps, H1 and H2
-were asked for: Loudio notices, takes notes and shows them. The Issues tab prepares what could be posted, and nothing is posted yet. How it works is in [section 34 of the Feature guide](FEATURE_GUIDE.md#34-hindsight).
+were asked for: Loudio notices, takes notes and shows them. The Issues tab prepares what could be posted, and each one goes out only when its tester presses for it. How it works is in [section 34 of the Feature guide](FEATURE_GUIDE.md#34-hindsight).
 The page and feedback were tried in a test copy on a Mac, with made-up notes. Not tried yet: a dictation and a chat, pasting a
 picture, and anything on Ubuntu or Windows.
 **Open in H2:** the model's test (section 11), so the code writes the report from the counts; and dropping a picture in
 (choosing and pasting are built).
+**Open in H3:** the owner makes the GitHub App (section 12), without which nobody can sign in, so for now only the way
+through the browser works; posting on GitHub itself was not tried, only against a stand-in; pictures are not sent by
+Loudio until the job of section 7 is active; the daily report, the model's choice among other issues, and comments on closed ones.
+On a Mac, a newly built copy was asked for the keychain password before it could read the sign-in of the build before it. Whether
+that also happens after an update of the released app, which is signed with Loudio's own certificate, must be tried before sign-in is offered.
 
 **Hindsight** is the part of Loudio that looks back on its own day: what failed, why, and what it could not do. It
 keeps notes of that, takes in what the testers tell it, prepares issues from both for the public Issues of Loudio's GitHub
@@ -45,10 +50,10 @@ parts: **the facts**, written by code (what failed, how often, version, system),
 model fails its test (section 11), only the facts are posted, and everything else still works.
 
 **2. Nothing is posted without the tester's OK, and code checks each post first.** Loudio's development is public; what a tester says to
-Loudio is not. A copy of a post may stay after it is deleted. So before posting, code takes out file names, paths,
-e-mail addresses, the computer's name, and names from the Dictionary and Memory. Words from a chat, a note or a dictation are
-never quoted: the post says what Loudio was asked to do in general words ("asked to send an e-mail"). If the
-check finds something it cannot take out, only the facts are posted. This lowers the risk and does not end it: a name
+Loudio is not. A copy of a post may stay after it is deleted. So before posting, code looks for file names, paths,
+e-mail and web addresses, the computer's name, and names from the Dictionary and Memory. If it finds one, nothing goes out: Loudio
+shows what it found, and the tester changes the text or presses once more. Words from a chat, a note or a dictation are
+never quoted: the post says what Loudio was asked to do in general words ("asked to send an e-mail"). This lowers the risk and does not end it: a name
 that is in no list can pass. So the tester reads each post before it goes.
 
 **3. "Mended" needs proof.** The release says that a fix is in a version. Only use afterwards shows that it works. The
@@ -209,16 +214,30 @@ version X. Feedback given from this tab starts as a wish.
 **First the tab Issues (built).** Loudio prepares an issue by itself for a failure seen twice, for a crash, for something it
 was asked for and cannot do, and for each feedback; from any other note with a button. Code writes the text from what was
 counted. The tester changes the title and the text, adds or removes pictures, and presses Approve or Not for GitHub. What
-is approved waits there until posting is built.
+is approved is posted in one of two ways.
+
+**Take the picture and write it (built, asked for on 28 December 2026).** For an issue without a picture, a button opens the page it
+is about, takes the picture, comes back, and has the rewriting model write the title and first sentences from the notes.
+Code checks the answer: no number that was not given, few new words, and the facts stay as counted. The model does not see the
+picture. Open: a trial with the real models.
 
 **Screenshots (built).** When something fails while Loudio's window is open, Loudio takes one picture of its own window for
 that note. The web view draws it, so no other app can be in it and no permission is needed. Everything in it is covered but
 Loudio's own headings, menus, labels and buttons, before it is kept: chats, dictations, names, files and fields.
 
-**Who posts.** Each tester signs in to GitHub from Loudio once, by a code. From then on
-what the tester approves is posted under their name, and each post says that Loudio wrote it. Without signing in, nothing
-leaves the computer; so a stranger who downloads an alpha posts nothing. The key is for the issues of this one repository
-only, and is kept in the system's own keychain. A key inside Loudio is ruled out: the app is public, and anyone could take
+**Two ways, and the tester chooses (the owner's choice, 28 December 2026).** Loudio asks once, under Issues, remembers the
+answer, and it can be changed in Settings, Privacy at any time.
+
+| | Sign in to GitHub | Post in the browser |
+| :-- | :-- | :-- |
+| How | A code is typed in on GitHub's page once. Then Approve and post sends it, under the tester's name | GitHub's own page opens, filled in, and the tester presses Create there. No sign-in in Loudio |
+| Pictures | Sent by Loudio, once the job below is active | Loudio shows them in a folder, to be dragged into the page |
+| The same failure is there already | A comment on that open issue | The issue opens, and the text is on the clipboard |
+| Take back | Deletes the text and pictures, and closes the issue | On GitHub only; Loudio cannot see what was posted |
+| Snap version | Not possible: it may not use the keyring | Works |
+
+Whoever chooses neither posts nothing. The key is for the issues of this one repository
+only, and is kept in the system's own keychain, never in a file. A key inside Loudio is ruled out: the app is public, and anyone could take
 it.
 
 **New issue, or a comment?** Before posting, Loudio reads the open and closed issues.
@@ -234,8 +253,8 @@ it.
 seen once, except a crash, until it is seen again. A weak spot in passwords or permissions is not posted: the tester is
 told to give it to the owner directly.
 
-**Limits, so that a mistake stays small:** at most five new issues and twenty comments a day from one computer. Loudio's
-own failures to post are never posted. Loudio changes and deletes only what it wrote itself. On the page each post has
+**So that a mistake stays small:** one press posts one issue, and nothing is posted in the background, so no limit by the day is
+needed. If an answer from GitHub gets lost, the next try finds what is there by a hidden mark and does not post twice. Loudio changes and deletes only what it wrote itself. On the page each post has
 **Take back**, which deletes what was written, with its pictures.
 
 **Why a new issue holds only one line.** Text that is emptied can still be read by anyone in GitHub's edit history, and only
@@ -314,7 +333,7 @@ uses the fixed parts of the reports, so no model is needed and none can invent a
 | :-- | :-- | :-- | :-- |
 | **H1. Notice** | The log mended, the missing signals of section 3 in Voice, Chat and Code, the feature list, the notes | No | Large |
 | **H2. Report and feedback** | The model's test (section 11), the report, the page with the place for feedback | No | Medium |
-| **H3. Post** | The tab Issues with screenshots (built), GitHub sign-in, the check of each post, new issues, comments, the daily report, Take back | Yes, once signed in | Large |
+| **H3. Post** | The tab Issues with screenshots (built), sign-in and the browser way, the check of each post, new issues, comments, Take back (all built); pictures by themselves and the daily report | Only what is approved | Large |
 | **H4. Mark releases** | The labels and GitHub's part of section 8 | No: GitHub only | Small |
 | **H5. Follow up** | "Not seen since", "still happening" | Yes, once signed in | Small |
 | **H6. Action plan** | The issue "Plan: next version", its order and labels; the picture of each version | No: GitHub only | Medium |
@@ -325,8 +344,8 @@ needs only H1 and the page of H2, so it can come before posting.
 
 **The same on every system:** all of it is shared code, except the keychain. Android is not part of this plan.
 
-**Texts to change with H3.** Loudio says "No account, nothing uploaded" in the README, `FEATURES.md`, About, Help
-("Private by design"), the Feature guide (section 26) and its store page. From H3 on, it must read: nothing leaves unless you sign in to report.
+**Texts changed with H3.** Loudio said "No account, nothing uploaded" in the README, `FEATURES.md`, About, Help
+("Private by design"), the Feature guide (section 26) and its store page. It now reads: nothing is uploaded unless you approve an issue for GitHub. The store page is still to change.
 
 ## 11. Tests
 
@@ -360,8 +379,12 @@ needs only H1 and the page of H2, so it can come before posting.
   **Not tried yet,** as only the owner sent there: a tester who is not a member, the limited sign-in, and a picture seen
   by the public. **To know:** a picture taken back still opens at the address of its old commit until GitHub clears it
   away, and someone taken off the list can still be read by a run that had already started.
-- **H3:** a package for the keychain on all three systems. Its name, source and size are asked before download. Whether
-  the Snap version may use the keychain.
+- **H3, found out:** no new package is needed for the keychain. The Snap version may not use it.
+- **H3, for the owner:** a GitHub App, made at github.com under Settings, Developer settings, GitHub Apps. Name: free to
+  choose; Homepage: Loudio's repository; Expire user authorization tokens: on; **Enable Device Flow: on**; Webhook, Active: off;
+  Repository permissions, **Issues: Read and write**, nothing else; "Where can this GitHub App be installed?": **Any account**, as nobody but the owner can sign in to a
+  private one. Then installed on Loudio's repository only. Its Client ID is no secret and goes
+  into `CLIENT_ID` in `src-tauri/src/hindsight/github.rs`. No client secret is made or needed.
 - **H3:** two computers that meet the same failure in the same minute can open two issues. GitHub's part closes the later
   one as a duplicate, by its fixed code.
 

@@ -119,7 +119,7 @@ or meeting.
 | Updates from inside the app | Works | Works (`.deb`) | Works | Not built |
 | Training examples | Works | Works | Built, untested | Not built |
 | System Readiness | Works | Works | Works | Not built |
-| Hindsight | Built; the page was tried in a test copy, not with a real voice or chat | Built, untested | Built, untested | Not built |
+| Hindsight | Built; the page and posting were tried in a test copy against a stand-in for GitHub, not with a real voice, chat or GitHub | Built, untested | Built, untested | Not built |
 
 The detail, and what to build next on each, is in
 [section 30](#30-what-does-not-work-yet).
@@ -2015,8 +2015,9 @@ fixed list of links can be opened (`LINKS` in `commands.rs`, and the models' own
 
 ## 26. Privacy and what is stored
 
-Everything stays on the computer. No account, no telemetry. The internet is used only to download models
-and tools and to check for updates.
+Everything stays on the computer, unless you approve an issue for GitHub ([section 34](#34-hindsight)). No account is
+needed, and there is no telemetry. Loudio itself uses the internet only to download models and tools, to check for updates,
+and to post such an issue.
 
 The folder, called "data folder" here:
 
@@ -2048,6 +2049,9 @@ The folder, called "data folder" here:
 | `logs/loudio.log`, `.log.1` | What happened, and errors. At most about 4 MB. It can hold a learned word pair, and a summary the model got wrong; never a transcript | Replaced when full |
 | `hindsight/notes.json` | What went wrong or was slow and how often, how often each feature worked and failed, the counts of the last 60 days, the feedback you wrote, and the issues you changed or decided. No dictated words, and none from a chat | By you, one by one; what was noted from a chat, with the chat; the oldest past 300, never your feedback |
 | `hindsight/pictures/` | The pictures you added to feedback and issues, made smaller, without place and camera details; and pictures of Loudio's own window when something failed, with your text covered | With their note, or when you take them out of the issue |
+| `hindsight/github.json` | How issues get to GitHub, and the name you are signed in with there. No key | The name by signing out; the way when you choose the other |
+| Keychain (Mac), Credential Manager (Windows), keyring (Linux): "Loudio: GitHub" | The key of your sign-in to GitHub, for the issues of Loudio's repository only | When you sign out, or GitHub no longer takes it |
+| `hindsight/for-github/` | Copies of an issue's pictures, for you to drag into GitHub's page | When you say you posted it, and at the next start |
 | `hindsight/running.json` | That Loudio runs, to notice a crash | When Loudio quits |
 | `readiness/` | What was installed at the last check | |
 | `dictation-linux.json` | Linux: shortcut and typing permission | |
@@ -2438,6 +2442,10 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `hindsight/book.rs` | The notes, the counts, and what is slow on this computer | |
 | `hindsight/report.rs` | What a day was like and how each feature does, in words made from the counts | No model takes part |
 | `hindsight/issue.rs` | Which notes are ready for GitHub, and their title and text | No model takes part |
+| `hindsight/write.rs` | An issue in the rewriting model's words, and what is refused of them | Only when you press for it |
+| `hindsight/post.rs` | Posts an approved issue, or makes the address of GitHub's filled-in page; looks for private words; takes back | Safe to try again: a hidden mark finds what is there already |
+| `hindsight/github.rs`, `hindsight/key.rs` | Signing in by a code, the requests, and the key in the system's store | `CLIENT_ID` is empty until the owner has made the GitHub App; `PICTURES_ISSUE` until its job is active |
+| `hindsight/account.rs` | The commands for both ways, and the names to look for | |
 | `hindsight/shot.rs` | A picture of Loudio's own window, from its web view | Not covered yet: `lib/window-shot.ts` does that before it is kept |
 | `hindsight/page.rs` | What the page reads, feedback, issues and their pictures, deleting | Only a JPEG of at most 3 MB is kept, and only a picture that a note has is read |
 | `hindsight/said.rs` | Requests, problems and wishes in a message | English only |
@@ -3022,8 +3030,8 @@ to see that you are still signed in. Then have it find a train, and stop at Your
 ## 34. Hindsight
 
 **Purpose.** Loudio notices by itself what fails, so that it can be mended, and takes your feedback. These are steps H1
-and H2 of [the plan](HINDSIGHT_PLAN.md), and the Issues tab of H3. No model takes part yet, and nothing leaves the computer:
-posting to GitHub is not built.
+and H2 of [the plan](HINDSIGHT_PLAN.md), and of H3 the Issues tab and posting. The rewriting model takes part
+only where you press for it: to write an issue. Nothing leaves the computer but an issue you approve, and that goes to Loudio's public issues on GitHub.
 
 **Where.** The small round button above Settings, in Voice, Chat and Code. It opens the page beside the sidebar one is
 in; a second click goes back to what was open. While the sidebar is hidden, so is the button.
@@ -3035,10 +3043,39 @@ in; a second click goes back to what was open. While the sidebar is hidden, so i
 | Today | What the day was like in a few sentences, how much Loudio was used, and 5 matters of that day, or all of them with See all. Below it, the earlier days on which something happened, up to 60 |
 | Problems | What failed, was slow or was hard to find, and problems you told. A choice for one part of Loudio |
 | Wishes | What was asked for and Loudio cannot do yet, and wishes you told |
-| Issues | What Loudio prepared for its public issues on GitHub: To look at, and Approved. Each opens with its title, text and pictures to change; Approve, or Not for GitHub. An approved one waits here, and can be taken back |
+| Issues | What Loudio prepared for its public issues on GitHub: To look at, Approved but not posted yet, and On GitHub. Each opens with its title, text and pictures to change; **Take the picture and write it**; Approve, or Not for GitHub. The first time it asks how they should get there |
 | What works | Each part of Loudio in this version on this computer: Works, Weak (one in ten uses or more fails), Broken (failed twice or more, never worked), Not tried yet, Not on this system yet |
 | A matter | Why, the last time, how often, on which system and versions, how often it worked since; the chat it is from; Prepare an issue, or Open its issue; Delete |
 | Give feedback | A problem or a wish, in your own words (4,000 letters), with up to 4 pictures, chosen or pasted. From Wishes it starts as a wish. What is written stays if the window is closed, until the page is left |
+
+**Take the picture and write it.** For an issue without a picture, Loudio opens the page it is about, takes a picture with your
+text covered, comes back, and has the rewriting model write the title and the first sentences. With a picture there
+already, the button says **Write it for me**.
+
+- The page is chosen beforehand from the part of Loudio that failed; change it in the list beside the button, or choose No picture. For a wish and
+  for your own feedback nothing is chosen, as only you know the page.
+- The picture shows that page as it is now, not the failure, and a line in the text says so. A picture Loudio took at the moment
+  something failed is better, and is there already if the window was open.
+- The model sees the title, the text and the facts under it, never the picture. The facts stay as they were counted.
+- An answer with a number that was not given, or with many new words, is thrown away; after two of those your text stays. It can still
+  be wrong, so read it. **Use the text from before** puts yours back.
+- The window keeps its size, and Back and the Hindsight button lead where they did.
+
+**How an issue gets to GitHub.** You choose once, under Issues; Settings > Privacy > Issues on GitHub changes it at any time.
+
+| | Sign in to GitHub | Post in the browser |
+| :-- | :-- | :-- |
+| At first | Loudio shows a code; type it in on GitHub's page | Nothing |
+| Each issue | **Approve and post** | **Approve and open GitHub**: its page opens, filled in; press Create there, then **I posted it** in Loudio |
+| Pictures | They stay in Loudio for now, and the issue says so before you post | **Show the pictures** opens a folder; drag them into the page |
+| The same failure is there already | Loudio adds a comment to that open issue | The issue opens, and your text is copied, to paste as a comment |
+| A text too long for the page's address | Posted whole | Copied, to paste |
+| Posted in the browser, but not told to Loudio | Found by a hidden mark, and not posted again | Found as well |
+| Take it back | Asks once more, then deletes the text on GitHub and closes the issue; the title stays | On GitHub only |
+
+Before either, Loudio looks for what may be private: paths, file names, e-mail and web addresses, the names of your
+computer and home folder, and names from the Dictionary and Memory (there only words with a capital, so none in Hindi or Bengali). If there is any, it sends nothing, shows what it found, and waits for a second press.
+A name in no list is not found, so read each issue.
 
 **What it notices**
 
@@ -3069,22 +3106,26 @@ in; a second click goes back to what was open. While the sidebar is hidden, so i
 - When something fails while the window is open, Loudio takes one picture of its own window for that note. Everything in it is covered but
   Loudio's own headings, menus, labels and buttons (`lib/window-shot.ts`: what is not named there is covered). It needs no permission
   to record the screen, and no other app can be in it.
+- While an issue is on its way it cannot be changed or deleted. If the answer from GitHub gets lost, it can only be sent again, which
+  makes no second one, or taken back.
+- An issue on GitHub stays in Hindsight when its chat is deleted, so that it can be taken back.
 - A picture taken out of an issue, or whose note is gone, is deleted from the disk.
 - A picture is drawn anew as a JPEG of at most 1,600 points before it is kept.
 - At most 300 notes, 100 of them messages to read later; the oldest go first, your feedback never. A file that cannot be read is put aside
   as `notes.unreadable.json`, and new notes are begun.
 
-**Settings.** None. It cannot be turned off yet.
+**Settings.** Privacy > Issues on GitHub: sign in or out, or post in the browser. Hindsight itself cannot be turned off yet.
 
 **Stored.** [Section 26](#26-privacy-and-what-is-stored).
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Status | Built. A crash, an ending from outside, quitting, the button, the page and feedback with a chosen picture were tried in a test copy with made-up notes; so were real failures with their covered screenshots, and changing, approving, taking back and dropping an issue | Built, untested | Built, untested | Not built |
-| Missing | Posting to GitHub. A real voice and chat, and pasting a picture, were not tried; dropping a picture in is not built | The same | The same | All of it |
+| Status | Built. A crash, an ending from outside, quitting, the button, the page and feedback with a chosen picture were tried in a test copy with made-up notes; so were real failures with their covered screenshots, and changing, approving, taking back and dropping an issue; and both ways of posting, against a stand-in for GitHub; and taking a picture and writing, with a stand-in for the model | Built, untested | Built, untested | Not built |
+| Missing | Signing in needs the owner's GitHub App first. After an update the Mac may ask for the keychain password to read the sign-in; not tried. Pictures are not posted by Loudio yet. How well the real models write an issue was not tried. A post on GitHub itself, a real voice and chat, and pasting a picture were not tried; dropping a picture in is not built | The same; the Snap version cannot keep a sign-in | The same | All of it |
 
 **Source.** `hindsight/`, `diagnostics.rs`, `HindsightPage.tsx` and `components/home/hindsight/`; the lines it listens for are written where each thing happens.
 
-**Check it.** `cargo test --lib hindsight`. What it would have noted from a real log:
+**Check it.** `cargo test --lib hindsight`, which posts to a small GitHub of its own. A debug build does too, with its
+addresses in `LOUDIO_TEST_GITHUB`. What it would have noted from a real log:
 `HINDSIGHT_LOG=<loudio.log> cargo test --lib -- --ignored --nocapture a_real_log`. By hand, in a copy with its own
 home folder: end Loudio by force, open it again, and look for `app.closed` in the notes.

@@ -58,6 +58,7 @@ export function NoteDetail({
 	onDelete,
 	onOpenChat,
 	hasIssue,
+	isOnGitHub,
 	onIssue,
 }: {
 	note: HindsightNote;
@@ -65,6 +66,8 @@ export function NoteDetail({
 	onDelete: () => void;
 	onOpenChat: (area: WorkArea, id: string) => void;
 	hasIssue: boolean;
+	/** Only this note knows how to take its issue back. */
+	isOnGitHub: boolean;
 	/** Opens its issue, and makes one first if there is none. */
 	onIssue: () => void;
 }) {
@@ -134,6 +137,11 @@ export function NoteDetail({
 				:	null}
 			</SettingGroup>
 
+			{confirmingDelete && isOnGitHub ?
+				<p className="page-note" role="status">
+					Its issue stays on GitHub, and Loudio can then no longer take it back.
+				</p>
+			:	null}
 			<div className="notes-actions">
 				<button type="button" className="btn btn-ghost" onClick={onIssue}>
 					{hasIssue ? "Open its issue" : "Prepare an issue"}

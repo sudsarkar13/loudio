@@ -1,7 +1,7 @@
 # Loudio features
 
 The short list of what Loudio does on `main` (December 2026, as of v1.1.0-alpha.10).
-Everything runs on the computer it is installed on: no account, nothing uploaded.
+Everything runs on the computer it is installed on: no account needed, nothing uploaded unless you approve it.
 Dictation audio is never kept.
 
 **How each feature works, in detail, with pictures, animation values, code files and
@@ -194,7 +194,7 @@ Select text, hold the dictation key and say what to do with it:
 - **Hindsight:** Loudio notes what fails, what is slow and what it is asked for and lacks, without what you dictate or
   write in a chat. Its page, from the round button above Settings, shows each day, the problems, the wishes and what
   works, and takes your feedback with pictures. Under Issues it prepares what could be told on GitHub, with pictures of its
-  own window in which your text is covered, for you to change and approve. Nothing leaves this computer without your OK.
+  own window in which your text is covered, for you to change and approve; one button takes a missing picture and has the rewriting model write the text. An approved one is posted by Loudio, signed in as you, or on GitHub's own page in your browser. Nothing leaves this computer without your OK.
 - **System:** start at login (hidden in the menu bar or tray), stay running, updates,
   tools, per operating system.
 - **About:** the app and who made it.

@@ -1,5 +1,6 @@
-//! What could be told on GitHub, made from the notes by code: no model writes
-//! any of it. The person changes it, and nothing is posted without their OK.
+//! What could be told on GitHub, made from the notes by code. The person changes
+//! it, or has it worded by the model (`write`), and nothing is posted without
+//! their OK.
 
 use serde::Serialize;
 
@@ -19,6 +20,8 @@ const AT_ONCE: &[&str] = &["app.closed", "app.panic"];
 pub struct Prepared {
     /// Of its note.
     id: String,
+    /// Of `features`; empty for the person's own words.
+    feature: String,
     #[serde(flatten)]
     issue: Issue,
     is_wish: bool,
@@ -45,7 +48,7 @@ pub fn prepared(note: &Note) -> Option<Prepared> {
         None if is_ready(note) => draft(note),
         None => return None,
     };
-    Some(Prepared { id: note.id.clone(), issue, is_wish: is_wish(note), last_ms: note.last_ms })
+    Some(Prepared { id: note.id.clone(), feature: note.feature.clone(), issue, is_wish: is_wish(note), last_ms: note.last_ms })
 }
 
 pub fn draft(note: &Note) -> Issue {
@@ -93,7 +96,7 @@ pub fn draft(note: &Note) -> Issue {
     }
     text.push(facts.iter().map(|fact| format!("- {fact}")).collect::<Vec<_>>().join("\n"));
     text.push(if note.feedback.is_some() { "Told in Loudio, on its Hindsight page." } else { "Noticed by Loudio itself." }.into());
-    Issue { title, text: text.join("\n\n"), pictures: note.pictures().into_iter().cloned().collect(), state: IssueState::Draft }
+    Issue { title, text: text.join("\n\n"), pictures: note.pictures().into_iter().cloned().collect(), state: IssueState::Draft, mark: None, posted: None, sent: Vec::new(), begun: false }
 }
 
 fn date(ms: u64) -> String {
@@ -143,7 +146,7 @@ mod tests {
         }
         assert_eq!(made.issue.pictures, ["a.jpg"]);
 
-        note.issue = Some(Issue { title: "Mine".into(), text: "Words".into(), pictures: vec![], state: IssueState::Approved });
+        note.issue = Some(Issue { title: "Mine".into(), text: "Words".into(), pictures: vec![], state: IssueState::Approved, mark: None, posted: None, sent: Vec::new(), begun: false });
         let kept = prepared(&note).unwrap();
         assert_eq!((kept.issue.title.as_str(), kept.issue.state), ("Mine", IssueState::Approved));
         note.issue.as_mut().unwrap().state = IssueState::Dropped;

@@ -65,6 +65,8 @@ pub enum IssueState {
     Draft,
     /// The person allowed it to be posted.
     Approved,
+    /// It is on GitHub.
+    Posted,
     /// Not to be offered again.
     Dropped,
 }
@@ -79,6 +81,38 @@ pub struct Issue {
     /// File names in the folder `pictures`.
     pub pictures: Vec<String>,
     pub state: IssueState,
+    /// Stands unseen in what is posted, so that it is found again when an answer
+    /// from GitHub got lost, and is not posted twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posted: Option<Posted>,
+    /// The pictures sent to GitHub, by the names they have there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sent: Vec<String>,
+    /// Kept before it is sent: if the answer gets lost, it may be there all the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub begun: bool,
+}
+
+impl Issue {
+    /// Something of it is on GitHub, or may be.
+    pub fn is_out(&self) -> bool {
+        self.begun || self.posted.is_some() || !self.sent.is_empty()
+    }
+}
+
+/// Where an issue is on GitHub.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Posted {
+    /// `None` if the person posted it in the browser: Loudio does not see it there.
+    pub number: Option<u64>,
+    /// The comment that holds the text. `None` until it is there.
+    pub comment: Option<u64>,
+    /// Loudio opened the issue for it, and did not add to an older one.
+    pub is_new: bool,
+    pub at_ms: u64,
 }
 
 /// How often each thing happened on one day.
@@ -306,7 +340,7 @@ impl Book {
             *self.failed.entry(matter.feature.into()).or_default().entry(version.into()).or_default() += 1;
         }
         *self.today(now_ms).seen.entry(id.clone()).or_default() += 1;
-        self.drop_oldest(MOST_TO_SORT, |note| note.kind == Kind::ToSort);
+        self.drop_oldest(MOST_TO_SORT, |note| note.kind == Kind::ToSort && note.issue.is_none());
         // What the person wrote goes only when they delete it.
         self.drop_oldest(MOST_NOTES, |note| note.feedback.is_none() && note.issue.is_none());
         self.forget_gone();
@@ -397,13 +431,17 @@ impl Book {
         Some(slow)
     }
 
-    /// Deleting a chat deletes what was noted from it.
+    /// Deleting a chat deletes what was noted from it. What is on GitHub stays, or it
+    /// could not be taken back.
     pub fn forget_chat(&mut self, chat: &str) -> bool {
         let mut changed = false;
         self.notes.retain_mut(|note| {
             let Some(times) = note.chats.remove(chat) else { return true };
             changed = true;
             note.times = note.times.saturating_sub(times);
+            if note.times == 0 && note.issue.as_ref().is_some_and(Issue::is_out) {
+                (note.times, note.said) = (1, None);
+            }
             note.times > 0
         });
         self.forget_gone();

@@ -551,3 +551,9 @@ pub async fn servers_start(app: AppHandle, project: String, name: String) -> Res
 pub fn servers_stop(project: String) {
     servers::stop(&project);
 }
+
+/// What Memory holds, for Hindsight to know names that should not be posted.
+#[cfg(desktop)]
+pub fn remembered(app: &AppHandle) -> Vec<String> {
+    memory::list(app).unwrap_or_default().into_iter().map(|note| note.text).collect()
+}

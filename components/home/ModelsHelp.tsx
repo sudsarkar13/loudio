@@ -572,8 +572,8 @@ export function ModelsHelp({ readAloudVoice, onReadAloudVoice }: ModelsHelpProps
 				<div className="setting-card help-notes">
 					<p>
 						Everything above runs on this computer. Nothing you say is uploaded, and
-						there is no account. The internet is used only to download models and check
-						for updates.
+						no account is needed. The internet is used only to download models, to check
+						for updates, and to post an issue on GitHub that you approved.
 					</p>
 					<p>
 						Models come from Hugging Face over HTTPS, the speech models from the

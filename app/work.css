@@ -2323,6 +2323,24 @@ button.work-chip[aria-expanded="true"] {
 	gap: 0.7rem;
 }
 
+.hindsight-finish {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6rem;
+}
+
+.hindsight-finish > .select {
+	width: auto;
+}
+
+/* Has to be read and typed in elsewhere. */
+.hindsight-code {
+	font-size: 1.1rem;
+	letter-spacing: 0.08em;
+	user-select: text;
+}
+
 .hindsight-feedback .hindsight-issue-text {
 	min-height: 260px;
 }
