@@ -1,0 +1,37 @@
+# Not active here. For .github/workflows, with step H3 of docs/HINDSIGHT_PLAN.md.
+#
+# Two variables of the repository are needed:
+#   PICTURES_ISSUE   the number of the issue "Pictures on their way"
+#   PICTURE_SENDERS  who may send, such as ["first-tester","second-tester"]
+name: Pictures
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write # the branch "pictures"
+  issues: write # clears the comments that were read
+
+# One at a time, as they write to one branch. A run that is skipped is no loss: the
+# next one reads every comment.
+concurrency:
+  group: pictures
+
+jobs:
+  keep:
+    if: >-
+      github.event.issue.number == fromJSON(vars.PICTURES_ISSUE || '0') &&
+      contains(fromJSON(vars.PICTURE_SENDERS || '[]'), github.event.comment.user.login)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - run: node .github/scripts/keep-picture.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PICTURES_ISSUE: ${{ vars.PICTURES_ISSUE }}
+          PICTURE_SENDERS: ${{ vars.PICTURE_SENDERS }}
