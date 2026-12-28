@@ -1,9 +1,11 @@
 # Hindsight: the plan
 
-**State, 28 December 2026: step H1 is built, H2 to H7 are not started.** The owner described it on 28 December 2026, set
-its aim for the alpha the same day, and agreed to the name and the page's design. Of the steps, only H1 was asked for:
-Loudio notices and takes notes; nothing is posted. How it works is in [section 34 of the Feature guide](FEATURE_GUIDE.md#34-hindsight).
-Not tried yet: a dictation and a chat in the app itself, and anything on Ubuntu or Windows.
+**State, 28 December 2026: H1 is built, and H2 except for the model's part; H3 to H7 are not started.** The owner described it on 28 December 2026, set
+its aim for the alpha the same day, and agreed to the name and the page's design. Of the steps, H1 and H2
+were asked for: Loudio notices, takes notes and shows them; nothing is posted. How it works is in [section 34 of the Feature guide](FEATURE_GUIDE.md#34-hindsight).
+Not tried yet: the page in the app itself, a dictation and a chat, and anything on Ubuntu or Windows.
+**Open in H2:** the model's test (section 11), so the code writes the report from the counts; and dropping a picture in
+(choosing and pasting are built).
 
 **Hindsight** is the part of Loudio that looks back on its own day: what failed, why, and what it could not do. It
 keeps notes of that, takes in what the testers tell it, reports both by itself in the public Issues of Loudio's GitHub
@@ -177,6 +179,8 @@ feature" in the [Feature guide](FEATURE_GUIDE.md), section 32, and a test fails 
 
 - **When:** at the first quiet moment after 18:00: nothing recorded, dictated or answered for 10 minutes, plugged in if it is
   a laptop, and enough free memory. A missed day is written at the next start. A day with nothing new gets no report.
+- **As built in H2:** the page makes the report from the counts each time it opens, so today's is there at any hour. The
+  evening writing comes with the model's sentences and with posting.
 - **What:** what failed and how often, what was slow, what was asked for and not possible, the feedback of the day, and
   what is mended or still happening.
 - **Where:** in Loudio, on the Hindsight page; and on GitHub, where **each version has one issue for its reports**, such
@@ -347,6 +351,8 @@ four testers did.
   **Not tried yet,** as only the owner sent there: a tester who is not a member, the limited sign-in, and a picture seen
   by the public. **To know:** a picture taken back still opens at the address of its old commit until GitHub clears it
   away, and someone taken off the list can still be read by a run that had already started.
+- **H3:** feedback given before H3 was given with the promise "sent nowhere". It is posted only if the tester says so
+  for each one; the page's text changes with H3.
 - **H3:** a package for the keychain on all three systems. Its name, source and size are asked before download. Whether
   the Snap version may use the keychain.
 - **H3:** two computers that meet the same failure in the same minute can open two issues. GitHub's part closes the later

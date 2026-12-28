@@ -22,6 +22,8 @@ export type PageId =
 	| "help"
 	| "settings"
 	| "examples"
+	/** Opened by the round button above Settings. */
+	| "hindsight"
 	/** System setup: reached from "Action needed", Settings and the menu. */
 	| "setup";
 

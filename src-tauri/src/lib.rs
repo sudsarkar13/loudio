@@ -304,6 +304,14 @@ pub fn run() {
             dictation::bar_box,
             commands::models_delete,
             #[cfg(desktop)]
+            hindsight::page::hindsight_look,
+            #[cfg(desktop)]
+            hindsight::page::hindsight_tell,
+            #[cfg(desktop)]
+            hindsight::page::hindsight_delete,
+            #[cfg(desktop)]
+            hindsight::page::hindsight_picture,
+            #[cfg(desktop)]
             notes::notes_start,
             #[cfg(desktop)]
             notes::notes_stop,

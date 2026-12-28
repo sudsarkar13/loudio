@@ -31,6 +31,8 @@ export function Dialog({
 		// First, so that Settings behind it stays open.
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key !== "Escape") return;
+			// An open list in it closes first, by itself.
+			if (panel.current?.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]')) return;
 			event.stopPropagation();
 			onClose();
 		};

@@ -7,9 +7,12 @@ publish a tag with no matching section.
 ## [Unreleased]
 
 ### 🚀 Highlights & Features
+- Hindsight has a page: a small round button above Settings, in Voice, Chat and Code. It shows what each day was like,
+  the problems, the wishes, and what works in this version on this computer. Give feedback takes a problem or a wish in
+  your own words, with up to four pictures. Everything can be deleted there, and nothing leaves the computer.
 - Hindsight, its first step: Loudio notices by itself what fails in Voice, Chat and Code, what is much slower than
   usual on this computer, and what it is asked for and cannot do. It keeps one note for each matter and counts how
-  often it happens. None of your words are in the notes, and nothing leaves the computer.
+  often it happens. Nothing you dictate or write in a chat is in the notes, and nothing leaves the computer.
 - The hidden sidebar opens over the page while the pointer is on its button or on it, in Voice, Chat and Code,
   and hides again once the pointer leaves. A click on the button still keeps it open.
 - Going from Voice to Chat or Code makes the window fill the screen, not full screen. After that the size

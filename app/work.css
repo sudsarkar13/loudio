@@ -2134,6 +2134,193 @@ button.work-chip[aria-expanded="true"] {
 	margin: 0.3rem 0 0;
 }
 
+/* Hindsight ---------------------------------------------------------------- */
+
+/* A strip of its own, so that the button covers no chat or task. */
+.side-corner {
+	display: flex;
+	flex: none;
+	justify-content: flex-end;
+	margin: auto 0 -0.5rem;
+	padding-right: 0.2rem;
+}
+
+.side-corner + .app-nav-foot {
+	margin-top: 0;
+}
+
+.round-btn {
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 50%;
+	background: rgba(20, 26, 35, 0.3);
+	color: var(--text-muted);
+	cursor: pointer;
+	transition:
+		background-color 140ms var(--ease-out),
+		border-color 140ms var(--ease-out),
+		color 140ms var(--ease-out);
+}
+
+.round-btn:hover {
+	border-color: rgba(255, 255, 255, 0.3);
+	background: rgba(255, 255, 255, 0.08);
+	color: var(--text);
+}
+
+.round-btn[aria-pressed="true"] {
+	border-color: rgba(47, 129, 247, 0.45);
+	background: rgba(47, 129, 247, 0.2);
+	color: #cfe5ff;
+}
+
+.round-btn:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+.side-corner [data-tip]:hover::after,
+.side-corner [data-tip]:focus-visible::after {
+	top: auto;
+	right: 0;
+	bottom: calc(100% + 6px);
+	left: auto;
+	transform: none;
+}
+
+/* Scrolled to its very top, with the space above it. */
+.hindsight-page {
+	scroll-margin-top: 2rem;
+}
+
+.list-tools > .select {
+	width: auto;
+}
+
+.hero-card .hindsight-day {
+	color: var(--text);
+	line-height: 1.55;
+}
+
+.hero-card .history-entry-meta {
+	color: var(--text-faint);
+}
+
+.hindsight-state {
+	font-size: 0.86rem;
+}
+
+.hindsight-title {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	font-size: 1.35rem;
+	line-height: 1.3;
+	overflow-wrap: anywhere;
+}
+
+.hindsight-words {
+	margin: 0;
+	padding: 0.9rem 1.1rem;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+	user-select: text;
+	white-space: pre-wrap;
+}
+
+.hindsight-feedback {
+	display: flex;
+	flex-direction: column;
+	gap: 0.7rem;
+}
+
+.hindsight-feedback .add-field {
+	flex: none;
+}
+
+.hindsight-feedback .textarea {
+	min-height: 120px;
+}
+
+.hindsight-feedback > p {
+	margin: 0;
+}
+
+.hindsight-add {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	font-size: 0.86rem;
+}
+
+.hindsight-add .btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	position: relative;
+}
+
+.hindsight-add .btn[aria-disabled="true"] {
+	opacity: 0.5;
+	pointer-events: none;
+}
+
+.hindsight-add .btn:focus-within {
+	outline: 2px solid var(--focus);
+	outline-offset: 1px;
+}
+
+/* The label is the button; the field is there for the keyboard. */
+.hindsight-add input {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	opacity: 0;
+}
+
+.hindsight-pictures {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.hindsight-pictures > span {
+	position: relative;
+}
+
+.hindsight-pictures img {
+	display: block;
+	width: 92px;
+	height: 68px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	object-fit: cover;
+}
+
+.hindsight-pictures .icon-btn {
+	position: absolute;
+	top: 2px;
+	right: 2px;
+	padding: 4px;
+	background: rgba(5, 8, 12, 0.75);
+}
+
+/* On the note's own page they are there to be looked at. */
+.setting-card > .hindsight-pictures {
+	padding: 0.9rem 1.1rem;
+}
+
+.setting-card > .hindsight-pictures img {
+	width: auto;
+	max-width: 100%;
+	height: auto;
+	max-height: 420px;
+}
+
 /* A phone has no window buttons, and no Chat or Code yet. */
 @media (max-width: 760px) {
 	.window-bar,
@@ -2153,6 +2340,11 @@ button.work-chip[aria-expanded="true"] {
 		margin-left: 0;
 		visibility: visible;
 	}
+
+	.side-corner {
+		align-items: center;
+		margin: 0;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2164,6 +2356,7 @@ button.work-chip[aria-expanded="true"] {
 	}
 
 	.bar-btn,
+	.round-btn,
 	.work-icon,
 	.side-row,
 	.side-grip::after,

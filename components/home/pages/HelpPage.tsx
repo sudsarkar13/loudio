@@ -292,10 +292,11 @@ const FEATURES: Feature[] = [
 	{
 		id: "privacy",
 		title: "Private by design",
-		what: "Everything runs on this computer and nothing is uploaded. Dictation audio is never kept; a note's recording is kept until you delete it. Hindsight counts what fails in Loudio, without any of your words, and sends it nowhere.",
+		what: "Everything runs on this computer and nothing is uploaded. Dictation audio is never kept; a note's recording is kept until you delete it. Hindsight counts what fails in Loudio, without what you dictate or write in a chat, and sends it nowhere.",
 		how: [
 			"Choose what is kept in Settings → Privacy.",
-			"What Hindsight noted is in its folder, listed below.",
+			"The round button above Settings opens Hindsight: what went wrong, what Loudio cannot do yet, and Give feedback for your own words and pictures.",
+			"Open a line there to see what Loudio knows about it, or to delete it.",
 		],
 	},
 ];

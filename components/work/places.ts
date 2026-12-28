@@ -10,9 +10,14 @@ export type Place =
 	| { area: "chat"; view: "new" | "documents" }
 	| { area: "code"; view: "new"; project: string | null }
 	| { area: "code"; view: "project"; project: string; tab?: ProjectTab }
-	| { area: WorkArea; view: "chat"; id: string };
+	| { area: WorkArea; view: "chat"; id: string }
+	| { area: WorkArea; view: "hindsight" };
 
-export type WorkPlace = Exclude<Place, { area: "voice" }>;
+/** Beside the sidebar of Chat and Code. */
+export type SidebarPlace = Exclude<Place, { area: "voice" }>;
+
+/** Shown by Chat and Code themselves. */
+export type WorkPlace = Exclude<SidebarPlace, { view: "hindsight" }>;
 
 export const MODES: Array<{ id: WorkMode; label: string; hint: string }> = [
 	{ id: "every", label: "Ask every time", hint: "Before reading or changing anything" },

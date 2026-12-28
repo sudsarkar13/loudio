@@ -8,8 +8,12 @@ use super::features::{self, Feature};
 
 /// Kept at most. The one not seen for longest goes first.
 const MOST_NOTES: usize = 300;
+/// Days whose counts are kept, for the reports.
+const MOST_DAYS: usize = 60;
 /// Of these, at most so many are messages still to be read.
 const MOST_TO_SORT: usize = 100;
+/// Letters of a title made from what the person wrote.
+const MOST_TITLE: usize = 70;
 /// Times kept of each kind of work, to know what is usual here.
 const MOST_TIMES: usize = 30;
 /// Fewer say nothing about what is usual.
@@ -32,6 +36,8 @@ pub enum Kind {
     Outside,
     /// Something said in a chat, for the model to read later.
     ToSort,
+    /// Told on the page: something Loudio should do.
+    Wish,
 }
 
 /// A message in a chat. Its words stay there.
@@ -42,9 +48,32 @@ pub struct Said {
     pub at_ms: u64,
 }
 
+/// What the person wrote on the page, in their own words.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Feedback {
+    pub words: String,
+    /// File names in the folder `pictures`.
+    #[serde(default)]
+    pub pictures: Vec<String>,
+}
+
+/// How often each thing happened on one day.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Day {
+    /// By feature.
+    pub worked: BTreeMap<String, u32>,
+    /// By the id of the note.
+    pub seen: BTreeMap<String, u32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Note {
+    /// Empty in a book of an older version, until it is opened.
+    #[serde(default)]
+    pub id: String,
     pub code: String,
     pub kind: Kind,
     pub part: String,
@@ -69,6 +98,8 @@ pub struct Note {
     pub chats: BTreeMap<String, u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<Said>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feedback: Option<Feedback>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -132,17 +163,49 @@ pub struct Book {
     pub notes: Vec<Note>,
     /// How often each feature worked, by version.
     pub worked: BTreeMap<String, BTreeMap<String, Uses>>,
+    /// How often each feature failed, by version.
+    pub failed: BTreeMap<String, BTreeMap<String, u32>>,
+    /// By the date here, "2026-12-28".
+    pub days: BTreeMap<String, Day>,
     /// The last times of each kind of work on this computer.
     pub times: BTreeMap<String, Vec<u64>>,
 }
 
+/// The date at `ms` on this computer.
+pub fn day_of(ms: u64) -> String {
+    chrono::DateTime::from_timestamp_millis(ms as i64).map(|at| at.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()).unwrap_or_default()
+}
+
+fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
 impl Book {
+    /// Gives notes of an older version their id. Whether any had none.
+    pub fn name_notes(&mut self) -> bool {
+        let mut named = false;
+        for note in self.notes.iter_mut().filter(|note| note.id.is_empty()) {
+            note.id = new_id();
+            named = true;
+        }
+        named
+    }
+
+    fn today(&mut self, now_ms: u64) -> &mut Day {
+        let day = day_of(now_ms);
+        while self.days.len() >= MOST_DAYS && !self.days.contains_key(&day) {
+            self.days.pop_first();
+        }
+        self.days.entry(day).or_default()
+    }
+
     pub fn take(&mut self, sight: Sight, version: &str, now_ms: u64) {
         match sight {
             Sight::Worked(feature) => {
                 let uses = self.worked.entry(feature.into()).or_default().entry(version.into()).or_default();
                 uses.times += 1;
                 uses.last_ms = now_ms;
+                *self.today(now_ms).worked.entry(feature.into()).or_default() += 1;
                 for note in self.notes.iter_mut().filter(|note| note.feature == feature) {
                     note.worked_since += 1;
                 }
@@ -163,6 +226,7 @@ impl Book {
         };
         let place = self.notes.iter().position(same).unwrap_or_else(|| {
             self.notes.push(Note {
+                id: new_id(),
                 code: matter.code.clone(),
                 kind: matter.kind,
                 part: matter.part.into(),
@@ -178,6 +242,7 @@ impl Book {
                 worked_since: 0,
                 chats: BTreeMap::new(),
                 said: said.clone(),
+                feedback: None,
             });
             self.notes.len() - 1
         });
@@ -192,8 +257,58 @@ impl Book {
         if let Some(chat) = matter.chat {
             *note.chats.entry(chat).or_default() += 1;
         }
+        let id = note.id.clone();
+        if matter.kind == Kind::Problem {
+            *self.failed.entry(matter.feature.into()).or_default().entry(version.into()).or_default() += 1;
+        }
+        *self.today(now_ms).seen.entry(id).or_default() += 1;
         self.drop_oldest(MOST_TO_SORT, |note| note.kind == Kind::ToSort);
-        self.drop_oldest(MOST_NOTES, |_| true);
+        // What the person wrote goes only when they delete it.
+        self.drop_oldest(MOST_NOTES, |note| note.feedback.is_none());
+        self.forget_gone();
+    }
+
+    /// Keeps what the person told: always a note of its own.
+    pub fn tell(&mut self, feedback: Feedback, is_wish: bool, version: &str, now_ms: u64) {
+        let first = feedback.words.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("A picture");
+        let title = if first.chars().count() > MOST_TITLE { first.chars().take(MOST_TITLE - 1).chain(['…']).collect() } else { first.to_string() };
+        let id = new_id();
+        self.notes.push(Note {
+            id: id.clone(),
+            code: if is_wish { "told.wish" } else { "told.problem" }.into(),
+            kind: if is_wish { Kind::Wish } else { Kind::Problem },
+            part: "Your feedback".into(),
+            // Of no feature: only the person knows which one it is about.
+            feature: String::new(),
+            title,
+            detail: String::new(),
+            last_time: None,
+            times: 1,
+            first_ms: now_ms,
+            last_ms: now_ms,
+            versions: vec![version.into()],
+            system: std::env::consts::OS.into(),
+            worked_since: 0,
+            chats: BTreeMap::new(),
+            said: None,
+            feedback: Some(feedback),
+        });
+        self.today(now_ms).seen.insert(id, 1);
+    }
+
+    pub fn remove(&mut self, id: &str) -> Option<Note> {
+        let place = self.notes.iter().position(|note| note.id == id)?;
+        let note = self.notes.remove(place);
+        self.forget_gone();
+        Some(note)
+    }
+
+    /// A day does not count a note that is gone.
+    fn forget_gone(&mut self) {
+        let here: std::collections::HashSet<&str> = self.notes.iter().map(|note| note.id.as_str()).collect();
+        for day in self.days.values_mut() {
+            day.seen.retain(|id, _| here.contains(id.as_str()));
+        }
     }
 
     fn drop_oldest(&mut self, most: usize, counts: impl Fn(&Note) -> bool) {
@@ -244,6 +359,7 @@ impl Book {
             note.times = note.times.saturating_sub(times);
             note.times > 0
         });
+        self.forget_gone();
         changed
     }
 }
@@ -337,7 +453,43 @@ mod tests {
 
     #[test]
     fn a_book_of_an_older_version_still_opens() {
-        let book: Book = serde_json::from_str(r#"{"notes":[{"code":"a.b","kind":"problem","part":"Voice","feature":"dictation","title":"T","times":1,"firstMs":1,"lastMs":1,"versions":[],"system":"linux"}]}"#).unwrap();
+        let mut book: Book = serde_json::from_str(r#"{"notes":[{"code":"a.b","kind":"problem","part":"Voice","feature":"dictation","title":"T","times":1,"firstMs":1,"lastMs":1,"versions":[],"system":"linux"}]}"#).unwrap();
         assert_eq!(book.notes[0].worked_since, 0);
+        assert!(book.name_notes() && !book.notes[0].id.is_empty());
+        assert!(!book.name_notes());
+    }
+
+    #[test]
+    fn a_day_counts_what_happened_on_it() {
+        const DAY: u64 = 24 * 60 * 60 * 1_000;
+        let mut book = Book::default();
+        for day in 0..70 {
+            book.take(seen("", None), "1", day * DAY);
+            book.take(Sight::Worked("updates"), "1", day * DAY);
+        }
+        book.take(seen("", None), "1", 69 * DAY);
+        assert_eq!(book.days.len(), MOST_DAYS);
+        let id = book.notes[0].id.clone();
+        let last = &book.days[&day_of(69 * DAY)];
+        assert_eq!((last.seen[&id], last.worked["updates"]), (2, 1));
+        assert_eq!(book.failed["updates"]["1"], 71);
+        assert!(book.remove(&id).is_some() && book.remove(&id).is_none());
+        assert!(book.days.values().all(|day| day.seen.is_empty()));
+    }
+
+    #[test]
+    fn what_the_person_told_is_never_dropped() {
+        let mut book = Book::default();
+        let told = |words: &str| Feedback { words: words.into(), pictures: Vec::new() };
+        book.tell(told("\n  A key to pause a note\nI look for the window each time."), true, "1", 0);
+        book.tell(told(""), false, "1", 0);
+        book.tell(told(&"é".repeat(200)), false, "1", 0);
+        for number in 0..500 {
+            book.take(seen(&number.to_string(), None), "1", number);
+        }
+        assert_eq!(book.notes.len(), MOST_NOTES + 3);
+        assert_eq!((book.notes[0].kind, book.notes[0].title.as_str()), (Kind::Wish, "A key to pause a note"));
+        assert_eq!((book.notes[1].kind, book.notes[1].title.as_str()), (Kind::Problem, "A picture"));
+        assert_eq!(book.notes[2].title.chars().count(), MOST_TITLE);
     }
 }

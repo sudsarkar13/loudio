@@ -543,3 +543,55 @@ export interface WorkDocument {
 	path: string;
 	updatedAtMs: number;
 }
+
+/** One matter Hindsight noted, or what the person told it. */
+export interface HindsightNote {
+	id: string;
+	code: string;
+	kind: "problem" | "hardToFind" | "known" | "missing" | "outside" | "toSort" | "wish";
+	part: string;
+	feature: string;
+	featureName: string;
+	isWish: boolean;
+	title: string;
+	detail?: string;
+	/** What the last time was like: "Took 21 s, usually 4 s". */
+	lastTime?: string;
+	times: number;
+	firstMs: number;
+	lastMs: number;
+	versions: string[];
+	system: string;
+	/** How often the feature worked since it last happened. */
+	workedSince: number;
+	/** The message it is about. Its words stay in the chat. */
+	said?: { chat: string; atMs: number };
+	feedback?: { words: string; pictures: string[] };
+}
+
+export interface HindsightReport {
+	/** "2026-12-28", in this computer's time. */
+	day: string;
+	text: string;
+	/** "64 dictations · 9 answers in Chat"; empty when nothing was used. */
+	uses: string;
+	/** The ids of its notes. */
+	notes: string[];
+}
+
+export interface HindsightWorking {
+	part: string;
+	name: string;
+	state: "works" | "weak" | "broken" | "missing" | "untried";
+	worked: number;
+	failed: number;
+}
+
+export interface HindsightLook {
+	version: string;
+	/** The last seen first. */
+	notes: HindsightNote[];
+	/** Today first. */
+	reports: HindsightReport[];
+	workings: HindsightWorking[];
+}

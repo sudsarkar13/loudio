@@ -159,3 +159,4 @@ export type { DesktopMenuActions } from "@/lib/desktop-menu";
 
 export * from "@/lib/tauri/work";
 export * from "@/lib/tauri/browser";
+export * from "@/lib/tauri/hindsight";

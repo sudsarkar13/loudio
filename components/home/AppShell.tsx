@@ -28,6 +28,8 @@ interface AppShellProps {
 	sidebar?: ReactNode;
 	/** Shown above the page, for notices that belong to the whole app. */
 	notice?: ReactNode;
+	/** A round button in the sidebar's corner, above the line over Settings. */
+	sidebarCorner?: ReactNode;
 	/** Shown at the foot of the sidebar, above Settings. */
 	sidebarFoot?: ReactNode;
 	/** The page lays itself out edge to edge, with its own scrolling. */
@@ -88,6 +90,7 @@ export function AppShell({
 	trail,
 	sidebar,
 	notice,
+	sidebarCorner,
 	sidebarFoot,
 	fullBleed = false,
 	children,
@@ -176,6 +179,7 @@ export function AppShell({
 					))}
 				</div>
 				)}
+				{sidebarCorner}
 				<div className="app-nav-foot">
 					{sidebarFoot}
 					<NavButton

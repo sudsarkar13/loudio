@@ -29,6 +29,8 @@ import { NotesPage } from "@/components/home/pages/NotesPage";
 import { useNotes } from "@/components/home/useNotes";
 import { SettingsPage, type SettingsSection } from "@/components/home/pages/SettingsPage";
 import { SettingsDialog } from "@/components/home/SettingsDialog";
+import { HindsightButton } from "@/components/home/hindsight/HindsightButton";
+import { HindsightPage } from "@/components/home/pages/HindsightPage";
 import { ExamplesPage } from "@/components/home/pages/ExamplesPage";
 import { SnippetsPage } from "@/components/home/pages/SnippetsPage";
 import { TonePage } from "@/components/home/pages/TonePage";
@@ -81,6 +83,11 @@ export function TranscriptionStudio() {
 	// Each area opens where it was left.
 	const left = useRef<Partial<Record<Area, Place>>>({});
 	left.current[place.area] = place;
+	const isHindsight = place.area === "voice" ? place.page === "hindsight" : place.view === "hindsight";
+	// Where its button goes back to.
+	const beforeHindsight = useRef<Partial<Record<Area, Place>>>({});
+	if (!isHindsight) beforeHindsight.current[place.area] = place;
+	const behind = isHindsight ? (beforeHindsight.current[place.area] ?? place) : place;
 	const page: PageId =
 		place.area === "voice" ? place.page
 		: left.current.voice?.area === "voice" ? left.current.voice.page
@@ -96,18 +103,28 @@ export function TranscriptionStudio() {
 		[go],
 	);
 	const currentProject =
-		(place.area === "code" && place.view !== "chat" ? place.project
-		: place.area === "code" ? work.chats.find((chat) => place.view === "chat" && chat.id === place.id)?.project
+		(behind.area === "code" && (behind.view === "new" || behind.view === "project") ? behind.project
+		: behind.area === "code" ? work.chats.find((chat) => behind.view === "chat" && chat.id === behind.id)?.project
 		: null) ??
 		work.projects[0]?.id ??
 		null;
-	const openArea = (area: Area) =>
+	const startOf = (area: Area): Place =>
+		area === "voice" ? { area, page: "home" }
+		: area === "chat" ? { area, view: "new" }
+		: { area, view: "new", project: currentProject };
+	const openArea = (area: Area) => go(left.current[area] ?? startOf(area));
+	const toggleHindsight = () => {
+		const { area } = place;
+		const before = beforeHindsight.current[area];
+		// The sidebar beside Hindsight can delete the chat that was open.
+		const isGone =
+			before && before.area !== "voice" && before.view === "chat" && !work.chats.some((chat) => chat.id === before.id);
 		go(
-			left.current[area] ??
-				(area === "voice" ? { area, page: "home" }
-				: area === "chat" ? { area, view: "new" }
-				: { area, view: "new", project: currentProject }),
+			isHindsight ? (before && !isGone ? before : startOf(area))
+			: area === "voice" ? { area, page: "hindsight" }
+			: { area, view: "hindsight" },
 		);
+	};
 
 	// Settings opens over the current page rather than replacing it.
 	const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
@@ -391,6 +408,13 @@ export function TranscriptionStudio() {
 
 	const setupFailed = runtimeBootstrapMessage.startsWith("Runtime setup failed");
 
+	const hindsightPage = (
+		<HindsightPage
+			chatCount={work.chats.length}
+			onOpenChat={(area, id) => goToWork({ area, view: "chat", id })}
+		/>
+	);
+
 	return (
 		<div className="loudio-shell loudio-shell-app">
 			<AppShell
@@ -406,6 +430,7 @@ export function TranscriptionStudio() {
 							key={place.area}
 							area={place.area}
 							place={place}
+							projectBehind={currentProject}
 							work={work}
 							onGo={goToWork}
 							onProblem={setWorkProblem}
@@ -449,6 +474,7 @@ export function TranscriptionStudio() {
 						/>
 					</>
 				}
+				sidebarCorner={<HindsightButton isOpen={isHindsight} onToggle={toggleHindsight} />}
 				sidebarFoot={
 					isSettingUp ?
 						<button
@@ -466,7 +492,19 @@ export function TranscriptionStudio() {
 						</button>
 					:	null
 				}>
-				{place.area !== "voice" ?
+				{place.area !== "voice" && place.view === "hindsight" ?
+					<>
+						{workProblem ?
+							<p className="app-status app-status-error work-notice" role="alert">
+								{workProblem}
+							</p>
+						:	null}
+						<div className="work-page">
+							<header className="work-head" data-tauri-drag-region />
+							<div className="work-scroll">{hindsightPage}</div>
+						</div>
+					</>
+				: place.area !== "voice" ?
 					<WorkArea
 						place={place}
 						work={work}
@@ -512,6 +550,8 @@ export function TranscriptionStudio() {
 						/>
 					: page === "help" ?
 						<HelpPage hasDictation={hasDictation} />
+					: page === "hindsight" ?
+						hindsightPage
 					: page === "examples" ?
 						<ExamplesPage settings={settings} onOpenSettings={openSettings} />
 					: page === "setup" ?

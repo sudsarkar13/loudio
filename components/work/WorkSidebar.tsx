@@ -20,7 +20,7 @@ import {
 import { clearChats } from "@/components/work/clearChats";
 import { DeleteAllDialog, DeleteChatDialog, NameDialog } from "@/components/work/Dialog";
 import { MenuButton } from "@/components/work/Menu";
-import type { WorkPlace } from "@/components/work/places";
+import type { SidebarPlace, WorkPlace } from "@/components/work/places";
 import { useDeleteKey } from "@/components/work/useDeleteKey";
 import { tellFilesChanged } from "@/components/work/useFiles";
 import type { UseWorkResult } from "@/components/work/useWork";
@@ -95,12 +95,15 @@ function byDay(chats: ChatListing[]): Array<[string, ChatListing[]]> {
 export function WorkSidebar({
 	area,
 	place,
+	projectBehind,
 	work,
 	onGo,
 	onProblem,
 }: {
 	area: WorkArea;
-	place: WorkPlace;
+	place: SidebarPlace;
+	/** The project that was open before Hindsight. */
+	projectBehind: string | null;
 	work: UseWorkResult;
 	onGo: (place: WorkPlace) => void;
 	onProblem: (text: string) => void;
@@ -164,6 +167,7 @@ export function WorkSidebar({
 	const currentProject =
 		place.area === "code" && place.view === "project" ? place.project
 		: place.view === "chat" ? (work.chats.find((chat) => chat.id === place.id)?.project ?? null)
+		: place.view === "hindsight" ? projectBehind
 		: null;
 
 	return (

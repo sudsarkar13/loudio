@@ -1,15 +1,18 @@
 //! Hindsight notices what goes wrong in Loudio, and what goes well, and keeps
-//! notes of it on this computer. Nothing is sent anywhere.
+//! notes of it on this computer, with what the person tells it on its page.
+//! Nothing is sent anywhere.
 //!
 //! It listens to the log: every failure Loudio writes there is noticed. No model
-//! takes part. What it may hold is in `words` and `said`: never what was
-//! dictated, written in a chat or read from a file.
+//! takes part. What it may note by itself is in `words` and `said`: never what
+//! was dictated, written in a chat or read from a file.
 //!
-//! The plan is in `docs/HINDSIGHT_PLAN.md`; this is its first step.
+//! The plan is in `docs/HINDSIGHT_PLAN.md`; this is its steps H1 and H2.
 
 mod book;
 mod ended;
 mod features;
+pub mod page;
+mod report;
 mod said;
 mod words;
 
@@ -45,7 +48,7 @@ fn now_ms() -> u64 {
     crate::paths::to_epoch_ms(std::time::SystemTime::now()) as u64
 }
 
-/// Changes the notes. A failure here is never the person's to see.
+/// Opens the notes, and saves them if `change` says that it changed them.
 fn change(dir: &Path, change: impl FnOnce(&mut Book) -> bool) -> Result<()> {
     let _one = STORE.lock().unwrap_or_else(|broken| broken.into_inner());
     let path = dir.join("notes.json");
@@ -65,7 +68,8 @@ fn change(dir: &Path, change: impl FnOnce(&mut Book) -> bool) -> Result<()> {
         let matter = Matter::new(features::get("hindsight"), failure.code, failure.title);
         book.take(Sight::Seen(matter), env!("CARGO_PKG_VERSION"), now_ms());
     }
-    if change(&mut book) || unreadable {
+    let is_named = book.name_notes();
+    if change(&mut book) || unreadable || is_named {
         // Whole, then moved: a crash must not leave half of it.
         let part = dir.join("notes.json.part");
         fs::write(&part, serde_json::to_vec_pretty(&book)?)?;

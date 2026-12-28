@@ -20,6 +20,8 @@ pub struct Failure {
 
 pub struct Feature {
     pub id: &'static str,
+    /// As the page calls it.
+    pub name: &'static str,
     pub part: &'static str,
     /// Its rows in the guide's table. The first says where it works.
     pub rows: &'static [&'static str],
@@ -41,6 +43,7 @@ pub const LOUDIO: &str = "Loudio";
 pub const FEATURES: &[Feature] = &[
     Feature {
         id: "dictation",
+        name: "Dictation",
         part: VOICE,
         rows: &[
             "Dictation, hold and hands-free",
@@ -64,6 +67,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "words",
+        name: "Dictionary and learning",
         part: VOICE,
         rows: &["Learning from fixes, learned card", "Dictionary, Snippets, spoken punctuation"],
         files: &["learned.rs", "vocabulary.rs", "spelling.rs"],
@@ -72,6 +76,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "editing",
+        name: "Editing by voice",
         part: VOICE,
         rows: &["Editing selected text by voice, \"fix spelling\""],
         files: &["dictation/fixes.rs"],
@@ -80,6 +85,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "tones",
+        name: "Tones",
         part: VOICE,
         rows: &["Tones: Clearer, Shorter", "Tones: Exact, Light"],
         files: &["rewrite.rs", "rewrite"],
@@ -92,6 +98,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "bar",
+        name: "The Bar",
         part: VOICE,
         rows: &["The Bar"],
         files: &["dictation/bar.rs", "dictation/bar", "dictation/linux/bar.rs"],
@@ -104,6 +111,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "languages",
+        name: "Translation",
         part: VOICE,
         rows: &["Languages and translation"],
         files: &["translation.rs"],
@@ -115,6 +123,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "files",
+        name: "Files and History",
         part: VOICE,
         rows: &["Transcribe a file", "History"],
         files: &["history.rs", "recordings.rs"],
@@ -126,6 +135,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "notes",
+        name: "Notes of calls",
         part: VOICE,
         rows: &[
             "Notes: microphone and call sound",
@@ -149,6 +159,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "import",
+        name: "Importing a recording",
         part: VOICE,
         rows: &["Import a recording"],
         files: &["notes/import.rs"],
@@ -160,6 +171,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "speakers",
+        name: "Speaker labels",
         part: VOICE,
         rows: &["Speaker labels"],
         files: &["notes/speakers.rs", "notes/relabel.rs"],
@@ -168,6 +180,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "summaries",
+        name: "Summaries",
         part: VOICE,
         rows: &["Summaries"],
         files: &["notes/summarize.rs"],
@@ -179,6 +192,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "examples",
+        name: "Training examples",
         part: VOICE,
         rows: &["Training examples"],
         files: &["examples.rs"],
@@ -187,6 +201,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "chat",
+        name: "Answers in Chat",
         part: CHAT,
         rows: &["Chat, with documents"],
         files: &["work"],
@@ -195,6 +210,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "code",
+        name: "Tasks in Code",
         part: CODE,
         rows: &["Code: projects, files, changes with your OK, undo"],
         files: &["work/projects.rs", "work/files.rs", "work/diff.rs"],
@@ -203,6 +219,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "browser",
+        name: "Browser",
         part: CODE,
         rows: &["Browser in Code, with notes on pages"],
         files: &["browser", "work/browsing.rs"],
@@ -211,6 +228,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "servers",
+        name: "Dev servers",
         part: CODE,
         rows: &["Dev servers"],
         files: &["work/servers.rs"],
@@ -219,6 +237,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "computer",
+        name: "Looking after the computer",
         part: CHAT,
         rows: &["The computer: looking, cleaning, closing programs", "Admin mode"],
         files: &[
@@ -230,6 +249,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "memory",
+        name: "Memory",
         part: CHAT,
         rows: &["Memory"],
         files: &["work/memory.rs"],
@@ -238,6 +258,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "read-aloud",
+        name: "Read aloud",
         part: CHAT,
         rows: &["Read aloud"],
         files: &["work/voice.rs", "work/aloud.rs", "work/spoken.rs"],
@@ -246,6 +267,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "models",
+        name: "Downloading models",
         part: LOUDIO,
         rows: &["Models, in Settings"],
         files: &["model_info.rs", "download.rs", "download", "disk.rs"],
@@ -254,6 +276,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "setup",
+        name: "Setup",
         part: LOUDIO,
         rows: &["Package", "System Readiness"],
         files: &["system_readiness.rs", "binaries.rs", "bootstrap.rs", "own_tools.rs", "windows_tools.rs", "install_flavor.rs"],
@@ -262,6 +285,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "updates",
+        name: "Updates",
         part: LOUDIO,
         rows: &["Updates from inside the app"],
         files: &["versions.rs"],
@@ -274,16 +298,21 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "hindsight",
+        name: "Hindsight",
         part: LOUDIO,
-        rows: &["Hindsight, noticing only"],
+        rows: &["Hindsight"],
         files: &["hindsight", "diagnostics.rs"],
         // Its notes say of themselves that they were written.
         worked: &[("app", "Loudio started")],
-        failures: &[failure("hindsight", "The notes could not be read", "hindsight.unreadable", "Hindsight's notes could not be read and were begun anew")],
+        failures: &[
+            failure("hindsight", "The notes could not be read", "hindsight.unreadable", "Hindsight's notes could not be read and were begun anew"),
+            failure("hindsight", "Feedback was not kept", "hindsight.not-kept", "Feedback could not be kept"),
+        ],
     },
     // Last: what belongs to no other feature is put here.
     Feature {
         id: "window",
+        name: "The app window",
         part: LOUDIO,
         rows: &["App window", "The window's own top row, back and forward", "Tray icon and menu", "Open at login"],
         files: &["lib.rs", "tray.rs", "commands.rs", "models.rs", "mac_window.rs"],
