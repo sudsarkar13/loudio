@@ -4,6 +4,7 @@
 mod admin;
 mod admin_mode;
 mod aloud;
+mod backups;
 mod builds;
 mod browsing;
 pub mod chats;
@@ -226,12 +227,12 @@ pub async fn admin_mode() -> Result<admin_mode::Mode, String> {
 
 #[tauri::command]
 pub async fn admin_mode_turn(on: bool) -> Result<(), String> {
-    admin_mode::turn(on).await.map_err(|error| error.to_string())
+    admin_mode::turn(on).await.map_err(text_error)
 }
 
 #[tauri::command]
 pub fn admin_mode_show_log() -> Result<(), String> {
-    admin_mode::show_log().map_err(|error| error.to_string())
+    admin_mode::show_log().map_err(text_error)
 }
 
 /// Opens Full Disk Access in System Settings, where the person switches Loudio on.

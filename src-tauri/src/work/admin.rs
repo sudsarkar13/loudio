@@ -1,8 +1,8 @@
-//! Cleanups that need an administrator: a fixed list, Ubuntu's for now. Loudio
-//! finds what there is without any rights, the card shows it, and only then
-//! the system's own password window is asked for them. Loudio never sees the
-//! password, and the commands are built here, never by the model. With Admin
-//! mode on, `admin_mode`'s helper does the same jobs without that window.
+//! Cleanups that need an administrator: a fixed list, for Ubuntu and the Mac.
+//! Loudio finds what there is without any rights, the card shows it, and only
+//! then the system's own password window is asked for them. Loudio never sees
+//! the password, and the commands are built here, never by the model. With
+//! Admin mode on, `admin_mode`'s helper does the same jobs without that window.
 
 use std::{
     fs,
@@ -11,7 +11,9 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-use anyhow::{anyhow, Result};
+#[cfg(not(target_os = "macos"))]
+use anyhow::anyhow;
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use super::admin_mode;
@@ -38,6 +40,10 @@ pub enum Job {
     Snaps { old: Vec<OldSnap> },
     /// What apt calls autoremove.
     Packages { names: Vec<String> },
+    /// A Mac's rotated logs and crash reports. Its helper finds them by its own rules.
+    MacLogs,
+    /// Caches in a Mac's own Library.
+    MacCaches,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -56,7 +62,8 @@ impl Job {
     pub fn id(&self) -> &'static str {
         match self {
             Job::Downloads => "downloads",
-            Job::Logs { .. } => "logs",
+            Job::Logs { .. } | Job::MacLogs => "logs",
+            Job::MacCaches => "caches",
             Job::Snaps { .. } => "snaps",
             Job::Packages { .. } => "packages",
         }
@@ -66,7 +73,8 @@ impl Job {
     pub fn names(&self) -> &'static [&'static str] {
         match self {
             Job::Downloads => &["apt", "installers"],
-            Job::Logs { .. } => &["log", "logs", "crash", "journal"],
+            Job::Logs { .. } | Job::MacLogs => &["log", "logs", "crash", "journal"],
+            Job::MacCaches => &["shared"],
             Job::Snaps { .. } => &["snap", "snaps"],
             Job::Packages { .. } => &["package", "packages", "autoremove"],
         }
@@ -75,7 +83,8 @@ impl Job {
     pub fn words(&self) -> String {
         match self {
             Job::Downloads => "the install files apt has downloaded".into(),
-            Job::Logs { .. } => format!("system logs older than {KEEP_LOGS_DAYS} days and old crash reports"),
+            Job::Logs { .. } | Job::MacLogs => format!("system logs older than {KEEP_LOGS_DAYS} days and old crash reports"),
+            Job::MacCaches => format!("shared caches in the Mac's Library unchanged for {KEEP_LOGS_DAYS} days"),
             Job::Snaps { old } => {
                 let names: Vec<&str> = old.iter().map(|snap| snap.name.as_str()).collect();
                 format!("the old Snap versions of {}", names.join(", "))
@@ -98,6 +107,15 @@ impl Job {
             }
             Job::Snaps { old } => old.iter().map(|snap| format!("snap remove {} --revision={}", snap.name, snap.revision)).collect(),
             Job::Packages { .. } => vec!["apt-get -y autoremove".into()],
+            // Nearly the helper's rules (`admin_helper::jobs`), which a person can read and paste.
+            Job::MacLogs => vec![format!(
+                "find /private/var/log /Library/Logs -type f -mtime +{KEEP_LOGS_DAYS} ! -name 'wtmp*' ! -name 'BB.*' ! -name 'audit*' \\( -name '*.[0-9]' -o -name '*.gz' \
+                 -o -name '*.bz2' -o -name '*.old' -o -name '20*.asl' -o -name '*.ips' -o -name '*.diag' -o -name '*.crash' -o -name '*.panic' \\) -delete"
+            )],
+            Job::MacCaches => vec![format!(
+                "find /Library/Caches -type f -mtime +{KEEP_LOGS_DAYS} -ctime +{KEEP_LOGS_DAYS} -atime +{KEEP_LOGS_DAYS} ! -path '/Library/Caches/com.apple.*' \
+                 ! -path '/Library/Caches/.*' ! -path '/Library/Caches/ColorSync/*' ! -path '/Library/Caches/Desktop Pictures/*' -delete"
+            )],
         }
     }
 
@@ -136,9 +154,20 @@ fn script(jobs: &[&Job]) -> String {
     format!("export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive\n{}", steps.join("\n"))
 }
 
+/// A job that went through, by its id, and what it freed where that is known.
+pub type Done = (String, Option<u64>);
+
+/// Has the Mac's helper do the jobs, after one password window or, with Admin mode on, none.
+#[cfg(target_os = "macos")]
+pub async fn run(jobs: &[&Job]) -> Result<Vec<Done>> {
+    let jobs = jobs.iter().filter_map(|job| crate::admin_helper::jobs::Job::from_id(job.id())).collect();
+    let done = admin_mode::mac::clean(jobs).await?;
+    Ok(done.into_iter().map(|(id, bytes)| (id, Some(bytes))).collect())
+}
+
 /// Runs the jobs after one password window, or none with Admin mode on.
-/// Returns the ids that went through.
-pub async fn run(jobs: &[&Job]) -> Result<Vec<String>> {
+#[cfg(not(target_os = "macos"))]
+pub async fn run(jobs: &[&Job]) -> Result<Vec<Done>> {
     let arguments: Vec<String> = if tokio::task::spawn_blocking(admin_mode::is_on).await? {
         [admin_mode::HELPER.into(), "clean".into()].into_iter().chain(jobs.iter().map(|job| job.for_helper())).collect()
     } else {
@@ -157,7 +186,7 @@ pub async fn run(jobs: &[&Job]) -> Result<Vec<String>> {
     match ended.status.code() {
         Some(126) => Err(anyhow!("the password window was closed")),
         Some(127) => Err(anyhow!("the system did not give its permission")),
-        _ => Ok(went_through(&String::from_utf8_lossy(&ended.stdout))),
+        _ => Ok(went_through(&String::from_utf8_lossy(&ended.stdout)).into_iter().map(|id| (id, None)).collect()),
     }
 }
 
@@ -173,12 +202,26 @@ pub fn find(now_ms: u64) -> Vec<Found> {
     if !can_ask || std::env::var_os("SNAP").is_some() {
         return Vec::new();
     }
-    // For the words on the list and the card.
-    admin_mode::is_on();
     [downloads(Path::new("/var/cache/apt/archives")), logs(now_ms), snaps(), packages()].into_iter().flatten().collect()
 }
 
-#[cfg(not(target_os = "linux"))]
+/// Nothing where this copy of Loudio has no helper to do it.
+#[cfg(target_os = "macos")]
+pub fn find(_now_ms: u64) -> Vec<Found> {
+    use crate::admin_helper::jobs;
+    if !admin_mode::mac::is_possible() {
+        return Vec::new();
+    }
+    // SAFETY: only reads a number.
+    let person = unsafe { libc::getuid() };
+    [(Job::MacLogs, jobs::Job::Logs), (Job::MacCaches, jobs::Job::Caches)]
+        .into_iter()
+        .map(|(job, helpers)| Found { job, bytes: jobs::look(helpers, person).bytes })
+        .filter(|found| found.bytes >= 1_000_000)
+        .collect()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub fn find(_now_ms: u64) -> Vec<Found> {
     Vec::new()
 }

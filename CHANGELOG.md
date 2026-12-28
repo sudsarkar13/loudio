@@ -7,9 +7,6 @@ publish a tag with no matching section.
 ## [Unreleased]
 
 ### 🚀 Highlights & Features
-- Admin mode, in Settings under Safety, on Ubuntu 24.04 or newer for now: your system asks for its password once,
-  and the admin cleanups then need none. A small helper with a fixed list of four jobs gets the permission, never
-  Loudio itself, and it writes down all it does. Off, or with Loudio removed, the permission is gone.
 - The hidden sidebar opens over the page while the pointer is on its button or on it, in Voice, Chat and Code,
   and hides again once the pointer leaves. A click on the button still keeps it open.
 - Going from Voice to Chat or Code makes the window fill the screen, not full screen. After that the size
@@ -18,6 +15,11 @@ publish a tag with no matching section.
 - One switch, "Look after this computer" in Settings, under Safety: Loudio then looks, clears caches, old logs and
   build folders, and closes programs when you ask, without a card each time, in Chat and in Code. The Bin, recordings,
   models, packages and Force quit still ask first. Off until you turn it on.
+- Admin mode, on a Mac and on Ubuntu 24.04 or newer: your system asks for your password once, and Loudio then does
+  the admin cleanups without it, when you ask. Loudio never sees the password. A small helper with a short fixed list
+  of cleanups gets the permission, never Loudio itself, and it writes down all it does. A card on Home offers it once;
+  the switch and the log are in Settings, under Safety. Off, or with Loudio removed, the permission is gone.
+- On a Mac, Chat also offers old system logs, crash reports, shared caches and old Time Machine copies on this disk.
 - Ask about drivers: which are in use, their versions, and what other makers added. "Scan my system" looks at the
   system, disk, memory and drivers together.
 - Delete all chats, or all Code tasks, at once: from the three dots beside the sidebar's search, or in
@@ -26,7 +28,7 @@ publish a tag with no matching section.
   Enter does the one chosen, Delete (⌫ on a Mac) deletes and Esc cancels.
 - Point at a chat or task in the sidebar and press Delete (⌫ on a Mac) to open its delete window; press it
   again to delete.
-- Chat can clean what needs an administrator, on Ubuntu for now: downloaded install files, logs older
+- Chat can clean what needs an administrator. On Ubuntu: downloaded install files, logs older
   than 14 days and crash reports, old Snap versions, and packages nothing needs. A card shows it, then the
   system asks for the password in its own window; Loudio never sees it. "Run it yourself" shows the commands.
 - Settings has a Safety section: a switch for each thing Chat may do on the computer, and the rules that

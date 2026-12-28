@@ -603,6 +603,12 @@ jobs:
               fi
             done
           done
+          for app in src-tauri/target/release/bundle/macos/*.app; do
+            if [ ! -x "$app/Contents/MacOS/loudio-admin" ]; then
+              echo "::error::$app has no loudio-admin, which Admin mode needs"
+              exit 1
+            fi
+          done
 
       # The bundler names the updater archive `Loudio.app.tar.gz` with no
       # architecture in it, so two matrix legs would produce the same filename,

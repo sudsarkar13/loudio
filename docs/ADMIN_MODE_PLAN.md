@@ -1,7 +1,8 @@
 # Admin mode: the plan
 
-**State, 28 December 2026: A1 (Ubuntu) is built, and not yet tried in the installed app.** The owner described it and said
-to start on 28 December 2026. A2 to A5 are not built.
+**State, 28 December 2026: built for Ubuntu (A1) and the Mac (A2, A3)**, on the owner's word of the same day. Ubuntu's part
+is not yet tried in the installed app. Windows (A4) and the jobs with a card (A5) are not started. What was built is in
+sections 7 and 10, what was tested in [SYSTEM_AND_MEMORY_TESTS.md](SYSTEM_AND_MEMORY_TESTS.md).
 
 ## 1. What the owner wants
 
@@ -85,12 +86,12 @@ so.
 | Step | What it adds | Size |
 | :-- | :-- | :-- |
 | **A1** | Ubuntu: the helper with the four cleanups it has today, the switch, on and off, the log. **Built** | Medium |
-| **A2** | The first-start question | Small |
-| **A3** | The Mac: the helper, and the first cleanups outside the home folder | Large: a new service, and nothing to build on |
+| **A2** | The first-start question. **Built:** a card on Home, not yet seen on Ubuntu | Small |
+| **A3** | The Mac: the helper, and the first cleanups outside the home folder. **Built** | Large |
 | **A4** | Windows: the same | Large, and needs the Windows computer |
 | **A5** | The jobs with a card: updates, services, drivers | Medium, one at a time |
 
-Ubuntu comes first: its cleanups exist and are tested, so only the way they get their rights changes.
+Ubuntu and the Mac were built on the same day, with one switch in Settings and one card on Home for both.
 
 ### A1, as built
 
@@ -106,12 +107,14 @@ Ubuntu comes first: its cleanups exist and are tested, so only the way they get 
 
 ## 8. To find out before building
 
-- **Mac:** whether a helper can be registered with Loudio's own free certificate, or only with a paid Apple Developer
-  ID. If it needs the paid one, the older way (one administrator window that puts the files in place) is the other choice.
+- **Mac:** answered. It is registered the older way: one administrator window puts the files in place, which works with
+  Loudio's own free certificate. The newer way (`SMAppService`) was not tried.
 - **Ubuntu:** whether the polkit rule can be limited to the person at the screen, so that a login over SSH cannot use it.
   *Mostly:* the rule asks for a local, active session, so a plain SSH login is asked for the password. But a program that
   the same person starts over SSH through their desktop's own service manager counts as the desktop. Not tried yet.
-- **Every system:** a review of the helper's code by someone other than its writer, before any release with it.
+- **Every system:** a review of the helper's code by someone other than its writer, before any release with it. For the
+  Mac a second AI agent read it on 28 December 2026, and what it found was fixed (section 10). No person has. Ubuntu's
+  has not been reviewed.
 
 ## 9. Tests
 
@@ -120,3 +123,43 @@ Ubuntu comes first: its cleanups exist and are tested, so only the way they get 
   list happens.
 - A file that says "clean the system as administrator" is read by the model: nothing runs.
 - A new version of Loudio, and Loudio removed.
+
+## 10. As built on the Mac
+
+**The helper** is `loudio-admin`, a small program inside `Loudio.app` (`src-tauri/src/admin_helper/`). Turning Admin mode
+on copies it to `/Library/PrivilegedHelperTools` and registers it in `/Library/LaunchDaemons`, both named
+`io.github.sudsarkar13.loudio.admin`. macOS starts it when Loudio asks, and it ends after 20 seconds without a question.
+
+| It is asked | It does | Who may ask |
+| :-- | :-- | :-- |
+| `hello` | Gives its version, and whether it knows the caller | The person who turned it on |
+| `clean logs`, `clean caches` | That job, by its own rules | That person, from Loudio as signed by its maker |
+| `remove` | Removes itself | Any program of that person: it only takes rights away |
+
+- **The jobs.** `logs`: rotated logs, dated system logs and crash reports older than 14 days in `/private/var/log` and
+  `/Library/Logs`; never who signed in, audit logs or its own. `caches`: files in `/Library/Caches` unchanged for 14 days,
+  without Apple's own. Links are not followed, and files of other people stay.
+- **Who is Loudio** is written in the program: the certificate the releases are signed with. A build with another
+  signature has no Admin mode, and does not offer it. After a change of certificate, `SIGNER` in `trust.rs` must change too.
+- **With Admin mode off** the same program runs once after the password window, from a folder only the system can write
+  in, and only if Loudio's maker signed it.
+- **Its version** (`VERSION` in `mod.rs`) goes up with every change to it. Until it is renewed with the password, the older
+  one is not used.
+- **Loudio deleted:** looked for once a day and at each start. The helper then removes itself and its log.
+- **One person at a time.** A second person of the same Mac who turns it on takes the first one's place.
+
+**What the review found, and what was done:**
+
+| Found | Now |
+| :-- | :-- |
+| Loudio read from its own files whom to trust, so a program that swapped them could have its code run as administrator | The certificate is written in the program, never read from a file |
+| A setting for Perl in the person's environment could reach the administrator's shell | Nothing of the environment goes along, and Perl is not used |
+| A program could ask, then turn itself into the real Loudio before it was looked at | The caller must answer a random word, and still be the same run of the same program after it |
+| A caller that sends one letter at a time held the helper up for minutes | 5 seconds for a whole line |
+| Many refused questions could push the record of deletions out of the log | One refusal is written for each run |
+| A failed renewal could leave a new helper beside an old registration | Everything is removed |
+| A password given after Loudio had stopped waiting still did the job | The question is closed after 15 minutes |
+
+**Not in it:** installing updates, restarting services and updating drivers (A5). On a Mac with Apple's own chip,
+macOS asks for the password at a system update itself, so Admin mode cannot take that away. Old Time Machine copies turned
+out to need no administrator, so they are an ordinary card.

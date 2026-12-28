@@ -504,6 +504,8 @@ export interface BrowserState {
 /** Admin cleanups without the system's password each time. */
 export interface AdminMode {
 	isOn: boolean;
+	/** On, but not working until the password is given once more. */
+	needsRenewal: boolean;
 	/** Why it can't be turned on here. */
 	whyNot: string | null;
 	hasLog: boolean;

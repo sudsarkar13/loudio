@@ -2428,6 +2428,7 @@ dependencies = [
  "jni",
  "libc",
  "objc2",
+ "security-framework",
  "serde",
  "serde_json",
  "sha2",

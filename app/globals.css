@@ -3526,6 +3526,11 @@ summary:focus-visible {
 	color: var(--text-muted);
 }
 
+.hero-card .setting-problem {
+	padding: 0;
+	color: var(--danger);
+}
+
 .warning-card {
 	border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
 }

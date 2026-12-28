@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 
-import { AdminModeRow } from "@/components/home/AdminModeRow";
+import { AdminModeSettings } from "@/components/home/AdminModeSettings";
 import { SettingGroup, SettingRow, Switch } from "@/components/home/parts";
 import { hasFullAccess, showFullAccess } from "@/lib/tauri";
 import type { AppSettings } from "@/lib/types";
@@ -29,7 +29,7 @@ const ABILITIES: Array<{ key: Ability; title: string; hint: string }> = [
 	{
 		key: "mayAdmin",
 		title: "Admin cleanups",
-		hint: "Downloaded install files, old logs and crash reports, old Snap versions and packages nothing needs. On Ubuntu for now. Your system asks for your password in its own window, unless Admin mode is on.",
+		hint: "Downloaded install files, old logs and crash reports, old Snap versions and packages nothing needs on Ubuntu; old logs, crash reports and shared caches on a Mac. Your system asks for your password in its own window, unless Admin mode is on.",
 	},
 ];
 
@@ -84,7 +84,7 @@ export function SafetySettings({ settings, onChange }: { settings: AppSettings; 
 						onChange={(lookAfter) => onChange({ lookAfter })}
 					/>
 				</SettingRow>
-				<AdminModeRow />
+				<AdminModeSettings />
 				{looksAfter && fullAccess !== null ?
 					<SettingRow
 						title="Full Disk Access"

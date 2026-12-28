@@ -1,3 +1,4 @@
+import { AdminModeCard } from "@/components/home/AdminModeCard";
 import { ComputerWarnings } from "@/components/home/ComputerWarnings";
 import { EmptyState, KeyChip, PageHeader } from "@/components/home/parts";
 import type { PageId } from "@/components/home/nav";
@@ -134,6 +135,8 @@ export function HomePage({
 				onAllowAccess={onAllowAccess}
 				onOpenKeyboardSettings={onOpenKeyboardSettings}
 			/>
+
+			<AdminModeCard />
 
 			<section>
 				<div className="section-heading">

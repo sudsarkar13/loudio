@@ -1,23 +1,37 @@
-//! Admin mode: admin cleanups without the password each time. The .deb carries a
-//! helper that belongs to the administrator and knows only the jobs in `admin`;
-//! turning the mode on lets this one person start it for them. Whether it is on
-//! is asked of the system each time, never kept by Loudio.
+//! Admin mode: admin cleanups without the password each time. On Ubuntu the .deb
+//! carries a helper that belongs to the administrator and knows only the jobs in
+//! `admin`; turning the mode on lets this one person start it for them. A Mac has
+//! a helper of its own (`mac`). Whether it is on is asked of the system each
+//! time, never kept by Loudio.
+
+#[cfg(target_os = "macos")]
+pub mod mac;
 
 use std::{
     path::Path,
-    process::{Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
+};
+#[cfg(not(target_os = "macos"))]
+use std::{
+    process::{Command, Stdio},
     time::Duration,
 };
 
 use anyhow::{anyhow, Result};
 use serde::Serialize;
 
+#[cfg(not(target_os = "macos"))]
 use crate::install_flavor::{self, InstallFlavor};
 
+#[cfg(not(target_os = "macos"))]
 pub const HELPER: &str = "/usr/libexec/loudio-admin";
+#[cfg(not(target_os = "macos"))]
 const RULES: &str = "/etc/polkit-1/rules.d";
+#[cfg(not(target_os = "macos"))]
 const LOG: &str = "/var/lib/loudio/admin.log";
+#[cfg(target_os = "macos")]
+const LOG: &str = crate::admin_helper::log::PATH;
+#[cfg(not(target_os = "macos"))]
 const CLEAN: &str = "io.github.sudsarkar13.loudio.admin.clean";
 
 /// What the system last said, for the words on cards and lists.
@@ -27,19 +41,35 @@ static IS_ON: AtomicBool = AtomicBool::new(false);
 #[serde(rename_all = "camelCase")]
 pub struct Mode {
     pub is_on: bool,
+    /// Turned on, but not working until the password is given once more: on a
+    /// Mac, after its helper changed or was stopped in System Settings.
+    pub needs_renewal: bool,
     /// Why it can't be turned on here.
-    pub why_not: Option<&'static str>,
+    pub why_not: Option<String>,
     pub has_log: bool,
 }
 
 pub fn now() -> Mode {
     let why_not = why_not();
-    Mode { is_on: why_not.is_none() && is_on(), why_not, has_log: Path::new(LOG).exists() }
+    let is_on = why_not.is_none() && is_on();
+    #[cfg(target_os = "macos")]
+    let needs_renewal = why_not.is_none() && !is_on && mac::is_registered();
+    #[cfg(not(target_os = "macos"))]
+    let needs_renewal = false;
+    Mode { is_on, needs_renewal, why_not, has_log: Path::new(LOG).exists() }
 }
 
-fn why_not() -> Option<&'static str> {
+fn why_not() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    return mac::why_not();
+    #[cfg(not(target_os = "macos"))]
+    why_not_here().map(String::from)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn why_not_here() -> Option<&'static str> {
     if !cfg!(target_os = "linux") {
-        return Some("On Ubuntu for now.");
+        return Some("On Ubuntu and the Mac for now.");
     }
     if install_flavor::detect() != InstallFlavor::Native {
         return Some("The store version of Loudio can't have it. The one from the .deb can.");
@@ -55,6 +85,9 @@ fn why_not() -> Option<&'static str> {
 
 /// Asks the system whether Loudio may clean without a password, now.
 pub fn is_on() -> bool {
+    #[cfg(target_os = "macos")]
+    let is_on = mac::look() == mac::State::On;
+    #[cfg(not(target_os = "macos"))]
     let is_on = Path::new(HELPER).exists()
         && Command::new("/usr/bin/pkcheck")
             .args(["--action-id", CLEAN, "--process", &std::process::id().to_string()])
@@ -76,6 +109,14 @@ pub async fn turn(on: bool) -> Result<()> {
     if let Some(why) = why_not() {
         return Err(anyhow!(why));
     }
+    #[cfg(target_os = "macos")]
+    return mac::turn(on).await;
+    #[cfg(not(target_os = "macos"))]
+    turn_here(on).await
+}
+
+#[cfg(not(target_os = "macos"))]
+async fn turn_here(on: bool) -> Result<()> {
     let ended = tokio::process::Command::new("/usr/bin/pkexec")
         .args([HELPER, if on { "on" } else { "off" }])
         .stdin(Stdio::null())
@@ -101,6 +142,9 @@ pub async fn turn(on: bool) -> Result<()> {
 }
 
 pub fn show_log() -> Result<()> {
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("/usr/bin/open").args(["-a", "Console", LOG]).spawn()?;
+    #[cfg(not(target_os = "macos"))]
     Command::new("xdg-open").arg(LOG).spawn().map_err(|error| anyhow!("The log could not be opened: {error}"))?;
     Ok(())
 }

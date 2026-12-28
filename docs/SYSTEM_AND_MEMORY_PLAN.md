@@ -50,7 +50,7 @@ three computers.
 | **2a. The system's caches** | Known caches, thumbnails, the Bin, old logs, in the person's own folders | Yes | Yes, 21 Dec 2026 | 4 of 6 / 5 of 7 / 0 of 7 |
 | **2a+. Build folders** | Rust's `target` and Next.js's `.next`, each on its own card ([CLEANING_KNOWLEDGE.md](CLEANING_KNOWLEDGE.md)) | Yes | Yes, 27 Dec 2026 | 0 of 3 / 2 of 3 / 0 of 3 |
 | **2b. Stop a program** | Ask a program to close; a separate Force quit card if it stays | Yes | Yes, 21 Dec 2026 | 3 of 4 / 4 of 4 / 0 of 5 |
-| **2c. Admin cleanups** | A fixed list, such as apt's downloads, old system logs and old Snap versions, through the system's own password window. The safety page comes first | Yes | **In part:** Ubuntu, and the safety page everywhere, 21 Dec 2026. The Mac's and Windows' cleanups are not started | 5 of 7 / 2 of 2 / 0 of 2 |
+| **2c. Admin cleanups** | A fixed list, such as apt's downloads, old system logs and old Snap versions, through the system's own password window. The safety page comes first | Yes | **In part:** Ubuntu, and the safety page everywhere, 21 Dec 2026; the Mac, 28 Dec 2026. Windows' cleanups are not started | 5 of 7 / 6 of 7 / 0 of 2 |
 | **3. Commands** | Run any command-line command or script, each waiting for the OK | Yes | Not started; waits for the owner | |
 | **4. Helpers** | MCP servers the person adds; drivers the person writes, from any folder they choose | Yes | Not started; waits for the owner | |
 | **5. Other apps** | Open, quit, settings pages, media; then reading and pressing other apps' controls | Yes | Not started; waits for the owner | |
@@ -60,7 +60,7 @@ three computers.
 | Warnings before trouble | Yes, 20 Dec 2026 | 0 of 5 / 2 of 5 / 0 of 5 |
 | The safety page and the first-chat card (section 9) | Yes, 21 Dec 2026 | in 2c |
 | One switch, "Look after this computer", in Chat and Code, with drivers and "scan my system" (section 4, guard 1) | Yes, 28 Dec 2026 | in the test file |
-| Admin mode: one password, once ([ADMIN_MODE_PLAN.md](ADMIN_MODE_PLAN.md)) | Not started; waits for the owner | |
+| Admin mode: one password, once ([ADMIN_MODE_PLAN.md](ADMIN_MODE_PLAN.md)) | **In part:** the Mac and Ubuntu, 28 Dec 2026; Ubuntu not yet tried in the installed app. Windows is not started | in the test file |
 | Read-aloud in one voice (section 10) | Yes, 20 Dec 2026 | 2 of 2 / 0 of 2 / 0 of 2 |
 | Uncensored models (section 8) | Not started: none is in the models list | |
 
@@ -228,6 +228,11 @@ runs one fixed script through `pkexec`, so there is one password window; each st
 the packages are compared with apt's list once more as administrator. "Clean everything" never includes
 packages. "Run it yourself" shows the commands with Copy. Not offered inside a Snap or without `pkexec`.
 
+**Step 2c, as built on a Mac.** Two jobs: rotated logs and crash reports older than 14 days in `/private/var/log` and
+`/Library/Logs`, and files in `/Library/Caches` unchanged for 14 days, never Apple's own. A small program, `loudio-admin`,
+does them; it finds the files itself. It runs once after macOS's password window, or, with Admin mode on, without one.
+Time Machine's old copies on this disk need no administrator (`work/backups.rs`): always a card, never in "clean everything".
+
 **The safety page (S1), as built.** Settings, Safety: switches for looking, cleaning, closing programs and
 admin cleanups, and the rules that cannot be turned off. The switches are checked in `use_tool`, which every
 action passes, when it is proposed and again at Allow; settings that cannot be read allow nothing. The
@@ -337,7 +342,8 @@ work out an unknown problem as a large one does, so the checks and the known fix
 - **Loudio never sees the password.** An admin command, once allowed, runs through the system's own
   password window: polkit on Ubuntu (`pkexec`), the macOS administrator window, the UAC prompt on
   Windows. Nothing to store, nothing to forget.
-- **One password, once,** as the owner asked on 28 December 2026: [ADMIN_MODE_PLAN.md](ADMIN_MODE_PLAN.md). Not started.
+- **One password, once,** as the owner asked on 28 December 2026: [ADMIN_MODE_PLAN.md](ADMIN_MODE_PLAN.md). Built
+  for the Mac.
 - **"Remember it for this session"** is the system's own: each keeps the permission for a few minutes
   and then forgets it.
 - **A password typed into Chat** is not used for anything. Loudio answers that the system will ask

@@ -136,7 +136,7 @@ export async function getAdminMode(): Promise<AdminMode | null> {
 	return isTauriRuntime() ? invokeCommand("admin_mode") : null;
 }
 
-/** On opens the system's password window. Off needs no password. */
+/** On opens the system's password window, and ends when that is answered. Off needs no password. */
 export async function turnAdminMode(on: boolean): Promise<void> {
 	await invokeCommand("admin_mode_turn", { on });
 }

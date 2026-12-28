@@ -1,6 +1,8 @@
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use tauri::Manager;
 
+#[cfg(target_os = "macos")]
+mod admin_helper;
 mod agent_bridge;
 mod binaries;
 mod bootstrap;

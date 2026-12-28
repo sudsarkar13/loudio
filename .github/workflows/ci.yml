@@ -187,7 +187,7 @@ jobs:
         run: bash .github/scripts/try-tools.sh
 
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --manifest-path src-tauri/Cargo.toml --features admin-helper
 
   # What the .deb carries, on the Ubuntu it is built on: a newer one would tie
   # the tools to its own libraries.

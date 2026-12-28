@@ -7,12 +7,20 @@ license = "MIT"
 repository = ""
 edition = "2021"
 rust-version = "1.77"
+default-run = "loudio"
 
 [lib]
 # `_lib` keeps the library and the binary from colliding on Windows. Android
 # loads the cdylib.
 name = "loudio_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+# Admin mode's helper on a Mac. Not in `src/bin`: Tauri would then look for it
+# on every system.
+[[bin]]
+name = "loudio-admin"
+path = "src/admin_helper/main.rs"
+required-features = ["admin-helper"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -77,6 +85,8 @@ block2 = "0.6"
 core-foundation = "0.10"
 core-graphics = "0.25"
 objc2 = "0.6"
+# Admin mode's helper asks macOS who signed the program that talks to it.
+security-framework = "3"
 
 # The held key, the text field in use and the Bar: the same version Tauri uses.
 [target.'cfg(target_os = "windows")'.dependencies]
@@ -122,3 +132,5 @@ tauri-plugin-single-instance = "2"
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+# Also builds `loudio-admin`; see tauri.macos.conf.json.
+admin-helper = []

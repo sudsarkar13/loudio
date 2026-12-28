@@ -2683,14 +2683,37 @@ and in Code, in every mode, without a card each time:
 A card still comes first for the Bin, recordings, models, packages, Force quit, and any program on Ubuntu, which closes
 programs without letting them offer to save. It also comes when your message did not plainly ask, or when the model read
 a file or your notes in between. In Code, only a message about the computer counts: "clean up this function" is about the project.
-A Mac shows a **Full Disk Access** row, so macOS does not ask folder by folder. Ubuntu still asks for the password for
-what needs an administrator, once for each cleanup, unless Admin mode is on.
+A Mac shows a **Full Disk Access** row, so macOS does not ask folder by folder. What needs an administrator still asks
+for the system's password, once for each cleanup, unless Admin mode is on.
 
-**Admin mode** (Settings → Safety, off at first, on Ubuntu 24.04 or newer with the `.deb`) asks for the system's password
+**Admin mode, on Ubuntu** 24.04 or newer with the `.deb` (Settings → Safety, or the card on Home; off at first) asks for the system's password
 once, when you turn it on. After that the admin cleanups need none: apt's downloaded install files, old logs and crash
 reports, old Snap versions, and packages nothing needs, which still get a card. Loudio does not keep the password. What
-gets the permission is a small helper that belongs to the administrator and knows only these four jobs. **What it did**
-opens its log. Turning it off, or removing Loudio, takes the permission back.
+gets the permission is a small helper that belongs to the administrator and knows only these four jobs. **Open the log**
+shows what it did. Turning it off, or removing Loudio, takes the permission back.
+
+**Admin mode, on a Mac.** Old system logs, crash reports and shared caches lie outside your home folder, so your Mac asks
+for the password before they can go. With Admin mode it asks once.
+
+1. On Home, press **Turn on** under "Give your password only once", or open Settings → Safety → **Admin mode**.
+2. Type the password in your Mac's own window. Loudio never sees it. macOS then says that a background item was added.
+3. Ask in Chat: "What can be cleaned on this computer?", then "clean 1". No password window comes.
+
+| | What happens |
+| :-- | :-- |
+| It cleans | Rotated system logs and crash reports older than 14 days, in `/var/log` and `/Library/Logs`; files in `/Library/Caches` unchanged for 14 days, which their programs make again |
+| It never touches | Who signed in, audit logs, Apple's own caches, other people's files |
+| It can't do | Anything else: it takes no command and no file name, from Loudio or any other program |
+| Off | The switch takes the helper away, without a password. After that your Mac asks each time |
+| **Open the log** | All that was done, with the names of the files |
+| **Renew** | Shown when Loudio's helper changed in an update. It asks for the password once more |
+| Loudio deleted | The helper notices within a day and removes itself and its log |
+
+Admin mode is about the password only. Whether a card comes first is still decided by **Look after this computer**. One
+person on a Mac can have it on at a time. Old Time Machine copies kept on the disk are on the list too: they need no
+password, always have a card, and "clean everything" leaves them out.
+
+Not on Windows yet, which has no admin cleanups. Installing updates, drivers and services is not part of it.
 
 ### Code
 
