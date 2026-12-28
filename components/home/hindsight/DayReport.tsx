@@ -20,18 +20,20 @@ function dayName(day: string, isToday: boolean): string {
 /** What a day was like: today, or an earlier one that is chosen. */
 export function DayReport({
 	look,
+	day,
 	onOpen,
 	onDay,
 }: {
 	look: HindsightLook;
+	/** The day chosen, or null for today. */
+	day: string | null;
 	onOpen: (id: string) => void;
 	/** Another day is shown, above the list it was chosen from. */
-	onDay: () => void;
+	onDay: (day: string) => void;
 }) {
-	const [chosen, setChosen] = useState<string | null>(null);
 	const [isWhole, setIsWhole] = useState<boolean>(false);
 	const today = look.reports[0];
-	const report = look.reports.find((one) => one.day === chosen) ?? today;
+	const report = look.reports.find((one) => one.day === day) ?? today;
 	if (!report) return null;
 	const others = look.reports.filter((one) => one !== report);
 	const notes = report.notes
@@ -62,7 +64,7 @@ export function DayReport({
 							</button>
 						:	null}
 					</div>
-					<NoteList notes={isWhole ? notes : notes.slice(0, MOST_ROWS)} onOpen={onOpen} />
+					<NoteList notes={isWhole ? notes : notes.slice(0, MOST_ROWS)} onOpen={onOpen} isOfOneDay />
 				</section>
 			:	null}
 			{others.length > 0 ?
@@ -77,9 +79,8 @@ export function DayReport({
 									type="button"
 									className="notes-row-open"
 									onClick={() => {
-										setChosen(one.day);
 										setIsWhole(false);
-										onDay();
+										onDay(one.day);
 									}}>
 									<span className="history-entry-text">{dayName(one.day, one === today)}</span>
 									{one.uses ?

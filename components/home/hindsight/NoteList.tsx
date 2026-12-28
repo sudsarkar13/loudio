@@ -2,7 +2,16 @@ import { howOften, noteState, noteTitle } from "@/components/home/hindsight/note
 import { ago } from "@/lib/dates";
 import type { HindsightNote } from "@/lib/tauri/types";
 
-export function NoteList({ notes, onOpen }: { notes: HindsightNote[]; onOpen: (id: string) => void }) {
+export function NoteList({
+	notes,
+	onOpen,
+	isOfOneDay = false,
+}: {
+	notes: HindsightNote[];
+	onOpen: (id: string) => void;
+	/** Under a day's text, which counts only that day. */
+	isOfOneDay?: boolean;
+}) {
 	return (
 		<ul className="list">
 			{notes.map((note) => {
@@ -13,7 +22,7 @@ export function NoteList({ notes, onOpen }: { notes: HindsightNote[]; onOpen: (i
 							<span className="history-entry-text">{noteTitle(note)}</span>
 							<span className="history-entry-meta muted">
 								{note.featureName}
-								{note.feedback ? "" : ` · ${howOften(note.times)}`} · {ago(note.lastMs)}
+								{note.feedback ? "" : ` · ${howOften(note.times)}${isOfOneDay && note.times > 1 ? " in all" : ""}`} · {ago(note.lastMs)}
 							</span>
 						</button>
 						{state ?

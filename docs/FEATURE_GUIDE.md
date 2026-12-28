@@ -119,7 +119,7 @@ or meeting.
 | Updates from inside the app | Works | Works (`.deb`) | Works | Not built |
 | Training examples | Works | Works | Built, untested | Not built |
 | System Readiness | Works | Works | Works | Not built |
-| Hindsight | Built, untested in the installed app | Built, untested | Built, untested | Not built |
+| Hindsight | Built; the page was tried in a test copy, not with a real voice or chat | Built, untested | Built, untested | Not built |
 
 The detail, and what to build next on each, is in
 [section 30](#30-what-does-not-work-yet).
@@ -3069,8 +3069,8 @@ in; a second click goes back to what was open. While the sidebar is hidden, so i
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Status | Built. A crash, an ending from outside and quitting were tried in a test copy | Built, untested | Built, untested | Not built |
-| Missing | The page and its button were never opened in the app; a voice and a chat; dropping a picture in | The same | The same | All of it |
+| Status | Built. A crash, an ending from outside, quitting, the button, the page and feedback with a chosen picture were tried in a test copy with made-up notes | Built, untested | Built, untested | Not built |
+| Missing | A real voice and chat, and pasting a picture, were not tried; dropping a picture in is not built | The same | The same | All of it |
 
 **Source.** `hindsight/`, `diagnostics.rs`, `HindsightPage.tsx` and `components/home/hindsight/`; the lines it listens for are written where each thing happens.
 

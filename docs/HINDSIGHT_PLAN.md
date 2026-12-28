@@ -3,7 +3,8 @@
 **State, 28 December 2026: H1 is built, and H2 except for the model's part; H3 to H7 are not started.** The owner described it on 28 December 2026, set
 its aim for the alpha the same day, and agreed to the name and the page's design. Of the steps, H1 and H2
 were asked for: Loudio notices, takes notes and shows them; nothing is posted. How it works is in [section 34 of the Feature guide](FEATURE_GUIDE.md#34-hindsight).
-Not tried yet: the page in the app itself, a dictation and a chat, and anything on Ubuntu or Windows.
+The page and feedback were tried in a test copy on a Mac, with made-up notes. Not tried yet: a dictation and a chat, pasting a
+picture, and anything on Ubuntu or Windows.
 **Open in H2:** the model's test (section 11), so the code writes the report from the counts; and dropping a picture in
 (choosing and pasting are built).
 

@@ -72,7 +72,7 @@ export function NoteDetail({
 				<button
 					type="button"
 					className="icon-btn"
-					aria-label={note.isWish ? "Back to wishes" : "Back to problems"}
+					aria-label="Back"
 					onClick={onBack}>
 					<ArrowLeft size={16} />
 				</button>
@@ -109,7 +109,7 @@ export function NoteDetail({
 						hint={
 							note.times === 1 ?
 								`Once, ${when(note.lastMs)}`
-							:	`${howOften(note.times)}, first ${when(note.firstMs)}, last ${when(note.lastMs)}`
+							:	`${note.times === 2 ? "Twice" : howOften(note.times)}, first ${when(note.firstMs)}, last ${when(note.lastMs)}`
 						}
 					/>
 				}

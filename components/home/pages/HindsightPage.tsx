@@ -16,6 +16,8 @@ type Tab = (typeof TABS)[number];
 
 const INTRO_KEY = "loudio:ui:intro:hindsight";
 const ALL = "all";
+/** As in `hindsight/features.rs`; "Loudio" is everything else. */
+const PARTS = ["Voice", "Chat", "Code", "Loudio"];
 const NO_DRAFT: Draft = { isWish: false, words: "", pictures: [] };
 
 /** What Loudio noticed about itself, and the place to tell it more. */
@@ -30,6 +32,8 @@ export function HindsightPage({
 	const { look, problem, tell, remove } = useHindsight(chatCount);
 	const [tab, setTab] = useState<Tab>("Today");
 	const [part, setPart] = useState<string>(ALL);
+	/** Kept here, so that a note opened from an earlier day leads back to it. */
+	const [day, setDay] = useState<string | null>(null);
 	const [openId, setOpenId] = useState<string | null>(null);
 	const [draft, setDraft] = useState<Draft>(NO_DRAFT);
 	const [isTelling, setIsTelling] = useState<boolean>(false);
@@ -48,13 +52,9 @@ export function HindsightPage({
 			<NoteDetail
 				key={open.id}
 				note={open}
-				onBack={() => {
-					setOpenId(null);
-					setTab(open.isWish ? "Wishes" : "Problems");
-				}}
+				onBack={() => setOpenId(null)}
 				onDelete={() => {
 					setOpenId(null);
-					setTab(open.isWish ? "Wishes" : "Problems");
 					void remove(open.id);
 				}}
 				onOpenChat={onOpenChat}
@@ -63,7 +63,7 @@ export function HindsightPage({
 	}
 
 	const problems = look?.notes.filter((note) => !note.isWish) ?? [];
-	const parts = [...new Set(problems.map((note) => note.part))].sort();
+	const parts = PARTS.filter((one) => problems.some((note) => note.part === one));
 	// The part chosen may have gone with its last note.
 	const shownPart = parts.includes(part) ? part : ALL;
 	const shownProblems = shownPart === ALL ? problems : problems.filter((note) => note.part === shownPart);
@@ -116,7 +116,15 @@ export function HindsightPage({
 			{!look ?
 				problem ? null : <EmptyState title="Loading…" />
 			: tab === "Today" ?
-				<DayReport look={look} onOpen={openNote} onDay={() => top.current?.scrollIntoView()} />
+				<DayReport
+					look={look}
+					day={day}
+					onOpen={openNote}
+					onDay={(chosen) => {
+						setDay(chosen);
+						top.current?.scrollIntoView();
+					}}
+				/>
 			: tab === "Problems" ?
 				problems.length === 0 ?
 					<EmptyState title="Nothing went wrong yet">
