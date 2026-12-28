@@ -247,6 +247,11 @@
 	visibility: visible;
 }
 
+/* A new width counts at once: sliding after it, the page beside it would drift. */
+.app-root-peek .app-sidebar:has(.side-grip:hover, .side-grip:focus-visible, .side-grip-pulled) {
+	transition: none;
+}
+
 /* Beside the buttons, the top of a wide sidebar moves the window too. */
 .side-top {
 	position: absolute;
