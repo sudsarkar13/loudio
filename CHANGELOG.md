@@ -112,6 +112,8 @@ publish a tag with no matching section.
   of Go, Deno and CocoaPods, Xcode's build files, and updates that apps downloaded and already installed.
 
 ### 🐛 Fixed Bugs & Issues
+- On a Mac, the window's close, minimise and expand buttons are level with the icons beside them. They sat a little
+  too low. On macOS 26 and later they now also have the system's own, larger size.
 - "Close TextEdit" shows its card at once, however little memory the program uses. Before, Chat could
   close only the biggest programs, and only after listing them.
 - On the Mac, a program and its helpers are one: Chrome and Claude no longer show up several times, and

@@ -132,6 +132,18 @@ pub fn run() {
         }
     }
 
+    // Before macOS 26 the window's buttons are smaller and sit lower in their
+    // place. The configuration has them level with the page's own top row on
+    // macOS 26 and later; this does the same for the ones before.
+    #[cfg(target_os = "macos")]
+    if !objc2::available!(macos = 26.0) {
+        for window in &mut context.config_mut().app.windows {
+            if let Some(position) = &mut window.traffic_light_position {
+                (position.x, position.y) = (16.0, 21.0);
+            }
+        }
+    }
+
     let builder = tauri::Builder::default();
 
     // Has to be the first plugin: a second start hands over to the running copy
