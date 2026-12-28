@@ -107,7 +107,8 @@ X → Confirmed, or Still happening.
 - **An experience:** typed or dictated, in their own words.
 - **Pictures:** a screenshot, a drawing or an idea of how something should look, dropped in, pasted or chosen.
 
-Loudio adds the version and system, and finds the matter it belongs to. Gemma 4 E2B can read a picture and say what it
+The tester says whether it is a problem or a wish, so Loudio need not guess. Loudio adds the version and system, and finds the
+matter it belongs to. Gemma 4 E2B can read a picture and say what it
 shows; Qwen2.5 1.5B cannot, so there the tester's words stand alone. Feedback was written to be reported, so it is posted
 in the tester's own words. The page says that it goes to a public place, and that a picture should show nothing private.
 
@@ -185,11 +186,16 @@ feature" in the [Feature guide](FEATURE_GUIDE.md), section 32, and a test fails 
 
 The owner leads the page's design, so a mock-up comes first.
 
-**Where it opens (the owner's choice, 28 December 2026).** A small round, see-through button at the bottom right, in Voice,
-Chat and Code; not in the sidebar. It has only the icon, in the size of the sidebar's icons, and shows "Hindsight" when
-pointed at. A click opens the page in the area one is in, a second click goes back. In Chat and Code it belongs to the
-conversation: where that is narrow, as beside a file or website, the button stands at the end of the row under the message
-box. It cannot stay in the window's corner there: the system draws the website over everything of Loudio's.
+**Where it opens (the owner's choice, 28 December 2026).** A small round, see-through button in the corner of the side
+navigation, right above Settings, in Voice, Chat and Code. It has only the icon, in the size of the sidebar's icons, and
+shows "Hindsight" when pointed at. A click opens the page in the area one is in, a second click goes back. It has its own
+strip there, so it covers no chat or task in a long list. While the sidebar is hidden, the button is hidden with it, like
+Settings.
+
+**Its tabs:** Today, Problems, Wishes, Learned and What works. **Wishes** (the owner's choice, 28 December 2026) holds what
+was asked for and Loudio cannot do yet, from chats and from feedback, so Problems holds only what failed or was slow. A
+wish shows what was asked for, why it is not possible, how often it was asked, and its state: New → Posted → In the plan → Built in
+version X. Feedback given from this tab starts as a wish.
 
 ## 7. Posting to GitHub
 
@@ -351,4 +357,4 @@ four testers did.
 **The name:** Hindsight, for a part inside Loudio. A well-known memory tool for AI agents has the same
 name, so it should not be used as a product name of its own.
 
-Also on 28 December 2026: the design of the page and its round button, posting without a press for each post, and the public Issues rather than a private repository.
+Also on 28 December 2026: the design of the page with its Wishes tab, and its round button above Settings, posting without a press for each post, and the public Issues rather than a private repository.
