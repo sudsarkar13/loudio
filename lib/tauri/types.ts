@@ -587,6 +587,21 @@ export interface HindsightWorking {
 	failed: number;
 }
 
+export type HindsightIssueState = "draft" | "approved" | "dropped";
+
+/** What could be posted on GitHub of a note. */
+export interface HindsightIssue {
+	/** Of its note. */
+	id: string;
+	title: string;
+	text: string;
+	/** Names, for `getHindsightPicture`. */
+	pictures: string[];
+	state: HindsightIssueState;
+	isWish: boolean;
+	lastMs: number;
+}
+
 export interface HindsightLook {
 	version: string;
 	/** The last seen first. */
@@ -594,4 +609,6 @@ export interface HindsightLook {
 	/** Today first. */
 	reports: HindsightReport[];
 	workings: HindsightWorking[];
+	/** The last seen first. */
+	issues: HindsightIssue[];
 }

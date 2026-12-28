@@ -9,15 +9,21 @@ use serde_json::json;
 use tauri::AppHandle;
 
 use super::{
-    book::{day_of, Feedback, Note},
-    change, dir, now_ms,
+    book::{day_of, Feedback, Issue, IssueState, Note},
+    change, dir,
+    issue::{self, Prepared},
+    now_ms,
     report::{self, Report, Working},
+    shot,
 };
 use crate::diagnostics::say;
 
 /// Letters of one feedback.
 const MOST_WORDS: usize = 4_000;
 const MOST_PICTURES: usize = 4;
+const MOST_TITLE: usize = 200;
+/// Of an issue: what the person wrote, and the facts under it.
+const MOST_ISSUE: usize = 8_000;
 /// The page makes them smaller first.
 const MOST_PICTURE_BYTES: usize = 3 * 1024 * 1024;
 
@@ -40,6 +46,8 @@ pub struct Look {
     /// Today first.
     reports: Vec<Report>,
     workings: Vec<Working>,
+    /// What could be posted, the last seen first.
+    issues: Vec<Prepared>,
 }
 
 fn look(dir: &Path, version: &str) -> Result<Look> {
@@ -55,18 +63,16 @@ fn look(dir: &Path, version: &str) -> Result<Look> {
             })
             .collect();
         notes.sort_by_key(|shown| std::cmp::Reverse(shown.note.last_ms));
-        found = Some(Look { version: version.into(), notes, reports: report::reports(book, &day_of(now_ms())), workings: report::workings(book, version) });
+        let issues = notes.iter().filter_map(|shown| issue::prepared(&shown.note)).collect();
+        found = Some(Look { version: version.into(), notes, reports: report::reports(book, &day_of(now_ms())), workings: report::workings(book, version), issues });
         false
     })?;
     found.context("The notes could not be read")
 }
 
-/// A picture that is not one, or too large, stops all of it: nothing is lost quietly.
-fn keep(dir: &Path, version: &str, is_wish: bool, words: &str, pictures: &[String]) -> Result<()> {
-    let words = words.trim();
-    ensure!(!words.is_empty() || !pictures.is_empty(), "Write something or add a picture first.");
-    ensure!(words.chars().count() <= MOST_WORDS, "That is too long. At most {MOST_WORDS} letters are kept.");
-    ensure!(pictures.len() <= MOST_PICTURES, "At most {MOST_PICTURES} pictures can be added.");
+/// Writes the pictures, then lets `kept` note their names. A picture that is not
+/// one, or too large, stops all of it: nothing is lost quietly.
+fn with_pictures(dir: &Path, pictures: &[String], kept: impl FnOnce(&[String]) -> Result<()>) -> Result<()> {
     let pictures = pictures
         .iter()
         .map(|picture| {
@@ -75,10 +81,9 @@ fn keep(dir: &Path, version: &str, is_wish: bool, words: &str, pictures: &[Strin
             Ok(bytes)
         })
         .collect::<Result<Vec<_>>>()?;
-
     let folder = dir.join("pictures");
     let mut names = Vec::new();
-    let kept = (|| {
+    let done = (|| {
         if !pictures.is_empty() {
             fs::create_dir_all(&folder)?;
         }
@@ -86,15 +91,92 @@ fn keep(dir: &Path, version: &str, is_wish: bool, words: &str, pictures: &[Strin
             names.push(format!("{}.jpg", uuid::Uuid::new_v4()));
             fs::write(folder.join(&names[names.len() - 1]), picture)?;
         }
-        change(dir, |book| {
-            book.tell(Feedback { words: words.into(), pictures: names.clone() }, is_wish, version, now_ms());
-            true
-        })
+        kept(&names)
     })();
-    if kept.is_err() {
+    if done.is_err() {
         names.iter().for_each(|name| drop(fs::remove_file(folder.join(name))));
     }
-    kept
+    done
+}
+
+fn keep(dir: &Path, version: &str, is_wish: bool, words: &str, pictures: &[String]) -> Result<()> {
+    let words = words.trim();
+    ensure!(!words.is_empty() || !pictures.is_empty(), "Write something or add a picture first.");
+    ensure!(words.chars().count() <= MOST_WORDS, "That is too long. At most {MOST_WORDS} letters are kept.");
+    ensure!(pictures.len() <= MOST_PICTURES, "At most {MOST_PICTURES} pictures can be added.");
+    with_pictures(dir, pictures, |names| {
+        change(dir, |book| {
+            book.tell(Feedback { words: words.into(), pictures: names.to_vec() }, is_wish, version, now_ms());
+            true
+        })
+    })
+}
+
+/// What the person made of an issue.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Edited {
+    title: String,
+    text: String,
+    /// Of the pictures it had, those that stay.
+    pictures: Vec<String>,
+    /// New ones: JPEG, as base64.
+    added: Vec<String>,
+    state: IssueState,
+}
+
+fn save_issue(dir: &Path, id: &str, edited: &Edited) -> Result<()> {
+    let (title, text) = (edited.title.trim(), edited.text.trim());
+    ensure!(!title.is_empty(), "Give it a title first.");
+    ensure!(title.chars().count() <= MOST_TITLE, "The title is too long. At most {MOST_TITLE} letters.");
+    ensure!(text.chars().count() <= MOST_ISSUE, "The text is too long. At most {MOST_ISSUE} letters.");
+    ensure!(edited.pictures.len() + edited.added.len() <= MOST_PICTURES, "At most {MOST_PICTURES} pictures can be added.");
+    with_pictures(dir, &edited.added, |added| {
+        let mut is_there = false;
+        change(dir, |book| {
+            let Some(note) = book.notes.iter_mut().find(|note| note.id == id) else { return false };
+            is_there = true;
+            let before = note.pictures();
+            // Only names it had: they come from the window.
+            let pictures = edited.pictures.iter().filter(|name| before.contains(name)).chain(added).cloned().collect();
+            note.issue = Some(Issue { title: title.into(), text: text.into(), pictures, state: edited.state });
+            // From here on it belongs to the issue.
+            note.shot = None;
+            true
+        })?;
+        ensure!(is_there, "This is not there any more.");
+        Ok(())
+    })
+}
+
+/// Makes an issue of a note that was not offered, or was dropped before.
+fn prepare(dir: &Path, id: &str) -> Result<()> {
+    let mut is_there = false;
+    change(dir, |book| {
+        let Some(note) = book.notes.iter_mut().find(|note| note.id == id) else { return false };
+        is_there = true;
+        note.issue = Some(issue::draft(note));
+        note.shot = None;
+        true
+    })?;
+    ensure!(is_there, "This is not there any more.");
+    Ok(())
+}
+
+/// Keeps a picture of the window with the failure it shows.
+fn keep_shot(dir: &Path, id: &str, picture: &str) -> Result<()> {
+    with_pictures(dir, &[picture.to_string()], |names| {
+        let mut is_kept = false;
+        change(dir, |book| {
+            if let Some(note) = book.notes.iter_mut().find(|note| note.id == id && note.wants_shot()) {
+                note.shot = names.first().cloned();
+                is_kept = true;
+            }
+            is_kept
+        })?;
+        ensure!(is_kept, "This needs no picture any more.");
+        Ok(())
+    })
 }
 
 fn delete(dir: &Path, id: &str) -> Result<()> {
@@ -103,12 +185,8 @@ fn delete(dir: &Path, id: &str) -> Result<()> {
         gone = book.remove(id);
         gone.is_some()
     })?;
-    for picture in gone.and_then(|note| note.feedback).map(|feedback| feedback.pictures).unwrap_or_default() {
-        match fs::remove_file(dir.join("pictures").join(picture)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error).context("The note is deleted, but one of its pictures is not"),
-            _ => {}
-        }
-    }
+    let is_left = |note: Note| note.pictures().into_iter().any(|name| dir.join("pictures").join(name).exists());
+    ensure!(!gone.is_some_and(is_left), "The note is deleted, but one of its pictures is not.");
     Ok(())
 }
 
@@ -116,7 +194,7 @@ fn delete(dir: &Path, id: &str) -> Result<()> {
 fn picture(dir: &Path, name: &str) -> Result<String> {
     let mut is_known = false;
     change(dir, |book| {
-        is_known = book.notes.iter().filter_map(|note| note.feedback.as_ref()).any(|feedback| feedback.pictures.iter().any(|known| known == name));
+        is_known = book.notes.iter().any(|note| note.pictures().into_iter().any(|known| known == name));
         false
     })?;
     ensure!(is_known, "This picture is not there any more.");
@@ -143,6 +221,28 @@ pub fn hindsight_tell(app: AppHandle, is_wish: bool, words: String, pictures: Ve
         }
     }
     kept.map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn hindsight_issue(app: AppHandle, id: String, issue: Edited) -> Result<(), String> {
+    dir(&app).and_then(|dir| save_issue(&dir, &id, &issue)).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn hindsight_prepare(app: AppHandle, id: String) -> Result<(), String> {
+    dir(&app).and_then(|dir| prepare(&dir, &id)).map_err(text)
+}
+
+/// Loudio's own window as a PNG, as base64. Only what the window draws: no
+/// other app, and nothing that lies over it.
+#[tauri::command]
+pub async fn hindsight_shoot(window: tauri::WebviewWindow) -> Result<String, String> {
+    shot::take(&window).await.map(|png| BASE64.encode(png)).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn hindsight_shot(app: AppHandle, id: String, picture: String) -> Result<(), String> {
+    dir(&app).and_then(|dir| keep_shot(&dir, &id, &picture)).map_err(text)
 }
 
 #[tauri::command(async)]
@@ -182,6 +282,49 @@ mod tests {
         delete(&dir, &shown.note.id).unwrap();
         delete(&dir, &shown.note.id).unwrap();
         assert_eq!((files(), look(&dir, "1").unwrap().notes.len()), (0, 0));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_issue_keeps_what_the_person_made_of_it() {
+        use crate::hindsight::{
+            book::{Matter, Sight},
+            features,
+        };
+        let dir = std::env::temp_dir().join(format!("loudio-hindsight-issue-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let photo = BASE64.encode([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+        let files = || fs::read_dir(dir.join("pictures")).map(|files| files.count()).unwrap_or_default();
+        let fail = || change(&dir, |book| book.take(Sight::Seen(Matter::new(features::get("dictation"), "voice.not-typed", "Not typed")), "1", 5).is_some()).unwrap();
+        let edited = |pictures: Vec<String>, added: Vec<String>, state| Edited { title: " Mine ".into(), text: "Words".into(), pictures, added, state };
+        fail();
+        let id = look(&dir, "1").unwrap().notes[0].note.id.clone();
+
+        // One picture of the window, and only the first.
+        keep_shot(&dir, &id, &photo).unwrap();
+        assert!(keep_shot(&dir, &id, &photo).is_err());
+        assert_eq!((files(), look(&dir, "1").unwrap().issues.len()), (1, 0));
+        fail();
+        let shot = look(&dir, "1").unwrap().notes[0].note.shot.clone().unwrap();
+        assert_eq!(look(&dir, "1").unwrap().issues.len(), 1);
+
+        // Changed: one picture more, and a name it never had is left out.
+        save_issue(&dir, &id, &edited(vec![shot, "../notes.json".into()], vec![photo.clone()], IssueState::Approved)).unwrap();
+        let kept = look(&dir, "1").unwrap().notes[0].note.issue.clone().unwrap();
+        assert_eq!((kept.title.as_str(), kept.pictures.len(), files()), ("Mine", 2, 2));
+        assert!(save_issue(&dir, &id, &edited(vec![], vec!["bad".into()], IssueState::Draft)).is_err());
+        assert!(save_issue(&dir, "gone", &edited(vec![], vec![photo.clone()], IssueState::Draft)).is_err());
+        assert_eq!(files(), 2);
+
+        // Without its pictures, and dropped; then prepared anew by hand.
+        save_issue(&dir, &id, &edited(vec![], vec![], IssueState::Dropped)).unwrap();
+        assert_eq!((files(), look(&dir, "1").unwrap().issues.len()), (0, 0));
+        prepare(&dir, &id).unwrap();
+        assert_eq!(look(&dir, "1").unwrap().issues.len(), 1);
+
+        save_issue(&dir, &id, &edited(vec![], vec![photo], IssueState::Draft)).unwrap();
+        delete(&dir, &id).unwrap();
+        assert_eq!(files(), 0);
         fs::remove_dir_all(dir).unwrap();
     }
 }

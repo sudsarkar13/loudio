@@ -13,7 +13,7 @@ export function PageHeader({
 }) {
 	return (
 		<header className="page-head">
-			<h1>{title}</h1>
+			<h1 data-own-words>{title}</h1>
 			<div className="page-head-actions">{children}</div>
 		</header>
 	);

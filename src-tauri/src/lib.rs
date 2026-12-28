@@ -312,6 +312,14 @@ pub fn run() {
             #[cfg(desktop)]
             hindsight::page::hindsight_picture,
             #[cfg(desktop)]
+            hindsight::page::hindsight_issue,
+            #[cfg(desktop)]
+            hindsight::page::hindsight_prepare,
+            #[cfg(desktop)]
+            hindsight::page::hindsight_shoot,
+            #[cfg(desktop)]
+            hindsight::page::hindsight_shot,
+            #[cfg(desktop)]
             notes::notes_start,
             #[cfg(desktop)]
             notes::notes_stop,

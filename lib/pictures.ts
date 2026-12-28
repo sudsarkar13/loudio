@@ -2,6 +2,9 @@
 const LONGEST = 1600;
 const QUALITY = 0.85;
 
+/** The part of a `data:` address after "base64,". */
+export const asBase64 = (address: string): string => address.slice(address.indexOf(",") + 1);
+
 /**
  * A picture as a smaller JPEG, as a `data:` address. Drawn anew, so the place
  * and camera details a photo holds are left behind.

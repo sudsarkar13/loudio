@@ -193,7 +193,8 @@ Select text, hold the dictation key and say what to do with it:
   training examples.
 - **Hindsight:** Loudio notes what fails, what is slow and what it is asked for and lacks, without what you dictate or
   write in a chat. Its page, from the round button above Settings, shows each day, the problems, the wishes and what
-  works, and takes your feedback with pictures. All of it stays on this computer.
+  works, and takes your feedback with pictures. Under Issues it prepares what could be told on GitHub, with pictures of its
+  own window in which your text is covered, for you to change and approve. Nothing leaves this computer without your OK.
 - **System:** start at login (hidden in the menu bar or tray), stay running, updates,
   tools, per operating system.
 - **About:** the app and who made it.

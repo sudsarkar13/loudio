@@ -2316,11 +2316,22 @@ button.work-chip[aria-expanded="true"] {
 	background: rgba(5, 8, 12, 0.75);
 }
 
-/* On the note's own page they are there to be looked at. */
+/* On a page of their own they are there to be looked at. */
+.hindsight-issue-pictures {
+	display: flex;
+	flex-direction: column;
+	gap: 0.7rem;
+}
+
+.hindsight-feedback .hindsight-issue-text {
+	min-height: 260px;
+}
+
 .setting-card > .hindsight-pictures {
 	padding: 0.9rem 1.1rem;
 }
 
+.hindsight-issue-pictures > .hindsight-pictures img,
 .setting-card > .hindsight-pictures img {
 	width: auto;
 	max-width: 100%;

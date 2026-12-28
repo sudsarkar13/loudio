@@ -106,6 +106,8 @@ windows = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 windows-registry = "0.6"
+# A picture of Loudio's own window for Hindsight: the version wry uses.
+webview2-com = "0.38"
 
 # So the audio conversion Android relies on is tested on the desktop too.
 [dev-dependencies]

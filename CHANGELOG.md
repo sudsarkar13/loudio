@@ -7,6 +7,9 @@ publish a tag with no matching section.
 ## [Unreleased]
 
 ### 🚀 Highlights & Features
+- Hindsight prepares issues: a new tab, Issues, lists what Loudio would tell on its GitHub page, ready to read. When
+  something fails, Loudio takes a picture of its own window by itself and covers your text in it. Change the title and
+  text, add or remove pictures, then approve it or not. Posting is not built yet, so nothing leaves the computer.
 - Hindsight has a page: a small round button above Settings, in Voice, Chat and Code. It shows what each day was like,
   the problems, the wishes, and what works in this version on this computer. Give feedback takes a problem or a wish in
   your own words, with up to four pictures. Everything can be deleted there, and nothing leaves the computer.

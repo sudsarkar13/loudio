@@ -1,6 +1,6 @@
 //! Hindsight's notes: one for each matter, not for each time it happens.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -58,6 +58,29 @@ pub struct Feedback {
     pub pictures: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IssueState {
+    /// To be looked at.
+    Draft,
+    /// The person allowed it to be posted.
+    Approved,
+    /// Not to be offered again.
+    Dropped,
+}
+
+/// What would be posted of a note, once the person changed or decided it.
+/// Until then it is made anew from the note, so its counts are never old.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Issue {
+    pub title: String,
+    pub text: String,
+    /// File names in the folder `pictures`.
+    pub pictures: Vec<String>,
+    pub state: IssueState,
+}
+
 /// How often each thing happened on one day.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -100,6 +123,23 @@ pub struct Note {
     pub said: Option<Said>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feedback: Option<Feedback>,
+    /// Loudio's window when it happened: a file name in the folder `pictures`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shot: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<Issue>,
+}
+
+impl Note {
+    pub fn pictures(&self) -> BTreeSet<&String> {
+        let told = self.feedback.iter().flat_map(|feedback| &feedback.pictures);
+        told.chain(&self.shot).chain(self.issue.iter().flat_map(|issue| &issue.pictures)).collect()
+    }
+
+    /// A failure with no picture yet, that nobody has dealt with.
+    pub fn wants_shot(&self) -> bool {
+        self.kind == Kind::Problem && self.feedback.is_none() && self.shot.is_none() && self.issue.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -181,6 +221,10 @@ fn new_id() -> String {
 }
 
 impl Book {
+    pub fn pictures(&self) -> BTreeSet<String> {
+        self.notes.iter().flat_map(Note::pictures).cloned().collect()
+    }
+
     /// Gives notes of an older version their id. Whether any had none.
     pub fn name_notes(&mut self) -> bool {
         let mut named = false;
@@ -199,7 +243,8 @@ impl Book {
         self.days.entry(day).or_default()
     }
 
-    pub fn take(&mut self, sight: Sight, version: &str, now_ms: u64) {
+    /// The id of the note it was written in, if it went wrong.
+    pub fn take(&mut self, sight: Sight, version: &str, now_ms: u64) -> Option<String> {
         match sight {
             Sight::Worked(feature) => {
                 let uses = self.worked.entry(feature.into()).or_default().entry(version.into()).or_default();
@@ -209,17 +254,14 @@ impl Book {
                 for note in self.notes.iter_mut().filter(|note| note.feature == feature) {
                     note.worked_since += 1;
                 }
+                None
             }
-            Sight::Seen(matter) => self.write(matter, version, now_ms),
-            Sight::Timed(timed) => {
-                if let Some(slow) = self.compare(timed) {
-                    self.write(slow, version, now_ms);
-                }
-            }
+            Sight::Seen(matter) => Some(self.write(matter, version, now_ms)),
+            Sight::Timed(timed) => self.compare(timed).map(|slow| self.write(slow, version, now_ms)),
         }
     }
 
-    fn write(&mut self, matter: Matter, version: &str, now_ms: u64) {
+    fn write(&mut self, matter: Matter, version: &str, now_ms: u64) -> String {
         let said = matter.said_at.zip(matter.chat.clone()).map(|(at_ms, chat)| Said { chat, at_ms });
         let same = |note: &Note| {
             note.code == matter.code && note.feature == matter.feature && note.kind == matter.kind && note.detail == matter.detail && note.said == said
@@ -243,6 +285,8 @@ impl Book {
                 chats: BTreeMap::new(),
                 said: said.clone(),
                 feedback: None,
+                shot: None,
+                issue: None,
             });
             self.notes.len() - 1
         });
@@ -261,11 +305,12 @@ impl Book {
         if matter.kind == Kind::Problem {
             *self.failed.entry(matter.feature.into()).or_default().entry(version.into()).or_default() += 1;
         }
-        *self.today(now_ms).seen.entry(id).or_default() += 1;
+        *self.today(now_ms).seen.entry(id.clone()).or_default() += 1;
         self.drop_oldest(MOST_TO_SORT, |note| note.kind == Kind::ToSort);
         // What the person wrote goes only when they delete it.
-        self.drop_oldest(MOST_NOTES, |note| note.feedback.is_none());
+        self.drop_oldest(MOST_NOTES, |note| note.feedback.is_none() && note.issue.is_none());
         self.forget_gone();
+        id
     }
 
     /// Keeps what the person told: always a note of its own.
@@ -292,6 +337,8 @@ impl Book {
             chats: BTreeMap::new(),
             said: None,
             feedback: Some(feedback),
+            shot: None,
+            issue: None,
         });
         self.today(now_ms).seen.insert(id, 1);
     }

@@ -1,19 +1,22 @@
 //! Hindsight notices what goes wrong in Loudio, and what goes well, and keeps
 //! notes of it on this computer, with what the person tells it on its page.
-//! Nothing is sent anywhere.
+//! It prepares issues for GitHub from them. Nothing is sent anywhere yet.
 //!
 //! It listens to the log: every failure Loudio writes there is noticed. No model
 //! takes part. What it may note by itself is in `words` and `said`: never what
 //! was dictated, written in a chat or read from a file.
 //!
-//! The plan is in `docs/HINDSIGHT_PLAN.md`; this is its steps H1 and H2.
+//! The plan is in `docs/HINDSIGHT_PLAN.md`; this is its steps H1 and
+//! H2, and of H3 what comes before posting.
 
 mod book;
 mod ended;
 mod features;
+mod issue;
 pub mod page;
 mod report;
 mod said;
+mod shot;
 mod words;
 
 use std::{
@@ -24,7 +27,7 @@ use std::{
 
 use anyhow::Result;
 use serde_json::{json, Value};
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 use crate::{
     diagnostics::{say, DiagnosticEvent},
@@ -69,11 +72,18 @@ fn change(dir: &Path, change: impl FnOnce(&mut Book) -> bool) -> Result<()> {
         book.take(Sight::Seen(matter), env!("CARGO_PKG_VERSION"), now_ms());
     }
     let is_named = book.name_notes();
+    let before = book.pictures();
     if change(&mut book) || unreadable || is_named {
         // Whole, then moved: a crash must not leave half of it.
         let part = dir.join("notes.json.part");
         fs::write(&part, serde_json::to_vec_pretty(&book)?)?;
         fs::rename(part, path)?;
+        // Whatever took a note away, its pictures go with it.
+        for name in before.difference(&book.pictures()) {
+            if let Err(error) = fs::remove_file(dir.join("pictures").join(name)) {
+                eprintln!("Hindsight could not delete a picture: {error}");
+            }
+        }
     }
     Ok(())
 }
@@ -89,14 +99,20 @@ pub fn hear(app: &AppHandle, event: &DiagnosticEvent) {
         return;
     }
     let version = app.package_info().version.to_string();
+    let mut unseen = None;
     let taken = dir(app).and_then(|dir| {
         change(&dir, |book| {
             for sight in sights {
-                book.take(sight, &version, now_ms());
+                let id = book.take(sight, &version, now_ms());
+                unseen = id.filter(|id| book.notes.iter().any(|note| &note.id == id && note.wants_shot())).or(unseen.take());
             }
             true
         })
     });
+    // The window covers what is private in the picture, so it is asked.
+    if let Some(id) = unseen {
+        let _ = app.emit_to("main", "hindsight://failed", id);
+    }
     if let Err(error) = taken {
         eprintln!("Hindsight could not write its notes: {error:#}");
     }
@@ -451,7 +467,7 @@ mod tests {
         let (mut book, mut unread) = (Book::default(), 0);
         for line in String::from_utf8_lossy(&text).lines() {
             match serde_json::from_str::<DiagnosticEvent>(line) {
-                Ok(event) => read(&event).into_iter().for_each(|sight| book.take(sight, "?", 0)),
+                Ok(event) => read(&event).into_iter().for_each(|sight| drop(book.take(sight, "?", 0))),
                 Err(_) => unread += 1,
             }
         }

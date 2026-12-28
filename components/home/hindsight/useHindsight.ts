@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { deleteHindsightNote, lookAtHindsight, tellHindsight } from "@/lib/tauri";
+import { deleteHindsightNote, lookAtHindsight, prepareHindsightIssue, tellHindsight } from "@/lib/tauri";
 import type { HindsightLook } from "@/lib/tauri/types";
 
 /** What Hindsight noted, and what the person tells or deletes. */
@@ -47,5 +47,18 @@ export function useHindsight(chatCount: number) {
 		[refresh],
 	);
 
-	return { look, problem, tell, remove };
+	/** The issue of a note is there afterwards, unless there is a problem. */
+	const prepare = useCallback(
+		async (id: string): Promise<void> => {
+			try {
+				await prepareHindsightIssue(id);
+				await refresh();
+			} catch (failure) {
+				setProblem(String(failure));
+			}
+		},
+		[refresh],
+	);
+
+	return { look, problem, refresh, tell, prepare, remove };
 }

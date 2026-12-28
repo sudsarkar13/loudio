@@ -57,11 +57,16 @@ export function NoteDetail({
 	onBack,
 	onDelete,
 	onOpenChat,
+	hasIssue,
+	onIssue,
 }: {
 	note: HindsightNote;
 	onBack: () => void;
 	onDelete: () => void;
 	onOpenChat: (area: WorkArea, id: string) => void;
+	hasIssue: boolean;
+	/** Opens its issue, and makes one first if there is none. */
+	onIssue: () => void;
 }) {
 	const [confirmingDelete, setConfirmingDelete] = useState<boolean>(false);
 	const state = noteState(note);
@@ -130,6 +135,9 @@ export function NoteDetail({
 			</SettingGroup>
 
 			<div className="notes-actions">
+				<button type="button" className="btn btn-ghost" onClick={onIssue}>
+					{hasIssue ? "Open its issue" : "Prepare an issue"}
+				</button>
 				{said ?
 					<button
 						type="button"

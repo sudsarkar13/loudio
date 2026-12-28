@@ -21,7 +21,7 @@ pub struct Report {
     pub notes: Vec<String>,
 }
 
-fn times(count: u32) -> String {
+pub fn times(count: u32) -> String {
     match count {
         1 => "once".into(),
         2 => "twice".into(),

@@ -2046,8 +2046,8 @@ The folder, called "data folder" here:
 | `runtime/work/` | Sound while it is turned into text | Right after; leftovers of a crash at the next start |
 | `runtime/output/` | Recordings of the old Studio | By you |
 | `logs/loudio.log`, `.log.1` | What happened, and errors. At most about 4 MB. It can hold a learned word pair, and a summary the model got wrong; never a transcript | Replaced when full |
-| `hindsight/notes.json` | What went wrong or was slow and how often, how often each feature worked and failed, the counts of the last 60 days, and the feedback you wrote. No dictated words, and none from a chat | By you, one by one; what was noted from a chat, with the chat; the oldest past 300, never your feedback |
-| `hindsight/pictures/` | The pictures you added to feedback, made smaller, without place and camera details | With their feedback |
+| `hindsight/notes.json` | What went wrong or was slow and how often, how often each feature worked and failed, the counts of the last 60 days, the feedback you wrote, and the issues you changed or decided. No dictated words, and none from a chat | By you, one by one; what was noted from a chat, with the chat; the oldest past 300, never your feedback |
+| `hindsight/pictures/` | The pictures you added to feedback and issues, made smaller, without place and camera details; and pictures of Loudio's own window when something failed, with your text covered | With their note, or when you take them out of the issue |
 | `hindsight/running.json` | That Loudio runs, to notice a crash | When Loudio quits |
 | `readiness/` | What was installed at the last check | |
 | `dictation-linux.json` | Linux: shortcut and typing permission | |
@@ -2437,7 +2437,9 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `hindsight/features.rs` | What Loudio can do, and the lines that say a feature worked or failed | `build.rs` takes the systems from section 2 |
 | `hindsight/book.rs` | The notes, the counts, and what is slow on this computer | |
 | `hindsight/report.rs` | What a day was like and how each feature does, in words made from the counts | No model takes part |
-| `hindsight/page.rs` | What the page reads, feedback and its pictures, deleting | Only a JPEG of at most 3 MB is kept, and only a picture that a note has is read |
+| `hindsight/issue.rs` | Which notes are ready for GitHub, and their title and text | No model takes part |
+| `hindsight/shot.rs` | A picture of Loudio's own window, from its web view | Not covered yet: `lib/window-shot.ts` does that before it is kept |
+| `hindsight/page.rs` | What the page reads, feedback, issues and their pictures, deleting | Only a JPEG of at most 3 MB is kept, and only a picture that a note has is read |
 | `hindsight/said.rs` | Requests, problems and wishes in a message | English only |
 | `hindsight/words.rs` | Takes places, addresses, quotes and long numbers out of a reason | |
 | `hindsight/ended.rs` | Whether Loudio was quit or just stopped | The Mac's start number; Linux the start and login; Windows the login |
@@ -2455,7 +2457,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `components/bar/BarOverlay.tsx` | The Bar's page | macOS and Windows |
 | `components/home/AppShell.tsx`, `nav.ts`, `parts.tsx` | Sidebar, headers, rows, switches | |
 | `components/home/pages/`: `HomePage.tsx`, `HistoryPage.tsx`, `NotesPage.tsx`, `DictionaryPage.tsx`, `SnippetsPage.tsx`, `TonePage.tsx`, `ModelsPage.tsx`, `HelpPage.tsx`, `SettingsPage.tsx`, `ExamplesPage.tsx` | One file per page | Described in each section above |
-| `components/home/pages/HindsightPage.tsx`, `components/home/hindsight/`, `lib/pictures.ts` | The Hindsight page, its button, a note, feedback; a picture made smaller | [Section 34](#34-hindsight) |
+| `components/home/pages/HindsightPage.tsx`, `components/home/hindsight/`, `lib/pictures.ts`, `lib/window-shot.ts` | The Hindsight page, its button, a note, an issue, feedback; a picture made smaller; a picture of the window with private text covered | [Section 34](#34-hindsight) |
 | `components/home/SidebarGrip.tsx` | Dragging the sidebar wider or narrower | [Section 33](#33-chat-and-code) |
 | `components/home/SettingsDialog.tsx` | Settings over the page | Escape, ×, or a click outside |
 | `components/home/GlassSelect.tsx` | The frosted drop-down | Linux, where the system's cannot be styled |
@@ -3020,7 +3022,8 @@ to see that you are still signed in. Then have it find a train, and stop at Your
 ## 34. Hindsight
 
 **Purpose.** Loudio notices by itself what fails, so that it can be mended, and takes your feedback. These are steps H1
-and H2 of [the plan](HINDSIGHT_PLAN.md). No model takes part yet, and nothing leaves the computer.
+and H2 of [the plan](HINDSIGHT_PLAN.md), and the Issues tab of H3. No model takes part yet, and nothing leaves the computer:
+posting to GitHub is not built.
 
 **Where.** The small round button above Settings, in Voice, Chat and Code. It opens the page beside the sidebar one is
 in; a second click goes back to what was open. While the sidebar is hidden, so is the button.
@@ -3032,8 +3035,9 @@ in; a second click goes back to what was open. While the sidebar is hidden, so i
 | Today | What the day was like in a few sentences, how much Loudio was used, and 5 matters of that day, or all of them with See all. Below it, the earlier days on which something happened, up to 60 |
 | Problems | What failed, was slow or was hard to find, and problems you told. A choice for one part of Loudio |
 | Wishes | What was asked for and Loudio cannot do yet, and wishes you told |
+| Issues | What Loudio prepared for its public issues on GitHub: To look at, and Approved. Each opens with its title, text and pictures to change; Approve, or Not for GitHub. An approved one waits here, and can be taken back |
 | What works | Each part of Loudio in this version on this computer: Works, Weak (one in ten uses or more fails), Broken (failed twice or more, never worked), Not tried yet, Not on this system yet |
-| A matter | Why, the last time, how often, on which system and versions, how often it worked since; the chat it is from; Delete |
+| A matter | Why, the last time, how often, on which system and versions, how often it worked since; the chat it is from; Prepare an issue, or Open its issue; Delete |
 | Give feedback | A problem or a wish, in your own words (4,000 letters), with up to 4 pictures, chosen or pasted. From Wishes it starts as a wish. What is written stays if the window is closed, until the page is left |
 
 **What it notices**
@@ -3059,6 +3063,12 @@ in; a second click goes back to what was open. While the sidebar is hidden, so i
 - "That was too short to hear" and "Nothing was heard" are not noted.
 - The report is made from the counts each time the page opens, so it is never behind. A chat that is deleted takes its
   notes out of the reports, too.
+- An issue is prepared by itself for a failure seen twice, a crash, something Loudio cannot do yet, something hard to find twice, and each
+  feedback. Until it is changed or decided it follows the counts; after that it stays as you left it.
+- When something fails while the window is open, Loudio takes one picture of its own window for that note. Everything in it is covered but
+  Loudio's own headings, menus, labels and buttons (`lib/window-shot.ts`: what is not named there is covered). It needs no permission
+  to record the screen, and no other app can be in it.
+- A picture taken out of an issue, or whose note is gone, is deleted from the disk.
 - A picture is drawn anew as a JPEG of at most 1,600 points before it is kept.
 - At most 300 notes, 100 of them messages to read later; the oldest go first, your feedback never. A file that cannot be read is put aside
   as `notes.unreadable.json`, and new notes are begun.
@@ -3069,8 +3079,8 @@ in; a second click goes back to what was open. While the sidebar is hidden, so i
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Status | Built. A crash, an ending from outside, quitting, the button, the page and feedback with a chosen picture were tried in a test copy with made-up notes | Built, untested | Built, untested | Not built |
-| Missing | A real voice and chat, and pasting a picture, were not tried; dropping a picture in is not built | The same | The same | All of it |
+| Status | Built. A crash, an ending from outside, quitting, the button, the page and feedback with a chosen picture were tried in a test copy with made-up notes; so were real failures with their covered screenshots, and changing, approving, taking back and dropping an issue | Built, untested | Built, untested | Not built |
+| Missing | Posting to GitHub. A real voice and chat, and pasting a picture, were not tried; dropping a picture in is not built | The same | The same | All of it |
 
 **Source.** `hindsight/`, `diagnostics.rs`, `HindsightPage.tsx` and `components/home/hindsight/`; the lines it listens for are written where each thing happens.
 

@@ -1,15 +1,15 @@
 # Hindsight: the plan
 
-**State, 28 December 2026: H1 is built, and H2 except for the model's part; H3 to H7 are not started.** The owner described it on 28 December 2026, set
+**State, 28 December 2026: H1 is built, H2 except for the model's part, and the Issues tab of H3; posting itself and H4 to H7 are not started.** The owner described it on 28 December 2026, set
 its aim for the alpha the same day, and agreed to the name and the page's design. Of the steps, H1 and H2
-were asked for: Loudio notices, takes notes and shows them; nothing is posted. How it works is in [section 34 of the Feature guide](FEATURE_GUIDE.md#34-hindsight).
+were asked for: Loudio notices, takes notes and shows them. The Issues tab prepares what could be posted, and nothing is posted yet. How it works is in [section 34 of the Feature guide](FEATURE_GUIDE.md#34-hindsight).
 The page and feedback were tried in a test copy on a Mac, with made-up notes. Not tried yet: a dictation and a chat, pasting a
 picture, and anything on Ubuntu or Windows.
 **Open in H2:** the model's test (section 11), so the code writes the report from the counts; and dropping a picture in
 (choosing and pasting are built).
 
 **Hindsight** is the part of Loudio that looks back on its own day: what failed, why, and what it could not do. It
-keeps notes of that, takes in what the testers tell it, reports both by itself in the public Issues of Loudio's GitHub
+keeps notes of that, takes in what the testers tell it, prepares issues from both for the public Issues of Loudio's GitHub
 repository, and turns them into an action plan for the next version. What it can put right for itself on this computer,
 it learns.
 
@@ -32,7 +32,9 @@ it learns.
 - **It looks after its own issues:** it opens new ones, and comments on older ones: mended or not, and what else it met
   since.
 - **A place for the testers' feedback:** their pictures and experiences go in there, and Loudio keeps them.
-- **When idle it writes a small report and posts it itself.** Nobody presses a button for each post.
+- **Loudio prepares, the tester approves.** The issues it would post stand in a tab of their own, ready, with screenshots it
+  took of itself. The tester changes them, adds pictures, and approves each one before it is posted. (This took the place
+  of "Nobody presses a button for each post", later on 28 December 2026.)
 - **What is built is marked** with the version that has it: alpha, beta or stable.
 
 ## 2. Three rules that shape the plan
@@ -42,12 +44,12 @@ it learns.
 parts: **the facts**, written by code (what failed, how often, version, system), and **a few sentences** by the model. If the
 model fails its test (section 11), only the facts are posted, and everything else still works.
 
-**2. Loudio posts by itself, and code checks each post first.** Loudio's development is public; what a tester says to
+**2. Nothing is posted without the tester's OK, and code checks each post first.** Loudio's development is public; what a tester says to
 Loudio is not. A copy of a post may stay after it is deleted. So before posting, code takes out file names, paths,
 e-mail addresses, the computer's name, and names from the Dictionary and Memory. Words from a chat, a note or a dictation are
 never quoted: the post says what Loudio was asked to do in general words ("asked to send an e-mail"). If the
 check finds something it cannot take out, only the facts are posted. This lowers the risk and does not end it: a name
-that is in no list can pass. The four testers are told so when they sign in.
+that is in no list can pass. So the tester reads each post before it goes.
 
 **3. "Mended" needs proof.** The release says that a fix is in a version. Only use afterwards shows that it works. The
 model decides neither.
@@ -197,15 +199,24 @@ shows "Hindsight" when pointed at. A click opens the page in the area one is in,
 strip there, so it covers no chat or task in a long list. While the sidebar is hidden, the button is hidden with it, like
 Settings.
 
-**Its tabs:** Today, Problems, Wishes, Learned and What works. **Wishes** (the owner's choice, 28 December 2026) holds what
+**Its tabs:** Today, Problems, Wishes, Issues, Learned and What works. **Issues** holds what is ready for GitHub (section 7). **Wishes** (the owner's choice, 28 December 2026) holds what
 was asked for and Loudio cannot do yet, from chats and from feedback, so Problems holds only what failed or was slow. A
 wish shows what was asked for, why it is not possible, how often it was asked, and its state: New → Posted → In the plan → Built in
 version X. Feedback given from this tab starts as a wish.
 
 ## 7. Posting to GitHub
 
-**Who posts.** Each tester signs in to GitHub from Loudio once, by a code. Signing in is the switch: from then on
-Loudio posts by itself, under that tester's name, and each post says that Loudio wrote it. Without signing in, nothing
+**First the tab Issues (built).** Loudio prepares an issue by itself for a failure seen twice, for a crash, for something it
+was asked for and cannot do, and for each feedback; from any other note with a button. Code writes the text from what was
+counted. The tester changes the title and the text, adds or removes pictures, and presses Approve or Not for GitHub. What
+is approved waits there until posting is built.
+
+**Screenshots (built).** When something fails while Loudio's window is open, Loudio takes one picture of its own window for
+that note. The web view draws it, so no other app can be in it and no permission is needed. Everything in it is covered but
+Loudio's own headings, menus, labels and buttons, before it is kept: chats, dictations, names, files and fields.
+
+**Who posts.** Each tester signs in to GitHub from Loudio once, by a code. From then on
+what the tester approves is posted under their name, and each post says that Loudio wrote it. Without signing in, nothing
 leaves the computer; so a stranger who downloads an alpha posts nothing. The key is for the issues of this one repository
 only, and is kept in the system's own keychain. A key inside Loudio is ruled out: the app is public, and anyone could take
 it.
@@ -303,7 +314,7 @@ uses the fixed parts of the reports, so no model is needed and none can invent a
 | :-- | :-- | :-- | :-- |
 | **H1. Notice** | The log mended, the missing signals of section 3 in Voice, Chat and Code, the feature list, the notes | No | Large |
 | **H2. Report and feedback** | The model's test (section 11), the report, the page with the place for feedback | No | Medium |
-| **H3. Post** | GitHub sign-in, the check of each post, new issues, comments, the daily report, Take back | Yes, once signed in | Large |
+| **H3. Post** | The tab Issues with screenshots (built), GitHub sign-in, the check of each post, new issues, comments, the daily report, Take back | Yes, once signed in | Large |
 | **H4. Mark releases** | The labels and GitHub's part of section 8 | No: GitHub only | Small |
 | **H5. Follow up** | "Not seen since", "still happening" | Yes, once signed in | Small |
 | **H6. Action plan** | The issue "Plan: next version", its order and labels; the picture of each version | No: GitHub only | Medium |
@@ -316,9 +327,6 @@ needs only H1 and the page of H2, so it can come before posting.
 
 **Texts to change with H3.** Loudio says "No account, nothing uploaded" in the README, `FEATURES.md`, About, Help
 ("Private by design"), the Feature guide (section 26) and its store page. From H3 on, it must read: nothing leaves unless you sign in to report.
-
-**Before Loudio has users beyond the testers,** posting by itself is looked at again: strangers did not agree to it as the
-four testers did.
 
 ## 11. Tests
 
@@ -352,8 +360,6 @@ four testers did.
   **Not tried yet,** as only the owner sent there: a tester who is not a member, the limited sign-in, and a picture seen
   by the public. **To know:** a picture taken back still opens at the address of its old commit until GitHub clears it
   away, and someone taken off the list can still be read by a run that had already started.
-- **H3:** feedback given before H3 was given with the promise "sent nowhere". It is posted only if the tester says so
-  for each one; the page's text changes with H3.
 - **H3:** a package for the keychain on all three systems. Its name, source and size are asked before download. Whether
   the Snap version may use the keychain.
 - **H3:** two computers that meet the same failure in the same minute can open two issues. GitHub's part closes the later
@@ -364,4 +370,7 @@ four testers did.
 **The name:** Hindsight, for a part inside Loudio. A well-known memory tool for AI agents has the same
 name, so it should not be used as a product name of its own.
 
-Also on 28 December 2026: the design of the page with its Wishes tab, and its round button above Settings, posting without a press for each post, and the public Issues rather than a private repository.
+Also on 28 December 2026: the design of the page with its Wishes tab, and its round button above Settings, and the public Issues rather than a private repository.
+
+Later that day: a tab where the prepared issues are seen, with screenshots Loudio takes of itself and pictures the tester adds,
+all of it changed and approved there before anything is posted.

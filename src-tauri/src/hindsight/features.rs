@@ -307,6 +307,7 @@ pub const FEATURES: &[Feature] = &[
         failures: &[
             failure("hindsight", "The notes could not be read", "hindsight.unreadable", "Hindsight's notes could not be read and were begun anew"),
             failure("hindsight", "Feedback was not kept", "hindsight.not-kept", "Feedback could not be kept"),
+            failure("hindsight", "An issue was not kept", "hindsight.issue-not-kept", "A change to an issue could not be kept"),
         ],
     },
     // Last: what belongs to no other feature is put here.

@@ -2446,6 +2446,7 @@ dependencies = [
  "ureq",
  "uuid",
  "webkit2gtk",
+ "webview2-com",
  "whisper-rs",
  "windows 0.61.3",
  "windows-registry",

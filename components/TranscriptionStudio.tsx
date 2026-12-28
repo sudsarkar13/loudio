@@ -30,6 +30,7 @@ import { useNotes } from "@/components/home/useNotes";
 import { SettingsPage, type SettingsSection } from "@/components/home/pages/SettingsPage";
 import { SettingsDialog } from "@/components/home/SettingsDialog";
 import { HindsightButton } from "@/components/home/hindsight/HindsightButton";
+import { useWindowShots } from "@/components/home/hindsight/useWindowShots";
 import { HindsightPage } from "@/components/home/pages/HindsightPage";
 import { ExamplesPage } from "@/components/home/pages/ExamplesPage";
 import { SnippetsPage } from "@/components/home/pages/SnippetsPage";
@@ -70,6 +71,7 @@ export function TranscriptionStudio() {
 	}, [flash]);
 
 	const appUpdate = useAutoUpdate();
+	useWindowShots();
 
 	// Running from the disk image: updates and permissions both fail there.
 	const [locationWarning, setLocationWarning] = useState<string | null>(null);

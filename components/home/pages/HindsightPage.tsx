@@ -4,6 +4,8 @@ import { useCallback, useRef, useState } from "react";
 
 import { DayReport } from "@/components/home/hindsight/DayReport";
 import { FeedbackDialog, type Draft } from "@/components/home/hindsight/FeedbackDialog";
+import { IssueDetail } from "@/components/home/hindsight/IssueDetail";
+import { IssueList } from "@/components/home/hindsight/IssueList";
 import { NoteDetail } from "@/components/home/hindsight/NoteDetail";
 import { NoteList } from "@/components/home/hindsight/NoteList";
 import { WorkingList } from "@/components/home/hindsight/WorkingList";
@@ -11,7 +13,7 @@ import { useHindsight } from "@/components/home/hindsight/useHindsight";
 import { EmptyState, IntroBanner, IntroInfo, PageHeader, Select } from "@/components/home/parts";
 import type { WorkArea } from "@/lib/tauri/types";
 
-const TABS = ["Today", "Problems", "Wishes", "What works"] as const;
+const TABS = ["Today", "Problems", "Wishes", "Issues", "What works"] as const;
 type Tab = (typeof TABS)[number];
 
 const INTRO_KEY = "loudio:ui:intro:hindsight";
@@ -29,12 +31,13 @@ export function HindsightPage({
 	chatCount: number;
 	onOpenChat: (area: WorkArea, id: string) => void;
 }) {
-	const { look, problem, tell, remove } = useHindsight(chatCount);
+	const { look, problem, refresh, tell, prepare, remove } = useHindsight(chatCount);
 	const [tab, setTab] = useState<Tab>("Today");
 	const [part, setPart] = useState<string>(ALL);
 	/** Kept here, so that a note opened from an earlier day leads back to it. */
 	const [day, setDay] = useState<string | null>(null);
 	const [openId, setOpenId] = useState<string | null>(null);
+	const [issueId, setIssueId] = useState<string | null>(null);
 	const [draft, setDraft] = useState<Draft>(NO_DRAFT);
 	const [isTelling, setIsTelling] = useState<boolean>(false);
 	const [said, setSaid] = useState<string>("");
@@ -45,6 +48,11 @@ export function HindsightPage({
 		setOpenId(id);
 		setSaid("");
 	};
+
+	const issue = look?.issues.find((one) => one.id === issueId);
+	if (issue) {
+		return <IssueDetail key={issue.id} issue={issue} onBack={() => setIssueId(null)} onSaved={refresh} />;
+	}
 
 	const open = look?.notes.find((note) => note.id === openId);
 	if (open) {
@@ -58,6 +66,11 @@ export function HindsightPage({
 					void remove(open.id);
 				}}
 				onOpenChat={onOpenChat}
+				hasIssue={look?.issues.some((one) => one.id === open.id) ?? false}
+				onIssue={async () => {
+					if (!look?.issues.some((one) => one.id === open.id)) await prepare(open.id);
+					setIssueId(open.id);
+				}}
 			/>
 		);
 	}
@@ -87,7 +100,7 @@ export function HindsightPage({
 
 			<IntroBanner storageKey={INTRO_KEY} title="Loudio looks back on its own day">
 				It notes what failed, what was slow and what it could not do, so that it can be fixed. What you
-				dictate, write in a chat or record is never in these notes. Everything here stays on this computer.
+				dictate, write in a chat or record is never in these notes. Nothing here leaves this computer without your OK.
 			</IntroBanner>
 
 			<div className="work-tabs" role="tablist" aria-label="Hindsight">
@@ -154,6 +167,17 @@ export function HindsightPage({
 				:	<>
 						<p className="page-note">What was asked for and Loudio cannot do yet.</p>
 						<NoteList notes={wishes} onOpen={openNote} />
+					</>
+			: tab === "Issues" ?
+				look.issues.length === 0 ?
+					<EmptyState title="Nothing prepared yet">
+						Loudio prepares an issue for GitHub when something fails again, or when you give feedback.
+					</EmptyState>
+				:	<>
+						<p className="page-note">
+							Prepared by Loudio for its public issues on GitHub. Nothing is posted without your OK.
+						</p>
+						<IssueList issues={look.issues} onOpen={setIssueId} />
 					</>
 			:	<WorkingList workings={look.workings} version={look.version} />}
 

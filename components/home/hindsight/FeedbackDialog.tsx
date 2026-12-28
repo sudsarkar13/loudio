@@ -1,14 +1,12 @@
 "use client";
 
-import { useState, type ClipboardEvent } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { useState } from "react";
 
+import { MOST_PICTURES, pastePictures, PictureField, readPictures } from "@/components/home/hindsight/PictureField";
 import { Select } from "@/components/home/parts";
 import { Dialog } from "@/components/work/Dialog";
-import { shrinkPicture } from "@/lib/pictures";
 
 /** As in `hindsight/page.rs`. */
-const MOST_PICTURES = 4;
 const MOST_WORDS = 4000;
 
 export interface Draft {
@@ -33,7 +31,6 @@ export function FeedbackDialog({
 }) {
 	const [problem, setProblem] = useState<string>("");
 	const [isBusy, setIsBusy] = useState<boolean>(false);
-	const isFull = draft.pictures.length >= MOST_PICTURES;
 
 	const run = async (work: () => Promise<void>): Promise<void> => {
 		setProblem("");
@@ -47,34 +44,20 @@ export function FeedbackDialog({
 		}
 	};
 
-	const add = (files: File[]) =>
-		run(async () => {
-			const chosen = files.filter((file) => file.type.startsWith("image/"));
-			const room = MOST_PICTURES - draft.pictures.length;
-			// One that cannot be read does not hold up the others.
-			const read = await Promise.allSettled(chosen.slice(0, room).map(shrinkPicture));
-			const pictures = read.flatMap((one) => (one.status === "fulfilled" ? [one.value] : []));
+	const add = (files: File[]) => {
+		if (isBusy) return;
+		void run(async () => {
+			const { pictures, problem: unread } = await readPictures(files, MOST_PICTURES - draft.pictures.length);
 			onDraft((now) => ({ ...now, pictures: [...now.pictures, ...pictures] }));
-			const unread = read.length - pictures.length + files.length - chosen.length;
-			const problems = [
-				unread > 0 ? `${unread === 1 ? "One file" : `${unread} files`} could not be read as a picture. Try a PNG or a JPEG.` : "",
-				chosen.length > room ? `At most ${MOST_PICTURES} pictures can be added.` : "",
-			];
-			setProblem(problems.filter(Boolean).join(" "));
+			setProblem(unread);
 		});
-
-	const onPaste = (event: ClipboardEvent) => {
-		const files = [...event.clipboardData.files];
-		if (files.length === 0 || isBusy) return;
-		event.preventDefault();
-		void add(files);
 	};
 
 	return (
 		<Dialog title="Give feedback" onClose={onClose}>
 			<form
 				className="hindsight-feedback"
-				onPaste={onPaste}
+				onPaste={(event) => pastePictures(event, add)}
 				onSubmit={(event) => {
 					event.preventDefault();
 					void run(onSend);
@@ -103,46 +86,17 @@ export function FeedbackDialog({
 						}}
 					/>
 				</label>
-				{draft.pictures.length > 0 ?
-					<div className="hindsight-pictures">
-						{draft.pictures.map((picture, index) => (
-							<span key={`${index}-${picture.length}`}>
-								{/* eslint-disable-next-line @next/next/no-img-element */}
-								<img src={picture} alt={`Picture ${index + 1}`} />
-								<button
-									type="button"
-									className="icon-btn"
-									aria-label={`Remove picture ${index + 1}`}
-									onClick={() =>
-										onDraft((now) => ({ ...now, pictures: now.pictures.filter((_, at) => at !== index) }))
-									}>
-									<X size={13} />
-								</button>
-							</span>
-						))}
-					</div>
-				:	null}
-				<div className="hindsight-add">
-					<label className="btn btn-ghost" aria-disabled={isFull || isBusy}>
-						<ImagePlus size={15} aria-hidden="true" /> Add pictures
-						<input
-							type="file"
-							accept="image/*"
-							multiple
-							disabled={isFull || isBusy}
-							onChange={(event) => {
-								const files = [...(event.target.files ?? [])];
-								// So that the same picture can be chosen again.
-								event.target.value = "";
-								void add(files);
-							}}
-						/>
-					</label>
-					<span className="muted">or paste them here</span>
-				</div>
+				<PictureField
+					pictures={draft.pictures}
+					isBusy={isBusy}
+					onFiles={add}
+					onRemove={(index) =>
+						onDraft((now) => ({ ...now, pictures: now.pictures.filter((_, at) => at !== index) }))
+					}
+				/>
 				<p className="muted">
-					Kept on this computer and sent nowhere. Pictures are made smaller, without the place and camera
-					details in them.
+					Kept on this computer. Loudio prepares an issue for GitHub from it, and sends nothing without your
+					OK. Pictures are made smaller, without the place and camera details in them.
 				</p>
 				{problem ?
 					<p className="app-status app-status-error" role="alert">
