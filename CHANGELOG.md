@@ -10,7 +10,8 @@ publish a tag with no matching section.
 - Hindsight prepares issues: a new tab, Issues, lists what Loudio would tell on its GitHub page, ready to read. When
   something fails, Loudio takes a picture of its own window by itself and covers your text in it. Change the title and
   text, add or remove pictures, then approve it or not. If there is no picture,
-  one button opens the page it is about, takes the picture, and has the rewriting model write the text, for you to check.
+  one button opens the page it is about and takes it. What Loudio noticed itself it words from what it counted; your own
+  feedback in English can be tidied by the rewriting model, for you to check.
 - Approved issues can be posted, in the way you choose: GitHub's own page opens in the browser, filled in, or Loudio
   posts them after you sign in to GitHub. Loudio asks once and remembers; change it in Settings, Privacy. Before anything goes
   out, it looks for names, files and addresses that may be private. What Loudio posted can be taken back. Signing in starts

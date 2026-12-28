@@ -30,7 +30,7 @@ export async function prepareHindsightIssue(id: string): Promise<void> {
 	await invokeCommand("hindsight_prepare", { id });
 }
 
-/** The issue as the rewriting model words it. Nothing is kept yet. */
+/** The person's own words, tidied by the rewriting model. Nothing is kept yet. */
 export async function writeHindsightIssue(id: string): Promise<{ title: string; text: string }> {
 	return invokeCommand("hindsight_write", { id });
 }

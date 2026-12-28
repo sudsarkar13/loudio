@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft, Camera, Sparkles } from "lucide-react";
 
 import { GitHubWay } from "@/components/home/hindsight/GitHubWay";
 import { MOST_PICTURES, pastePictures, PictureField, readPictures } from "@/components/home/hindsight/PictureField";
@@ -66,6 +66,8 @@ export function IssueDetail({
 	const [said, setSaid] = useState<string>("");
 	/** The page to take a picture of; empty for none. A wish has nothing to show. */
 	const [page, setPage] = useState<string>(issue.isWish ? "" : pageOf(issue.feature));
+	/** The person's own words, which name no feature. Loudio words what it noticed itself. */
+	const isTold = !issue.feature;
 	const [isWriting, setIsWriting] = useState<boolean>(false);
 	/** What stood there before the model wrote. */
 	const [before, setBefore] = useState<{ title: string; text: string } | null>(null);
@@ -150,7 +152,7 @@ export function IssueDetail({
 		}
 	};
 
-	/** The model words what is kept, so what was changed is kept first. */
+	/** The model tidies what is kept, so what was changed is kept first. */
 	const word = async (): Promise<void> => {
 		setIsWriting(true);
 		try {
@@ -166,16 +168,18 @@ export function IssueDetail({
 			changed();
 			setTitle(written.title);
 			setText(written.text);
-			setSaid("Written by the model on this computer. Read it before you approve it.");
+			setSaid("Tidied by the model on this computer. Read it before you approve it.");
 		} finally {
 			setIsWriting(false);
 		}
 	};
 
-	/** A picture if there is none, then the words. */
+	const wantsPicture = Boolean(page) && pictures?.length === 0;
+
+	/** A picture if there is none, then the person's words. */
 	const finish = () =>
 		run(async () => {
-			if (page && pictures?.length === 0) {
+			if (wantsPicture) {
 				await leave.current();
 				onTake(page);
 				return;
@@ -204,7 +208,8 @@ export function IssueDetail({
 	useEffect(() => {
 		if (!isTaken) return;
 		setIsTaken(false);
-		void run(word);
+		if (isTold) void run(word);
+		else setSaid("The picture is added. Look at it before you approve it.");
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- once for each picture
 	}, [isTaken]);
 
@@ -379,7 +384,7 @@ export function IssueDetail({
 						/>
 					}
 				</div>
-				{isFixed ? null : (
+				{isFixed || (!isTold && pictures?.length !== 0) ? null : (
 					<div className="hindsight-finish">
 						{pictures?.length === 0 ?
 							<Select label="Page for the picture" value={page} onChange={setPage}>
@@ -391,9 +396,11 @@ export function IssueDetail({
 								))}
 							</Select>
 						:	null}
-						<button type="button" className="btn btn-ghost" disabled={isBusy || !pictures} onClick={() => void finish()}>
-							<Sparkles size={15} aria-hidden="true" />{" "}
-							{page && pictures?.length === 0 ? "Take the picture and write it" : "Write it for me"}
+						<button type="button" className="btn btn-ghost" disabled={isBusy || !pictures || (!isTold && !wantsPicture)} onClick={() => void finish()}>
+							{isTold ? <Sparkles size={15} aria-hidden="true" /> : <Camera size={15} aria-hidden="true" />}{" "}
+							{!isTold ? "Take the picture"
+							: wantsPicture ? "Take the picture and tidy my words"
+							: "Tidy my words"}
 						</button>
 						{before ?
 							<button
@@ -500,7 +507,7 @@ export function IssueDetail({
 			{/* Below the buttons, so that they do not move away under the pointer. */}
 			{said || isBusy ?
 				<p className="page-note" role="status">
-					{isWriting ? "The model is writing. The first time, it takes a while to load." : isBusy ? "One moment…" : said}
+					{isWriting ? "The model is tidying your words. The first time, it takes a while to load." : isBusy ? "One moment…" : said}
 				</p>
 			:	null}
 		</div>

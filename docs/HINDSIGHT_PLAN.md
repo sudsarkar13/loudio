@@ -216,10 +216,13 @@ was asked for and cannot do, and for each feedback; from any other note with a b
 counted. The tester changes the title and the text, adds or removes pictures, and presses Approve or Not for GitHub. What
 is approved is posted in one of two ways.
 
-**Take the picture and write it (built, asked for on 28 December 2026).** For an issue without a picture, a button opens the page it
-is about, takes the picture, comes back, and has the rewriting model write the title and first sentences from the notes.
-Code checks the answer: no number that was not given, few new words, and the facts stay as counted. The model does not see the
-picture. Open: a trial with the real models.
+**Take the picture (built, asked for on 28 December 2026).** For an issue without a picture, a button opens the page it is about,
+takes the picture and comes back.
+
+**The model words only what a person told (the owner's choice, 28 December 2026).** At first it worded every issue. Tried with Qwen 2.5 1.5B on
+made-up ones, 7 of 42 answers about what Loudio had noticed itself said something false, and most only repeated the counts. So code words those,
+and says apart with what something happened and why. A person's own words are tidied on a press, in English. Code refuses an answer that adds or loses a number
+or a "not", or leaves out much: a changed prompt had turned "does not cancel" into "cancels" every time.
 
 **Screenshots (built).** When something fails while Loudio's window is open, Loudio takes one picture of its own window for
 that note. The web view draws it, so no other app can be in it and no permission is needed. Everything in it is covered but

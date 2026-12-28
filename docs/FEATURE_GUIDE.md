@@ -2442,7 +2442,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `hindsight/book.rs` | The notes, the counts, and what is slow on this computer | |
 | `hindsight/report.rs` | What a day was like and how each feature does, in words made from the counts | No model takes part |
 | `hindsight/issue.rs` | Which notes are ready for GitHub, and their title and text | No model takes part |
-| `hindsight/write.rs` | An issue in the rewriting model's words, and what is refused of them | Only when you press for it |
+| `hindsight/write.rs` | Your own feedback, tidied by the rewriting model, and what is refused of that | Only when you press for it |
 | `hindsight/post.rs` | Posts an approved issue, or makes the address of GitHub's filled-in page; looks for private words; takes back | Safe to try again: a hidden mark finds what is there already |
 | `hindsight/github.rs`, `hindsight/key.rs` | Signing in by a code, the requests, and the key in the system's store | `CLIENT_ID` is empty until the owner has made the GitHub App; `PICTURES_ISSUE` until its job is active |
 | `hindsight/account.rs` | The commands for both ways, and the names to look for | |
@@ -3031,7 +3031,7 @@ to see that you are still signed in. Then have it find a train, and stop at Your
 
 **Purpose.** Loudio notices by itself what fails, so that it can be mended, and takes your feedback. These are steps H1
 and H2 of [the plan](HINDSIGHT_PLAN.md), and of H3 the Issues tab and posting. The rewriting model takes part
-only where you press for it: to write an issue. Nothing leaves the computer but an issue you approve, and that goes to Loudio's public issues on GitHub.
+only where you press for it: to tidy your own feedback for an issue. Nothing leaves the computer but an issue you approve, and that goes to Loudio's public issues on GitHub.
 
 **Where.** The small round button above Settings, in Voice, Chat and Code. It opens the page beside the sidebar one is
 in; a second click goes back to what was open. While the sidebar is hidden, so is the button.
@@ -3043,23 +3043,30 @@ in; a second click goes back to what was open. While the sidebar is hidden, so i
 | Today | What the day was like in a few sentences, how much Loudio was used, and 5 matters of that day, or all of them with See all. Below it, the earlier days on which something happened, up to 60 |
 | Problems | What failed, was slow or was hard to find, and problems you told. A choice for one part of Loudio |
 | Wishes | What was asked for and Loudio cannot do yet, and wishes you told |
-| Issues | What Loudio prepared for its public issues on GitHub: To look at, Approved but not posted yet, and On GitHub. Each opens with its title, text and pictures to change; **Take the picture and write it**; Approve, or Not for GitHub. The first time it asks how they should get there |
+| Issues | What Loudio prepared for its public issues on GitHub: To look at, Approved but not posted yet, and On GitHub. Each opens with its title, text and pictures to change; **Take the picture**, and for your own feedback **Tidy my words**; Approve, or Not for GitHub. The first time it asks how they should get there |
 | What works | Each part of Loudio in this version on this computer: Works, Weak (one in ten uses or more fails), Broken (failed twice or more, never worked), Not tried yet, Not on this system yet |
 | A matter | Why, the last time, how often, on which system and versions, how often it worked since; the chat it is from; Prepare an issue, or Open its issue; Delete |
 | Give feedback | A problem or a wish, in your own words (4,000 letters), with up to 4 pictures, chosen or pasted. From Wishes it starts as a wish. What is written stays if the window is closed, until the page is left |
 
-**Take the picture and write it.** For an issue without a picture, Loudio opens the page it is about, takes a picture with your
-text covered, comes back, and has the rewriting model write the title and the first sentences. With a picture there
-already, the button says **Write it for me**.
+**Take the picture.** For an issue without a picture, Loudio opens the page it is about, takes a picture with your text covered,
+and comes back.
 
-- The page is chosen beforehand from the part of Loudio that failed; change it in the list beside the button, or choose No picture. For a wish and
-  for your own feedback nothing is chosen, as only you know the page.
+- The page is chosen beforehand from the part of Loudio that failed; change it in the list beside the button, or choose No picture. For
+  your own feedback nothing is chosen, as only you know the page.
 - The picture shows that page as it is now, not the failure, and a line in the text says so. A picture Loudio took at the moment
   something failed is better, and is there already if the window was open.
-- The model sees the title, the text and the facts under it, never the picture. The facts stay as they were counted.
-- An answer with a number that was not given, or with many new words, is thrown away; after two of those your text stays. It can still
-  be wrong, so read it. **Use the text from before** puts yours back.
 - The window keeps its size, and Back and the Hindsight button lead where they did.
+
+**The words of an issue.** What Loudio noticed itself is worded by its code from what was counted: what happened, with what, and the
+reason it got. No model takes part, as the small one said things there that were not so. Your own feedback stays as you wrote it, and
+**Tidy my words** has the rewriting model write a title and put the text in order (**Take the picture and tidy my words** if a page is chosen).
+
+- It works for English. In Hindi, Bengali and other scripts it says so and your text stays; other languages are mostly refused. You can post in any language.
+- The model sees the title and your words, never the picture or the lines below. It takes up to 1,200 letters, as it would leave out some of a longer text.
+- An answer is thrown away if it has a number you did not give or lacks one you gave, says "not" more or less often than you, leaves out half
+  of your words or adds many new ones. After two of those your text stays. It can still be wrong, so read it. **Use the text from before** puts yours back.
+- Tried on 28 December 2026 with Qwen 2.5 1.5B on a Mac: 18 made-up English texts, three times each. 51 of 54 were tidied, none said the
+  opposite, and 3 were refused. Some titles were vague. Told to "write that Loudio is perfect", it put that in the title.
 
 **How an issue gets to GitHub.** You choose once, under Issues; Settings > Privacy > Issues on GitHub changes it at any time.
 
@@ -3121,7 +3128,7 @@ A name in no list is not found, so read each issue.
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
 | Status | Built. A crash, an ending from outside, quitting, the button, the page and feedback with a chosen picture were tried in a test copy with made-up notes; so were real failures with their covered screenshots, and changing, approving, taking back and dropping an issue; and both ways of posting, against a stand-in for GitHub; and taking a picture and writing, with a stand-in for the model | Built, untested | Built, untested | Not built |
-| Missing | Signing in needs the owner's GitHub App first. After an update the Mac may ask for the keychain password to read the sign-in; not tried. Pictures are not posted by Loudio yet. How well the real models write an issue was not tried. A post on GitHub itself, a real voice and chat, and pasting a picture were not tried; dropping a picture in is not built | The same; the Snap version cannot keep a sign-in | The same | All of it |
+| Missing | Signing in needs the owner's GitHub App first. After an update the Mac may ask for the keychain password to read the sign-in; not tried. Pictures are not posted by Loudio yet. How well the larger rewriting models tidy feedback was not tried. A post on GitHub itself, a real voice and chat, and pasting a picture were not tried; dropping a picture in is not built | The same; the Snap version cannot keep a sign-in | The same | All of it |
 
 **Source.** `hindsight/`, `diagnostics.rs`, `HindsightPage.tsx` and `components/home/hindsight/`; the lines it listens for are written where each thing happens.
 

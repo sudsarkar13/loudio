@@ -298,7 +298,7 @@ const FEATURES: Feature[] = [
 			"The round button above Settings opens Hindsight: what went wrong, what Loudio cannot do yet, and Give feedback for your own words and pictures.",
 			"Open a line there to see what Loudio knows about it, or to delete it.",
 			"Under Issues, Loudio prepares what could be told on GitHub, with a picture of its own window in which your text is covered. Change it, add pictures, then approve it or not.",
-			"An issue without a picture has the button Take the picture and write it: Loudio opens that page, takes the picture, and your rewriting model writes the text. Read it before you approve it.",
+			"An issue without a picture has the button Take the picture: Loudio opens that page and takes it. In your own feedback, Tidy my words has your rewriting model put English text in order. Read it before you approve it.",
 			"The first time, choose how approved ones get there: Loudio posts them once you sign in to GitHub, or GitHub's own page opens in your browser, filled in. Change it in Settings → Privacy.",
 			"What Loudio posted, it can take back: open it under Issues, On GitHub.",
 		],

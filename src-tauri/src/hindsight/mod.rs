@@ -4,8 +4,8 @@
 //! presses for it, signed in or in the browser (`post`).
 //!
 //! It listens to the log: every failure Loudio writes there is noticed. No model
-//! takes part in that; the rewriting model words an issue when the person asks
-//! for it (`write`). What it may note by itself is in `words` and `said`: never what
+//! takes part in that; the rewriting model only tidies the person's own feedback,
+//! when they ask for it (`write`). What it may note by itself is in `words` and `said`: never what
 //! was dictated, written in a chat or read from a file.
 //!
 //! The plan is in `docs/HINDSIGHT_PLAN.md`; this is its steps H1 and
