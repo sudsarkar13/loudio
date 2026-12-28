@@ -14,8 +14,7 @@ publish a tag with no matching section.
   feedback in English can be tidied by the rewriting model, for you to check.
 - Approved issues can be posted, in the way you choose: GitHub's own page opens in the browser, filled in, or Loudio
   posts them after you sign in to GitHub. Loudio asks once and remembers; change it in Settings, Privacy. Before anything goes
-  out, it looks for names, files and addresses that may be private. What Loudio posted can be taken back. Signing in starts
-  to work once Loudio's GitHub App is there.
+  out, it looks for names, files and addresses that may be private. What Loudio posted can be taken back.
 - Hindsight has a page: a small round button above Settings, in Voice, Chat and Code. It shows what each day was like,
   the problems, the wishes, and what works in this version on this computer. Give feedback takes a problem or a wish in
   your own words, with up to four pictures. Everything can be deleted there, and nothing leaves the computer but an issue you approve.

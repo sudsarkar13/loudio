@@ -8,8 +8,8 @@ tried on 29 December 2026: it works, after two faults were mended ([tests](SYSTE
 Not tried yet: a dictation that fails, posting on GitHub, and anything on Windows.
 **Open in H2:** the model's test (section 11), so the code writes the report from the counts; and dropping a picture in
 (choosing and pasting are built).
-**Open in H3:** the owner makes the GitHub App (section 12), without which nobody can sign in, so for now only the way
-through the browser works; posting on GitHub itself was not tried, only against a stand-in; pictures are not sent by
+**Open in H3:** the GitHub App, "Loudio Hindsight", was made on 29 December 2026 and is installed on Loudio's repository only.
+The owner signed in with it on a Mac that day; posting on GitHub itself was not tried, only against a stand-in; pictures are not sent by
 Loudio until the job of section 7 is active; the daily report, the model's choice among other issues, and comments on closed ones.
 On a Mac, a newly built copy was asked for the keychain password before it could read the sign-in of the build before it. Whether
 that also happens after an update of the released app, which is signed with Loudio's own certificate, must be tried before sign-in is offered.
@@ -384,11 +384,11 @@ needs only H1 and the page of H2, so it can come before posting.
   by the public. **To know:** a picture taken back still opens at the address of its old commit until GitHub clears it
   away, and someone taken off the list can still be read by a run that had already started.
 - **H3, found out:** no new package is needed for the keychain. The Snap version may not use it.
-- **H3, for the owner:** a GitHub App, made at github.com under Settings, Developer settings, GitHub Apps. Name: free to
-  choose; Homepage: Loudio's repository; Expire user authorization tokens: on; **Enable Device Flow: on**; Webhook, Active: off;
+- **H3, done on 29 December 2026:** a GitHub App, "Loudio Hindsight", made at github.com under Settings, Developer settings, GitHub Apps. Its settings:
+  Homepage: Loudio's repository; Expire user authorization tokens: on; **Enable Device Flow: on**; Webhook, Active: off;
   Repository permissions, **Issues: Read and write**, nothing else; "Where can this GitHub App be installed?": **Any account**, as nobody but the owner can sign in to a
-  private one. Then installed on Loudio's repository only. Its Client ID is no secret and goes
-  into `CLIENT_ID` in `src-tauri/src/hindsight/github.rs`. No client secret is made or needed.
+  private one. It is installed on Loudio's repository only. Its Client ID is no secret and is
+  in `CLIENT_ID` in `src-tauri/src/hindsight/github.rs`. No client secret is made or needed.
 - **H3:** two computers that meet the same failure in the same minute can open two issues. GitHub's part closes the later
   one as a duplicate, by its fixed code.
 

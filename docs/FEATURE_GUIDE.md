@@ -2444,7 +2444,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `hindsight/issue.rs` | Which notes are ready for GitHub, and their title and text | No model takes part |
 | `hindsight/write.rs` | Your own feedback, tidied by the rewriting model, and what is refused of that | Only when you press for it |
 | `hindsight/post.rs` | Posts an approved issue, or makes the address of GitHub's filled-in page; looks for private words; takes back | Safe to try again: a hidden mark finds what is there already |
-| `hindsight/github.rs`, `hindsight/key.rs` | Signing in by a code, the requests, and the key in the system's store | `CLIENT_ID` is empty until the owner has made the GitHub App; `PICTURES_ISSUE` until its job is active |
+| `hindsight/github.rs`, `hindsight/key.rs` | Signing in by a code, the requests, and the key in the system's store | `CLIENT_ID` is the GitHub App's, "Loudio Hindsight", and no secret; `PICTURES_ISSUE` is empty until its job is active |
 | `hindsight/account.rs` | The commands for both ways, and the names to look for | |
 | `hindsight/shot.rs` | A picture of Loudio's own window, from its web view | Not covered yet: `lib/window-shot.ts` does that before it is kept |
 | `hindsight/page.rs` | What the page reads, feedback, issues and their pictures, deleting | Only a JPEG of at most 3 MB is kept, and only a picture that a note has is read |
@@ -3128,7 +3128,7 @@ A name in no list is not found, so read each issue.
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
 | Status | Built. A crash, an ending from outside, quitting, the button, the page and feedback with a chosen picture were tried in a test copy with made-up notes; so were real failures with their covered screenshots, and changing, approving, taking back and dropping an issue; and both ways of posting, against a stand-in for GitHub; and taking a picture and writing, with a stand-in for the model | Works, tested on 29 December 2026. A copied file pastes as its path, not as a picture. Posting on GitHub was not tried | Built, untested | Not built |
-| Missing | Signing in needs the owner's GitHub App first. After an update the Mac may ask for the keychain password to read the sign-in; not tried. Pictures are not posted by Loudio yet. How well the larger rewriting models tidy feedback was not tried. A post on GitHub itself, a real voice and chat, and pasting a picture were not tried; dropping a picture in is not built | The same; the Snap version cannot keep a sign-in | The same | All of it |
+| Missing | Signing in with the real GitHub App worked on 29 December 2026. After an update the Mac may ask for the keychain password to read the sign-in; not tried. Pictures are not posted by Loudio yet. How well the larger rewriting models tidy feedback was not tried. A post on GitHub itself, a real voice and chat, and pasting a picture were not tried; dropping a picture in is not built | The same; the Snap version cannot keep a sign-in | The same | All of it |
 
 **Source.** `hindsight/`, `diagnostics.rs`, `HindsightPage.tsx` and `components/home/hindsight/`; the lines it listens for are written where each thing happens.
 

@@ -13,9 +13,9 @@ use tokio::sync::Mutex;
 
 use super::{key, now_ms};
 
-/// Of Loudio's GitHub App. Empty until the owner has made it: until then there
-/// is only the way through the browser.
-const CLIENT_ID: &str = "";
+/// Of Loudio's GitHub App, "Loudio Hindsight". Without one there is only the way
+/// through the browser.
+const CLIENT_ID: &str = "Iv23liSaLbP3n26giN66";
 /// The issue "Pictures on their way", once its job runs on GitHub
 /// (`docs/hindsight/`). Until then pictures stay here.
 const PICTURES_ISSUE: Option<u64> = None;
