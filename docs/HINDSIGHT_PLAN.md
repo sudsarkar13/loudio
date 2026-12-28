@@ -3,8 +3,9 @@
 **State, 28 December 2026: H1 is built, H2 except for the model's part, and of H3 the Issues tab, the button for a missing picture and its text, and both ways of posting; H4 to H7 are not started.** The owner described it on 28 December 2026, set
 its aim for the alpha the same day, and agreed to the name and the page's design. Of the steps, H1 and H2
 were asked for: Loudio notices, takes notes and shows them. The Issues tab prepares what could be posted, and each one goes out only when its tester presses for it. How it works is in [section 34 of the Feature guide](FEATURE_GUIDE.md#34-hindsight).
-The page and feedback were tried in a test copy on a Mac, with made-up notes. Not tried yet: a dictation and a chat, pasting a
-picture, and anything on Ubuntu or Windows.
+The page and feedback were tried in a test copy on a Mac, with made-up notes. On Ubuntu the installed app was
+tried on 29 December 2026: most of it works, pasting a picture does not ([tests](SYSTEM_AND_MEMORY_TESTS.md#hindsight), F72 and F73).
+Not tried yet: a dictation that fails, posting on GitHub, and anything on Windows.
 **Open in H2:** the model's test (section 11), so the code writes the report from the counts; and dropping a picture in
 (choosing and pasting are built).
 **Open in H3:** the owner makes the GitHub App (section 12), without which nobody can sign in, so for now only the way

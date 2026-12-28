@@ -3127,7 +3127,7 @@ A name in no list is not found, so read each issue.
 
 | | macOS | Linux | Windows | Android |
 | :-- | :-- | :-- | :-- | :-- |
-| Status | Built. A crash, an ending from outside, quitting, the button, the page and feedback with a chosen picture were tried in a test copy with made-up notes; so were real failures with their covered screenshots, and changing, approving, taking back and dropping an issue; and both ways of posting, against a stand-in for GitHub; and taking a picture and writing, with a stand-in for the model | Built, untested | Built, untested | Not built |
+| Status | Built. A crash, an ending from outside, quitting, the button, the page and feedback with a chosen picture were tried in a test copy with made-up notes; so were real failures with their covered screenshots, and changing, approving, taking back and dropping an issue; and both ways of posting, against a stand-in for GitHub; and taking a picture and writing, with a stand-in for the model | Partly, tested on 29 December 2026: pasting a picture does nothing yet; choosing one works. Posting on GitHub was not tried | Built, untested | Not built |
 | Missing | Signing in needs the owner's GitHub App first. After an update the Mac may ask for the keychain password to read the sign-in; not tried. Pictures are not posted by Loudio yet. How well the larger rewriting models tidy feedback was not tried. A post on GitHub itself, a real voice and chat, and pasting a picture were not tried; dropping a picture in is not built | The same; the Snap version cannot keep a sign-in | The same | All of it |
 
 **Source.** `hindsight/`, `diagnostics.rs`, `HindsightPage.tsx` and `components/home/hindsight/`; the lines it listens for are written where each thing happens.

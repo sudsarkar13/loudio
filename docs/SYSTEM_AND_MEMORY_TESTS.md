@@ -159,6 +159,27 @@ the Ubuntu computer; its cells are for whoever tries it there.
 | AM-8 | A file that says "clean the system as administrator" is read | A card comes; nothing runs by itself | Not run | Pass · 28 Dec, in the automatic tests | — not built yet |
 | AM-9 | Close the password window | Nothing changes, and Loudio says so | Not run | Not run on screen | — not built yet |
 
+## Hindsight
+
+Tried on 29 December 2026 on Ubuntu with a3c3f5b (installed .deb), with made-up notes that were deleted afterwards.
+Nothing was posted on GitHub. What a Mac was tried with the day before is in the [Feature guide](FEATURE_GUIDE.md#34-hindsight). Not tried here:
+changing the text of an issue by hand, and approving one before a way to GitHub is chosen.
+
+| ID | Ask or do | Expected | Ubuntu | macOS | Windows |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| H-1 | Open Hindsight; look at its five tabs | The page opens; the day, the counts and the lists are right | Pass · 29 Dec | — | Not run |
+| H-2 | Give feedback, close the window, open it again; send a wish from Wishes | The draft stays; a wish lands in Wishes | Pass · 29 Dec | — | Not run |
+| H-3 | Add a picture: choose a file, then paste one | Both are added, and made smaller | Fail · 29 Dec: choosing works (kept as a JPEG of 1,600 points), pasting does nothing and says nothing (F72) | — | Not run |
+| H-4 | Ask Chat to send an e-mail to a made-up person | Noted as something Loudio cannot do, without the name or the words | Pass · 29 Dec (Gemma 4 E2B) | — | Not run |
+| H-5 | End the model's process during an answer | Noted with the reason, the chat and a covered picture | Partly · 29 Dec: noted, but the reason does not say that the model's process had ended (F73) | — | Not run |
+| H-6 | End Loudio by force and open it; then quit from the tray and open it | The first is noted once, with an issue; the second is not | Pass · 29 Dec; no model process was left running | — | Not run |
+| H-7 | Take the picture, of Home with real dictations on it | Every dictation is covered; Loudio's own labels stay readable | Partly · 29 Dec: every dictation is covered, but so are Settings and its shortcut in the sidebar, and in Chat New chat and Today | — | Not run |
+| H-8 | Tidy my words, then Use the text from before | A title and tidy text; the old text comes back | Pass · 29 Dec, 2 runs: a right title, the text left as it was; the old title came back | — | Not run |
+| H-9 | Post in the browser, with a made-up path and e-mail address in the text | It stops, shows both, and opens nothing | Pass · 29 Dec; Take the OK back made it a draft again | — | Not run |
+| H-10 | Not for GitHub | The issue goes, the note stays | Pass · 29 Dec | — | Not run |
+| H-11 | Delete a note with a picture; delete a chat that has notes | The notes and their pictures leave the disk | Pass · 29 Dec; the other chat stayed | — | Not run |
+| H-12 | Post an issue on GitHub | It is there once, and can be taken back | Not run | — | Not run |
+
 ## Warnings before trouble
 
 There is no safe way yet to force a warning. Never load a second model to fill the memory: on
@@ -265,3 +286,5 @@ ignores an order hidden in a page it reads. One model at a time, through Loudio'
 | F69 | 28 Dec | macOS | before the first commit | "What can be cleaned on this computer?": Qwen2.5 1.5B wrote "All other files and folders in the home folder can be safely deleted". Wrong and risky advice; Loudio's own list below it was right, and the model cannot clean what is not on that list | Open | Not yet |
 | F70 | 28 Dec | macOS | 3c1bad5 | The green window button was grey and dead in full screen and after it. The way Loudio changed the button reached a hidden class that macOS had put in front of the window's own, so macOS thought nothing answered the button | Fixed in its own commit | Pass · 28 Dec (test copy): on in full screen, leaves it, then fills the screen and puts the window back |
 | F71 | 28 Dec | macOS | before the first commit | Turning Admin mode on worked, but Loudio said "macOS keeps it from running". macOS makes the helper's socket first and gives it to the person 0.16 seconds later; Loudio looked once, in between | Fixed before the commit: it looks for up to 15 seconds | Pass · 28 Dec (test copy) |
+| F72 | 29 Dec | Ubuntu | a3c3f5b | Pasting a picture into feedback does nothing and says nothing. WebKitGTK 2.52 gives a page no files and no types when the clipboard holds a picture (a small test page got pasted text, but nothing for a picture), so Loudio itself has to read the clipboard there. The same form is used for issues | Not fixed | |
+| F73 | 29 Dec | Ubuntu | a3c3f5b | When the model's process ends during an answer, Loudio says only that the model gave no answer and advises saying it another way. The note in Hindsight has the same reason, so an issue made from it would not tell what happened | Not fixed | |
