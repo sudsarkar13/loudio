@@ -320,6 +320,8 @@ pub fn run() {
             #[cfg(desktop)]
             hindsight::page::hindsight_shoot,
             #[cfg(desktop)]
+            hindsight::page::hindsight_pasted,
+            #[cfg(desktop)]
             hindsight::page::hindsight_shot,
             #[cfg(desktop)]
             hindsight::page::hindsight_github,

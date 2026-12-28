@@ -46,6 +46,12 @@ export async function shootWindow(): Promise<string> {
 	return invokeCommand("hindsight_shoot");
 }
 
+/** The picture that was just pasted, as a PNG in base64, where the web view did not
+ *  give it to the page. */
+export async function getPastedPicture(): Promise<string | null> {
+	return invokeCommand("hindsight_pasted");
+}
+
 /** Keeps a picture of the window with the failure it shows: JPEG, as base64. */
 export async function keepHindsightShot(id: string, picture: string): Promise<void> {
 	await invokeCommand("hindsight_shot", { id, picture });

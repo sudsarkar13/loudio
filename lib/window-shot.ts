@@ -1,4 +1,4 @@
-import { shrinkPicture } from "@/lib/pictures";
+import { pngFrom, shrinkPicture } from "@/lib/pictures";
 import { shootWindow } from "@/lib/tauri/hindsight";
 
 /** Loudio's own words. All other text is covered, so that what a new page shows
@@ -61,9 +61,7 @@ export async function takeWindowShot(): Promise<string> {
 	const png = await shootWindow();
 	const after = look();
 
-	// Not by `fetch`: the window's rules allow no `data:` address there.
-	const bytes = Uint8Array.from(atob(png), (letter) => letter.charCodeAt(0));
-	const picture = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+	const picture = await createImageBitmap(pngFrom(png));
 	const canvas = document.createElement("canvas");
 	canvas.width = picture.width;
 	canvas.height = picture.height;

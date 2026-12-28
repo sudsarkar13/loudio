@@ -5,6 +5,10 @@ const QUALITY = 0.85;
 /** The part of a `data:` address after "base64,". */
 export const asBase64 = (address: string): string => address.slice(address.indexOf(",") + 1);
 
+/** Not by `fetch`: the window's rules allow no `data:` address there. */
+export const pngFrom = (base64: string): File =>
+	new File([Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0))], "picture.png", { type: "image/png" });
+
 /**
  * A picture as a smaller JPEG, as a `data:` address. Drawn anew, so the place
  * and camera details a photo holds are left behind.

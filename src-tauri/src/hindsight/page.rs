@@ -296,6 +296,13 @@ pub async fn hindsight_shoot(window: tauri::WebviewWindow) -> Result<String, Str
     shot::take(&window).await.map(|png| BASE64.encode(png)).map_err(text)
 }
 
+/// The picture that was just pasted, as a PNG in base64, where the page was not
+/// given it.
+#[tauri::command]
+pub async fn hindsight_pasted(app: AppHandle) -> Result<Option<String>, String> {
+    shot::pasted(&app).await.map(|png| png.map(|png| BASE64.encode(png))).map_err(text)
+}
+
 #[tauri::command(async)]
 pub fn hindsight_shot(app: AppHandle, id: String, picture: String) -> Result<(), String> {
     dir(&app).and_then(|dir| keep_shot(&dir, &id, &picture)).map_err(text)

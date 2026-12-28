@@ -3,7 +3,9 @@
 import type { ClipboardEvent } from "react";
 import { ImagePlus, X } from "lucide-react";
 
-import { shrinkPicture } from "@/lib/pictures";
+import { describeError, logDiagnostic } from "@/lib/diagnostics";
+import { pngFrom, shrinkPicture } from "@/lib/pictures";
+import { getPastedPicture } from "@/lib/tauri/hindsight";
 
 /** As in `hindsight/page.rs`. */
 export const MOST_PICTURES = 4;
@@ -25,9 +27,14 @@ export async function readPictures(files: File[], room: number): Promise<{ pictu
 /** For the form around it: pictures pasted anywhere in it are added. */
 export function pastePictures(event: ClipboardEvent, onFiles: (files: File[]) => void): void {
 	const files = [...event.clipboardData.files];
-	if (files.length === 0) return;
-	event.preventDefault();
-	onFiles(files);
+	if (files.length > 0) {
+		event.preventDefault();
+		onFiles(files);
+	} else if (!event.clipboardData.types.includes("text/plain")) {
+		void getPastedPicture()
+			.then((png) => png && onFiles([pngFrom(png)]))
+			.catch((error) => logDiagnostic("warn", "hindsight", "The picture could not be pasted", describeError(error)));
+	}
 }
 
 export function PictureField({

@@ -19,6 +19,25 @@ pub async fn take(window: &WebviewWindow) -> Result<Vec<u8>> {
     tokio::time::timeout(LONGEST, told).await.context("Loudio's window gave no picture")?.context("Loudio's window gave no picture")?
 }
 
+/// The picture on the clipboard, as a PNG. WebKitGTK does not tell the page of
+/// one that is pasted; the other systems' web views do.
+#[cfg(target_os = "linux")]
+pub async fn pasted(app: &tauri::AppHandle) -> Result<Option<Vec<u8>>> {
+    let (tell, told) = oneshot::channel();
+    app.run_on_main_thread(move || {
+        gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).request_image(move |_, picture| {
+            let _ = tell.send(picture.map(|picture| picture.save_to_bufferv("png", &[])).transpose());
+        });
+    })?;
+    let png = tokio::time::timeout(LONGEST, told).await.context("The clipboard gave no picture")?;
+    Ok(png.context("The clipboard gave no picture")??)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub async fn pasted(_app: &tauri::AppHandle) -> Result<Option<Vec<u8>>> {
+    Ok(None)
+}
+
 #[cfg(target_os = "macos")]
 fn shoot(page: &PlatformWebview, tell: Tell) {
     use objc2::{class, msg_send, runtime::AnyObject};
