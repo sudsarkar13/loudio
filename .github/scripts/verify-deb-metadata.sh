@@ -47,7 +47,7 @@ printf '%s\n' "$CONTROL" | grep -qE '^Depends:.*\bcurl\b' \
   && echo "  ok  curl is a dependency" || bad "curl is no dependency: a new Ubuntu has none, and Loudio downloads with it"
 
 # --- Admin mode ------------------------------------------------------------
-[ "$(dpkg-deb -c "$DEB" | awk '$6 ~ /usr\/libexec\/loudio-admin$/ {print $1, $2}')" = "-rwxr-xr-x root/root" ] \
+dpkg-deb -c "$DEB" | grep -E '^-rwxr-xr-x (0/0|root/root) .*usr/libexec/loudio-admin$' >/dev/null \
   && echo "  ok  the admin helper belongs to root, and only root may change it" \
   || bad "/usr/libexec/loudio-admin is missing, or not root's with mode 0755"
 [ -f "$WORK/usr/share/polkit-1/actions/io.github.sudsarkar13.loudio.admin.policy" ] \
