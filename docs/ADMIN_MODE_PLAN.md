@@ -1,7 +1,8 @@
 # Admin mode: the plan
 
 **State, 28 December 2026: built for Ubuntu (A1) and the Mac (A2, A3)**, on the owner's word of the same day. Ubuntu's part
-is not yet tried in the installed app. Windows (A4) and the jobs with a card (A5) are not started. What was built is in
+was tried in the installed app on 28 and 29 December: on, one cleanup and the log work; off is not tried
+yet. Windows (A4) and the jobs with a card (A5) are not started. What was built is in
 sections 7 and 10, what was tested in [SYSTEM_AND_MEMORY_TESTS.md](SYSTEM_AND_MEMORY_TESTS.md).
 
 ## 1. What the owner wants
