@@ -20,6 +20,8 @@ use super::{ensure_started, ensure_started_with, model_ready, server_error, stop
 const SILENCE: Duration = Duration::from_secs(240);
 /// How long the larger room is kept after the last answer.
 const KEEP_ROOM: Duration = Duration::from_secs(300);
+/// Crashed, or ended by the system for want of memory.
+const ENDED: &str = "The program that runs the model ended before the answer was finished. Try again, and Loudio starts it anew.";
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ToolCall {
@@ -151,6 +153,16 @@ async fn ask(
     on_text: &mut impl FnMut(&str, bool),
 ) -> Result<Turn> {
     let _in_use = super::InUse::new();
+    let answer = send(port, body, stopping, on_text).await;
+    answer.map_err(|error| if error.is::<std::io::Error>() { anyhow!(ENDED) } else { error })
+}
+
+async fn send(
+    port: u16,
+    body: &str,
+    stopping: &mut watch::Receiver<bool>,
+    on_text: &mut impl FnMut(&str, bool),
+) -> Result<Turn> {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await?;
     let request = format!(
         "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
@@ -295,7 +307,9 @@ fn calls_in_text(text: &str) -> Option<Vec<ToolCall>> {
 
 async fn read_head<R: AsyncRead + Unpin>(reader: &mut BufReader<R>) -> Result<(u16, bool)> {
     let mut line = String::new();
-    reader.read_line(&mut line).await?;
+    if reader.read_line(&mut line).await? == 0 {
+        return Err(anyhow!(ENDED));
+    }
     let status = line
         .split_whitespace()
         .nth(1)
@@ -331,9 +345,9 @@ impl<R: AsyncRead + Unpin> Body<R> {
             // The line end after the last chunk comes first.
             while size.trim().is_empty() {
                 size.clear();
+                // A whole answer ends with an empty chunk.
                 if self.reader.read_line(&mut size).await? == 0 {
-                    self.ended = true;
-                    return Ok(None);
+                    return Err(anyhow!(ENDED));
                 }
             }
             let digits = size.trim().split(';').next().unwrap_or_default();
@@ -345,6 +359,9 @@ impl<R: AsyncRead + Unpin> Body<R> {
         }
         let mut byte = [0u8; 1];
         if self.reader.read(&mut byte).await? == 0 {
+            if self.chunked {
+                return Err(anyhow!(ENDED));
+            }
             self.ended = true;
             return Ok(None);
         }
@@ -434,6 +451,16 @@ mod tests {
         let body = "{\"error\":{\"message\":\"the request exceeds the available context size\"}}";
         let (turn, _) = read(format!("HTTP/1.1 400 Bad Request\r\nContent-Length: {}\r\n\r\n{body}", body.len()).into_bytes());
         assert!(turn.unwrap_err().to_string().contains("too long"));
+    }
+
+    #[test]
+    fn an_answer_that_breaks_off_is_not_taken_for_a_whole_one() {
+        let whole = chunks(&["data: {\"choices\":[{\"delta\":{\"content\":\"Half an\"}}]}\n\n"]);
+        let head = whole.iter().position(|&byte| byte == b'{').unwrap() - "data: ".len();
+        // Before anything, before the first piece, within one, and after one.
+        for length in [0, head - 4, head + 20, whole.len() - "0\r\n\r\n".len()] {
+            assert_eq!(read(whole[..length].to_vec()).0.unwrap_err().to_string(), ENDED, "{length} bytes");
+        }
     }
 
     #[test]
