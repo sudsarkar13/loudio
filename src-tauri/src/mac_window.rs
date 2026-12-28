@@ -12,7 +12,6 @@ type Sel = *const c_void;
 #[link(name = "objc")]
 extern "C" {
     fn class_addMethod(class: Id, name: Sel, imp: *const c_void, types: *const c_char) -> bool;
-    fn object_getClass(object: Id) -> Id;
     fn sel_registerName(name: *const c_char) -> Sel;
     fn objc_msgSend();
 }
@@ -39,8 +38,12 @@ fn set(window: &WebviewWindow) {
     // SAFETY: Loudio's own live NSWindow, on the main thread.
     unsafe {
         let name = sel_registerName(c"loudioExpand:".as_ptr());
+        // The class the window says it has. While something observes the window,
+        // its real one is a hidden class of macOS's: macOS would not find the
+        // method there, and turn the button off at full screen.
         // Does nothing when the class has it already.
-        class_addMethod(object_getClass(window), name, expand as *const c_void, c"v@:@".as_ptr());
+        let class_of: extern "C" fn(Id, Sel) -> Id = std::mem::transmute(objc_msgSend as *const ());
+        class_addMethod(class_of(window, sel_registerName(c"class".as_ptr())), name, expand as *const c_void, c"v@:@".as_ptr());
         let button_of: extern "C" fn(Id, Sel, usize) -> Id = std::mem::transmute(objc_msgSend as *const ());
         let set_target: extern "C" fn(Id, Sel, Id) = std::mem::transmute(objc_msgSend as *const ());
         let set_action: extern "C" fn(Id, Sel, Sel) = std::mem::transmute(objc_msgSend as *const ());
