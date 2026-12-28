@@ -32,7 +32,11 @@ jobs:
     # Matches the packaging job in ci.yml: 22.04 ships the oldest AppStream
     # among supported targets, so the release gate must not be more lenient
     # than CI about metadata a 22.04 software centre has to parse.
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
@@ -77,10 +81,21 @@ jobs:
 
           echo "Releasing $TAG as $CHANNEL (prerelease=$PRERELEASE)"
 
+      - name: Install the validators, and what the container lacks
+        run: |
+          apt-get update
+          apt-get install -y appstream ca-certificates curl desktop-file-utils git python3
+
       - name: Checkout tagged commit
         uses: actions/checkout@v7
         with:
           ref: ${{ steps.resolve.outputs.tag }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
 
       - name: Assert every manifest declares this version
         env:
@@ -116,11 +131,6 @@ jobs:
           fi
           echo "Release notes found for $TAG"
 
-      - name: Install AppStream and desktop-entry validators
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y appstream desktop-file-utils
-
       - name: Validate store packaging metadata
         run: bash .github/scripts/validate-packaging.sh
 
@@ -145,12 +155,43 @@ jobs:
   build-linux:
     name: Build Linux (.deb)
     needs: validate
-    # Pinned to 22.04 on purpose: binaries link against the runner's glibc, and
-    # building on 24.04 would exclude every 22.04 user.
-    runs-on: ubuntu-22.04
+    # Pinned to 22.04 on purpose: binaries link against the glibc they are built
+    # with, and building on 24.04 would exclude every 22.04 user. In a container,
+    # because GitHub retires its own 22.04 runners in April 2027.
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 45
 
     steps:
+      - name: Install Linux system dependencies
+        run: |
+          apt-get update
+          apt-get install -y \
+            appstream \
+            build-essential \
+            ca-certificates \
+            cmake \
+            curl \
+            desktop-file-utils \
+            file \
+            git \
+            libayatana-appindicator3-dev \
+            libgtk-3-dev \
+            libjavascriptcoregtk-4.1-dev \
+            librsvg2-dev \
+            libsoup-3.0-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            patchelf \
+            pkg-config \
+            python3 \
+            unzip \
+            xz-utils \
+            zstd
+
       - name: Checkout tagged commit
         uses: actions/checkout@v7
         with:
@@ -175,19 +216,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          shared-key: ${{ runner.os }}-tauri
-
-      - name: Install Linux system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libjavascriptcoregtk-4.1-dev \
-            libsoup-3.0-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            patchelf
+          shared-key: ubuntu-22.04-tauri
 
       - name: Cache Yarn dependencies
         uses: actions/cache@v6
@@ -212,7 +241,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .tools-cache
-          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
+          key: tools-ubuntu-22.04-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
 
       - name: Build Loudio's own tools
         run: bash scripts/build-tools.sh
@@ -232,10 +261,6 @@ jobs:
         run: |
           bash .github/scripts/verify-artifacts.sh "$EXPECTED_VERSION" \
             src-tauri/target/release/bundle/deb
-
-      - name: Install package inspectors
-        run: |
-          sudo apt-get install -y appstream desktop-file-utils
 
       # Regression guard on the artifact itself: if deb.files or the desktop
       # template ever breaks, Tauri still emits a working package that has

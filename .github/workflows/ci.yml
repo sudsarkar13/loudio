@@ -70,18 +70,23 @@ jobs:
     # Pinned to 22.04 on purpose: it ships AppStream 0.15, the oldest validator
     # among supported targets. Metadata that only parses on newer AppStream
     # would render incompletely in a 22.04 user's software centre, so validate
-    # against the oldest rather than the newest.
-    runs-on: ubuntu-22.04
+    # against the oldest rather than the newest. In a container, because GitHub
+    # retires its own 22.04 runners in April 2027.
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 10
 
     steps:
+      - name: Install the validators, and what the container lacks
+        run: |
+          apt-get update
+          apt-get install -y appstream ca-certificates curl desktop-file-utils git python3
+
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Install AppStream and desktop-entry validators
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y appstream desktop-file-utils
 
       # Guards the metadata GNOME Software / KDE Discover read. Without it the
       # store page falls back to the bare dpkg fields and shows the app as
@@ -191,20 +196,29 @@ jobs:
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --features admin-helper
 
-  # What the .deb carries, on the Ubuntu it is built on: a newer one would tie
+  # What the .deb carries, in the Ubuntu it is built in: a newer one would tie
   # the tools to its own libraries.
   tools:
     name: Loudio's own tools on Ubuntu
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 45
     steps:
+      - name: Install what the container lacks
+        run: |
+          apt-get update
+          apt-get install -y build-essential ca-certificates cmake curl git unzip xz-utils zstd
+
       - uses: actions/checkout@v7
 
       - name: Cache Loudio's own tools
         uses: actions/cache@v6
         with:
           path: .tools-cache
-          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
+          key: tools-ubuntu-22.04-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
 
       - name: Build Loudio's own tools
         run: bash scripts/build-tools.sh

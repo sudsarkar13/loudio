@@ -205,9 +205,9 @@ The pipeline then runs:
    declares that exact version, requires matching `CHANGELOG.md` and
    `RELEASE_NOTES.md` entries, validates the AppStream and desktop metadata, and
    **requires every screenshot URL to return 200**.
-2. **build-linux** — `.deb` on **ubuntu-22.04**. Pinned on
-   purpose: binaries link against the runner's glibc, so building on 24.04 would
-   exclude every 22.04 user. After building it runs
+2. **build-linux** — `.deb` in an **ubuntu:22.04 container**. Pinned on
+   purpose: binaries link against the glibc they are built with, so building on
+   24.04 would exclude every 22.04 user. After building it runs
    [verify-deb-metadata.sh](../../../.github/scripts/verify-deb-metadata.sh)
    against the artifact, so store metadata cannot silently vanish.
 3. **build-macos** — `.dmg` on `macos-26` (aarch64) only. Intel is deliberately
