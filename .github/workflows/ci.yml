@@ -144,7 +144,7 @@ jobs:
   # tests on every push, so a mistake there does not wait until release day.
   macos:
     name: Test on macOS
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -167,6 +167,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          # Nothing built on another macOS is reused.
+          key: macos-26
 
       # whisper.cpp and FFmpeg go inside Loudio, so that a new Mac needs no
       # Homebrew. Built only when the script changes.
@@ -174,7 +176,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .tools-cache
-          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
+          key: tools-macos-26-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
 
       - name: Build Loudio's own tools
         run: bash scripts/build-tools.sh

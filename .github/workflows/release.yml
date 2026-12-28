@@ -264,12 +264,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-26
             arch: aarch64
           # Intel (x86_64) is deliberately not built. Apple is ending Intel Mac
           # support, and macOS warns on launch that the architecture is going
           # away, so shipping an x86_64 slice only produces that warning. Add a
-          # `runner: macos-15-intel / arch: x86_64` entry here to bring it back.
+          # `runner: macos-26-intel / arch: x86_64` entry here to bring it back.
 
     steps:
       - name: Checkout tagged commit
@@ -296,7 +296,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          shared-key: ${{ runner.os }}-${{ matrix.arch }}-tauri
+          # Nothing built on another macOS is reused.
+          shared-key: ${{ matrix.runner }}-${{ matrix.arch }}-tauri
 
       - name: Cache Yarn dependencies
         uses: actions/cache@v6
@@ -321,7 +322,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .tools-cache
-          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
+          key: tools-${{ matrix.runner }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tools.sh') }}
 
       - name: Build Loudio's own tools
         run: bash scripts/build-tools.sh
@@ -353,7 +354,9 @@ jobs:
             exit 1
           fi
 
-          if ! openssl pkcs12 -in "$CERT_PATH" -nokeys -passin "pass:$APPLE_CERTIFICATE_PASSWORD" -out /dev/null >/dev/null 2>&1; then
+          # Apple's own openssl: the runner's OpenSSL 4 cannot open a .p12 in the
+          # older format that Keychain Access exports.
+          if ! /usr/bin/openssl pkcs12 -in "$CERT_PATH" -nokeys -passin "pass:$APPLE_CERTIFICATE_PASSWORD" -out /dev/null >/dev/null 2>&1; then
             echo "::error::APPLE_CERTIFICATE could not be opened with APPLE_CERTIFICATE_PASSWORD."
             exit 1
           fi

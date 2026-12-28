@@ -210,7 +210,7 @@ The pipeline then runs:
    exclude every 22.04 user. After building it runs
    [verify-deb-metadata.sh](../../../.github/scripts/verify-deb-metadata.sh)
    against the artifact, so store metadata cannot silently vanish.
-3. **build-macos** — `.dmg` on `macos-15` (aarch64) only. Intel is deliberately
+3. **build-macos** — `.dmg` on `macos-26` (aarch64) only. Intel is deliberately
    not built: Apple is ending Intel Mac support and macOS warns on launch that
    the architecture is going away, so an x86_64 slice ships a deprecation
    notice rather than a usable build. The matrix is kept so a second arch can
