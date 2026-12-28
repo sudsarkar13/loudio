@@ -230,6 +230,7 @@ const FEATURES: Feature[] = [
 			"It can look in your meeting notes: ask what was decided.",
 			"Ask how much space is free, what slows the computer, or what can be cleaned. It looks first, and cleans or closes something only after you press the button on its card.",
 			"To be asked less, turn on “Look after this computer” in Settings → Safety. Then “clean up my computer” or “close Chrome” is done at once, in Code too. Emptying the Bin, deleting recordings or models and Force quit still ask.",
+			"On Ubuntu, “Admin mode” in Settings → Safety asks for your system's password once, and then no more for cleaning old logs, install files, Snap versions and packages.",
 			"Type / for commands, such as /compact. The small ring under the message box shows how full the chat is; older messages are shortened by themselves.",
 			"A small model makes mistakes. Check names, dates and numbers.",
 		],

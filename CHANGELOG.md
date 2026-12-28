@@ -7,6 +7,9 @@ publish a tag with no matching section.
 ## [Unreleased]
 
 ### 🚀 Highlights & Features
+- Admin mode, in Settings under Safety, on Ubuntu 24.04 or newer for now: your system asks for its password once,
+  and the admin cleanups then need none. A small helper with a fixed list of four jobs gets the permission, never
+  Loudio itself, and it writes down all it does. Off, or with Loudio removed, the permission is gone.
 - The hidden sidebar opens over the page while the pointer is on its button or on it, in Voice, Chat and Code,
   and hides again once the pointer leaves. A click on the button still keeps it open.
 - Going from Voice to Chat or Code makes the window fill the screen, not full screen. After that the size

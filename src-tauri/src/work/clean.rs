@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::{
+    admin_mode,
     admin, builds,
     computer::{bytes_in, memory_size, size},
     stop, sweep,
@@ -374,7 +375,7 @@ fn computer_listing(listed: &[Listed], left: &[String]) -> String {
             let warning = match item {
                 Item::Bin { bytes: None, .. } => ": its size is not known, so give none; what is in it can't be got back",
                 Item::Bin { .. } => ": what is in it can't be got back",
-                Item::Admin { .. } => ": the system asks for the person's password",
+                Item::Admin { .. } if admin_mode::asks_password() => ": the system asks for the person's password",
                 _ if item.is_build() => ": made again by the project's next build, which then takes longer",
                 _ => "",
             };
@@ -740,7 +741,7 @@ pub fn for_person(listed: &[&Listed]) -> String {
     for Listed { number, item } in listed {
         let note = match item {
             Item::Bin { .. } => ": what is in it can't be got back",
-            Item::Admin { .. } => ": your system asks for your password",
+            Item::Admin { .. } if admin_mode::asks_password() => ": your system asks for your password",
             _ if item.is_kept() => ": kept 30 days, then deleted",
             _ => "",
         };
@@ -918,7 +919,11 @@ pub fn label(items: &[Item], done: bool) -> String {
         text.push_str(". This takes software off the computer, so read the names first");
     }
     if !done && gone.iter().any(|item| item.needs_password()) {
-        text.push_str(". Your system will ask for your password; Loudio never sees it");
+        text.push_str(if admin_mode::asks_password() {
+            ". Your system will ask for your password; Loudio never sees it"
+        } else {
+            ". Admin mode is on, so your system will not ask for your password"
+        });
     }
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())

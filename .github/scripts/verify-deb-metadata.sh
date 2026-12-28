@@ -46,6 +46,15 @@ done
 printf '%s\n' "$CONTROL" | grep -qE '^Depends:.*\bcurl\b' \
   && echo "  ok  curl is a dependency" || bad "curl is no dependency: a new Ubuntu has none, and Loudio downloads with it"
 
+# --- Admin mode ------------------------------------------------------------
+[ "$(dpkg-deb -c "$DEB" | awk '$6 ~ /usr\/libexec\/loudio-admin$/ {print $1, $2}')" = "-rwxr-xr-x root/root" ] \
+  && echo "  ok  the admin helper belongs to root, and only root may change it" \
+  || bad "/usr/libexec/loudio-admin is missing, or not root's with mode 0755"
+[ -f "$WORK/usr/share/polkit-1/actions/io.github.sudsarkar13.loudio.admin.policy" ] \
+  && echo "  ok  the admin helper's policy is inside" || bad "no polkit policy for the admin helper"
+dpkg-deb -I "$DEB" postrm 2>/dev/null | grep -q '49-loudio-' \
+  && echo "  ok  removing the package turns Admin mode off" || bad "no postrm that removes the polkit rule"
+
 # --- AppStream MetaInfo ----------------------------------------------------
 META=$(find "$WORK/usr/share/metainfo" -name '*.metainfo.xml' 2>/dev/null | head -1 || true)
 if [ -z "$META" ]; then

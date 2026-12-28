@@ -401,6 +401,9 @@ pub fn run() {
             work::computer_full_access,
             #[cfg(desktop)]
             work::computer_show_full_access,
+            work::admin_mode,
+            work::admin_mode_turn,
+            work::admin_mode_show_log,
             #[cfg(desktop)]
             work::free_model,
             #[cfg(desktop)]

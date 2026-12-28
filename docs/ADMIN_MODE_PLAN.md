@@ -1,7 +1,7 @@
 # Admin mode: the plan
 
-**State, 28 December 2026: 0 % built.** The owner described it on 28 December 2026. Nothing is built before the owner
-says to start.
+**State, 28 December 2026: A1 (Ubuntu) is built, and not yet tried in the installed app.** The owner described it and said
+to start on 28 December 2026. A2 to A5 are not built.
 
 ## 1. What the owner wants
 
@@ -84,7 +84,7 @@ so.
 
 | Step | What it adds | Size |
 | :-- | :-- | :-- |
-| **A1** | Ubuntu: the helper with the four cleanups it has today, the switch, on and off, the log | Medium |
+| **A1** | Ubuntu: the helper with the four cleanups it has today, the switch, on and off, the log. **Built** | Medium |
 | **A2** | The first-start question | Small |
 | **A3** | The Mac: the helper, and the first cleanups outside the home folder | Large: a new service, and nothing to build on |
 | **A4** | Windows: the same | Large, and needs the Windows computer |
@@ -92,11 +92,25 @@ so.
 
 Ubuntu comes first: its cleanups exist and are tested, so only the way they get their rights changes.
 
+### A1, as built
+
+- **The helper** is `src-tauri/admin/loudio-admin`, a short shell script anyone can read. The `.deb` puts it in
+  `/usr/libexec`, so it is the administrator's from the start, and only an install with the password can replace it.
+- **The switch** adds or removes one polkit rule, for one person and for cleaning only. Turning it on is a separate
+  permission that always needs the password; turning it off needs none. Loudio asks the system each time whether it is on,
+  and keeps no setting that could be wrong.
+- **Removing the package** removes the rule. An update keeps it: installing the `.deb` asked for the password.
+- **Packages** go only while apt names exactly those on the card.
+- **The log** is `/var/lib/loudio/admin.log`, opened from Settings.
+- With the switch off, the cleanups run as before. Ubuntu 22.04 cannot have it: its polkit reads no such rules.
+
 ## 8. To find out before building
 
 - **Mac:** whether a helper can be registered with Loudio's own free certificate, or only with a paid Apple Developer
   ID. If it needs the paid one, the older way (one administrator window that puts the files in place) is the other choice.
 - **Ubuntu:** whether the polkit rule can be limited to the person at the screen, so that a login over SSH cannot use it.
+  *Mostly:* the rule asks for a local, active session, so a plain SSH login is asked for the password. But a program that
+  the same person starts over SSH through their desktop's own service manager counts as the desktop. Not tried yet.
 - **Every system:** a review of the helper's code by someone other than its writer, before any release with it.
 
 ## 9. Tests

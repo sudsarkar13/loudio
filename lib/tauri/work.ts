@@ -6,6 +6,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { invokeCommand, isTauriRuntime } from "@/lib/tauri/runtime";
 import { isLinuxDesktop } from "@/lib/tauri/window";
 import type {
+	AdminMode,
 	ChatListing,
 	ComputerWarning,
 	FileEntry,
@@ -128,6 +129,20 @@ export async function hasFullAccess(): Promise<boolean | null> {
 /** Opens Full Disk Access in the Mac's System Settings. */
 export async function showFullAccess(): Promise<void> {
 	await invokeCommand("computer_show_full_access");
+}
+
+/** Whether admin cleanups go without the password, as the system says it. */
+export async function getAdminMode(): Promise<AdminMode | null> {
+	return isTauriRuntime() ? invokeCommand("admin_mode") : null;
+}
+
+/** On opens the system's password window. Off needs no password. */
+export async function turnAdminMode(on: boolean): Promise<void> {
+	await invokeCommand("admin_mode_turn", { on });
+}
+
+export async function showAdminLog(): Promise<void> {
+	await invokeCommand("admin_mode_show_log");
 }
 
 /** Frees Loudio's model from memory. False while it is answering. */

@@ -501,6 +501,14 @@ export interface BrowserState {
 	notice: string;
 }
 
+/** Admin cleanups without the system's password each time. */
+export interface AdminMode {
+	isOn: boolean;
+	/** Why it can't be turned on here. */
+	whyNot: string | null;
+	hasLog: boolean;
+}
+
 /** A warning before the memory or the disk runs out. */
 export interface ComputerWarning {
 	kind: "memory" | "disk";

@@ -95,7 +95,10 @@
 					"gnome-shell-extension-appindicator"
 				],
 				"desktopTemplate": "appstream/loudio.desktop.hbs",
+				"postRemoveScript": "admin/postrm",
 				"files": {
+					"/usr/libexec/loudio-admin": "admin/loudio-admin",
+					"/usr/share/polkit-1/actions/io.github.sudsarkar13.loudio.admin.policy": "admin/io.github.sudsarkar13.loudio.admin.policy",
 					"/usr/share/applications/io.github.sudsarkar13.loudio.desktop": "appstream/io.github.sudsarkar13.loudio.desktop",
 					"/usr/share/metainfo/io.github.sudsarkar13.loudio.metainfo.xml": "appstream/io.github.sudsarkar13.loudio.metainfo.xml",
 					"/usr/share/doc/loudio/copyright": "appstream/copyright"

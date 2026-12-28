@@ -1,0 +1,135 @@
+#!/bin/sh
+# Loudio's Admin mode on Ubuntu: the only part that runs as administrator.
+#
+#   loudio-admin on            lets the person who asked clean without a password
+#   loudio-admin off           takes that back
+#   loudio-admin clean JOB...  downloads, logs, snaps, packages=NAME,NAME
+#
+# It takes the name of a job, never a command or a path, and looks for itself at
+# what it is about to remove. Another program can start it too, so every job
+# must be harmless whoever asks. Started through pkexec, which clears the
+# environment and sets PKEXEC_UID.
+set -u
+umask 022
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+LC_ALL=C.UTF-8
+DEBIAN_FRONTEND=noninteractive
+export PATH LC_ALL DEBIAN_FRONTEND
+
+RULES=/etc/polkit-1/rules.d
+STATE=/var/lib/loudio
+# The same names as NEEDED in src/work/admin.rs.
+NEEDED='ubuntu-desktop|ubuntu-minimal|ubuntu-standard|gnome-shell|gnome-session|gdm3|systemd|network-manager|sudo|apt|dpkg|snapd|loudio|libc6|xwayland|grub'
+
+[ "$(id -u)" = 0 ] || exit 1
+uid=${PKEXEC_UID:-}
+case $uid in
+'' | *[!0-9]*) exit 1 ;;
+esac
+user=$(id -un "$uid") || exit 1
+case $user in
+'' | *[!A-Za-z0-9._-]*) exit 1 ;;
+esac
+rule=$RULES/49-loudio-$uid.rules
+
+note() {
+	mkdir -p "$STATE" && printf '%s %s: %s\n' "$(date '+%Y-%m-%d %H:%M')" "$user" "$1" >>"$STATE/admin.log"
+}
+
+turn_on() {
+	[ -d "$RULES" ] || return 1
+	cat >"$rule.new" <<RULE || return 1
+// Made by Loudio's Admin mode. Turning it off in Loudio removes this file.
+polkit.addRule(function(action, subject) {
+    if (action.id == "io.github.sudsarkar13.loudio.admin.clean" &&
+        subject.user == "$user" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+RULE
+	mv -f "$rule.new" "$rule"
+}
+
+downloads() {
+	apt-get clean
+}
+
+logs() {
+	journalctl --vacuum-time=14d || return 1
+	# Never a log still written to, nor who signed in.
+	find /var/log -xdev -maxdepth 3 -type f -mmin +20160 \
+		\( -name '*.gz' -o -name '*.xz' -o -name '*.old' -o -name '*.[0-9]' -o -name '*.[0-9][0-9]' -o -name '*.[0-9][0-9][0-9]' \) \
+		! -name 'wtmp*' ! -name 'btmp*' ! -name 'lastlog*' ! -name 'audit*' ! -name 'faillog*' -delete || return 1
+	[ ! -d /var/crash ] || find /var/crash -xdev -maxdepth 3 -type f -mmin +1440 \
+		\( -name '*.crash' -o -name '*.upload' -o -name '*.uploaded' \) -delete
+}
+
+# Versions that are off while another version of the same Snap is in use.
+snaps() {
+	listed=$(snap list --all) || return 1
+	printf '%s\n' "$listed" | awk '
+		NR > 1 && NF >= 4 {
+			if (("," $NF ",") ~ /,disabled,/) old[++count] = $1 " " $3
+			else used[$1] = 1
+		}
+		END {
+			for (i = 1; i <= count; i++) {
+				split(old[i], snap, " ")
+				if ((snap[1] in used) && snap[1] ~ /^[a-z0-9_-]+$/ && snap[2] ~ /^x?[0-9]+$/) print old[i]
+			}
+		}' | while read -r name revision; do
+		snap remove "$name" --revision="$revision" </dev/null || exit 1
+	done
+}
+
+# Only while apt names the very packages the person saw, and none the system needs.
+packages() {
+	trial=$(apt-get -s autoremove) || return 1
+	! printf '%s\n' "$trial" | grep -q '^Inst ' || return 1
+	now=$(printf '%s\n' "$trial" | sed -n 's/^Remv \([^ ]*\).*/\1/p' | sort)
+	[ -n "$now" ] && [ "$now" = "$(printf '%s\n' "$1" | tr ',' '\n' | sort)" ] || return 1
+	! printf '%s\n' "$now" | grep -Eq "^($NEEDED)([:-].*)?\$" || return 1
+	apt-get -y autoremove
+}
+
+clean() {
+	[ $# -gt 0 ] || exit 2
+	for job; do
+		case $job in
+		downloads | logs | snaps) ;;
+		packages=*[!A-Za-z0-9.+:,-]* | packages=) exit 2 ;;
+		packages=*) ;;
+		*) exit 2 ;;
+		esac
+	done
+	for job; do
+		name=${job%%=*}
+		if "$name" "${job#*=}" >/dev/null 2>&1; then
+			note "cleaned $job"
+			echo "done:$name"
+		else
+			note "could not clean $job"
+			echo "failed:$name"
+		fi
+	done
+}
+
+case ${1:-} in
+on)
+	[ $# = 1 ] || exit 2
+	turn_on || exit 1
+	note 'turned Admin mode on'
+	exit 0
+	;;
+off)
+	[ $# = 1 ] || exit 2
+	rm -f "$rule" || exit 1
+	note 'turned Admin mode off'
+	exit 0
+	;;
+clean)
+	shift
+	clean "$@"
+	;;
+*) exit 2 ;;
+esac

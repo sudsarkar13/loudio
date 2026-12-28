@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 
+import { AdminModeRow } from "@/components/home/AdminModeRow";
 import { SettingGroup, SettingRow, Switch } from "@/components/home/parts";
 import { hasFullAccess, showFullAccess } from "@/lib/tauri";
 import type { AppSettings } from "@/lib/types";
@@ -28,7 +29,7 @@ const ABILITIES: Array<{ key: Ability; title: string; hint: string }> = [
 	{
 		key: "mayAdmin",
 		title: "Admin cleanups",
-		hint: "Downloaded install files, old logs and crash reports, old Snap versions and packages nothing needs. On Ubuntu for now. Your system asks for your password in its own window.",
+		hint: "Downloaded install files, old logs and crash reports, old Snap versions and packages nothing needs. On Ubuntu for now. Your system asks for your password in its own window, unless Admin mode is on.",
 	},
 ];
 
@@ -43,6 +44,7 @@ const STILL_ASKS = [
 
 const ALWAYS = [
 	"Loudio never sees, asks for or keeps your password.",
+	"As administrator, Loudio only does the admin cleanups on its own list, in Admin mode too. It runs no other command, and never touches accounts, passwords, the firewall, encryption, disks or start-up files.",
 	"Your Documents, Downloads, Desktop and other files of your own are never cleaned. A project's build folder is the one exception: its next build makes it again, and it goes only when you ask for it.",
 	"Sign-ins, saved passwords, history and bookmarks in your browsers stay.",
 	"A cache used in the last 10 minutes, or by a program that is open, is left alone.",
@@ -82,6 +84,7 @@ export function SafetySettings({ settings, onChange }: { settings: AppSettings; 
 						onChange={(lookAfter) => onChange({ lookAfter })}
 					/>
 				</SettingRow>
+				<AdminModeRow />
 				{looksAfter && fullAccess !== null ?
 					<SettingRow
 						title="Full Disk Access"

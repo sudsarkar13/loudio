@@ -2684,7 +2684,13 @@ A card still comes first for the Bin, recordings, models, packages, Force quit, 
 programs without letting them offer to save. It also comes when your message did not plainly ask, or when the model read
 a file or your notes in between. In Code, only a message about the computer counts: "clean up this function" is about the project.
 A Mac shows a **Full Disk Access** row, so macOS does not ask folder by folder. Ubuntu still asks for the password for
-what needs an administrator, once for each cleanup.
+what needs an administrator, once for each cleanup, unless Admin mode is on.
+
+**Admin mode** (Settings → Safety, off at first, on Ubuntu 24.04 or newer with the `.deb`) asks for the system's password
+once, when you turn it on. After that the admin cleanups need none: apt's downloaded install files, old logs and crash
+reports, old Snap versions, and packages nothing needs, which still get a card. Loudio does not keep the password. What
+gets the permission is a small helper that belongs to the administrator and knows only these four jobs. **What it did**
+opens its log. Turning it off, or removing Loudio, takes the permission back.
 
 ### Code
 

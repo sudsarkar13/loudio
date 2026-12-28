@@ -1,7 +1,8 @@
 //! Cleanups that need an administrator: a fixed list, Ubuntu's for now. Loudio
 //! finds what there is without any rights, the card shows it, and only then
 //! the system's own password window is asked for them. Loudio never sees the
-//! password, and the commands are built here, never by the model.
+//! password, and the commands are built here, never by the model. With Admin
+//! mode on, `admin_mode`'s helper does the same jobs without that window.
 
 use std::{
     fs,
@@ -13,11 +14,18 @@ use std::{
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 
+use super::admin_mode;
+
 const DAY_MS: u64 = 86_400_000;
 const KEEP_LOGS_DAYS: u64 = 14;
 /// Long enough for the person to find the password and for apt to finish.
 const LONGEST: Duration = Duration::from_secs(15 * 60);
 const MOST_FILES: usize = 400;
+/// What the desktop, the system or Loudio stands on.
+pub(super) const NEEDED: [&str; 16] = [
+    "ubuntu-desktop", "ubuntu-minimal", "ubuntu-standard", "gnome-shell", "gnome-session", "gdm3", "systemd", "network-manager",
+    "sudo", "apt", "dpkg", "snapd", "loudio", "libc6", "xwayland", "grub",
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "job", rename_all = "camelCase")]
@@ -93,6 +101,14 @@ impl Job {
         }
     }
 
+    /// The same for the helper, which finds the files and versions by itself.
+    fn for_helper(&self) -> String {
+        match self {
+            Job::Packages { names } => format!("packages={}", names.join(",")),
+            _ => self.id().into(),
+        }
+    }
+
     /// The same as a step of the script, which says how it went. Packages are
     /// removed only if apt still names the ones on the card.
     fn step(&self) -> String {
@@ -120,10 +136,16 @@ fn script(jobs: &[&Job]) -> String {
     format!("export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive\n{}", steps.join("\n"))
 }
 
-/// Runs the jobs after one password window. Returns the ids that went through.
+/// Runs the jobs after one password window, or none with Admin mode on.
+/// Returns the ids that went through.
 pub async fn run(jobs: &[&Job]) -> Result<Vec<String>> {
+    let arguments: Vec<String> = if tokio::task::spawn_blocking(admin_mode::is_on).await? {
+        [admin_mode::HELPER.into(), "clean".into()].into_iter().chain(jobs.iter().map(|job| job.for_helper())).collect()
+    } else {
+        vec!["/bin/sh".into(), "-c".into(), script(jobs)]
+    };
     let child = tokio::process::Command::new("/usr/bin/pkexec")
-        .args(["/bin/sh", "-c", &script(jobs)])
+        .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -151,6 +173,8 @@ pub fn find(now_ms: u64) -> Vec<Found> {
     if !can_ask || std::env::var_os("SNAP").is_some() {
         return Vec::new();
     }
+    // For the words on the list and the card.
+    admin_mode::is_on();
     [downloads(Path::new("/var/cache/apt/archives")), logs(now_ms), snaps(), packages()].into_iter().flatten().collect()
 }
 
@@ -282,10 +306,6 @@ fn packages() -> Option<Found> {
 /// The packages in apt's own trial run. Nothing if it would also install
 /// something, or take away what the desktop, the system or Loudio stands on.
 fn unneeded(trial: &str) -> Option<Vec<String>> {
-    const NEEDED: [&str; 16] = [
-        "ubuntu-desktop", "ubuntu-minimal", "ubuntu-standard", "gnome-shell", "gnome-session", "gdm3", "systemd", "network-manager",
-        "sudo", "apt", "dpkg", "snapd", "loudio", "libc6", "xwayland", "grub",
-    ];
     if trial.lines().any(|line| line.starts_with("Inst ")) {
         return None;
     }
@@ -343,6 +363,7 @@ mod tests {
         // Checked again as an administrator, in one order.
         assert!(all.contains("= \"a b \" ] && apt-get -y autoremove"));
         assert_eq!(went_through("done:downloads\nfailed:snaps\ndone:packages\n"), ["downloads", "packages"]);
+        assert_eq!([&Job::Downloads, &snaps, &packages].map(|job| job.for_helper()), ["downloads", "snaps", "packages=b,a"]);
         assert_eq!(by_hand(&[&Job::Downloads, &snaps]), "sudo apt-get clean\nsudo snap remove core20 --revision=2922");
     }
 

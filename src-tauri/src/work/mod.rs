@@ -2,6 +2,7 @@
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod admin;
+mod admin_mode;
 mod aloud;
 mod builds;
 mod browsing;
@@ -216,6 +217,21 @@ pub fn computer_warnings() -> Vec<warn::Warning> {
 pub async fn computer_full_access(app: AppHandle) -> Option<bool> {
     let home = app.path().home_dir().ok()?;
     cfg!(target_os = "macos").then(|| computer::has_full_access(&home))
+}
+
+#[tauri::command]
+pub async fn admin_mode() -> Result<admin_mode::Mode, String> {
+    tokio::task::spawn_blocking(admin_mode::now).await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn admin_mode_turn(on: bool) -> Result<(), String> {
+    admin_mode::turn(on).await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn admin_mode_show_log() -> Result<(), String> {
+    admin_mode::show_log().map_err(|error| error.to_string())
 }
 
 /// Opens Full Disk Access in System Settings, where the person switches Loudio on.
