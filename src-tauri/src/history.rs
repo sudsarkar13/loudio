@@ -72,7 +72,7 @@ pub fn record_dictation(app: &AppHandle, text: &str) {
         // A full stop in front ended the sentence it was dictated after.
         let text = text.strip_prefix(". ").unwrap_or(text);
         if let Err(error) = add(app, "dictation", text, None, None) {
-            eprintln!("Could not save the dictation to history: {error:#}");
+            crate::diagnostics::say(app, "error", "history", format!("A dictation was not saved: {error:#}"), serde_json::Value::Null);
         }
     }
 }

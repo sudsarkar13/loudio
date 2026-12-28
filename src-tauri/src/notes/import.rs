@@ -96,8 +96,9 @@ pub async fn import(app: &AppHandle, file: &Path) -> Result<Note> {
     let (pieces_tx, pieces_rx) = mpsc::sync_channel::<(Source, Piece)>(2);
     let reader_app = app.clone();
     thread::spawn(move || {
-        if let Err(error) = read_pieces(&kept, &pieces_tx) {
-            log(&reader_app, "error", format!("Reading a recording stopped: {error:#}"), serde_json::Value::Null);
+        match read_pieces(&kept, &pieces_tx) {
+            Ok(_) => log(&reader_app, "info", "A recording was read".into(), serde_json::Value::Null),
+            Err(error) => log(&reader_app, "error", format!("Reading a recording stopped: {error:#}"), serde_json::Value::Null),
         }
     });
     let app = app.clone();

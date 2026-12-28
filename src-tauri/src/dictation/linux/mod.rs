@@ -359,6 +359,7 @@ fn type_edit(app: &AppHandle, edit: Edit) {
         Edit::Changed { text, message } => {
             let now = field::now();
             if let Err(error) = app.state::<Service>().link.paste(app, text.clone(), false, 0) {
+                log(app, "error", format!("Could not edit the selection: {error}"));
                 return show_error(error);
             }
             now.typed(&text);
@@ -447,6 +448,7 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
                     shared.current_job.fetch_add(1, Ordering::SeqCst);
                     machine.reset();
                     give_up_at = None;
+                    log(app, "error", "A dictation took too long and was given up".into());
                     show_error("This is taking long. You can dictate again.".into());
                 }
             }
@@ -563,7 +565,10 @@ fn deliver(
     if let Some(edit) = outcome.as_ref().ok().and_then(|text| edit_selection(app, text, selected, editing)) {
         match edit {
             Ok(edit) => type_edit(app, edit),
-            Err(message) => show_error(message),
+            Err(message) => {
+                log(app, "warn", format!("Could not edit the selection: {message}"));
+                show_error(message);
+            }
         }
         return;
     }
@@ -641,6 +646,8 @@ fn transcribe(
     let settings = settings_path(app)
         .and_then(|path| AppSettings::load_or_default(&path))
         .map_err(|error| format!("{error}"));
+    let tone = settings.as_ref().map(|settings| settings.cleanup_level.clone()).unwrap_or_default();
+    let started = Instant::now();
     let result = settings.and_then(|mut settings| {
         if password {
             // Reworded by the model it would be the wrong password, and its
@@ -661,6 +668,7 @@ fn transcribe(
     let _ = std::fs::remove_file(&path);
 
     let response = result?;
+    crate::hindsight::dictated(app, clip.samples.len() as u64 / 16, started.elapsed().as_millis() as u64, &response, &tone);
     let text = response.text;
     if text.trim().is_empty() {
         Err("Nothing was recognised.".into())

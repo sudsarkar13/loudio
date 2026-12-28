@@ -75,6 +75,7 @@ fn go(app: AppHandle, id: String, mut stopping: watch::Receiver<bool>) {
     tauri::async_runtime::spawn(async move {
         let ended = Ended(app.clone(), id.clone());
         if let Err(error) = engine::run(&app, &id, &mut stopping).await {
+            engine::note_no_answer(&app, &id, &format!("{error:#}"));
             let _ = chats::update(&app, &id, |chat| chat.messages.push(engine::problem(&text_error(error))));
         }
         drop(ended);
@@ -183,6 +184,7 @@ fn say(
     });
     match said {
         Ok(chat) => {
+            engine::note_asked(app, &chat, None);
             go(app.clone(), chat.id.clone(), stopping);
             Ok(chat)
         }
@@ -321,7 +323,14 @@ pub async fn chats_pin(app: AppHandle, id: String, message: usize) -> Result<Ope
 /// should read it itself.
 #[tauri::command]
 pub async fn read_aloud(app: AppHandle, text: String) -> Result<bool, String> {
-    aloud::read(&app, &text, None).await.map_err(text_error)
+    let read = aloud::read(&app, &text, None).await;
+    match &read {
+        Ok(true) => crate::diagnostics::say(&app, "info", "read-aloud", "Read an answer", serde_json::Value::Null),
+        // The page reads it with the system's voice.
+        Ok(false) => {}
+        Err(error) => crate::diagnostics::say(&app, "warn", "read-aloud", format!("An answer was not read: {error:#}"), serde_json::Value::Null),
+    }
+    read.map_err(text_error)
 }
 
 #[tauri::command(async)]
@@ -347,7 +356,9 @@ pub fn voice_status(app: AppHandle) -> voice::Status {
 /// Downloads Loudio's voice; progress arrives as voice events.
 #[tauri::command]
 pub async fn voice_install(app: AppHandle) -> Result<(), String> {
-    voice::install(&app).await.map_err(text_error)
+    let result = voice::install(&app).await;
+    crate::hindsight::fetched(&app, "download", "the voice", &result);
+    result.map_err(text_error)
 }
 
 #[tauri::command]
@@ -524,7 +535,16 @@ pub async fn servers_list(app: AppHandle, project: String) -> Result<servers::Se
 #[tauri::command]
 pub async fn servers_start(app: AppHandle, project: String, name: String) -> Result<(), String> {
     let known = projects::get(&app, &project).map_err(text_error)?;
-    servers::start(&app, &project, known.path.as_ref(), &name).await.map_err(text_error)
+    let started = servers::start(&app, &project, known.path.as_ref(), &name).await;
+    match &started {
+        Ok(()) => crate::diagnostics::say(&app, "info", "servers", "A server started", serde_json::Value::Null),
+        // One that starts and then ends is the project's own matter.
+        Err(error) => {
+            let why = serde_json::json!({ "detail": error.root_cause().to_string() });
+            crate::diagnostics::say(&app, "warn", "servers", "A server did not start", why);
+        }
+    }
+    started.map_err(text_error)
 }
 
 #[tauri::command]

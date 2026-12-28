@@ -190,6 +190,7 @@ pub fn start(app: &AppHandle) {
         return;
     }
     let app = app.clone();
+    let logs = app.clone();
     tauri::async_runtime::spawn(async move {
         let built = async {
             connection::Builder::session()?
@@ -202,7 +203,8 @@ pub fn start(app: &AppHandle) {
         let connection = match built {
             Ok(connection) => connection,
             Err(error) => {
-                eprintln!("The Bar's service could not start: {error}");
+                let message = format!("The Bar's service could not start: {error}");
+                crate::diagnostics::say(&logs, "error", "bar", message, serde_json::Value::Null);
                 return;
             }
         };

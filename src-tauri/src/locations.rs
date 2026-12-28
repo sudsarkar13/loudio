@@ -62,6 +62,7 @@ pub async fn all(app: &AppHandle) -> Vec<Location> {
         entry("models-dir", "Models", "The speech and rewriting models", runtime.as_ref().map(|dir| dir.join("models"))),
         entry("speakers", "Speaker labels", "The engine and models that tell voices apart", runtime.as_ref().map(|dir| dir.join("speakers"))),
         entry("logs", "Logs", "What Loudio did, to find out what went wrong; it can include a fixed word or a failed summary", crate::diagnostics::logs_dir(app).ok()),
+        entry("hindsight", "Hindsight", "What went wrong and how often, without any of your words; it stays on this computer", data.as_ref().map(|dir| dir.join("hindsight"))),
         entry("work", "Working files", "Recordings while they are turned into text, deleted right after", work_dir(app).ok()),
         entry("ffmpeg", "FFmpeg", "Converts audio files", ffmpeg),
         entry("whisper-cpp", "whisper.cpp", "The speech-to-text engine", whisper),

@@ -34,7 +34,10 @@ pub fn load_settings(app: tauri::AppHandle) -> Result<Option<AppSettings>, Strin
 pub fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<(), String> {
     let path = settings_path(&app).map_err(|e| e.to_string())?;
     let content = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    fs::write(path, content).map_err(|e| e.to_string())?;
+    fs::write(path, content).map_err(|e| {
+        crate::diagnostics::say(&app, "error", "settings", format!("The settings could not be saved: {e}"), serde_json::Value::Null);
+        e.to_string()
+    })?;
     // The dictation switch takes effect as soon as it is saved.
     crate::dictation::apply_settings(&app, &settings);
     crate::rewrite::apply_settings(&app, &settings);
@@ -87,7 +90,10 @@ pub async fn models_install(app: tauri::AppHandle, id: String) -> Result<(), Str
     let install = crate::model_info::install(&app, &id);
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     let install = crate::download::pause::named(id.clone(), install);
-    install.await.map_err(|e| format!("{e:#}"))
+    let result = install.await;
+    #[cfg(desktop)]
+    crate::hindsight::fetched(&app, "download", &id, &result);
+    result.map_err(|e| format!("{e:#}"))
 }
 
 /// Pauses a download started from the app. What arrived is kept.
@@ -158,7 +164,10 @@ pub async fn rewrite_status(app: tauri::AppHandle) -> crate::rewrite::RewriteSta
 
 #[tauri::command]
 pub async fn rewrite_install_engine(app: tauri::AppHandle) -> Result<(), String> {
-    crate::rewrite::install_engine(&app).await.map_err(|e| format!("{e:#}"))
+    let result = crate::rewrite::install_engine(&app).await;
+    #[cfg(desktop)]
+    crate::hindsight::fetched(&app, "download", "llama.cpp", &result);
+    result.map_err(|e| format!("{e:#}"))
 }
 
 #[tauri::command]
@@ -169,7 +178,10 @@ pub async fn rewrite_download_model(app: tauri::AppHandle) -> Result<(), String>
         format!("rewrite:{}", crate::rewrite::chosen_model(&app).id),
         download,
     );
-    download.await.map_err(|e| format!("{e:#}"))?;
+    let result = download.await;
+    #[cfg(desktop)]
+    crate::hindsight::fetched(&app, "download", crate::rewrite::chosen_model(&app).id, &result);
+    result.map_err(|e| format!("{e:#}"))?;
     // A rewriting tone may already be chosen: load the model now.
     if let Ok(settings) = settings_path(&app).and_then(|path| AppSettings::load_or_default(&path)) {
         crate::rewrite::apply_settings(&app, &settings);
@@ -504,6 +516,17 @@ pub async fn transcribe_file_to_history(
     app: tauri::AppHandle,
     audio_path: String,
 ) -> Result<crate::history::HistoryEntry, String> {
+    let result = file_to_history(app.clone(), audio_path).await;
+    match &result {
+        Ok(_) => crate::diagnostics::say(&app, "info", "files", "Transcribed a file", serde_json::Value::Null),
+        Err(error) => {
+            crate::diagnostics::say(&app, "error", "files", "A file could not be transcribed", serde_json::json!({ "detail": error }));
+        }
+    }
+    result
+}
+
+async fn file_to_history(app: tauri::AppHandle, audio_path: String) -> Result<crate::history::HistoryEntry, String> {
     let settings = settings_path(&app)
         .and_then(|path| AppSettings::load_or_default(&path))
         .map_err(|e| format!("{e:#}"))?;
@@ -590,6 +613,8 @@ pub async fn transcribe_audio(
             Ok(value)
         }
         Err(primary_err) => {
+            let reason = serde_json::json!({ "detail": primary_err.to_string() });
+            crate::diagnostics::say(&app, "warn", "transcribe", "The speech engine failed", reason);
             emit_transcription_progress(
                 &app,
                 None,

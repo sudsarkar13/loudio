@@ -237,7 +237,14 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
     if current().is_some() {
         return Err(anyhow!("Notes are already being taken."));
     }
+    let started = begin(app).await;
+    if let Err(error) = &started {
+        log(app, "error", format!("Notes could not start: {error:#}"), serde_json::Value::Null);
+    }
+    started
+}
 
+async fn begin(app: &AppHandle) -> Result<Note> {
     // Linux needs no permission: the computer's sound can be recorded if the
     // recorder is installed.
     #[cfg(target_os = "linux")]
@@ -299,6 +306,7 @@ pub async fn start(app: &AppHandle) -> Result<Note> {
                 thread::spawn(move || record(&app, source, &microphone, manager, stop, tx, keep));
             }
             Err(error) => {
+                log(app, "error", format!("Recording {} did not start: {error:#}", source.name()), serde_json::Value::Null);
                 note.problem = Some(format!(
                     "{} could not be recorded: {error}",
                     if source == Source::You { "Your microphone" } else { "The call's sound" }
@@ -627,7 +635,10 @@ async fn transcribe_all(
         note.problem = Some(format!("{error:#}"));
     }
     note.status = "done".into();
-    let _ = store::save_if_kept(app, &note);
+    match store::save_if_kept(app, &note) {
+        Ok(_) => log(app, "info", "A note was finished".into(), serde_json::Value::Null),
+        Err(error) => log(app, "error", format!("A note was not saved: {error:#}"), serde_json::Value::Null),
+    }
 }
 
 /// Deletes the sound and names written for a note that is gone.
@@ -653,7 +664,10 @@ async fn label_speakers(app: &AppHandle, note: &mut Note) {
         note.status = "labelling".into();
         let _ = store::save(app, note);
         match speakers::diarize(app, &path, None).await {
-            Ok(found) => turns = found,
+            Ok(found) => {
+                log(app, "info", "Speakers were told apart".into(), serde_json::Value::Null);
+                turns = found;
+            }
             Err(error) => {
                 log(app, "warn", format!("Speakers were not told apart: {error:#}"), serde_json::Value::Null);
                 note.problem = Some(format!("Speakers could not be told apart: {error:#}"));
@@ -990,7 +1004,9 @@ pub fn notes_speakers_status(app: AppHandle) -> SpeakersStatus {
 
 #[tauri::command]
 pub async fn notes_speakers_install(app: AppHandle) -> Result<(), String> {
-    speakers::install(&app).await.map_err(text_error)
+    let result = speakers::install(&app).await;
+    crate::hindsight::fetched(&app, "download", "speaker labels", &result);
+    result.map_err(text_error)
 }
 
 /// Names one of the others on the call; an empty name goes back to

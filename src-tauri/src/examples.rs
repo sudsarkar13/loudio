@@ -79,9 +79,11 @@ pub fn record_dictation(app: &AppHandle, said: &str, written: &str) {
         prune(examples, MAX_EXAMPLES);
         Ok(())
     });
-    if let Err(error) = saved {
-        eprintln!("Could not keep the example: {error:#}");
-    }
+    let (level, message) = match saved {
+        Ok(_) => ("info", "Kept an example".to_string()),
+        Err(error) => ("error", format!("Could not keep the example: {error:#}")),
+    };
+    crate::diagnostics::say(app, level, "examples", message, serde_json::Value::Null);
 }
 
 /// Newest first.

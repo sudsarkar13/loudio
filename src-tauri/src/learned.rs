@@ -37,6 +37,13 @@ pub fn remember(app: &AppHandle, candidate: &CorrectionCandidate) {
     };
     crate::vocabulary::merge_learned(&mut settings.learned_terms, &candidate.heard, &candidate.intended);
     let terms = settings.learned_terms.clone();
+    let language = settings.language.clone();
+    // A model of the person's own can be a place on the disk.
+    let model = match settings.custom_model.as_deref().map(str::trim).filter(|model| !model.is_empty()) {
+        Some(own) if own.contains(['/', '\\']) => "another model".to_string(),
+        Some(named) => named.to_string(),
+        None => settings.profile_id.clone(),
+    };
     let hits = terms
         .iter()
         .find(|term| term.heard.eq_ignore_ascii_case(&candidate.heard))
@@ -52,6 +59,7 @@ pub fn remember(app: &AppHandle, candidate: &CorrectionCandidate) {
                 "heard": candidate.heard,
                 "intended": candidate.intended,
                 "hits": hits,
+                "with": format!("{language}, {model}"),
                 "error": saved.as_ref().err(),
             }),
         },

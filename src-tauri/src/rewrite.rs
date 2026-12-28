@@ -458,7 +458,7 @@ fn model_path(app: &AppHandle) -> Result<PathBuf> {
     Ok(dir.join(chosen_model(app).file))
 }
 
-fn model_ready(app: &AppHandle) -> bool {
+pub fn model_ready(app: &AppHandle) -> bool {
     model_path(app).is_ok_and(|path| is_whole(&path, chosen_model(app).bytes))
 }
 
@@ -804,11 +804,21 @@ pub fn wake(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(error) = ensure_started(&app).await {
-            eprintln!("The rewrite model did not start: {error:#}");
+            did_not_start(&app, &error);
         }
         WAKING.store(false, Ordering::SeqCst);
     });
 }
+
+fn did_not_start(app: &AppHandle, error: &anyhow::Error) {
+    // Not downloaded, or replaced by another meanwhile: nothing failed.
+    if !model_ready(app) || error.to_string() == OTHER_CHOSEN {
+        return;
+    }
+    crate::diagnostics::say(app, "error", "rewrite", format!("The model did not start: {error:#}"), serde_json::Value::Null);
+}
+
+const OTHER_CHOSEN: &str = "Another rewrite model was chosen while this one loaded";
 
 /// The port of a ready model. One being woken for this dictation is waited
 /// for a little; any other is not.
@@ -843,7 +853,7 @@ pub fn apply_settings(app: &AppHandle, settings: &AppSettings) {
     tauri::async_runtime::spawn(async move {
         if wanted {
             if let Err(error) = ensure_started(&app).await {
-                eprintln!("The rewrite model did not start: {error:#}");
+                did_not_start(&app, &error);
             }
         } else {
             stop().await;
@@ -1018,7 +1028,7 @@ async fn wait_until_healthy(port: u16) -> Result<()> {
         }
         // Stopped, or another model was chosen: this one will never answer.
         if SERVER.lock().await.as_ref().is_none_or(|server| server.port != port) {
-            return Err(anyhow!("Another rewrite model was chosen while this one loaded"));
+            return Err(anyhow!(OTHER_CHOSEN));
         }
         tokio::time::sleep(Duration::from_millis(400)).await;
     }
@@ -1092,7 +1102,14 @@ pub async fn rewrite(app: &AppHandle, text: &str, style: Style, before: Option<&
         });
         return None;
     };
-    rewrite_on(port, text, style, before).await.ok().flatten()
+    let done = rewrite_on(port, text, style, before).await;
+    let with = serde_json::json!({ "with": format!("{style:?} with {}", chosen_model(app).id) });
+    match &done {
+        Ok(Some(_)) => crate::diagnostics::say(app, "info", "rewrite", "Rewrote a dictation", with),
+        Ok(None) => crate::diagnostics::say(app, "info", "rewrite", "A rewrite was thrown away", with),
+        Err(error) => crate::diagnostics::say(app, "warn", "rewrite", format!("A rewrite failed: {error:#}"), with),
+    }
+    done.ok().flatten()
 }
 
 /// `Ok(None)`: nothing was rewritten. An error only when that was the cause.

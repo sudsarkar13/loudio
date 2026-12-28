@@ -245,6 +245,15 @@ pub async fn summarize(app: &AppHandle, note: &mut Note) -> Result<()> {
         ));
     }
 
+    let written = write(app, note, text).await;
+    match &written {
+        Ok(()) => crate::diagnostics::say(app, "info", "notes", "A summary was written", serde_json::Value::Null),
+        Err(error) => crate::diagnostics::say(app, "warn", "notes", format!("No summary was written: {error:#}"), serde_json::Value::Null),
+    }
+    written
+}
+
+async fn write(app: &AppHandle, note: &mut Note, text: String) -> Result<()> {
     let pieces = parts(&text);
     let material = if pieces.len() == 1 {
         text

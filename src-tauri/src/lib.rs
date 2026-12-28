@@ -15,6 +15,8 @@ mod download;
 mod embedded_engine;
 mod diagnostics;
 mod examples;
+#[cfg(desktop)]
+mod hindsight;
 mod history;
 mod install_progress;
 mod dictation;
@@ -181,6 +183,10 @@ pub fn run() {
                     source.display()
                 );
             }
+
+            // Before the parts that can fail.
+            #[cfg(desktop)]
+            hindsight::start(app.handle());
 
             // Before anything looks for a tool.
             #[cfg(windows)]
@@ -510,6 +516,8 @@ pub fn run() {
                 // next start resumes into.
                 crate::download::stop_all();
                 crate::rewrite::stop_now();
+                #[cfg(desktop)]
+                crate::hindsight::quit(_app_handle);
                 #[cfg(desktop)]
                 crate::work::servers::stop_all();
                 // The voice would go on reading after Loudio is gone.

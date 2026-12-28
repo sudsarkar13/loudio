@@ -12,7 +12,8 @@
 use std::{
     fs::{self, OpenOptions},
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
+    sync::Mutex,
 };
 
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,9 @@ use crate::paths::app_data_dir;
 /// Rotate once the live file passes this. Two generations are kept, so the log
 /// costs at most ~4 MB and still spans many sessions.
 const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
+
+/// Two threads writing at once would mix their lines, or both move the file away.
+static WRITING: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiagnosticEvent {
@@ -46,7 +50,7 @@ fn log_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(logs_dir(app)?.join("loudio.log"))
 }
 
-fn rotate_if_needed(path: &PathBuf) {
+fn rotate_if_needed(path: &Path) {
     let too_big = fs::metadata(path).map(|meta| meta.len() > MAX_LOG_BYTES).unwrap_or(false);
     if !too_big {
         return;
@@ -59,9 +63,19 @@ fn rotate_if_needed(path: &PathBuf) {
 /// Appends one event. Never returns an error to the caller — logging must not
 /// be able to break the thing it is observing.
 pub fn record(app: &tauri::AppHandle, event: &DiagnosticEvent) {
-    let Ok(path) = log_path(app) else { return };
-    rotate_if_needed(&path);
+    #[cfg(desktop)]
+    crate::hindsight::hear(app, event);
+    if let Ok(path) = log_path(app) {
+        append(&path, event);
+    }
+}
 
+/// `record`, for an event of the code's own.
+pub fn say(app: &tauri::AppHandle, level: &str, scope: &str, message: impl Into<String>, fields: serde_json::Value) {
+    record(app, &DiagnosticEvent { level: level.into(), scope: scope.into(), message: message.into(), fields });
+}
+
+fn append(path: &Path, event: &DiagnosticEvent) {
     let line = serde_json::json!({
         "ts": chrono::Utc::now().to_rfc3339(),
         "level": event.level,
@@ -70,8 +84,11 @@ pub fn record(app: &tauri::AppHandle, event: &DiagnosticEvent) {
         "fields": event.fields,
     });
 
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
-        let _ = writeln!(file, "{line}");
+    let _one = WRITING.lock().unwrap_or_else(|broken| broken.into_inner());
+    rotate_if_needed(path);
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        // In one piece: `writeln!` with the value itself writes each comma on its own.
+        let _ = file.write_all(format!("{line}\n").as_bytes());
     }
 }
 
@@ -143,4 +160,35 @@ pub fn reveal_diagnostics_logs(app: tauri::AppHandle) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_written_at_once_stay_whole() {
+        let dir = std::env::temp_dir().join(format!("loudio-log-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("loudio.log");
+        std::thread::scope(|scope| {
+            for writer in 0..8 {
+                let path = &path;
+                scope.spawn(move || {
+                    for line in 0..100 {
+                        append(path, &DiagnosticEvent {
+                            level: "info".into(),
+                            scope: "test".into(),
+                            message: "Many fields, as the microphone's".into(),
+                            fields: serde_json::json!({ "writer": writer, "line": line, "list": [1, 2, 3], "more": { "a": null } }),
+                        });
+                    }
+                });
+            }
+        });
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text.lines().count(), 800);
+        assert!(text.lines().all(|line| serde_json::from_str::<serde_json::Value>(line).is_ok()));
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

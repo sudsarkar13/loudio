@@ -917,6 +917,8 @@ pub async fn install_readiness_item(app: AppHandle, id: String) -> Result<Readin
         Ok(check)
     });
 
+    #[cfg(desktop)]
+    crate::hindsight::fetched(&app, "setup", &id, &result);
     match result {
         Ok(check) => {
             emit_progress(&app, &id, 100, "Done.", true, false);

@@ -2,7 +2,29 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         copy_microsoft_files();
     }
+    write_feature_rows();
     tauri_build::build()
+}
+
+/// What Loudio can do, and on which system, for Hindsight: the table in section 2
+/// of the Feature guide, a line for each row with its cells between tabs.
+fn write_feature_rows() {
+    use std::{env, fs, path::Path};
+
+    let guide = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../docs/FEATURE_GUIDE.md");
+    println!("cargo:rerun-if-changed={}", guide.display());
+    println!("cargo:rerun-if-changed=build.rs");
+    let text = fs::read_to_string(&guide).unwrap_or_else(|error| panic!("{}: {error}", guide.display()));
+    let rows: String = text
+        .lines()
+        .skip_while(|line| !line.starts_with("## 2. "))
+        .skip_while(|line| !line.starts_with("| :--"))
+        .skip(1)
+        .take_while(|line| line.starts_with('|'))
+        .map(|line| line.trim_matches('|').split('|').map(str::trim).collect::<Vec<_>>().join("\t") + "\n")
+        .collect();
+    assert!(!rows.is_empty(), "section 2 of the Feature guide has no table");
+    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("feature_rows.tsv"), rows).unwrap();
 }
 
 /// whisper.cpp, llama.cpp and the rest need files of Microsoft's C++ compiler

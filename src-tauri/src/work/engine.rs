@@ -280,6 +280,30 @@ fn cleans(chat: &Chat, cares: bool) -> bool {
     (chat.area == Area::Chat || cares) && chat.mode != Mode::Plan && !chat.browser
 }
 
+/// Tells Hindsight that a message got no proper answer.
+pub fn note_no_answer(app: &AppHandle, id: &str, why: &str) {
+    // Nothing failed where no model is downloaded yet.
+    if !crate::rewrite::model_ready(app) {
+        return;
+    }
+    let area = chats::load(app, id).map_or(Area::Chat, |chat| chat.area);
+    crate::diagnostics::say(app, "warn", scope(area), "No answer", json!({ "detail": why, "chat": id }));
+}
+
+/// Tells Hindsight what the person wrote, or how it was answered.
+pub fn note_asked(app: &AppHandle, chat: &Chat, answer: Option<&str>) {
+    let last = chat.messages.iter().rev().find_map(|message| if let Message::User { text, at_ms, .. } = message { Some((text, *at_ms)) } else { None });
+    let Some((text, at_ms)) = last else { return };
+    let is_chat = chat.area == Area::Chat;
+    match answer {
+        None => crate::hindsight::asked(app, &chat.id, is_chat, at_ms, text),
+        Some(answer) if [STILL_NOT_DONE, NO_NOTE_CHANGED].contains(&answer) => {
+            crate::diagnostics::say(app, "warn", scope(chat.area), "Nothing was done", json!({ "chat": chat.id }));
+        }
+        Some(answer) => crate::hindsight::answered(app, &chat.id, is_chat, at_ms, text, answer),
+    }
+}
+
 /// The person's last message.
 fn last_said(chat: &Chat) -> &str {
     let said = chat.messages.iter().rev().find_map(|message| if let Message::User { text, .. } = message { Some(text.as_str()) } else { None });
@@ -669,6 +693,68 @@ fn make_change(app: &AppHandle, chat: &str, step: &str, root: &Path, made: &Befo
 
 /// `shown` is what the person saw when they said yes, or `None` before that.
 async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, shown: Option<&str>) -> Outcome {
+    let outcome = carry_out(app, chat, root, call, shown).await;
+    notice(app, chat, call, &outcome);
+    outcome
+}
+
+/// Tells Hindsight how a step went. What the person decided is no failure.
+fn notice(app: &AppHandle, chat: &Chat, call: &ToolCall, outcome: &Outcome) {
+    let feature = feature_of(&call.name, chat.area);
+    let given = serde_json::from_str(&call.arguments).unwrap_or(Value::Null);
+    match outcome.status {
+        StepStatus::Done => crate::hindsight::step(app, feature, &chat.id, &call.name, &given, None),
+        StepStatus::Failed if outcome.still_open.is_empty() => {
+            if let Some((tool, why)) = failure_of(&call.name, &outcome.result) {
+                crate::hindsight::step(app, feature, &chat.id, tool, &given, Some(&why));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The feature a tool belongs to, as Hindsight knows it.
+fn feature_of(tool: &str, area: Area) -> &'static str {
+    match tool {
+        computer::TOOL | clean::TOOL | clean::COMPUTER_TOOL | stop::TOOL => "computer",
+        _ if browsing::is_tool(tool) => "browser",
+        _ if memory::is_tool(tool) => "memory",
+        _ => scope(area),
+    }
+}
+
+fn scope(area: Area) -> &'static str {
+    if area == Area::Chat { "chat" } else { "code" }
+}
+
+/// The tool and why it failed, without the names of programs and folders, or
+/// `None` where the person or their settings said no.
+fn failure_of<'a>(tool: &'a str, result: &str) -> Option<(&'a str, String)> {
+    let why = result.strip_prefix("Error: ").unwrap_or(result);
+    if why.contains("turned off in Settings") || why.contains("the password window was closed") {
+        return None;
+    }
+    if why == NO_SUCH_TOOL {
+        // The name is the model's own invention.
+        return Some(("a tool that is not there", String::new()));
+    }
+    let why = if let Some(left) = why.strip_prefix("Nothing was cleaned.") {
+        let last = left.trim_end_matches('.');
+        let reason = last.strip_suffix(')').and_then(|last| last.rsplit_once(" (")).or_else(|| last.rsplit_once(", which "));
+        reason.map(|(_, reason)| reason).unwrap_or_default()
+    } else if tool == stop::TOOL && why.ends_with("could not be ended.") {
+        "could not be ended"
+    } else if tool == stop::TOOL {
+        why.split_once(": ").map_or(why, |(_, why)| why)
+    } else {
+        why
+    };
+    Some((tool, why.to_string()))
+}
+
+const NO_SUCH_TOOL: &str = "There is no such tool now.";
+
+async fn carry_out(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, shown: Option<&str>) -> Outcome {
     let allowed = shown.is_some();
     let arguments: Value = match serde_json::from_str(if call.arguments.trim().is_empty() { "{}" } else { &call.arguments }) {
         Ok(arguments) => arguments,
@@ -676,7 +762,7 @@ async fn use_tool(app: &AppHandle, chat: &Chat, root: &Path, call: &ToolCall, sh
     };
     // Only what it was offered: a plan changes nothing, whatever is asked.
     if !tools(chat, memory::learning(app), May::now(app).cares).iter().any(|tool| tool["function"]["name"] == call.name.as_str()) {
-        return Outcome::failed(format!("Tried {}", call.name), "There is no such tool now.");
+        return Outcome::failed(format!("Tried {}", call.name), NO_SUCH_TOOL);
     }
     let may = May::now(app);
     if let Some(why) = may.refuses(&call.name) {
@@ -1162,6 +1248,10 @@ pub fn undo(app: &AppHandle, id: &str, step: &str) -> Result<Chat> {
         Message::Step { id, tool, status: StepStatus::Done, change, .. } if id == step => Some((tool.as_str(), change.is_some())),
         _ => None,
     });
+    let made = chat.messages.iter().find_map(|message| match message {
+        Message::Step { id, tool, at_ms, .. } if id == step => Some((tool.as_str(), *at_ms)),
+        _ => None,
+    });
     let said = match done {
         Some((tool, _)) if memory::is_tool(tool) => {
             memory::put_back(app, &chats::before(app, id, step)?)?;
@@ -1177,6 +1267,9 @@ pub fn undo(app: &AppHandle, id: &str, step: &str) -> Result<Chat> {
         }
         _ => return Err(anyhow!("There is nothing to undo here.")),
     };
+    if let Some((tool, at_ms)) = made {
+        crate::hindsight::undone(app, feature_of(tool, chat.area), id, tool, at_ms);
+    }
     chats::update(app, id, |chat| {
         set_step(chat, step, |status, result, _| {
             *status = StepStatus::Undone;
@@ -1504,6 +1597,9 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
             chat = chats::load(app, id)?;
             // A note that was plainly asked for has Loudio's own answer.
             if chat.is_waiting() || matches!(chat.messages.last(), Some(Message::Assistant { .. })) {
+                if let (false, Some(Message::Assistant { text, .. })) = (chat.is_waiting(), chat.messages.last()) {
+                    note_asked(app, &chat, Some(text));
+                }
                 return Ok(());
             }
         }
@@ -1656,12 +1752,20 @@ pub async fn run(app: &AppHandle, id: &str, stopping: &mut watch::Receiver<bool>
             if chat.browser {
                 crate::browser::rest(app).await;
             }
+            if nothing {
+                note_no_answer(app, id, "The model gave no answer");
+            } else if is_last && turn.cut {
+                note_no_answer(app, id, "The answer was too long");
+            } else if !turn.stopped && !chat.is_waiting() {
+                note_asked(app, &chat, Some(if is_last { &turn.text } else { "" }));
+            }
             return Ok(());
         }
         if repeated > 5 || (repeated > 1 && !chat.browser) || round + 1 == most_rounds {
             break;
         }
     }
+    note_no_answer(app, id, "The model went round in circles");
     chats::update(app, id, |chat| {
         chat.messages.push(problem("The model went round in circles, so Loudio stopped it. Try a smaller step."));
     })?;

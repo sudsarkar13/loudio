@@ -361,6 +361,7 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
                     shared.current_job.fetch_add(1, Ordering::SeqCst);
                     machine.reset();
                     give_up_at = None;
+                    log(app, "error", "A dictation took too long and was given up".into());
                     let generation = bar::show(
                         app,
                         "error",
@@ -383,6 +384,7 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
                     }
                     Err(error) => {
                         machine.reset();
+                        log(app, "error", format!("The microphone could not be opened: {error:#}"));
                         let generation = bar::show(app, "error", false, Some(format!("{error}")));
                         bar::hide_after(app, generation, ERROR_PAUSE);
                     }
@@ -429,6 +431,11 @@ fn work(shared: Shared, rx: Receiver<Msg>) {
 }
 
 /// Turns a finished recording into typed text, and shows the outcome on the Bar.
+/// Written to the log, as on Linux.
+fn log(app: &AppHandle, level: &str, message: String) {
+    crate::diagnostics::say(app, level, "dictation", message, serde_json::Value::Null);
+}
+
 fn deliver(
     app: &AppHandle,
     clip: Option<anyhow::Result<Clip>>,
@@ -489,11 +496,21 @@ fn deliver(
                     Ok(Typed::CopiedOnly(reason)) => ("error", Some(reason), ERROR_PAUSE),
                     Err(error) => ("error", Some(format!("Could not type it: {error}")), ERROR_PAUSE),
                 };
+                if state == "done" {
+                    log(app, "info", "Edited the selection".into());
+                } else {
+                    log(app, "error", format!("Could not edit the selection: {}", message.as_deref().unwrap_or_default()));
+                }
                 let generation = bar::show(app, state, false, message);
                 bar::hide_after(app, generation, pause);
                 return;
             }
-            Some(Err(message)) => Err(message),
+            Some(Err(message)) => {
+                log(app, "warn", format!("Could not edit the selection: {message}"));
+                let generation = bar::show(app, "error", false, Some(message));
+                bar::hide_after(app, generation, ERROR_PAUSE);
+                return;
+            }
             None => Ok(text),
         },
         Err(message) => Err(message),
@@ -511,19 +528,24 @@ fn deliver(
                 Ok((Typed::Pasted, typed)) => {
                     super::learn::watch(app, &typed);
                     super::tips::after_dictation(app, RESULT_PAUSE, shortcut::watched_label, bar::show_tip);
+                    log(app, "info", format!("Typed {} words", text.split_whitespace().count()));
                     ("done", None, RESULT_PAUSE)
                 }
-                Ok((Typed::CopiedOnly(reason), _)) => ("error", Some(reason), ERROR_PAUSE),
-                Err(error) => (
-                    "error",
-                    Some(format!(
-                        "Could not type it: {error}. Use Paste last dictation to try again."
-                    )),
-                    ERROR_PAUSE,
-                ),
+                Ok((Typed::CopiedOnly(reason), _)) => {
+                    log(app, "error", format!("Could not type: {reason}"));
+                    ("error", Some(reason), ERROR_PAUSE)
+                }
+                Err(error) => {
+                    log(app, "error", format!("Could not type: {error:#}"));
+                    let message = format!("Could not type it: {error}. Use Paste last dictation to try again.");
+                    ("error", Some(message), ERROR_PAUSE)
+                }
             }
         }
-        Err(message) => ("error", Some(message), ERROR_PAUSE),
+        Err(message) => {
+            log(app, "warn", format!("Nothing typed: {message}"));
+            ("error", Some(message), ERROR_PAUSE)
+        }
     };
     let generation = bar::show(app, state, false, message);
     bar::hide_after(app, generation, pause);
@@ -568,6 +590,8 @@ fn transcribe(
     let settings = settings_path(app)
         .and_then(|path| AppSettings::load_or_default(&path))
         .map_err(|error| format!("{error}"));
+    let tone = settings.as_ref().map(|settings| settings.cleanup_level.clone()).unwrap_or_default();
+    let started = Instant::now();
     let result = settings.and_then(|mut settings| {
         if password {
             // Reworded by the model it would be the wrong password, and its
@@ -588,6 +612,7 @@ fn transcribe(
     let _ = std::fs::remove_file(&path);
 
     let response = result?;
+    crate::hindsight::dictated(app, clip.samples.len() as u64 / 16, started.elapsed().as_millis() as u64, &response, &tone);
     let text = response.text;
     if text.trim().is_empty() {
         Err("Nothing was recognised.".into())

@@ -44,6 +44,7 @@ macOS, Linux, Windows and Android.
 31. [Screenshots still needed](#31-screenshots-still-needed)
 32. [Adding a feature](#32-adding-a-feature)
 33. [Chat and Code](#33-chat-and-code)
+34. [Hindsight](#34-hindsight)
 
 ---
 
@@ -92,6 +93,8 @@ or meeting.
 | Dictionary, Snippets, spoken punctuation | Works | Works | Built, untested (files and notes) | Partly: the shared rules run on each result; untested there |
 | Tones: Exact, Light | Works | Works | Works | Partly: the shared rules run; untested |
 | Tones: Clearer, Shorter | Works | Works | Works | Not built |
+| Languages and translation | Works | Works; translation is untested | Works; translation is untested | Partly: untested there |
+| History | Works | Works | Works | Last built 2 December, with an older screen |
 | Transcribe a file | Partly: [format limits](#7-transcribe-a-file-in-history) | Partly: same limits | Works, tried with a `.wav` | Not built |
 | Notes: microphone and call sound | Works | Works, tried on a short live call | Works: the computer's sound was tried | Not built |
 | Import a recording | Works | Built, untested | Works, tried with a `.wav` | Not built |
@@ -103,6 +106,10 @@ or meeting.
 | Summaries | Works | Built, untested | Works | Not built |
 | The window's own top row, back and forward | Works | Works, tested on GNOME | Works, tried on Windows 11 | Not built |
 | Chat, with documents | Partly tried: it answers; no document was made yet | Works, with Gemma 4 E2B | Works, with Gemma 4 E2B | Not built |
+| The computer: looking, cleaning, closing programs | Works, tried in a test copy | Works | Built, untested | Not built |
+| Admin mode | Built, untested in the installed app | Built, untested in the installed app | Not built | Not built |
+| Memory | Works, tried in a test copy | Works | Built, untested | Not built |
+| Read aloud | Built, untested | Built, untested | Built, untested | Not built |
 | Code: projects, files, changes with your OK, undo | Built, untested | Works, with Gemma 4 E2B | Works, with Gemma 4 E2B | Not built |
 | Browser in Code, with notes on pages | Built, untested | Works by hand; Loudio using it works on a small site, [not yet on large ones](#still-open) | Works by hand; Loudio using it works on a small site | Not built |
 | Dev servers | Built, untested | Works | Works | Not built |
@@ -111,6 +118,8 @@ or meeting.
 | Open at login | Works | Works (not the snap) | Built, untested | Not built |
 | Updates from inside the app | Works | Works (`.deb`) | Works | Not built |
 | Training examples | Works | Works | Built, untested | Not built |
+| System Readiness | Works | Works | Works | Not built |
+| Hindsight, noticing only | Built, untested in the installed app | Built, untested | Built, untested | Not built |
 
 The detail, and what to build next on each, is in
 [section 30](#30-what-does-not-work-yet).
@@ -2037,6 +2046,8 @@ The folder, called "data folder" here:
 | `runtime/work/` | Sound while it is turned into text | Right after; leftovers of a crash at the next start |
 | `runtime/output/` | Recordings of the old Studio | By you |
 | `logs/loudio.log`, `.log.1` | What happened, and errors. At most about 4 MB. It can hold a learned word pair, and a summary the model got wrong; never a transcript | Replaced when full |
+| `hindsight/notes.json` | What went wrong or was slow and how often, and how often each feature worked. No dictated or written words | What was noted from a chat, with the chat; the oldest past 300 |
+| `hindsight/running.json` | That Loudio runs, to notice a crash | When Loudio quits |
 | `readiness/` | What was installed at the last check | |
 | `dictation-linux.json` | Linux: shortcut and typing permission | |
 
@@ -2420,7 +2431,13 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `versions.rs`, `install_progress.rs`, `install_flavor.rs` | Read versions and progress; know a snap or Flatpak | Only stable versions are offered |
 | `process.rs` | Runs programs and passes on their output | |
 | `paths.rs`, `locations.rs` | Where everything is | Shown in Help |
-| `diagnostics.rs` | The log | Two files of 2 MB |
+| `diagnostics.rs` | The log | Two files of 2 MB. Each line is written in one go |
+| `hindsight/mod.rs` | Listens to the log, and is told how steps, answers and dictations went | [Section 34](#34-hindsight) |
+| `hindsight/features.rs` | What Loudio can do, and the lines that say a feature worked or failed | `build.rs` takes the systems from section 2 |
+| `hindsight/book.rs` | The notes, the counts, and what is slow on this computer | |
+| `hindsight/said.rs` | Requests, problems and wishes in a message | English only |
+| `hindsight/words.rs` | Takes places, addresses, quotes and long numbers out of a reason | |
+| `hindsight/ended.rs` | Whether Loudio was quit or just stopped | The Mac's start number; Linux the start and login; Windows the login |
 | `legacy_migration.rs`, `recordings.rs` | Carry over data from older names; the old Studio's recordings | Never overwrite, never delete by themselves |
 | `agent_bridge.rs`, `scripts/agent-bridge-mcp.mjs` | Lets a coding agent see a development build | Not in releases. Its page half works only under `tauri:dev`: in a debug app made with `tauri build --debug`, the screenshot and the log work, and state and navigation do not |
 
@@ -2573,6 +2590,8 @@ A feature is finished when this guide says how it works. In the same commit:
    [section 27](#27-design-and-animation), and what is missing to [section 30](#30-what-does-not-work-yet).
 4. Add one line to [FEATURES.md](FEATURES.md) and to `HelpPage.tsx`.
 5. Change the date and commit at the top.
+6. Tell Hindsight, in `hindsight/features.rs`: its row, the log line that says it worked, and a fixed code for each way
+   it can fail. Write these lines to the log where it happens. A test fails for a row of section 2 that is not there.
 
 When a system catches up, change its word in the tables: "Not built" to "Built, untested", then to "Works" only after
 somebody used it on a real computer.
@@ -2992,3 +3011,50 @@ first and ask for a change; press Stop in the middle of an answer; dictate in an
 window, hide the sidebar, open a menu over it; draw a box and press Add; start plain pages; close Loudio and open it again
 to see that you are still signed in. Then have it find a train, and stop at Your turn. **Do not pay in a test.**
 
+---
+
+## 34. Hindsight
+
+**Purpose.** Loudio notices by itself what fails, so that it can be mended. This is step H1 of
+[the plan](HINDSIGHT_PLAN.md): it only takes notes. No page, no report, no model, and nothing leaves the computer.
+
+**Where.** Nothing to see yet. The notes are a file: Help lists its folder.
+
+**What it notices**
+
+| | How |
+| :-- | :-- |
+| A failure anywhere in Loudio | Every warning and error in the log. One without a code of its own is noted as `other.<part>` |
+| A step in Chat or Code that failed | The tool and the reason. Not when you or Settings said no |
+| A message without a proper answer | No answer, too long, in circles, or Loudio had to say that nothing was done |
+| A change undone within 5 minutes | For a step that waited for your OK, 5 minutes from when it was offered |
+| Words heard wrongly | A fix saved to the Dictionary: only the language and the model |
+| Much slower than usual | After 20 dictations of about the same length: 3 times the usual time, and at least 5 s more |
+| Closed without being quit | A file is there while Loudio runs. Not after an update, a restart or a logout |
+| Something asked for that Chat does not do | A fixed list of 15 requests, such as sending an e-mail. What another part of Loudio does is "hard to find", never "missing" |
+| A problem, a wish, or "I can't" in an answer | The chat and the time of the message, not its words. For the model to read in step H2 |
+| It worked | For each feature and version, how often |
+
+**Behaviour**
+
+- One matter is one note. Again only raises its count, the last time and the version.
+- Each note says how often the feature worked since. That is what will tell "mended" from "not used".
+- No internet and a full disk are noted as "outside": nothing in Loudio to mend.
+- "That was too short to hear" and "Nothing was heard" are not noted.
+- At most 300 notes, 100 of them messages to read later; the oldest go first. A file that cannot be read is put aside
+  as `notes.unreadable.json`, and new notes are begun.
+
+**Settings.** None. It cannot be turned off yet.
+
+**Stored.** [Section 26](#26-privacy-and-what-is-stored).
+
+| | macOS | Linux | Windows | Android |
+| :-- | :-- | :-- | :-- | :-- |
+| Status | Built. A crash, an ending from outside and quitting were tried in a test copy | Built, untested | Built, untested | Not built |
+| Missing | Tried with a voice and a chat | The same | The same | All of it |
+
+**Source.** `hindsight/` and `diagnostics.rs`; the lines it listens for are written where each thing happens.
+
+**Check it.** `cargo test --lib hindsight`. What it would have noted from a real log:
+`HINDSIGHT_LOG=<loudio.log> cargo test --lib -- --ignored --nocapture a_real_log`. By hand, in a copy with its own
+home folder: end Loudio by force, open it again, and look for `app.closed` in the notes.

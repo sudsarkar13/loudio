@@ -305,6 +305,7 @@ pub fn delete(app: &AppHandle, id: &str) -> Result<()> {
         fs::remove_file(file).map_err(|_| anyhow!("This chat was already deleted."))?;
     }
     let _ = fs::remove_dir_all(dir.join("undo").join(id));
+    crate::hindsight::forget_chat(app, id);
     let documents = app_data_dir(app)?.join("documents");
     if documents.join(id).is_dir() {
         let empty = fs::read_dir(documents.join(id))?.next().is_none();
