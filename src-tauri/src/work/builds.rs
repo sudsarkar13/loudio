@@ -3,7 +3,8 @@
 //! Rust's `target`, with `Cargo.toml` next to it and Cargo's own tag inside
 //! that says it can be made again, and Next.js's `.next`, with `package.json`
 //! and a `next.config` file. Each is offered on its own card, never as part of
-//! "everything", and never while a build or a program from it is running.
+//! "everything", never while a build or a program from it is running, and
+//! never when git keeps a file in it: that is someone's work.
 
 use std::{
     fs,
@@ -79,6 +80,45 @@ fn walk(folder: &Path, depth: usize, left_out: &[PathBuf], deadline: Instant, fo
     }
 }
 
+/// What runs now, as the checks need it.
+#[derive(Default)]
+struct Running {
+    names: Vec<String>,
+    paths: Vec<PathBuf>,
+    /// Whole command lines: Next.js runs as `node`, and only these tell it apart.
+    commands: Vec<String>,
+}
+
+impl Running {
+    fn now() -> Self {
+        Self { names: super::computer::running_names(), paths: running_paths(), commands: running_commands() }
+    }
+}
+
+/// The command lines of the running programs, where the system tells them.
+fn running_commands() -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    return super::computer::output("ps", &["-axo", "args="]).map(|listed| listed.lines().map(str::to_string).collect()).unwrap_or_default();
+    #[cfg(target_os = "linux")]
+    return fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| fs::read(entry.path().join("cmdline")).ok())
+        .map(|line| String::from_utf8_lossy(&line).replace('\0', " "))
+        .collect();
+    #[allow(unreachable_code)]
+    Vec::new()
+}
+
+/// Next.js at work: under the name it gives itself, or as it was started,
+/// "node …/bin/next dev".
+fn is_next(command: &str) -> bool {
+    let words: Vec<&str> = command.split_whitespace().collect();
+    words.first().is_some_and(|first| ["next-server", "next-build"].contains(first))
+        || words.windows(2).any(|pair| pair[0].rsplit('/').next() == Some("next") && ["dev", "build", "start"].contains(&pair[1]))
+}
+
 /// The paths of the running programs, where the system tells them.
 fn running_paths() -> Vec<PathBuf> {
     #[cfg(target_os = "macos")]
@@ -91,20 +131,49 @@ fn running_paths() -> Vec<PathBuf> {
     Vec::new()
 }
 
-fn is_building(kind: Kind, running: &[String]) -> bool {
-    kind == Kind::Rust && running.iter().any(|name| name == "cargo" || name == "rustc")
+/// Whether this kind is being built or used, in whichever project: the system
+/// does not always tell which.
+fn why_busy(kind: Kind, running: &Running) -> Option<&'static str> {
+    match kind {
+        Kind::Rust => running.names.iter().any(|name| name == "cargo" || name == "rustc").then_some("a build is running"),
+        Kind::Next => running.commands.iter().any(|command| is_next(command)).then_some("Next.js is running"),
+    }
 }
 
 /// Why a build folder may not be cleaned now, if it may not.
-fn why_not(path: &Path, kind: Kind, newest_ms: u64, now: u64, running: &[String], paths: &[PathBuf]) -> Option<&'static str> {
-    if is_building(kind, running) {
-        Some("a build is running")
-    } else if paths.iter().any(|program| program.starts_with(path)) {
+fn why_not(path: &Path, kind: Kind, newest_ms: u64, now: u64, running: &Running) -> Option<&'static str> {
+    if let Some(why) = why_busy(kind, running) {
+        Some(why)
+    } else if running.paths.iter().any(|program| program.starts_with(path)) {
         Some("a program from it is running")
     } else if now.saturating_sub(newest_ms) < RECENT_MS {
         Some("it was built just now")
     } else {
-        None
+        why_git(path)
+    }
+}
+
+/// Files in a build folder that git keeps are someone's work, not a build's.
+/// Where git can't say, the folder is left.
+fn why_git(path: &Path) -> Option<&'static str> {
+    const UNSURE: &str = "git could not say whether it keeps files in it";
+    let (project, name) = (path.parent()?, path.file_name()?);
+    if !project.ancestors().any(|folder| folder.join(".git").exists()) {
+        return None;
+    }
+    // Without Apple's tools, a Mac's own `git` only opens a window to install them.
+    #[cfg(target_os = "macos")]
+    if super::computer::output("xcode-select", &["-p"]).is_none() {
+        return Some(UNSURE);
+    }
+    let mut git = std::process::Command::new("git");
+    // A repository can name a program for git to run here: not in this look.
+    git.args(["-c", "core.fsmonitor=false", "ls-files", "-z", "--"]).arg(name).current_dir(project);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut git, 0x0800_0000);
+    match git.output() {
+        Ok(said) if said.status.success() => (!said.stdout.is_empty()).then_some("git keeps files in it"),
+        _ => Some(UNSURE),
     }
 }
 
@@ -128,7 +197,7 @@ fn name_of(path: &Path, kind: Kind, home: &Path) -> String {
 pub fn find(home: &Path, left_out: &[PathBuf], now: u64, deadline: Instant) -> (Vec<Found>, Vec<String>) {
     let mut builds = Vec::new();
     walk(home, 0, left_out, deadline, &mut builds);
-    let (running, paths) = (super::computer::running_names(), running_paths());
+    let running = Running::now();
     // Side by side: one build folder can hold a great many files.
     let counted: Vec<_> = std::thread::scope(|scope| {
         let counting: Vec<_> = builds
@@ -147,7 +216,7 @@ pub fn find(home: &Path, left_out: &[PathBuf], now: u64, deadline: Instant) -> (
         if measure.bytes < SMALLEST {
             continue;
         }
-        match why_not(path, kind, measure.newest_ms, now, &running, &paths) {
+        match why_not(path, kind, measure.newest_ms, now, &running) {
             Some(why) => left.push(format!("{name} ({}), because {why}", super::computer::size(measure.bytes))),
             None => found.push(Found { path: path.clone(), measure, name }),
         }
@@ -170,7 +239,7 @@ pub fn empty(path: &Path) -> (u64, u64) {
 }
 
 /// Checks a build folder again at Allow: still a build folder in the home
-/// folder, nothing running from it, and nothing in it changed since it was listed.
+/// folder, nothing running from it, no file of git's in it, and nothing in it changed since it was listed.
 pub fn check_again(path: &Path, newest_ms: u64, home: &Path) -> Result<()> {
     let project = path.parent().filter(|project| project.starts_with(home)).ok_or_else(|| anyhow!("not a build folder"))?;
     let Some((build, kind)) = build_in(project).filter(|(build, _)| build == path) else {
@@ -179,7 +248,7 @@ pub fn check_again(path: &Path, newest_ms: u64, home: &Path) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(20);
     match measure_all(&[build], None, deadline) {
         Some(measure) if measure.newest_ms == newest_ms => {
-            match why_not(path, kind, newest_ms, super::sweep::now_ms(), &super::computer::running_names(), &running_paths()) {
+            match why_not(path, kind, newest_ms, super::sweep::now_ms(), &Running::now()) {
                 Some(why) => Err(anyhow!("{why} now")),
                 None => Ok(()),
             }
@@ -242,12 +311,46 @@ mod tests {
     fn a_build_is_left_while_it_runs_or_was_just_made() {
         let path = Path::new("/home/a/shop/target");
         let now = 100 * RECENT_MS;
-        let none: [PathBuf; 0] = [];
-        assert_eq!(why_not(path, Kind::Rust, 0, now, &["cargo".into()], &none), Some("a build is running"));
-        assert_eq!(why_not(path, Kind::Next, 0, now, &["cargo".into()], &none), None);
-        assert_eq!(why_not(path, Kind::Rust, 0, now, &[], &[path.join("debug/shop")]), Some("a program from it is running"));
-        assert_eq!(why_not(path, Kind::Rust, now - 1000, now, &[], &none), Some("it was built just now"));
+        let none = Running::default();
+        let cargo = Running { names: vec!["cargo".into()], ..Running::default() };
+        let site = Running { commands: vec!["next-server (v16.3.4)".into()], ..Running::default() };
+        let shop = Running { paths: vec![path.join("debug/shop")], ..Running::default() };
+        assert_eq!(why_not(path, Kind::Rust, 0, now, &cargo), Some("a build is running"));
+        assert_eq!(why_not(path, Kind::Next, 0, now, &cargo), None);
+        assert_eq!(why_not(path, Kind::Next, 0, now, &site), Some("Next.js is running"));
+        assert_eq!(why_not(path, Kind::Rust, 0, now, &site), None);
+        assert_eq!(why_not(path, Kind::Rust, 0, now, &shop), Some("a program from it is running"));
+        assert_eq!(why_not(path, Kind::Rust, now - 1000, now, &none), Some("it was built just now"));
         assert_eq!(name_of(path, Kind::Rust, Path::new("/home/a")), "the Rust build folder of ~/shop");
+    }
+
+    #[test]
+    fn next_js_is_known_by_how_it_runs() {
+        for command in ["next-server (v16.3.4)", "next-build (v16.3.4)", "node /home/asha/shop/node_modules/.bin/next dev -p 3000", "next start"] {
+            assert!(is_next(command), "{command}");
+        }
+        for command in ["node server.js", "npm exec next-devtools-mcp@latest", "node /home/asha/next/index.js", ""] {
+            assert!(!is_next(command), "{command}");
+        }
+    }
+
+    #[test]
+    fn a_folder_with_a_file_of_git_s_is_left() {
+        let rust = project("git");
+        let target = rust.join("target");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("made.rlib"), "").unwrap();
+        // Outside a repository there is nothing to ask.
+        assert_eq!(why_git(&target), None);
+        let git = |args: &[&str]| assert!(std::process::Command::new("git").args(args).current_dir(&rust).output().unwrap().status.success());
+        git(&["init", "-q"]);
+        assert_eq!(why_git(&target), None);
+        fs::write(target.join("notes.md"), "kept").unwrap();
+        git(&["add", "-f", "target/notes.md"]);
+        assert_eq!(why_git(&target), Some("git keeps files in it"));
+        fs::write(rust.join(".git/index"), "broken").unwrap();
+        assert_eq!(why_git(&target), Some("git could not say whether it keeps files in it"));
+        let _ = fs::remove_dir_all(&rust);
     }
 
     /// `cargo test --lib shows_the_build_folders -- --ignored --nocapture`

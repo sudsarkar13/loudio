@@ -1010,14 +1010,47 @@ pub struct Cleaned {
     pub done: Vec<Item>,
     pub skipped: Vec<String>,
     pub made: Made,
+    /// How much more the disk has free, where the system told it.
+    pub gained: Option<u64>,
+}
+
+/// From this size on, what was deleted is held against what the disk gained.
+const WORTH_CHECKING: u64 = 100_000_000;
+
+/// What cleaning gave, in words. What was deleted is not always what was
+/// freed: other files can share it, and a backup's snapshot can hold it.
+fn freed_words(deleted: u64, gained: Option<u64>) -> String {
+    match gained {
+        Some(gained) if deleted >= WORTH_CHECKING && gained < deleted / 2 => {
+            let more = if gained < 1_000_000 { "no more space free yet".to_string() } else { format!("only {} more free", size(gained)) };
+            format!("That deleted {}, but the disk has {more}: other files or a backup may still hold the rest.", size(deleted))
+        }
+        _ => format!("That freed {}.", size(deleted)),
+    }
+}
+
+/// How much more is free than `before`. A disk can take a moment to count it.
+async fn gained_since(before: u64, home: &Path, deleted: u64) -> Option<u64> {
+    for _ in 0..6 {
+        let gained = crate::disk::available_bytes(home).ok()?.saturating_sub(before);
+        if gained >= deleted / 10 * 9 {
+            return Some(gained);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    Some(crate::disk::available_bytes(home).ok()?.saturating_sub(before))
 }
 
 impl Cleaned {
+    fn deleted(&self) -> u64 {
+        self.done.iter().filter(|item| !item.is_kept()).map(Item::bytes).sum()
+    }
+
     pub fn result(&self) -> String {
-        let freed: u64 = self.done.iter().filter(|item| !item.is_kept()).map(Item::bytes).sum();
+        let deleted = self.deleted();
         let mut text = if self.done.is_empty() { "Nothing was cleaned.".to_string() } else { format!("{}.", label(&self.done, true)) };
-        if freed > 0 {
-            text.push_str(&format!(" That freed {}.", size(freed)));
+        if deleted > 0 {
+            text.push_str(&format!(" {}", freed_words(deleted, self.gained)));
         }
         if !self.made.moved.is_empty() {
             text.push_str(" The recordings are deleted for good in 30 days unless the person presses Undo.");
@@ -1044,7 +1077,9 @@ pub async fn carry_out(app: &AppHandle, items: &[Item]) -> Result<Cleaned> {
         return Err(anyhow!("A download or install is running, so nothing was cleaned. Try again when it has ended."));
     }
     let models = crate::model_info::list(app).await;
-    let mut cleaned = Cleaned { done: Vec::new(), skipped: Vec::new(), made: Made::default() };
+    let mut cleaned = Cleaned { done: Vec::new(), skipped: Vec::new(), made: Made::default(), gained: None };
+    let home = app.path().home_dir()?;
+    let before = crate::disk::available_bytes(&home).ok();
     for item in items {
         let skip = |why: &str| format!("{} ({why})", item.words());
         match item {
@@ -1142,6 +1177,10 @@ pub async fn carry_out(app: &AppHandle, items: &[Item]) -> Result<Cleaned> {
         }
     }
     clean_as_admin(items, &mut cleaned).await?;
+    let deleted = cleaned.deleted();
+    if let Some(before) = before.filter(|_| deleted >= WORTH_CHECKING) {
+        cleaned.gained = gained_since(before, &home, deleted).await;
+    }
     super::computer::forget_count();
     Ok(cleaned)
 }
@@ -1528,10 +1567,21 @@ mod tests {
     #[test]
     fn undo_says_what_comes_back() {
         let moved = |note: &str| Moved { note: note.into(), from: PathBuf::new(), to: PathBuf::new() };
-        let cleaned = |made: Made| Cleaned { done: Vec::new(), skipped: Vec::new(), made };
+        let cleaned = |made: Made| Cleaned { done: Vec::new(), skipped: Vec::new(), made, gained: None };
         assert_eq!(cleaned(Made::default()).undo(), None);
         assert_eq!(cleaned(Made { moved: vec![moved("a")] }).undo().as_deref(), Some("1 recording"));
         assert_eq!(cleaned(Made { moved: vec![moved("a"), moved("b")] }).undo().as_deref(), Some("2 recordings"));
+    }
+
+    #[test]
+    fn what_was_freed_is_what_the_disk_gained() {
+        const GB: u64 = 1_000_000_000;
+        assert_eq!(freed_words(12 * GB, Some(11 * GB)), format!("That freed {}.", size(12 * GB)));
+        assert_eq!(freed_words(12 * GB, None), format!("That freed {}.", size(12 * GB)));
+        assert_eq!(freed_words(5_000_000, Some(0)), format!("That freed {}.", size(5_000_000)));
+        let shared = freed_words(12 * GB, Some(GB));
+        assert!(shared.contains(&size(12 * GB)) && shared.contains(&format!("only {} more free", size(GB))), "{shared}");
+        assert!(freed_words(12 * GB, Some(0)).contains("no more space free yet"));
     }
 
     #[test]

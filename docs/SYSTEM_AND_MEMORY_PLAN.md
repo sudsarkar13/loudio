@@ -179,7 +179,7 @@ profile. Where only old files go, folders now stay. A question makes no card, an
 **Build folders, as built.** `work/builds.rs`, on the same list and card. Only Rust's `target` beside a `Cargo.toml` with
 Cargo's own tag inside, and Next.js's `.next` beside `package.json` and a `next.config` file, from 100 MB. Never part of
 "clean everything"; left when built in the last 10 minutes, while `cargo` or `rustc` runs, or while a program from it
-runs. The folder and Cargo's tag stay. On the Mac, Documents, Desktop and Downloads are searched only when the person
+runs. Since 29 Dec 2026 also left while Next.js runs, or when git keeps a file in it. The folder and Cargo's tag stay. On the Mac, Documents, Desktop and Downloads are searched only when the person
 asks about build folders.
 
 **Step 2b, as built.** `work/stop.rs`. In a Chat that may change things, looking at what is running also

@@ -2696,12 +2696,15 @@ happens before its button; Settings → Safety turns each kind off.
 | What | It offers | It leaves |
 | :-- | :-- | :-- |
 | Caches | Those on its own list ([CLEANING_KNOWLEDGE.md](CLEANING_KNOWLEDGE.md)) | One whose program is open, or used in the last 10 minutes |
-| Build folders | Rust's `target` beside `Cargo.toml`, with Cargo's tag in it, and Next.js's `.next`, from 100 MB, each on its own card | One built in the last 10 minutes, every Rust one while a build runs, one a running program comes from, and all of them in "clean everything" |
+| Build folders | Rust's `target` beside `Cargo.toml`, with Cargo's tag in it, and Next.js's `.next`, from 100 MB, each on its own card | One built in the last 10 minutes, every Rust one while a build runs, every Next.js one while Next.js runs (Mac and Ubuntu), one a running program comes from, one git keeps a file in, and all of them in "clean everything" |
 | The Bin | All of it; it can't be got back | |
 | Programs | Close, then Force quit as a card of its own | The system's own programs, and Loudio |
 
 On a Mac, Documents, Desktop and Downloads are searched for build folders only when you ask about build folders: macOS
 asks you once. Emptied, a build folder stays as a folder, and the next build takes longer.
+
+After a clean of 100 MB or more, Chat looks at the disk again. If it gained much less than was deleted, the answer says
+both: other files or a backup can still hold the rest.
 
 **One switch for all of it.** Settings → Safety → **Look after this computer** (off at first) lets Loudio do this in Chat
 and in Code, in every mode, without a card each time:

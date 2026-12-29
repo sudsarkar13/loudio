@@ -45,7 +45,7 @@ const STILL_ASKS = [
 const ALWAYS = [
 	"Loudio never sees, asks for or keeps your password.",
 	"As administrator, Loudio only does the admin cleanups on its own list, in Admin mode too. It runs no other command, and never touches accounts, passwords, the firewall, encryption, disks or start-up files.",
-	"Your Documents, Downloads, Desktop and other files of your own are never cleaned. A project's build folder is the one exception: its next build makes it again, and it goes only when you ask for it.",
+	"Your Documents, Downloads, Desktop and other files of your own are never cleaned. A project's build folder is the one exception: its next build makes it again, and it goes only when you ask for it. One that git keeps a file in is left.",
 	"Sign-ins, saved passwords, history and bookmarks in your browsers stay.",
 	"A cache used in the last 10 minutes, or by a program that is open, is left alone.",
 	"What a card shows is checked again when you press the button. If it changed, it is left as it was.",

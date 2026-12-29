@@ -42,8 +42,9 @@ Yarn's caches, a browser's cache. Cleaning them helps for a week, so look at the
 **The build folders of projects** were the biggest find in most rounds. Built on 27 December 2026 at the owner's word,
 in `src-tauri/src/work/builds.rs`: Rust's `target` only with a valid `CACHEDIR.TAG` beside a `Cargo.toml`, and Next.js's
 `.next` only beside `package.json` and a `next.config` file. Each has a card of its own, naming the project, and none is in
-"clean everything". Left while it was built in the last 10 minutes, while `cargo` or `rustc` runs (Rust), or while a
-program from it runs. `node_modules` is still never offered: a project does not start without it.
+"clean everything". Left while it was built in the last 10 minutes, while `cargo` or `rustc` runs (Rust), while Next.js
+runs (`.next`; Mac and Ubuntu, as Windows does not tell Loudio), while a program from it runs, or when git keeps a file
+in it. `node_modules` is still never offered: a project does not start without it.
 
 ## Lessons
 
@@ -64,6 +65,28 @@ program from it runs. `node_modules` is still never offered: a project does not 
 9. **Keep a cache's tag.** Cargo writes `target/CACHEDIR.TAG` only when it makes the folder. Emptied with the tag, the
    folder was never found again, and backups would have copied it.
 10. **Say what a thing is before asking.** A folder once called "scratch files" held someone's work with an assistant.
+11. **Ask git before a project's folder goes.** A file that git keeps is someone's work, wherever it lies. Where git
+    cannot answer, leave the folder.
+12. **A program can be at work without touching its files.** An idle Next.js server can write nothing for a long
+    time and still need its `.next`. The time of the last change is not enough: look for the program too. It runs as `node`, so only
+    its whole command line tells.
+13. **Look at the disk again afterwards.** From 100 MB on, Loudio compares what it deleted with what the disk gained, and
+    says both when they are far apart (lesson 3).
+
+## The order of a clean
+
+How a careful person does it, and where Loudio keeps each step. The steps are in its code, not in what the model is
+told: a small model forgets a rule, and code does not.
+
+| Step | Where |
+| :-- | :-- |
+| Only what the person named, or what comes back by itself | `clean.rs`, `to_clean_now` |
+| Know what it is: on the list, or with a build's own mark | `sweep.rs`, `KNOWN`; `builds.rs`, `build_in` |
+| Nobody's work is in it | `builds.rs`, `why_git` |
+| Nothing uses it | `sweep.rs`, `is_running`; `builds.rs`, `why_not` |
+| Say what goes, how much, and what is noticed afterwards | The card; `clean.rs`, `label` |
+| Check it all again just before | `check_again` in both |
+| Look at the result, and tell what stayed and why | `clean.rs`, `Cleaned::result` |
 
 ## Adding something
 
