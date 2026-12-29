@@ -118,12 +118,16 @@ fn running_commands() -> Vec<String> {
 }
 
 /// Next.js at work: under the name it gives itself, or as it was started,
-/// "node …/bin/next dev".
+/// "node …/bin/next dev". Only as the program or by its path: "next build" is
+/// also what a sentence given to another program can say.
 fn is_next(command: &str) -> bool {
     // Windows puts quotes around a path.
     let words: Vec<&str> = command.split_whitespace().map(|word| word.trim_matches('"')).collect();
     words.first().is_some_and(|first| ["next-server", "next-build"].contains(first))
-        || words.windows(2).any(|pair| pair[0].rsplit(['/', '\\']).next() == Some("next") && ["dev", "build", "start"].contains(&pair[1]))
+        || words.windows(2).enumerate().any(|(place, pair)| {
+            let is_program = place == 0 || pair[0].contains(['/', '\\']);
+            is_program && pair[0].rsplit(['/', '\\']).next() == Some("next") && ["dev", "build", "start"].contains(&pair[1])
+        })
 }
 
 /// The paths of the running programs, where the system tells them.
@@ -342,7 +346,7 @@ mod tests {
         ] {
             assert!(is_next(command), "{command}");
         }
-        for command in ["node server.js", "npm exec next-devtools-mcp@latest", "node /home/asha/next/index.js", ""] {
+        for command in ["node server.js", "npm exec next-devtools-mcp@latest", "assistant -p fix the next build please", "node /home/asha/next/index.js", ""] {
             assert!(!is_next(command), "{command}");
         }
     }
