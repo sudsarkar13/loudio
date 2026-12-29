@@ -17,6 +17,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The macOS and Windows tests take the longest, and documents cannot break them.
+  # Compared with the last commit that passed, not with the push before: a new
+  # push cancels the run of that one, and its code would never be tested.
+  changes:
+    name: Look for changes to the code
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      only-docs: ${{ steps.compare.outputs.only-docs }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compare with the last commit that passed
+        id: compare
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch="$GITHUB_REF_NAME" -f event=push -f status=success -f per_page=1 \
+            --jq '.workflow_runs[0].head_sha // empty')
+          if [ -n "$passed" ] && git fetch --depth=1 origin "$passed"; then
+            echo "Compared with $passed"
+            echo "only-docs=$(bash .github/scripts/only-docs.sh "$passed")" | tee -a "$GITHUB_OUTPUT"
+          fi
+
   verify:
     name: Lint, Typecheck & Build
     runs-on: ubuntu-latest
@@ -103,6 +132,9 @@ jobs:
   # whether the microphone or the engines work there.
   windows:
     name: Build & test on Windows
+    needs: changes
+    # Runs as well if the comparison itself failed.
+    if: ${{ !cancelled() && needs.changes.outputs.only-docs != 'true' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -149,6 +181,8 @@ jobs:
   # tests on every push, so a mistake there does not wait until release day.
   macos:
     name: Test on macOS
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.only-docs != 'true' }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:

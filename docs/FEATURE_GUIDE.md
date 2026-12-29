@@ -2502,7 +2502,7 @@ of the recording's length; six phrases took 5.6 s in one split run.
 | `Info.plist`, `Entitlements.plist` | What macOS shows when it asks for the microphone and the call's sound |
 | `capabilities/*.json` | What each window may do. The Bar may only listen |
 | `snap/`, `flatpak/`, `src-tauri/appstream/` | Store packages |
-| `.github/workflows/` | CI on Linux, macOS and Windows, for `main` and `feat/` branches; releases for macOS, Linux and Windows |
+| `.github/workflows/` | CI on Linux, macOS and Windows, for `main` and `feat/` branches, where the macOS and Windows tests are skipped if only documents changed since the last commit that passed; releases for macOS, Linux and Windows |
 | `scripts/version.mjs`, `tray-icons.py`, `logo-mono.py`, `build-android.sh` | Versions, icons, the APK |
 | `src-tauri/android/res/values/dictation.xml`, `res/xml/dictation_service.xml` | The name and the rights of the Android service |
 | `scripts/android/arm64.toolchain.cmake` | Build settings for 64-bit ARM phones |
