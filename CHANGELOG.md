@@ -99,7 +99,7 @@ publish a tag with no matching section.
   and never as part of "clean everything". On the Mac, Documents, Desktop and Downloads are searched only
   when you ask about build folders, as macOS asks once.
 - Chat is more careful with build folders: one that git keeps a file in is left, and so is Next.js's `.next` while Next.js
-  runs (on Mac and Ubuntu). After a larger clean it looks at the disk again, and says so when the disk gained much less than was deleted.
+  runs. After a larger clean it looks at the disk again, and says so when the disk gained much less than was deleted.
 - Every menu can be used from the keyboard: Enter opens it and moves into it, so a second Enter chooses.
   Before, the keyboard stayed on the button, and the second Enter closed the menu again.
 - A short question about the Bin is answered by Loudio from what it sees: how much is in it, or that macOS

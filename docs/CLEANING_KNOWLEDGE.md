@@ -43,7 +43,7 @@ Yarn's caches, a browser's cache. Cleaning them helps for a week, so look at the
 in `src-tauri/src/work/builds.rs`: Rust's `target` only with a valid `CACHEDIR.TAG` beside a `Cargo.toml`, and Next.js's
 `.next` only beside `package.json` and a `next.config` file. Each has a card of its own, naming the project, and none is in
 "clean everything". Left while it was built in the last 10 minutes, while `cargo` or `rustc` runs (Rust), while Next.js
-runs (`.next`; Mac and Ubuntu, as Windows does not tell Loudio), while a program from it runs, or when git keeps a file
+runs (`.next`), while a program from it runs, or when git keeps a file
 in it. `node_modules` is still never offered: a project does not start without it.
 
 ## Lessons

@@ -2696,7 +2696,7 @@ happens before its button; Settings → Safety turns each kind off.
 | What | It offers | It leaves |
 | :-- | :-- | :-- |
 | Caches | Those on its own list ([CLEANING_KNOWLEDGE.md](CLEANING_KNOWLEDGE.md)) | One whose program is open, or used in the last 10 minutes |
-| Build folders | Rust's `target` beside `Cargo.toml`, with Cargo's tag in it, and Next.js's `.next`, from 100 MB, each on its own card | One built in the last 10 minutes, every Rust one while a build runs, every Next.js one while Next.js runs (Mac and Ubuntu), one a running program comes from, one git keeps a file in, and all of them in "clean everything" |
+| Build folders | Rust's `target` beside `Cargo.toml`, with Cargo's tag in it, and Next.js's `.next`, from 100 MB, each on its own card | One built in the last 10 minutes, every Rust one while a build runs, every Next.js one while Next.js runs, one a running program comes from, one git keeps a file in, and all of them in "clean everything" |
 | The Bin | All of it; it can't be got back | |
 | Programs | Close, then Force quit as a card of its own | The system's own programs, and Loudio |
 

@@ -977,6 +977,44 @@ pub(super) fn windows_processes() -> Vec<(u32, u32, String)> {
     programs
 }
 
+/// The whole command line of a process, where Windows lets a program of this
+/// user look.
+#[cfg(windows)]
+pub(super) fn windows_command(pid: u32) -> Option<String> {
+    use windows::Win32::{
+        Foundation::{CloseHandle, UNICODE_STRING},
+        System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+    };
+    /// ProcessCommandLineInformation, from Windows 8.1 on.
+    const COMMAND_LINE: u32 = 60;
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtQueryInformationProcess(process: *mut std::ffi::c_void, what: u32, into: *mut std::ffi::c_void, room: u32, needed: *mut u32) -> i32;
+    }
+    // A command line has at most 32767 letters. In u64, so that the text's own
+    // description, which comes first, is aligned.
+    let mut room = vec![0u64; 8200];
+    let bytes = std::mem::size_of_val(room.as_slice()) as u32;
+    // SAFETY: Windows writes at most `bytes`, and the process is closed after use.
+    let status = unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let status = NtQueryInformationProcess(process.0, COMMAND_LINE, room.as_mut_ptr().cast(), bytes, &mut 0);
+        let _ = CloseHandle(process);
+        status
+    };
+    if status < 0 {
+        return None;
+    }
+    // SAFETY: on success the description is there, and its text is in `room` too.
+    unsafe {
+        let text = &*room.as_ptr().cast::<UNICODE_STRING>();
+        if text.Buffer.is_null() {
+            return None;
+        }
+        Some(String::from_utf16_lossy(std::slice::from_raw_parts(text.Buffer.0, usize::from(text.Length) / 2)))
+    }
+}
+
 /// A process's processor time and memory in use, where Windows lets a
 /// program of this user look.
 #[cfg(windows)]

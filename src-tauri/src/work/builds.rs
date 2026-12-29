@@ -107,6 +107,12 @@ fn running_commands() -> Vec<String> {
         .filter_map(|entry| fs::read(entry.path().join("cmdline")).ok())
         .map(|line| String::from_utf8_lossy(&line).replace('\0', " "))
         .collect();
+    #[cfg(windows)]
+    return super::computer::windows_processes()
+        .into_iter()
+        .filter(|(_, _, name)| ["node.exe", "bun.exe"].contains(&name.to_lowercase().as_str()))
+        .filter_map(|(pid, _, _)| super::computer::windows_command(pid))
+        .collect();
     #[allow(unreachable_code)]
     Vec::new()
 }
@@ -114,9 +120,10 @@ fn running_commands() -> Vec<String> {
 /// Next.js at work: under the name it gives itself, or as it was started,
 /// "node …/bin/next dev".
 fn is_next(command: &str) -> bool {
-    let words: Vec<&str> = command.split_whitespace().collect();
+    // Windows puts quotes around a path.
+    let words: Vec<&str> = command.split_whitespace().map(|word| word.trim_matches('"')).collect();
     words.first().is_some_and(|first| ["next-server", "next-build"].contains(first))
-        || words.windows(2).any(|pair| pair[0].rsplit('/').next() == Some("next") && ["dev", "build", "start"].contains(&pair[1]))
+        || words.windows(2).any(|pair| pair[0].rsplit(['/', '\\']).next() == Some("next") && ["dev", "build", "start"].contains(&pair[1]))
 }
 
 /// The paths of the running programs, where the system tells them.
@@ -326,12 +333,27 @@ mod tests {
 
     #[test]
     fn next_js_is_known_by_how_it_runs() {
-        for command in ["next-server (v16.3.4)", "next-build (v16.3.4)", "node /home/asha/shop/node_modules/.bin/next dev -p 3000", "next start"] {
+        for command in [
+            "next-server (v16.3.4)",
+            "next-build (v16.3.4)",
+            "node /home/asha/shop/node_modules/.bin/next dev -p 3000",
+            "next start",
+            r#""C:\Program Files\nodejs\node.exe" "C:\Users\asha\my shop\node_modules\.bin\\..\next\dist\bin\next" dev"#,
+        ] {
             assert!(is_next(command), "{command}");
         }
         for command in ["node server.js", "npm exec next-devtools-mcp@latest", "node /home/asha/next/index.js", ""] {
             assert!(!is_next(command), "{command}");
         }
+    }
+
+    /// This test's own command line, as Windows tells it.
+    #[cfg(windows)]
+    #[test]
+    fn windows_tells_a_program_s_command_line() {
+        let own = super::super::computer::windows_command(std::process::id()).unwrap();
+        let program = std::env::current_exe().unwrap();
+        assert!(own.contains(&*program.file_stem().unwrap().to_string_lossy()), "{own}");
     }
 
     #[test]
