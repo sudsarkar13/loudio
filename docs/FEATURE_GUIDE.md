@@ -119,7 +119,7 @@ or meeting.
 | Updates from inside the app | Works | Works (`.deb`) | Works | Not built |
 | Training examples | Works | Works | Built, untested | Not built |
 | System Readiness | Works | Works | Works | Not built |
-| Hindsight | Built; the page and posting were tried in a test copy against a stand-in for GitHub, not with a real voice, chat or GitHub | Built, untested | Built, untested | Not built |
+| Hindsight | Built; the page and posting were tried in a test copy against a stand-in for GitHub, not with a real voice, chat or GitHub | Works; tried on 29 December 2026, with signing in, posting and taking back on GitHub | Built, untested | Not built |
 
 The detail, and what to build next on each, is in
 [section 30](#30-what-does-not-work-yet).
