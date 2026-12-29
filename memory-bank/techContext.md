@@ -32,7 +32,7 @@ yarn tauri build --config src-tauri/tauri.tools.conf.json
 
 ## CI and releases
 
-- `.github/workflows/ci.yml`: typecheck and build, packaging metadata (Ubuntu 22.04), Windows installer and tests, macOS tests, Ubuntu tools, snap.
+- `.github/workflows/ci.yml`: typecheck and build, packaging metadata (Ubuntu 22.04), Windows installer and tests, macOS tests, Ubuntu tools, snap. The Windows and macOS jobs are skipped if only documents changed since the last commit that passed.
 - `.github/workflows/release.yml`: runs on a `v*` tag. The tag needs a matching `CHANGELOG.md` section.
 - Channels: alpha, beta, rc, stable. The procedure is in `.claude/skills/release-manager/SKILL.md`.
 
