@@ -5,11 +5,11 @@ its aim for the alpha the same day, and agreed to the name and the page's design
 were asked for: Loudio notices, takes notes and shows them. The Issues tab prepares what could be posted, and each one goes out only when its tester presses for it. How it works is in [section 34 of the Feature guide](FEATURE_GUIDE.md#34-hindsight).
 The page and feedback were tried in a test copy on a Mac, with made-up notes. On Ubuntu the installed app was
 tried on 29 December 2026: it works, after two faults were mended ([tests](SYSTEM_AND_MEMORY_TESTS.md#hindsight), F72 and F73).
-Not tried yet: a dictation that fails, posting on GitHub, and anything on Windows.
+Not tried yet: a dictation that fails, and anything on Windows.
 **Open in H2:** the model's test (section 11), so the code writes the report from the counts; and dropping a picture in
 (choosing and pasting are built).
 **Open in H3:** the GitHub App, "Loudio Hindsight", was made on 29 December 2026 and is installed on Loudio's repository only.
-The owner signed in with it on a Mac and on Ubuntu that day ([tests](SYSTEM_AND_MEMORY_TESTS.md), H-13 to H-16); posting on GitHub itself was not tried, only against a stand-in; pictures are not sent by
+The owner signed in with it on a Mac and on Ubuntu that day ([tests](SYSTEM_AND_MEMORY_TESTS.md), H-12 to H-16), and a made-up issue was posted from Ubuntu and taken back; pictures are not sent by
 Loudio until the job of section 7 is active; the daily report, the model's choice among other issues, and comments on closed ones.
 On a Mac, a newly built copy was asked for the keychain password before it could read the sign-in of the build before it. Whether
 that also happens after an update of the released app, which is signed with Loudio's own certificate, must be tried before sign-in is offered.

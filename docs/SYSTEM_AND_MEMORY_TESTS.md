@@ -162,7 +162,7 @@ the Ubuntu computer; its cells are for whoever tries it there.
 ## Hindsight
 
 Tried on 29 December 2026 on Ubuntu with a3c3f5b (installed .deb), with made-up notes that were deleted afterwards.
-Nothing was posted on GitHub. What a Mac was tried with the day before is in the [Feature guide](FEATURE_GUIDE.md#34-hindsight). Not tried here:
+H-12 to H-16 were tried later that day with e727084. What a Mac was tried with the day before is in the [Feature guide](FEATURE_GUIDE.md#34-hindsight). Not tried here:
 changing the text of an issue by hand, and approving one before a way to GitHub is chosen.
 
 | ID | Ask or do | Expected | Ubuntu | macOS | Windows |
@@ -178,11 +178,11 @@ changing the text of an issue by hand, and approving one before a way to GitHub 
 | H-9 | Post in the browser, with a made-up path and e-mail address in the text | It stops, shows both, and opens nothing | Pass · 29 Dec; Take the OK back made it a draft again | — | Not run |
 | H-10 | Not for GitHub | The issue goes, the note stays | Pass · 29 Dec | — | Not run |
 | H-11 | Delete a note with a picture; delete a chat that has notes | The notes and their pictures leave the disk | Pass · 29 Dec; the other chat stayed | — | Not run |
-| H-12 | Post an issue on GitHub | It is there once, and can be taken back | Not run | — | Not run |
+| H-12 | Post an issue on GitHub | It is there once, and can be taken back | Pass · 29 Dec, e727084, with a made-up report: there once, with the text shown; after Take it back the text is gone and the issue closed, its title stays | — | Not run |
 | H-13 | Sign in to GitHub, then Cancel | The code goes; no key and no note are left | Pass · 29 Dec, e727084 | — | Not run |
 | H-14 | Sign in, approve on GitHub's page | The name is shown; the key is in the system's password store only | Pass · 29 Dec, e727084: in the login keyring, in no file or log of Loudio's | — | Not run |
 | H-15 | Sign out | The key leaves the password store, the name leaves Loudio | Pass · 29 Dec, e727084 | — | Not run |
-| H-16 | Quit and open Loudio while signed in | Still signed in, and the key can be used | Partly · 29 Dec, e727084: name and key are still there, nothing was asked; Loudio reads the key only when it posts, so using it after a restart waits for H-12 | — | Not run |
+| H-16 | Quit and open Loudio while signed in | Still signed in, and the key can be used | Pass · 29 Dec, e727084: nothing was asked, and H-12 was posted with the key after the restart | — | Not run |
 
 ## Warnings before trouble
 
