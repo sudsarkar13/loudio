@@ -9,7 +9,7 @@ Not tried yet: a dictation that fails, posting on GitHub, and anything on Window
 **Open in H2:** the model's test (section 11), so the code writes the report from the counts; and dropping a picture in
 (choosing and pasting are built).
 **Open in H3:** the GitHub App, "Loudio Hindsight", was made on 29 December 2026 and is installed on Loudio's repository only.
-The owner signed in with it on a Mac that day; posting on GitHub itself was not tried, only against a stand-in; pictures are not sent by
+The owner signed in with it on a Mac and on Ubuntu that day ([tests](SYSTEM_AND_MEMORY_TESTS.md), H-13 to H-16); posting on GitHub itself was not tried, only against a stand-in; pictures are not sent by
 Loudio until the job of section 7 is active; the daily report, the model's choice among other issues, and comments on closed ones.
 On a Mac, a newly built copy was asked for the keychain password before it could read the sign-in of the build before it. Whether
 that also happens after an update of the released app, which is signed with Loudio's own certificate, must be tried before sign-in is offered.
